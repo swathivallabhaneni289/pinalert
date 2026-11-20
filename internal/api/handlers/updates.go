@@ -35,6 +35,12 @@ const (
 // UpdateWire is one row of the bell list or of the Updates part. It has no field
 // for an account, a session, a voter cell, a coordinate, an email or a
 // description, so a row cannot leak what the feed withholds (T-03.2-01).
+//
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check): a row
+// about the reader's own report carries that report's first line, category,
+// severity and area to its author in every moderation state, held, under review
+// and removed included. The author wrote the words, so nothing is withheld from
+// them; every other row is as above.
 type UpdateWire struct {
 	// ID orders the list and is what the read mark sends back as up_to.
 	ID int64 `json:"id" example:"41"`
@@ -267,7 +273,8 @@ func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 // @Description checks the reports you posted or voted on, so the bell polls this route. It takes
 // @Description no parameter and no location. Every sentence is written by the server. A report
 // @Description that was held, removed or has gone reads as an update that is no longer available,
-// @Description with no detail. The answer is never cached. A row about a report carries the
+// @Description with no detail, except a row about your own report, which shows you its first line,
+// @Description type, severity and area in every state. The answer is never cached. A row about a report carries the
 // @Description report's coarse area name when one is known; when none is known yet, the server
 // @Description looks it up once, after answering, so it shows on a later read.
 // @Description Requires a session verified by email; an unverified caller receives 401.

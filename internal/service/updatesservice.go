@@ -391,6 +391,11 @@ type UpdatesPage struct {
 // held, removed or missing reads as unavailable with no detail (D-05), decided
 // by the same Resolve the feed uses, with the moderation state set in this
 // function body.
+//
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check): the
+// rows about the reader's own report are the exception. They show the report's
+// first line, category, severity and area to its author in every moderation
+// state, since the author wrote it.
 func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (UpdatesPage, error) {
 	now := s.now().UTC()
 	since := now.Add(-UpdatesRetention)
@@ -575,14 +580,13 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 				// The Rescue rule reads the report as it would be without its
 				// moderation state: a withheld report has no feed view, but an
 				// expired or resolved Rescue report keeps its words and area
-				// to itself here too.
+				// to itself here too. Amended 2026-11-20 (w7m review): worked
+				// out from the votes and the expiry directly, the way ViewOf
+				// does for a report that is not withheld, so no second neutral
+				// Resolve call sits beside reliability.go's.
 				ownRescue := finishedRescue
 				if unavailable && meta.Category == CategoryRescueNeeded {
-					under := meta
-					under.Moderation = ModerationClear
-					uvis, _ := Resolve(under, tally, now)
-					uview := ViewOf(uvis, rep.ExpiresAt, now)
-					ownRescue = uview == FeedViewResolved || uview == FeedViewPast
+					ownRescue = tally.isRetracted() || !rep.ExpiresAt.After(now)
 				}
 				item.Category = meta.Category
 				item.Severity = meta.Severity

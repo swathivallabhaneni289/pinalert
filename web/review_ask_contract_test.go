@@ -201,7 +201,7 @@ func TestReviewAskBoxShowsTheReport(t *testing.T) {
 	} {
 		text := rzReadRepo(t, path)
 		// The en dash and the em dash, written as escapes.
-		for _, dash := range []string{"–", "—"} {
+		for _, dash := range []string{"\u2013", "\u2014"} {
 			if strings.Contains(text, dash) {
 				t.Errorf("%s holds the dash %q", path, dash)
 			}
