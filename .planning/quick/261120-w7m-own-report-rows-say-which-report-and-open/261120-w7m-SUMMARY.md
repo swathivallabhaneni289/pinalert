@@ -163,3 +163,11 @@ None.
 
 - Files exist: internal/service/updatesown_test.go, web/expired_words_test.mjs.
 - Commits on the branch: 84be731f, a050f280, 099d6755, e2cba3ea.
+
+## Review fixes
+
+Two reviewers (server and privacy, page and layout) found no must-fix or should-fix items. Three
+nits were fixed in 820e9720: dated notes on the UpdateWire comment, the List comment and the GET
+/updates description (docs regenerated); the own Rescue rule worked out from the votes and expiry
+directly instead of a second neutral Resolve call; the new dash guard written as escapes. Left as
+is: a network failure while opening the box from the review row titles it Removed (deviation 4).
