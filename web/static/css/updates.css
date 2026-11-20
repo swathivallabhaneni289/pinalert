@@ -84,7 +84,10 @@
   gap: var(--space-xs);
   box-sizing: border-box;
   min-height: var(--touch-target-min);
-  padding: var(--space-12);
+  /* Amended 2026-11-20 (owner on the Phase 4 flag check, "make sure they're
+     not clumped together"): 16px above and below each row, the sides stay
+     level with the list's title. */
+  padding: var(--space-md) var(--space-12);
   color: var(--color-text);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
@@ -98,20 +101,23 @@
   box-shadow: inset 4px 0 0 var(--color-text);
 }
 
+/* Amended 2026-11-20 (owner on the Phase 4 flag check: "for all the
+   notifications the main text telling the issue should be in bold"): the
+   event line is semibold on every row, read or not, with 8px under it before
+   the report's own lines. Unread rows keep their left edge as the new mark. */
 .bell-row__event {
+  margin-bottom: var(--space-xs);
   color: var(--color-text);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
-  font-weight: var(--font-weight-regular);
-}
-
-.bell-row--new .bell-row__event {
   font-weight: var(--font-weight-semibold);
 }
 
 /* The "and N more changes" row reads as a quiet line. */
 .bell-row--more .bell-row__event {
+  margin-bottom: 0;
   color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
 }
 
 .bell-row__line {
@@ -149,7 +155,9 @@
   line-height: var(--line-height-label);
 }
 
+/* 8px above the time (amended 2026-11-20, as the event line above). */
 .bell-row__when {
+  margin-top: var(--space-xs);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -242,7 +250,9 @@
   grid-template-areas:
     "dot text"
     ". when";
-  gap: var(--space-xs) var(--space-md);
+  /* 8px between the text and the time under it (amended 2026-11-20, owner
+     on the Phase 4 flag check: rows "not clumped together"). */
+  gap: var(--space-sm) var(--space-md);
   box-sizing: border-box;
   min-height: var(--touch-target-min);
   padding: var(--space-md);
@@ -274,19 +284,21 @@
   min-width: 0;
 }
 
+/* Amended 2026-11-20 (owner on the Phase 4 flag check, as .bell-row__event):
+   semibold on every row, read or not, with 8px under it. Unread rows keep the
+   red dot as the new mark. */
 .urow__event {
+  margin-bottom: var(--space-xs);
   color: var(--color-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-  font-weight: var(--font-weight-regular);
-}
-
-.urow--new .urow__event {
   font-weight: var(--font-weight-semibold);
 }
 
 .urow--more .urow__event {
+  margin-bottom: 0;
   color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
 }
 
 .urow__line {
