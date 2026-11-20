@@ -204,12 +204,17 @@ func TestMapFollowsFinishedPopup(t *testing.T) {
 	closed := jsFunctionBody(t, code, "closedLineText(report)")
 	p13MustContain(t, "closedLineText", closed,
 		"report.history", "history.state === 'resolved'", "history.state === 'expired'",
-		"history.closed_text", "history.lifetime_text", "Pinalert.relativeTime(history.at)",
+		"history.closed_text", "Pinalert.relativeTime(history.at)",
 		// Amended 2026-10-22 by plan 04-30 (owner): an expired report's line
 		// reads "Expired {when}", where it read "Faded {when}" (03.1-UAT gap).
 		"'Expired '", "'Resolved'")
+	// Amended 2026-11-20 (owner on the Phase 4 flag check: "that after
+	// situation is really confusing and doesn't make sense"): the expired line
+	// is "Expired {when}." with no lifetime, so the line reads no
+	// history.lifetime_text any more.
+	p13MustContain(t, "closedLineText", closed, "return 'Expired ' + when + '.';")
 	p13MustNotContain(t, "closedLineText", closed,
-		"new Date", "Date.now", "getTime", "expires_at", "created_at", "innerHTML")
+		"new Date", "Date.now", "getTime", "expires_at", "created_at", "innerHTML", "lifetime_text")
 
 	// The card is built once: the fade node and the privacy node are made in
 	// buildPopupCard, and updatePopupCard builds nothing.

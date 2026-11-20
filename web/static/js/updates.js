@@ -21,7 +21,10 @@
 // removed open the reader's box instead (why, and Ask for review), the
 // #review-ask-box dialog the page renders as a child of body; this file reads
 // and sends it through the same request helper, at
-// "/api/reports/" plus a checked id plus "/review-ask".
+// "/api/reports/" plus a checked id plus "/review-ask". Since quick 261120-w7m
+// the row that says the reader's own report is hidden while it is reviewed
+// opens the same box (Under review, with the report), and the box shows the
+// author's own report in every state.
 //
 // The list is frozen while open: an update that arrives while a person reads
 // raises the count behind the list and shows the next time the list opens.
@@ -180,7 +183,10 @@
   // the removed and stays removed rows about the reader's own report carry
   // review_report_id, and only while that report is still removed (quick
   // 261118-rz6, which replaced vvb's Policy link on the removed row). It is
-  // checked first, so a box row is never a link.
+  // checked first, so a box row is never a link. Amended 2026-11-20 (quick
+  // 261120-w7m): the hidden while reviewed row (own_review) carries
+  // review_report_id too while the report is under review or removed; the
+  // server decides when it is set, so this check takes it like the others.
   function boxId(u) {
     if (u.available === true && ID_PATTERN.test(String(u.review_report_id))) {
       return String(u.review_report_id);
@@ -246,6 +252,8 @@
   // is news, so it carries the new mark while unread like a link row, and says
   // New. to a screen reader through hidden text, since a plain block has no
   // label (quick 261117-vvb review, 2026-11-18). Other plain rows never do.
+  // Since quick 261120-w7m that row is a box row or a link row while its
+  // report exists, so it is plain only once the report is gone.
   //
   // A box row (quick 261118-rz6) is one button that opens the reader's box for
   // that report. It is named by its label like a link row and carries the new
@@ -618,11 +626,23 @@
   // Without it, or without dialog support, a box row does nothing. Every word
   // in it is the template's or the server's: the Why line and a refused ask's
   // line come from the answer, the rest is in the template.
+  //
+  // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check:
+  // "show which report it is"): the box also shows the author's own report
+  // under the title (the server's text, type words and posted line), and has a
+  // fourth state, in_review, for the row that says the report is hidden while
+  // it is reviewed: the title reads Under review, one line says it is hidden
+  // from others, and only Close shows.
   var askBox = document.getElementById('review-ask-box');
   var ask = null;
   if (askBox && typeof askBox.showModal === 'function') {
     ask = {
       title: document.getElementById('review-ask-title'),
+      report: document.getElementById('review-ask-report'),
+      reportText: document.getElementById('review-ask-text'),
+      reportWhat: document.getElementById('review-ask-what'),
+      reportPosted: document.getElementById('review-ask-posted'),
+      inReview: document.getElementById('review-ask-in-review'),
       why: document.getElementById('review-ask-why'),
       form: document.getElementById('review-ask-form'),
       note: document.getElementById('review-ask-note'),
@@ -652,14 +672,59 @@
     ask.error.hidden = false;
   }
 
-  // renderAsk draws one state of the box from the server's answer: the Why
+  // reportWhatLine is the report block's type line: "{category} · {severity}"
+  // and " · {area}" only when the server sent an area, the way a row's type
+  // line reads (quick 261120-w7m).
+  function reportWhatLine(body) {
+    var parts = [];
+    var fields = ['category', 'severity', 'area'];
+    for (var i = 0; i < fields.length; i++) {
+      if (text(body[fields[i]]) !== '') {
+        parts.push(body[fields[i]]);
+      }
+    }
+    return parts.join(' ' + MIDDLE_DOT + ' ');
+  }
+
+  // renderReport draws the author's own report under the title (quick
+  // 261120-w7m), or hides the block when the answer carries no text. Every
+  // value is the server's and goes in as text.
+  function renderReport(body) {
+    var words = body && typeof body.text === 'string' ? body.text : '';
+    if (words === '') {
+      ask.report.hidden = true;
+      ask.reportText.textContent = '';
+      ask.reportWhat.textContent = '';
+      ask.reportPosted.textContent = '';
+      return;
+    }
+    var what = reportWhatLine(body);
+    var posted = text(body.posted);
+    ask.reportText.textContent = words;
+    ask.reportWhat.textContent = what;
+    ask.reportWhat.hidden = what === '';
+    ask.reportPosted.textContent = posted;
+    ask.reportPosted.hidden = posted === '';
+    ask.report.hidden = false;
+  }
+
+  // renderAsk draws one state of the box from the server's answer: the title
+  // (Under review for in_review, Removed otherwise, both the template's
+  // words), the report, then the Under review line (in_review), or the Why
   // line when there is one, then the note and Ask for review (can_ask), the
   // Asked. line (asked) or the No asks left. line (no_asks_left).
   function renderAsk(body) {
     var why = body && typeof body.why === 'string' ? body.why : '';
     var state = body && typeof body.state === 'string' ? body.state : '';
-    ask.why.textContent = why;
-    ask.why.hidden = why === '';
+    var inReview = state === 'in_review';
+    var title = text(ask.title.getAttribute(inReview ? 'data-review' : 'data-removed'));
+    if (title !== '') {
+      ask.title.textContent = title;
+    }
+    renderReport(body);
+    ask.inReview.hidden = !inReview;
+    ask.why.textContent = inReview ? '' : why;
+    ask.why.hidden = inReview || why === '';
     ask.form.hidden = state !== 'can_ask';
     ask.send.hidden = state !== 'can_ask';
     ask.asked.hidden = state !== 'asked';

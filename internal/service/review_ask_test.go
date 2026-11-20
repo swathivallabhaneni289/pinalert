@@ -197,7 +197,11 @@ func TestReviewAskRules(t *testing.T) {
 	ctx := context.Background()
 	stranger := r.flagger()
 
-	t.Run("only the author, only while removed; everything else looks like no report", func(t *testing.T) {
+	// Amended 2026-11-20 (owner on the Phase 4 flag check: "that report should
+	// be opened up when you click the notification"): a report under review
+	// answers its author with in_review and the report, where it used to be
+	// no report; Ask on it is still no report.
+	t.Run("only the author, only while removed or in review; everything else looks like no report", func(t *testing.T) {
 		id := r.removed(service.RemovalFalse)
 		if _, err := r.asks.State(ctx, stranger, id); !errors.Is(err, service.ErrReportNotFound) {
 			t.Errorf("a stranger's State: %v", err)
@@ -205,7 +209,26 @@ func TestReviewAskRules(t *testing.T) {
 		if _, err := r.asks.Ask(ctx, stranger, id, ""); !errors.Is(err, service.ErrReportNotFound) {
 			t.Errorf("a stranger's Ask: %v", err)
 		}
-		for _, st := range []service.ModerationState{service.ModerationClear, service.ModerationPending, service.ModerationReview} {
+		review := r.report(service.SeverityLow, service.ModerationReview)
+		if _, err := r.asks.State(ctx, stranger, review); !errors.Is(err, service.ErrReportNotFound) {
+			t.Errorf("a stranger's State of a review report: %v", err)
+		}
+		box, err := r.asks.State(ctx, r.poster, review)
+		if err != nil || box.State != service.ReviewAskInReview || box.Why != "" {
+			t.Errorf("the author's State of a review report = %+v, %v, want in_review with no Why", box, err)
+		}
+		if box.Report.Text != "Water over the road by the old bridge" || box.Report.Category != service.CategoryFlood ||
+			box.Report.Severity != service.SeverityLow || box.Report.CreatedAt.IsZero() || box.Report.Area != "" {
+			t.Errorf("the in_review box report = %+v, want the author's own report with no area", box.Report)
+		}
+		if _, err := r.ask(review, ""); !errors.Is(err, service.ErrReportNotFound) {
+			t.Errorf("Ask on a review report: %v, want no report", err)
+		}
+		testutil.MustExec(t, r.pool, `UPDATE reports SET area_name = 'Benz Circle' WHERE id = $1`, id)
+		if box := r.state3(id); box.State != service.ReviewAskCanAsk || box.Report.Text != "Water over the road by the old bridge" || box.Report.Area != "Benz Circle" {
+			t.Errorf("the removed box = %+v, want can_ask with the report and its area", box)
+		}
+		for _, st := range []service.ModerationState{service.ModerationClear, service.ModerationPending} {
 			other := r.report(service.SeverityLow, st)
 			if _, err := r.asks.State(ctx, r.poster, other); !errors.Is(err, service.ErrReportNotFound) {
 				t.Errorf("State of a %s report: %v", st, err)
@@ -679,8 +702,12 @@ func TestUpdatesListBoxRows(t *testing.T) {
 		if !ok {
 			t.Fatalf("no %s row", k)
 		}
-		if it.ReviewReportID == nil || *it.ReviewReportID != id || it.ReportID != nil || !it.Available || it.ReportLine != "" {
-			t.Errorf("%s row = %+v, want the box of report %d and nothing else", k, it, id)
+		// Amended 2026-11-20 (owner on the Phase 4 flag check: "show which
+		// report it is"): the author's row carries the report's first line
+		// and type, where it used to carry no report words.
+		if it.ReviewReportID == nil || *it.ReviewReportID != id || it.ReportID != nil || !it.Available ||
+			it.ReportLine != "Water over the road by the old bridge" || it.Category != service.CategoryFlood || it.Trust != "" {
+			t.Errorf("%s row = %+v, want the box of report %d with the report's line and type", k, it, id)
 		}
 	}
 	if byKind[service.UpdateOwnStaysRemoved].Event != "Your report stays removed." {

@@ -3710,14 +3710,14 @@ const docTemplate = `{
         },
         "/reports/{id}/review-ask": {
             "get": {
-                "description": "For the author of a removed report: why it was removed (absent when no reason was recorded)\nand whether they can ask a moderator to review it. A report can be asked about 3 times in\ntotal, one at a time. Any report that is not the caller's own removed report gets 404 with\nnothing revealed. Requires a session verified by email; an unverified caller receives 401.",
+                "description": "For the author of a removed report: why it was removed (absent when no reason was recorded)\nand whether they can ask a moderator to review it. A report can be asked about 3 times in\ntotal, one at a time. For the author of a report hidden while a moderator reviews it: the\nstate in_review, with no Why and no ask. Every answer carries the author's own report: its\ntext, category, severity, coarse area (absent when none is stored) and when it was posted.\nIt never names who flagged, how many flagged, from where, or the moderator. Any report that is\nnot the caller's own removed or under review report gets 404 with nothing revealed. Requires\na session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "reports"
                 ],
-                "summary": "Read the box of your own removed report",
+                "summary": "Read the box of your own removed or under review report",
                 "parameters": [
                     {
                         "type": "integer",
@@ -4092,7 +4092,7 @@ const docTemplate = `{
         },
         "/updates": {
             "get": {
-                "description": "Brings the signed in account's updates up to date and answers the unread count,\ncapped at 99, and the latest 10 updates, newest first. The poll itself is what\nchecks the reports you posted or voted on, so the bell polls this route. It takes\nno parameter and no location. Every sentence is written by the server. A report\nthat was held, removed or has gone reads as an update that is no longer available,\nwith no detail. The answer is never cached. A row about a report carries the\nreport's coarse area name when one is known; when none is known yet, the server\nlooks it up once, after answering, so it shows on a later read.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Brings the signed in account's updates up to date and answers the unread count,\ncapped at 99, and the latest 10 updates, newest first. The poll itself is what\nchecks the reports you posted or voted on, so the bell polls this route. It takes\nno parameter and no location. Every sentence is written by the server. A report\nthat was held, removed or has gone reads as an update that is no longer available,\nwith no detail, except a row about your own report, which shows you its first line,\ntype, severity and area in every state. The answer is never cached. A row about a report carries the\nreport's coarse area name when one is known; when none is known yet, the server\nlooks it up once, after answering, so it shows on a later read.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -6136,14 +6136,40 @@ const docTemplate = `{
         "handlers.ReviewAskResponse": {
             "type": "object",
             "properties": {
+                "area": {
+                    "description": "Area is the report's stored coarse area name, absent when none is\nstored. It never holds a road, a house number or a postcode.",
+                    "type": "string",
+                    "example": "Benz Circle"
+                },
+                "category": {
+                    "description": "Category is the page's own category word.",
+                    "type": "string",
+                    "example": "Flood"
+                },
+                "posted": {
+                    "description": "Posted is when the report was posted, in the app's short words.",
+                    "type": "string",
+                    "example": "Posted 2 hours ago"
+                },
+                "severity": {
+                    "description": "Severity is the severity word.",
+                    "type": "string",
+                    "example": "Critical"
+                },
                 "state": {
                     "type": "string",
                     "enum": [
+                        "in_review",
                         "can_ask",
                         "asked",
                         "no_asks_left"
                     ],
                     "example": "can_ask"
+                },
+                "text": {
+                    "description": "Text is the report's whole description.",
+                    "type": "string",
+                    "example": "Water over the bridge near the market"
                 },
                 "why": {
                     "type": "string",
@@ -6514,7 +6540,7 @@ const docTemplate = `{
                     "example": "Water over the bridge"
                 },
                 "review_report_id": {
-                    "description": "ReviewReportID is set only on the rows that say the reader's own report\nwas removed or stays removed, while it is still removed: the row opens\nthe reader's box for that report (why it was removed and Ask for\nreview, GET /reports/{id}/review-ask), never the report itself. Absent on\nevery other row.",
+                    "description": "ReviewReportID is set only on the rows that say the reader's own report\nwas removed or stays removed, while it is still removed: the row opens\nthe reader's box for that report (why it was removed and Ask for\nreview, GET /reports/{id}/review-ask), never the report itself. Absent on\nevery other row. Amended 2026-11-20 (quick 261120-w7m): the row that\nsays the reader's own report is hidden while it is reviewed carries it\ntoo, while the report is under review or removed.",
                     "type": "integer",
                     "example": 17
                 },

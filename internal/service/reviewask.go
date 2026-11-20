@@ -3,6 +3,15 @@
 // review it, up to ReviewAskLimit times per report, one at a time. The
 // moderator's side (the Review asks list, Restore and Keep removed) is in
 // moderation.go.
+//
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show
+// which report it is" and "that report should be opened up when you click the
+// notification"): the box also answers the author while the report is under
+// review (state in_review, no Why, no ask), and every answer carries the
+// report itself for its author: the words, the category, the severity, the
+// coarse area and when it was posted. The author wrote the report, so its own
+// words are not withheld from them. Still never who flagged, how many, from
+// where, or the moderator.
 
 package service
 
@@ -10,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -45,8 +55,12 @@ var (
 // ReviewAskState is the closed state of the author's box.
 type ReviewAskState string
 
-// The three states of the box.
+// The four states of the box. Amended 2026-11-20 (quick 261120-w7m): in_review
+// joined the three of quick 261118-rz6.
 const (
+	// ReviewAskInReview: the report is hidden while a moderator reviews it
+	// (moderation state review). The box shows the report and Close only.
+	ReviewAskInReview ReviewAskState = "in_review"
 	// ReviewAskCanAsk: the box offers the note and Ask for review.
 	ReviewAskCanAsk ReviewAskState = "can_ask"
 	// ReviewAskAsked: an ask is open, the box says Asked.
@@ -57,11 +71,30 @@ const (
 )
 
 // ReviewAskBox is what the author's box shows: the Why line (empty when the
-// removal has no recorded reason) and the state. It never carries the
-// report's words, flag counts, who flagged, places or the moderator.
+// removal has no recorded reason and always empty in review) and the state.
+// It never carries flag counts, who flagged, places or the moderator.
+//
+// Amended 2026-11-20 (quick 261120-w7m): it carries the report too, for its
+// author only, so the author can tell which report the box is about. The box
+// was built only for the author, so these fields are never filled for anyone
+// else.
 type ReviewAskBox struct {
 	Why   string
 	State ReviewAskState
+	// Report is the author's own report: its words and type.
+	Report ReviewAskReport
+}
+
+// ReviewAskReport is the author's own report as the box shows it (quick
+// 261120-w7m): the whole description, the closed category and severity, the
+// stored coarse area name cut by AreaWords (empty while none is stored) and
+// when it was posted. No coordinate, no vote and no flag.
+type ReviewAskReport struct {
+	Text      string
+	Category  Category
+	Severity  Severity
+	Area      string
+	CreatedAt time.Time
 }
 
 // ReviewAskQuerier is the slice of the generated queries the author's side
@@ -90,16 +123,21 @@ func PgxReviewAskTx(db TxBeginner) ReviewAskTxFunc {
 
 // ReviewAskService serves the author's box. Steps:
 //  1. State reads ReviewAskFacts for the report. Anything but the report's own
-//     author asking about it while it is removed returns ErrReportNotFound, so
-//     a stranger, a shown report, a held report and a report under review all
-//     look the same as no report (404 with nothing revealed).
-//  2. The state is asked while an ask is open, no asks left once
-//     ReviewAskLimit asks were made, and can ask otherwise.
+//     author asking about it while it is removed or under review returns
+//     ErrReportNotFound, so a stranger, a shown report and a held report all
+//     look the same as no report (404 with nothing revealed). Amended
+//     2026-11-20 (quick 261120-w7m): a report under review answers its author
+//     too, where it used to be a 404 like the rest.
+//  2. Under review the state is in_review. Removed, the state is asked while
+//     an ask is open, no asks left once ReviewAskLimit asks were made, and can
+//     ask otherwise. Every state carries the report for its author.
 //  3. Ask checks the note first (trimmed, at most ReviewAskNoteMaxChars), then
 //     in one transaction locks the report row, reads the facts again under the
-//     lock, refuses as in step 1, answers ErrReviewAskOpen or
-//     ErrReviewAskNoneLeft, and otherwise stores the ask. The lock makes two
-//     asks at once queue, so the second sees the first and the cap of 3 holds.
+//     lock, refuses as in step 1 and also refuses a report under review (Ask
+//     for review is only for a removed report, so in_review is the same 404),
+//     answers ErrReviewAskOpen or ErrReviewAskNoneLeft, and otherwise stores
+//     the ask. The lock makes two asks at once queue, so the second sees the
+//     first and the cap of 3 holds.
 //
 // The note is plain text for moderators only: it is never sent to the text
 // check, never logged and never in a public answer.
@@ -118,11 +156,25 @@ func NewReviewAskService(q ReviewAskQuerier, tx ReviewAskTxFunc) *ReviewAskServi
 
 // reviewAskBoxOf decides the box from the facts, or ErrReportNotFound.
 func reviewAskBoxOf(f sqlcgen.ReviewAskFactsRow, accountID int64) (ReviewAskBox, error) {
-	if f.AuthorAccountID == nil || *f.AuthorAccountID != accountID || f.AuthorDeleted ||
-		ModerationState(f.ModerationState) != ModerationRemoved {
+	if f.AuthorAccountID == nil || *f.AuthorAccountID != accountID || f.AuthorDeleted {
 		return ReviewAskBox{}, ErrReportNotFound
 	}
-	box := ReviewAskBox{Why: RemovalWhyLine(RemovalReason(derefString(f.RemovedReason)))}
+	state := ModerationState(f.ModerationState)
+	if state != ModerationRemoved && state != ModerationReview {
+		return ReviewAskBox{}, ErrReportNotFound
+	}
+	// Only the author gets this far, so the report goes with the box.
+	report := ReviewAskReport{
+		Text:      f.Description,
+		Category:  Category(f.Category),
+		Severity:  Severity(f.Severity),
+		Area:      AreaWords(derefString(f.AreaName)),
+		CreatedAt: f.CreatedAt,
+	}
+	if state == ModerationReview {
+		return ReviewAskBox{State: ReviewAskInReview, Report: report}, nil
+	}
+	box := ReviewAskBox{Why: RemovalWhyLine(RemovalReason(derefString(f.RemovedReason))), Report: report}
 	switch {
 	case f.AskOpen:
 		box.State = ReviewAskAsked
@@ -185,6 +237,10 @@ func (s *ReviewAskService) Ask(ctx context.Context, accountID, reportID int64, r
 			return err
 		}
 		switch box.State {
+		case ReviewAskInReview:
+			// Ask for review is only for a removed report (quick 261120-w7m
+			// left POST as it was).
+			return ErrReportNotFound
 		case ReviewAskAsked:
 			return ErrReviewAskOpen
 		case ReviewAskNoneLeft:

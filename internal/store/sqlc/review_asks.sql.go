@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 )
 
 const blankAccountReviewAskNotes = `-- name: BlankAccountReviewAskNotes :execrows
@@ -58,7 +59,8 @@ SELECT r.moderation_state, r.removed_reason,
        EXISTS (SELECT 1 FROM report_review_asks q
                 WHERE q.report_id = r.id AND q.answered_at IS NULL)::bool AS ask_open,
        (SELECT count(*) FROM report_review_asks q
-         WHERE q.report_id = r.id)::bigint AS ask_total
+         WHERE q.report_id = r.id)::bigint AS ask_total,
+       r.description, r.category, r.severity, r.area_name, r.created_at
 FROM reports r
 LEFT JOIN sessions s ON s.session_id = r.session_id
 LEFT JOIN accounts a ON a.id = s.account_id
@@ -72,6 +74,11 @@ type ReviewAskFactsRow struct {
 	AuthorDeleted   bool
 	AskOpen         bool
 	AskTotal        int64
+	Description     string
+	Category        string
+	Severity        string
+	AreaName        *string
+	CreatedAt       time.Time
 }
 
 // Quick 261118-rz6: the author's side of an ask for review of a removed
@@ -81,7 +88,11 @@ type ReviewAskFactsRow struct {
 // reason of its current removal, its author's account (NULL when the author
 // has no account) and whether that account was deleted, whether an ask is
 // open and how many asks the report has had in total. No row means no
-// report. No note and nothing about flags or moderators is read.
+// report. No note and nothing about flags or moderators is read. Amended
+// 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: the author
+// could not tell which report was meant): the report's own description,
+// category, severity, stored coarse area name and posting time, which the box
+// shows to the author only. Still no coordinate.
 func (q *Queries) ReviewAskFacts(ctx context.Context, reportID int64) (ReviewAskFactsRow, error) {
 	row := q.db.QueryRow(ctx, reviewAskFacts, reportID)
 	var i ReviewAskFactsRow
@@ -92,6 +103,11 @@ func (q *Queries) ReviewAskFacts(ctx context.Context, reportID int64) (ReviewAsk
 		&i.AuthorDeleted,
 		&i.AskOpen,
 		&i.AskTotal,
+		&i.Description,
+		&i.Category,
+		&i.Severity,
+		&i.AreaName,
+		&i.CreatedAt,
 	)
 	return i, err
 }

@@ -10,8 +10,9 @@
 // mounted by votes.js's one builder. The row holds no link, and the whole row is
 // not a tab stop: nothing opens from it, like every other row of My activity.
 // This file fetches nothing, reads no store rows and computes no trust figure: the
-// counters, the outcome label and the closed and lifetime phrases are the
-// server's, written through Pinalert.setText.
+// counters, the outcome label and the closed phrase are the server's, written
+// through Pinalert.setText. (Since 2026-11-20, quick 261120-w7m, the lifetime
+// phrase the server still sends is not shown.)
 //
 // SECURITY (T-01-03): report text is authored by strangers. Every value
 // reaches the DOM through Pinalert.setText, a text node assignment, never a
@@ -141,9 +142,14 @@ window.PinalertEnded = (function () {
     };
   }
 
-  // whenWords is the When cell: when it was resolved, or when it faded and
-  // after how long. The relative time is of the server's own timestamp and the
-  // lifetime phrase is the server's.
+  // whenWords is the When cell: when it was resolved, or when it faded. The
+  // relative time is of the server's own timestamp.
+  //
+  // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check:
+  // "that after situation is really confusing and doesn't make sense"): an
+  // expired row reads "Expired 21 hrs ago" with no ", after 3 hrs". The server
+  // still sends history.lifetime_text (no API change); the page no longer
+  // shows it.
   function whenWords(report) {
     var history = report.history;
     if (!history) {
@@ -153,11 +159,7 @@ window.PinalertEnded = (function () {
     if (history.state === 'resolved') {
       return rel !== '' ? 'Resolved ' + rel : 'Resolved';
     }
-    var text = rel !== '' ? 'Expired ' + rel : 'Expired';
-    if (history.lifetime_text) {
-      text += ', ' + history.lifetime_text;
-    }
-    return text;
+    return rel !== '' ? 'Expired ' + rel : 'Expired';
   }
 
   // happenedWords is the What happened sentence, the server's own words: who

@@ -206,7 +206,15 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
       doc.byId[id] = el;
       return el;
     };
-    piece('h2', 'review-ask-title', false, 'Removed');
+    const title = piece('h2', 'review-ask-title', false, 'Removed');
+    title.setAttribute('data-removed', 'Removed');
+    title.setAttribute('data-review', 'Under review');
+    // Quick 261120-w7m: the report block and the Under review line.
+    piece('div', 'review-ask-report', true);
+    piece('p', 'review-ask-text', false);
+    piece('p', 'review-ask-what', false);
+    piece('p', 'review-ask-posted', false);
+    piece('p', 'review-ask-in-review', true, 'Hidden from others while a moderator reviews it.');
     piece('p', 'review-ask-why', true);
     piece('div', 'review-ask-form', true);
     piece('textarea', 'review-ask-note', false).value = '';
@@ -563,6 +571,12 @@ test('only an available row with a digits id is a link; the rest are plain', asy
 // sends review_report_id and the row is a button that opens the reader's box;
 // the old link value "policy", or any other, is never followed; the back row
 // opens the report.
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show
+// which report it is"): the hidden row is plain only once its report is gone,
+// and only then do these rows carry no report line or type line; the rows
+// with the report words and the hidden row as a box row are drawn in the test
+// "own rows show the report words, and the hidden row under review is a box
+// row". The rows here are the gone shape the server still sends.
 test('own report rows: hidden is plain, kept and back open the report, removed opens the box', async () => {
   const env = load();
   const own = { report_line: '', category: '', severity: '', severity_level: '', trust: '', unread: false };
@@ -573,7 +587,7 @@ test('own report rows: hidden is plain, kept and back open the report, removed o
       row({ ...own, id: 15, kind: 'own_restored', report_id: 42, event: 'Your report is back.' }),
       row({ ...own, id: 14, kind: 'own_removed', report_id: undefined, review_report_id: 44, event: 'Your report was removed after review.' }),
       row({ ...own, id: 13, kind: 'own_kept', report_id: 41, event: 'Your report is showing again. Sorry for the wait.' }),
-      row({ ...own, id: 12, kind: 'own_review', report_id: undefined, event: "Your report is hidden while it's reviewed." }),
+      row({ ...own, id: 12, kind: 'own_review', report_id: undefined, event: "Your report is hidden while it's reviewed, because people flagged it." }),
       row({ ...own, id: 11, kind: 'own_shown', report_id: 40, event: 'Your report passed the text check and is now showing.' }),
       row({ ...own, id: 10, kind: 'own_removed', report_id: undefined, link: 'policy', event: 'Your report was removed after review.' }),
       row({ ...own, id: 9, kind: 'own_removed', report_id: undefined, review_report_id: 45, available: false, event: 'Your report was removed after review.' }),
@@ -770,12 +784,138 @@ test('a network failure opens the box with the failure line only', async () => {
   assert.equal(askPart(env, 'form').hidden, true);
 });
 
+// Quick 261120-w7m (owner on the Phase 4 flag check, 2026-11-20: "show which
+// report it is" and "that report should be opened up when you click the
+// notification"): the author's own rows show the report line and the type
+// line the server sends, and the hidden row with review_report_id is a box row.
+test('own rows show the report words, and the hidden row under review is a box row', async () => {
+  const env = load();
+  const words = { report_line: 'Water over the bridge', category: 'Flood', severity: 'Low', severity_level: 'low', area: 'Labbipet', trust: '' };
+  env.answer({
+    unread: 2,
+    updates: [
+      row({ ...words, id: 41, kind: 'own_review', unread: true, report_id: undefined, review_report_id: 60, event: "Your report is hidden while it's reviewed, because people flagged it.", label: 'New. Your report is hidden.' }),
+      row({ ...words, id: 40, kind: 'own_removed', unread: false, report_id: undefined, review_report_id: 61, event: 'Your report was removed after review.' }),
+      row({ ...words, id: 39, kind: 'own_review', unread: false, report_id: 62, event: "Your report is hidden while it's reviewed, because people flagged it." })
+    ]
+  });
+  await flush();
+  env.clickBell();
+  await flush();
+  const [review, removed, kept] = env.rows.children.map((li) => li.children[0]);
+  const classes = (e) => e.getAttribute('class').split(' ');
+  assert.equal(review.tagName, 'BUTTON');
+  assert.equal(review.getAttribute('data-review-ask'), '60');
+  assert.equal(review.getAttribute('aria-label'), 'New. Your report is hidden.');
+  assert.ok(classes(review).includes('bell-row--box'));
+  assert.ok(classes(review).includes('bell-row--new'), 'an unread box row carries the new mark');
+  assert.equal(review.find('visually-hidden'), null, 'a box row is named by its label, not by hidden text');
+  assert.equal(removed.getAttribute('data-review-ask'), '61');
+  assert.equal(kept.tagName, 'A');
+  assert.equal(kept.getAttribute('href'), '/?report=62', 'once the report shows again the hidden row opens it');
+  [review, removed, kept].forEach((e) => {
+    assert.equal(e.find('bell-row__line').textContent, 'Water over the bridge');
+    assert.equal(e.find('bell-row__what').textContent, 'Flood · Low · Labbipet');
+    assert.equal(e.find('bell-row__trust'), null);
+  });
+});
+
+// openReviewBoxFrom loads the bell with one hidden row under review for report
+// 60, opens the list and presses the row (quick 261120-w7m).
+async function openReviewBoxFrom() {
+  const env = load({ box: true });
+  env.answer({ unread: 0, updates: [row({ id: 7, kind: 'own_review', report_id: undefined, review_report_id: 60, unread: false, report_line: 'Water over the bridge', category: 'Flood', severity: 'Low', severity_level: 'low', trust: '', event: "Your report is hidden while it's reviewed, because people flagged it." })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const button = env.rows.children[0].children[0];
+  env.doc.fireDoc('click', { target: button, preventDefault() {} });
+  await flush();
+  return { env, button };
+}
+
+test('the box shows the report under the title, with the type line and the posted line', async () => {
+  const { env } = await openBoxFrom();
+  env.answer({ why: 'Why: False', state: 'can_ask', text: 'Water over the bridge\n<b>near</b> the market', category: 'Flood', severity: 'Low', area: 'Labbipet', posted: 'Posted 2 hours ago' });
+  await flush();
+  assert.equal(env.askBox.open, true);
+  assert.equal(askPart(env, 'title').textContent, 'Removed');
+  assert.equal(askPart(env, 'report').hidden, false);
+  assert.equal(askPart(env, 'text').textContent, 'Water over the bridge\n<b>near</b> the market', 'the words go in as text');
+  assert.equal(askPart(env, 'text').children.length, 0, 'no markup is built from the words');
+  assert.equal(askPart(env, 'what').textContent, 'Flood · Low · Labbipet');
+  assert.equal(askPart(env, 'posted').textContent, 'Posted 2 hours ago');
+  assert.equal(askPart(env, 'in-review').hidden, true);
+  assert.equal(askPart(env, 'why').hidden, false);
+  assert.equal(askPart(env, 'send').hidden, false);
+  assert.equal(env.doc.activeElement, askPart(env, 'title'), 'the title still takes the first focus');
+});
+
+test('with no area the type line is category and severity only', async () => {
+  const { env } = await openBoxFrom();
+  env.answer({ state: 'asked', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted just now' });
+  await flush();
+  assert.equal(askPart(env, 'what').textContent, 'Flood · Low');
+  assert.equal(askPart(env, 'asked').hidden, false);
+});
+
+test('the hidden row under review opens Under review with the report and Close only', async () => {
+  const { env } = await openReviewBoxFrom();
+  const get = env.pending()[0];
+  assert.equal(get.url, '/api/reports/60/review-ask');
+  assert.equal(get.init.method, 'GET');
+  env.answer({ state: 'in_review', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted 5 min ago' });
+  await flush();
+  assert.equal(env.askBox.open, true);
+  assert.equal(askPart(env, 'title').textContent, 'Under review');
+  assert.equal(env.doc.activeElement, askPart(env, 'title'), 'the title takes the first focus, no button looks chosen');
+  assert.equal(env.panel.hidden, true, 'the bell list behind the box closes as the box opens');
+  assert.equal(askPart(env, 'report').hidden, false);
+  assert.equal(askPart(env, 'text').textContent, 'Water over the bridge');
+  assert.equal(askPart(env, 'in-review').hidden, false);
+  assert.equal(askPart(env, 'in-review').textContent, 'Hidden from others while a moderator reviews it.');
+  for (const part of ['why', 'form', 'send', 'asked', 'none', 'error']) {
+    assert.equal(askPart(env, part).hidden, true, part + ' stays hidden');
+  }
+  assert.equal(askPart(env, 'close').hidden, false);
+  askPart(env, 'close').fire('click');
+  assert.equal(env.askBox.open, false);
+  assert.equal(env.doc.activeElement, env.trigger, 'Close sends focus to the bell');
+});
+
+test('the same box opened again after in_review reads Removed for a removed report', async () => {
+  const { env } = await openReviewBoxFrom();
+  env.answer({ state: 'in_review', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted 5 min ago' });
+  await flush();
+  askPart(env, 'close').fire('click');
+  const again = new FakeEl(env.doc, 'button');
+  again.setAttribute('data-review-ask', '61');
+  env.doc.documentElement.appendChild(again);
+  env.doc.fireDoc('click', { target: again, preventDefault() {} });
+  env.answer({ why: 'Why: Spam', state: 'can_ask', text: 'Road blocked', category: 'Road blocked', severity: 'Medium', posted: 'Posted 1 day ago' });
+  await flush();
+  assert.equal(askPart(env, 'title').textContent, 'Removed');
+  assert.equal(askPart(env, 'in-review').hidden, true);
+  assert.equal(askPart(env, 'text').textContent, 'Road blocked');
+  assert.equal(askPart(env, 'why').textContent, 'Why: Spam');
+});
+
+test('a hidden row whose report is no longer under review opens nothing and the bell reads again', async () => {
+  const { env } = await openReviewBoxFrom();
+  env.answer({ error: { field: 'report', message: 'This report is no longer available.' } }, 404);
+  await flush();
+  assert.equal(env.askBox.shown, 0);
+  assert.equal(env.pending().some((f) => f.url === '/api/updates'), true);
+});
+
 // Quick 261117-vvb review (2026-11-18): the hidden row is plain but is news, so
 // it carries the new mark while unread and says New. through hidden text. The
-// other plain rows still never do.
+// other plain rows still never do. Amended 2026-11-20 (quick 261120-w7m): the
+// hidden row is plain only once its report is gone (no review_report_id, no
+// report_id, no report words), which is the shape drawn here.
 test('an unread own hidden row carries the new mark and hidden New.; a read one and other plain rows do not', async () => {
   const env = load();
-  const own = { report_line: '', category: '', severity: '', severity_level: '', trust: '', report_id: undefined, kind: 'own_review', event: "Your report is hidden while it's reviewed." };
+  const own = { report_line: '', category: '', severity: '', severity_level: '', trust: '', report_id: undefined, kind: 'own_review', event: "Your report is hidden while it's reviewed, because people flagged it." };
   env.answer({
     unread: 2,
     updates: [
@@ -794,7 +934,7 @@ test('an unread own hidden row carries the new mark and hidden New.; a read one 
   assert.ok(classes(fresh).includes('bell-row--plain'));
   assert.ok(classes(fresh).includes('bell-row--new'), 'an unread hidden row carries the new mark');
   assert.equal(fresh.find('visually-hidden').textContent, 'New. ');
-  assert.equal(fresh.find('bell-row__event').textContent, "Your report is hidden while it's reviewed.");
+  assert.equal(fresh.find('bell-row__event').textContent, "Your report is hidden while it's reviewed, because people flagged it.");
   assert.equal(classes(read).includes('bell-row--new'), false, 'a read hidden row has no mark');
   assert.equal(read.find('visually-hidden'), null);
   assert.equal(classes(gone).includes('bell-row--new'), false, 'a no longer available row still has no mark');

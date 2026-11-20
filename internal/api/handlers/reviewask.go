@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"time"
 
 	"pinalert/internal/account"
 	"pinalert/internal/service"
@@ -29,13 +30,39 @@ type ReviewAskRequest struct {
 // ReviewAskResponse is the author's box: the Why line, absent when the removal
 // has no recorded reason, and the state. It never names who flagged, how many
 // flagged, from where, or the moderator.
+//
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: show
+// which report it is): the state in_review answers the author of a report
+// under review, and every answer carries the author's own report: its whole
+// text, the page's category and severity words, the coarse area when one is
+// stored and when it was posted, in the server's words. Only the author is
+// ever answered, so only the author sees these.
 type ReviewAskResponse struct {
 	Why   string `json:"why,omitempty" example:"Why: False"`
-	State string `json:"state" enums:"can_ask,asked,no_asks_left" example:"can_ask"`
+	State string `json:"state" enums:"in_review,can_ask,asked,no_asks_left" example:"can_ask"`
+	// Text is the report's whole description.
+	Text string `json:"text" example:"Water over the bridge near the market"`
+	// Category is the page's own category word.
+	Category string `json:"category" example:"Flood"`
+	// Severity is the severity word.
+	Severity string `json:"severity" example:"Critical"`
+	// Area is the report's stored coarse area name, absent when none is
+	// stored. It never holds a road, a house number or a postcode.
+	Area string `json:"area,omitempty" example:"Benz Circle"`
+	// Posted is when the report was posted, in the app's short words.
+	Posted string `json:"posted" example:"Posted 2 hours ago"`
 }
 
-func reviewAskWire(box service.ReviewAskBox) ReviewAskResponse {
-	return ReviewAskResponse{Why: box.Why, State: string(box.State)}
+func reviewAskWire(box service.ReviewAskBox, now time.Time) ReviewAskResponse {
+	return ReviewAskResponse{
+		Why:      box.Why,
+		State:    string(box.State),
+		Text:     box.Report.Text,
+		Category: updateCategoryWord(box.Report.Category),
+		Severity: updateSeverityWord(box.Report.Severity),
+		Area:     box.Report.Area,
+		Posted:   "Posted " + profileRelativeTime(box.Report.CreatedAt, now),
+	}
 }
 
 // reviewAskNotFound answers every report the caller may not ask about with the
@@ -46,11 +73,15 @@ func reviewAskNotFound(w http.ResponseWriter) {
 
 // ReviewAskState produces the handler of GET /reports/{id}/review-ask.
 //
-// @Summary Read the box of your own removed report
+// @Summary Read the box of your own removed or under review report
 // @Description For the author of a removed report: why it was removed (absent when no reason was recorded)
 // @Description and whether they can ask a moderator to review it. A report can be asked about 3 times in
-// @Description total, one at a time. Any report that is not the caller's own removed report gets 404 with
-// @Description nothing revealed. Requires a session verified by email; an unverified caller receives 401.
+// @Description total, one at a time. For the author of a report hidden while a moderator reviews it: the
+// @Description state in_review, with no Why and no ask. Every answer carries the author's own report: its
+// @Description text, category, severity, coarse area (absent when none is stored) and when it was posted.
+// @Description It never names who flagged, how many flagged, from where, or the moderator. Any report that is
+// @Description not the caller's own removed or under review report gets 404 with nothing revealed. Requires
+// @Description a session verified by email; an unverified caller receives 401.
 // @Tags reports
 // @Produce json
 // @Param id path int true "Report id"
@@ -82,7 +113,7 @@ func ReviewAskState(svc *service.ReviewAskService) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, reviewAskWire(box))
+		writeJSON(w, http.StatusOK, reviewAskWire(box, time.Now()))
 	}
 }
 
@@ -146,6 +177,6 @@ func ReviewAskCreate(svc *service.ReviewAskService) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusCreated, reviewAskWire(box))
+		writeJSON(w, http.StatusCreated, reviewAskWire(box, time.Now()))
 	}
 }
