@@ -571,6 +571,12 @@ test('only an available row with a digits id is a link; the rest are plain', asy
 // sends review_report_id and the row is a button that opens the reader's box;
 // the old link value "policy", or any other, is never followed; the back row
 // opens the report.
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show
+// which report it is"): the hidden row is plain only once its report is gone,
+// and only then do these rows carry no report line or type line; the rows
+// with the report words and the hidden row as a box row are drawn in the test
+// "own rows show the report words, and the hidden row under review is a box
+// row". The rows here are the gone shape the server still sends.
 test('own report rows: hidden is plain, kept and back open the report, removed opens the box', async () => {
   const env = load();
   const own = { report_line: '', category: '', severity: '', severity_level: '', trust: '', unread: false };
@@ -581,7 +587,7 @@ test('own report rows: hidden is plain, kept and back open the report, removed o
       row({ ...own, id: 15, kind: 'own_restored', report_id: 42, event: 'Your report is back.' }),
       row({ ...own, id: 14, kind: 'own_removed', report_id: undefined, review_report_id: 44, event: 'Your report was removed after review.' }),
       row({ ...own, id: 13, kind: 'own_kept', report_id: 41, event: 'Your report is showing again. Sorry for the wait.' }),
-      row({ ...own, id: 12, kind: 'own_review', report_id: undefined, event: "Your report is hidden while it's reviewed." }),
+      row({ ...own, id: 12, kind: 'own_review', report_id: undefined, event: "Your report is hidden while it's reviewed, because people flagged it." }),
       row({ ...own, id: 11, kind: 'own_shown', report_id: 40, event: 'Your report passed the text check and is now showing.' }),
       row({ ...own, id: 10, kind: 'own_removed', report_id: undefined, link: 'policy', event: 'Your report was removed after review.' }),
       row({ ...own, id: 9, kind: 'own_removed', report_id: undefined, review_report_id: 45, available: false, event: 'Your report was removed after review.' }),

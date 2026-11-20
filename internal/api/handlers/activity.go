@@ -203,12 +203,17 @@ type activityUpdateRow struct {
 	Label string
 	// OwnPlain marks the plain row that says the reader's own report is hidden
 	// for review. Unlike the other plain rows it carries the new mark while
-	// unread, as the bell does (quick 261117-vvb review, 2026-11-18).
+	// unread, as the bell does (quick 261117-vvb review, 2026-11-18). Amended
+	// 2026-11-20 (quick 261120-w7m): that row is a box button or a link while
+	// its report exists, so the flag only draws as a plain row once the report
+	// is gone.
 	OwnPlain bool
 	// ReviewReportID is set only on the removed and stays removed rows while
 	// the reader's report is still removed (quick 261118-rz6): the row is a
 	// button that opens the reader's box for that report, and carries the new
-	// mark while unread like a link row. Zero on every other row.
+	// mark while unread like a link row. Zero on every other row. Amended
+	// 2026-11-20 (quick 261120-w7m): the hidden while reviewed row carries it
+	// too, while the report is under review or removed.
 	ReviewReportID int64
 }
 
