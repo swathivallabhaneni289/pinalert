@@ -549,11 +549,74 @@ button.urow__link {
   appearance: none;
 }
 
-/* The box is the Log out box of auth.css. Its Why line and its one state line
-   are body text; the note box is the flag note's field. */
+/* Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+   "maybe we should make the box bigger and instead of close maybe we should
+   have a symbol"): the box takes the Settings window look of window.css. It
+   stays the native dialog of the Log out box (auth.css .logout-confirm), which
+   keeps the page lock, the dimmed backdrop and the inert page; only its size
+   and inside change here. On the phone it fills the screen on the page colour;
+   on the laptop it is centred, min(480px, 92%) wide, at most 92% tall, with
+   the window radius and shadow. The head with the title and the X stays in
+   view and the body scrolls under it. Percentages, not vh units, measure the
+   top layer against the screen, so the iPhone toolbar never covers the box
+   (auth.css). Display is set only while it is open, so a shut box stays
+   hidden. */
+.logout-confirm.review-ask {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.logout-confirm.review-ask[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The window body scrolls inside the box, so a long report never pushes the
+   X out of view. Its parts are spaced by the gap alone (they carry no
+   margins), so a hidden part leaves no space behind. */
+.review-ask__body {
+  min-height: 0;
+  gap: var(--space-md);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Ask for review is the one button, right under the note: full width on the
+   phone and its own width on the laptop (window.css .app-window__actions).
+   With the button hidden the row takes no space. */
+.review-ask__actions {
+  margin-top: 0;
+}
+
+.review-ask__actions:has(> .btn[hidden]) {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /* fit-content, as the browser's own dialog uses: with inset 0, auto would
+     stretch a short box to the full 92%. */
+  .logout-confirm.review-ask {
+    width: min(480px, 92%);
+    height: fit-content;
+    max-height: 92%;
+    margin: auto;
+    border-radius: 12px;
+    box-shadow: var(--shadow-window);
+  }
+}
+
+/* The Why line and the one state line are body text; the note box is the
+   flag note's field. */
 .review-ask__why,
 .review-ask__state {
-  margin: 0 0 var(--space-md);
+  margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -574,15 +637,13 @@ button.urow__link {
    1): the words in body text, then the type line and the posted line in the
    muted label size. A long word breaks inside the block, so nothing scrolls
    sideways; the box itself already scrolls inside the screen (auth.css,
-   max-height and overflow-y). */
-.logout-confirm__title:has(+ .review-ask__report:not([hidden])) {
-  margin-bottom: var(--space-sm);
-}
-
+   max-height and overflow-y). Amended 2026-11-20 (quick 261120-b4k): the
+   title sits in the window head now and the body scrolls, so the report is
+   the first part of the body and the title's gap rule is gone. */
 .review-ask__report:not([hidden]) {
   display: grid;
   gap: var(--space-xs);
-  margin: 0 0 var(--space-md);
+  margin: 0;
   padding: var(--space-sm) var(--space-12);
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -611,7 +672,7 @@ button.urow__link {
 .review-ask__note:not([hidden]) {
   display: grid;
   gap: var(--space-xs);
-  margin: 0 0 var(--space-lg);
+  margin: 0;
 }
 
 .review-ask__note label {
@@ -638,26 +699,17 @@ button.urow__link {
   resize: vertical;
 }
 
+/* Three classes outrank auth.css's .logout-confirm .inline-error rule; the
+   body's gap spaces the line (quick 261120-b4k). */
 .review-ask .inline-error:not([hidden]) {
-  margin: 0 0 var(--space-md);
+  margin: 0;
 }
 
-/* Quick 261118-uoe (owner 2026-11-18, labels "not just clumped up together"):
-   side by side, Close and Ask for review need 258px on one line each and the
-   box's button row has 238px at 320 wide, so in equal halves Ask for review
-   wrapped onto two lines at every width. In this box only, the two buttons
-   stack full width at every width, the action on top, with the Log out box's
-   own gap between them. The Log out, Delete and other boxes keep their row.
-   Ask for review comes first in the markup too, so Tab reaches the top button
-   first (keyboard order matches what is seen). */
-.review-ask .logout-confirm__actions:not([hidden]) {
-  flex-direction: column;
-  flex-wrap: nowrap;
-}
-
-.review-ask .logout-confirm__actions .btn {
-  flex: none;
-}
+/* Quick 261118-uoe stacked Close and Ask for review full width in this box.
+   Amended 2026-11-20 (quick 261120-b4k): Close is gone, the X closes the box,
+   and Ask for review sits alone in the window's action row above, so the
+   stack rules are gone too. The Log out, Delete and other boxes keep their
+   row of equal buttons (auth.css). */
 
 /* ---- Forced colours ------------------------------------------------------ */
 
@@ -666,6 +718,12 @@ button.urow__link {
 @media (forced-colors: active) {
   .bell-row--new {
     border-inline-start: 4px solid CanvasText;
+  }
+
+  /* The author's box loses its shadow, so it keeps an edge, as the Settings
+     window panel does (window.css). */
+  .logout-confirm.review-ask {
+    border: 1px solid CanvasText;
   }
 
   .urow--new .urow__dot {

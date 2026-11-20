@@ -24,13 +24,26 @@
   hidden from others, with Close only. It used to never show the report's
   words.
 
+  Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+  "maybe we should make the box bigger and instead of close maybe we should
+  have a symbol"): the box takes the Settings window look of window.css. It is
+  still this native dialog opened with showModal, so the page lock, the inert
+  page and the focus stay as they were. Inside: the window head with the title
+  on the left and the X (app-window__close, named Close) on the right, then the
+  window body. The Close button is gone; the X closes the box and does what
+  Close did. On the phone the box fills the screen; on the laptop it is
+  centred, 480 wide at most. Ask for review is the one button, under the note.
+
   Every page that loads updates.js includes it as a direct child of the body,
   never inside the bell dropdown, so no scrolling or clipped parent can cut it
   off on iPhone Safari.
 */}}
   <dialog id="review-ask-box" class="logout-confirm review-ask" aria-labelledby="review-ask-title">
-    <div class="logout-confirm__body">
-      <h2 class="logout-confirm__title" data-removed="Removed" data-review="Under review" id="review-ask-title" tabindex="-1">Removed</h2>
+    <div class="app-window__head">
+      <h2 class="app-window__title" data-removed="Removed" data-review="Under review" id="review-ask-title" tabindex="-1">Removed</h2>
+      <button type="button" class="app-window__close" id="review-ask-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+    </div>
+    <div class="app-window__body review-ask__body">
       <div class="review-ask__report" id="review-ask-report" hidden>
         <p class="review-ask__text" id="review-ask-text"></p>
         <p class="review-ask__what" id="review-ask-what"></p>
@@ -45,9 +58,8 @@
       <p class="review-ask__state" id="review-ask-asked" tabindex="-1" hidden>Asked.</p>
       <p class="review-ask__state" id="review-ask-none" tabindex="-1" hidden>No asks left.</p>
       <p class="inline-error" id="review-ask-error" role="alert" data-failed="Couldn't send. Try again." hidden></p>
-      <div class="logout-confirm__actions">
+      <div class="app-window__actions review-ask__actions">
         <button type="button" class="btn btn--primary" id="review-ask-send" hidden>Ask for review</button>
-        <button type="button" class="btn" id="review-ask-close">Close</button>
       </div>
     </div>
   </dialog>
