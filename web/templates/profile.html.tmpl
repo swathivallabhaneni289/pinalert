@@ -127,6 +127,7 @@
             <a class="activity-retry" href="/profile?part=updates">Try again</a>
           </div>
           {{else if and (eq .Key "updates") .Updates}}
+          {{/* Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show which report it is"): the rows about the reader's own report now carry the report line and the type line the server fills, drawn by the same parts as every row, and the hidden while reviewed row is a box button (data-review-ask) while the report is under review or removed. The hidden New. text is left for a plain own row, which is now only one whose report is gone. */}}
           <ul class="urow-list" id="updates-rows">
             {{range .Updates}}
             <li class="urow{{if and .Unread (or .Href .OwnPlain .ReviewReportID)}} urow--new{{end}}{{if not (or .Href .ReviewReportID)}} urow--plain{{end}}{{if .IsMore}} urow--more{{end}}" data-update-id="{{.ID}}"{{if .Unread}} data-unread="true"{{end}}>

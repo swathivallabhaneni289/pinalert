@@ -155,3 +155,56 @@ func TestReviewAskNoDashes(t *testing.T) {
 		}
 	}
 }
+
+// TestReviewAskBoxShowsTheReport pins quick 261120-w7m (owner on the Phase 4
+// flag check, 2026-11-20: "show which report it is" and "that report should be
+// opened up when you click the notification"): under the title the box holds
+// the report block, then the Under review line; the title carries both of its
+// words; updates.js draws the in_review state, sets every report value as text
+// and the CSS breaks a long word inside the block.
+func TestReviewAskBoxShowsTheReport(t *testing.T) {
+	box := p421ReadTemplate(t, "review_ask_box.html.tmpl")
+	p421InOrder(t, "the box", box,
+		`data-removed="Removed" data-review="Under review" id="review-ask-title" tabindex="-1">Removed</h2>`,
+		`<div class="review-ask__report" id="review-ask-report" hidden>`,
+		`<p class="review-ask__text" id="review-ask-text"></p>`,
+		`<p class="review-ask__what" id="review-ask-what"></p>`,
+		`<p class="review-ask__posted" id="review-ask-posted"></p>`,
+		`id="review-ask-in-review" hidden>Hidden from others while a moderator reviews it.</p>`,
+		`id="review-ask-why" hidden></p>`,
+		`id="review-ask-close">Close</button>`)
+	code := stripJSComments(p421ReadStatic(t, "js/updates.js"))
+	for _, want := range []string{
+		"'in_review'", "'data-review'", "'data-removed'", "ask.reportText.textContent = words",
+		"ask.reportWhat.textContent = what", "ask.reportPosted.textContent = posted", "ask.inReview.hidden = !inReview",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("updates.js lacks %q", want)
+		}
+	}
+	css := p421ReadStatic(t, "css/updates.css")
+	for _, want := range []string{".review-ask__report:not([hidden]) {", "overflow-wrap: anywhere;", ".logout-confirm__title:has(+ .review-ask__report:not([hidden])) {"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("updates.css lacks %q", want)
+		}
+	}
+	copyGo := rzReadRepo(t, "../internal/service/updatescopy.go")
+	if !strings.Contains(copyGo, `OwnReviewLine  = "Your report is hidden while it's reviewed, because people flagged it."`) {
+		t.Error("updatescopy.go lacks the new hidden line")
+	}
+	for _, path := range []string{
+		"templates/review_ask_box.html.tmpl", "static/js/updates.js", "static/css/updates.css",
+		"static/js/ended-cards.js", "updates_test.mjs", "ended_nearby_test.mjs",
+		"../internal/service/updatesservice.go", "../internal/service/updatesown_test.go",
+		"../internal/api/handlers/review_hide_e2e_test.go", "../internal/api/handlers/activity.go",
+		"../internal/api/handlers/updates.go",
+	} {
+		text := rzReadRepo(t, path)
+		// The en dash and the em dash, written as escapes.
+		for _, dash := range []string{"–", "—"} {
+			if strings.Contains(text, dash) {
+				t.Errorf("%s holds the dash %q", path, dash)
+			}
+		}
+	}
+}

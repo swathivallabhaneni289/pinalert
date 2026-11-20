@@ -11,8 +11,18 @@
   box, at most 200 characters with no placeholder, Close and Ask for review.
   Asked and waiting: Asked. and Close. Three asks used: No asks left. and Close.
   After an ask, focus moves to the state line shown, so it is read out.
-  It never shows the report's words, flag counts, who flagged, places or the
-  moderator.
+  It never shows flag counts, who flagged, places or the moderator.
+
+  Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show
+  which report it is" and "that report should be opened up when you click the
+  notification"): under the title the box shows the author's own report, its
+  words, then "{Category} · {Severity} · {Area}" (the area only when the server
+  sent one), then the server's posted line, all set as text by updates.js. It
+  also opens from the row "Your report is hidden while it's reviewed, because
+  people flagged it." while the report is under review: the title reads Under
+  review (the data-review words), and the one line under the report says it is
+  hidden from others, with Close only. It used to never show the report's
+  words.
 
   Every page that loads updates.js includes it as a direct child of the body,
   never inside the bell dropdown, so no scrolling or clipped parent can cut it
@@ -20,7 +30,13 @@
 */}}
   <dialog id="review-ask-box" class="logout-confirm review-ask" aria-labelledby="review-ask-title">
     <div class="logout-confirm__body">
-      <h2 class="logout-confirm__title" id="review-ask-title" tabindex="-1">Removed</h2>
+      <h2 class="logout-confirm__title" data-removed="Removed" data-review="Under review" id="review-ask-title" tabindex="-1">Removed</h2>
+      <div class="review-ask__report" id="review-ask-report" hidden>
+        <p class="review-ask__text" id="review-ask-text"></p>
+        <p class="review-ask__what" id="review-ask-what"></p>
+        <p class="review-ask__posted" id="review-ask-posted"></p>
+      </div>
+      <p class="review-ask__state" id="review-ask-in-review" hidden>Hidden from others while a moderator reviews it.</p>
       <p class="review-ask__why" id="review-ask-why" hidden></p>
       <div class="review-ask__note" id="review-ask-form" hidden>
         <label for="review-ask-note">Note (optional)</label>
