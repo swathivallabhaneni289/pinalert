@@ -397,7 +397,11 @@ test('an answer of two resolved and three expired reports draws the groups, newe
   assert.equal(cell(m, faded, 'activity-chip').textContent, 'Expired');
   assert.equal(cell(m, faded, 'activity-card__happened').textContent, 'Expired unconfirmed');
   // Amended 2026-10-22 by plan 04-30 (owner): Expired in place of Faded.
-  assert.match(cell(m, faded, 'activity-card__when').textContent, /^Expired .*, after 6 hrs$/);
+  // Amended 2026-11-20 (owner on the Phase 4 flag check: "that after situation
+  // is really confusing and doesn't make sense"): no ", after 6 hrs" any more,
+  // though the server still sends lifetime_text.
+  assert.match(cell(m, faded, 'activity-card__when').textContent, /^Expired \S.* ago$|^Expired just now$/);
+  assert.equal(cell(m, faded, 'activity-card__when').textContent.includes('after'), false);
   assert.equal(cell(m, faded, 'activity-card__distance').textContent, '14 km');
   assert.ok(faded.classList.contains('vis-expired'));
 

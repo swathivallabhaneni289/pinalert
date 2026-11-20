@@ -104,9 +104,13 @@ func TestPastCardWords(t *testing.T) {
 	p13MustContain(t, "whenWords", when,
 		// Amended 2026-10-22 by plan 04-30 (owner): "Expired {when}" in place
 		// of "Faded {when}" (03.1-UAT gap).
-		"Pinalert.relativeTime(history.at)", "'Expired '", "history.lifetime_text",
+		"Pinalert.relativeTime(history.at)", "'Expired '",
 		"history.state === 'resolved'", "'Resolved '")
-	p13MustNotContain(t, "whenWords", when, "innerHTML", "Math.", "parseInt(")
+	// Amended 2026-11-20 (owner on the Phase 4 flag check: "that after
+	// situation is really confusing and doesn't make sense"): the When cell of
+	// an expired row reads "Expired {when}" with no lifetime phrase, so it
+	// reads no history.lifetime_text any more.
+	p13MustNotContain(t, "whenWords", when, "innerHTML", "Math.", "parseInt(", "lifetime_text")
 
 	happened := jsFunctionBody(t, ended, "happenedWords(report)")
 	p13MustContain(t, "happenedWords", happened,

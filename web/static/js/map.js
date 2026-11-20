@@ -1033,9 +1033,15 @@ window.PinalertMap = (function () {
   // sentence (C44, C45), or the empty string for a report that is not
   // finished. A Resolved report reads the server's closed words and the time
   // ("Resolved by the poster, 2 days ago."); an Expired one reads "Expired 3
-  // days ago, after 8 hrs.". The words are the server's own (closed_text and
-  // lifetime_text); the browser only joins them to the relative time of the
-  // server's history time, and compares no date.
+  // days ago.". The closed words are the server's own (closed_text); the
+  // browser only joins them to the relative time of the server's history
+  // time, and compares no date.
+  //
+  // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check:
+  // "that after situation is really confusing and doesn't make sense"): the
+  // expired line no longer ends with the lifetime (", after 8 hrs"). The
+  // server still sends history.lifetime_text (no API change); the page no
+  // longer shows it.
   function closedLineText(report) {
     var history = report && report.history;
     if (!history || typeof history.at !== 'string') {
@@ -1047,8 +1053,7 @@ window.PinalertMap = (function () {
       return who + ', ' + when + '.';
     }
     if (history.state === 'expired') {
-      var lifetime = typeof history.lifetime_text === 'string' && history.lifetime_text !== '' ? ', ' + history.lifetime_text : '';
-      return 'Expired ' + when + lifetime + '.';
+      return 'Expired ' + when + '.';
     }
     return '';
   }
