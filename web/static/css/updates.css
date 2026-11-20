@@ -105,11 +105,13 @@
    notifications the main text telling the issue should be in bold"): the
    event line is semibold on every row, read or not, with 8px under it before
    the report's own lines. Unread rows keep their left edge as the new mark. */
+/* Amended again 2026-11-20 (owner: "the bold text maybe should be big"): one
+   step up the type scale, 16px over the row's 14px lines. */
 .bell-row__event {
   margin-bottom: var(--space-xs);
   color: var(--color-text);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -117,6 +119,8 @@
 .bell-row--more .bell-row__event {
   margin-bottom: 0;
   color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
   font-weight: var(--font-weight-regular);
 }
 
@@ -287,17 +291,21 @@
 /* Amended 2026-11-20 (owner on the Phase 4 flag check, as .bell-row__event):
    semibold on every row, read or not, with 8px under it. Unread rows keep the
    red dot as the new mark. */
+/* Amended again 2026-11-20 (owner: "the bold text maybe should be big"): one
+   step up the type scale, 18px over the row's 16px report line. */
 .urow__event {
   margin-bottom: var(--space-xs);
   color: var(--color-text);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
   font-weight: var(--font-weight-semibold);
 }
 
 .urow--more .urow__event {
   margin-bottom: 0;
   color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-regular);
 }
 
