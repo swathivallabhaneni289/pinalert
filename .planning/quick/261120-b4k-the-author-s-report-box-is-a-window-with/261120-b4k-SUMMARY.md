@@ -66,8 +66,11 @@ WebKit at 390x844 (touch) and 1280x800, light and dark, from the bell and from t
   24px on the laptop) as the Settings Muted reports window measured on the same build.
 - Focus opens on the title with no ring on it or on the X. The X closes the box and focus goes to
   the bell (bell row) or back to the Updates row; Escape does the same.
-- Nothing scrolls sideways; the page behind is locked (html overflow hidden while open, back to
-  visible after) and did not move.
+- Nothing scrolls sideways. The page behind is locked: html overflow is hidden while the box is
+  open and back to visible after, at every size. On the laptop a mouse wheel over the box left
+  the page's scroll position unchanged; on the phone only the overflow lock was measured.
+- Not checked: a real iPhone in Safari (the task forbade the simulator). That is left for the
+  owner's look; Playwright WebKit has passed layouts before that iPhone Safari showed broken.
 - Removed: Why: False, the note, Ask for review full width on the phone (358 of 358) and its own
   width on the laptop (158). Ask for review with a note shows Asked., focus moves to it, the
   action row hides, only the X is left.
@@ -83,9 +86,9 @@ Screenshots (scratchpad only, never in the repo), in
 
 ## Deviations
 
-- The plan's laptop size reads as height auto; with the dialog's inset 0 that stretched a short
-  box to the full 92%, seen on the first live run. It is `height: fit-content` (what the browser's
-  own dialog uses), found and fixed before the commit.
+- Implementation note, not a change of plan: window.css's laptop panel uses `height: auto`, which
+  on a dialog with inset 0 stretched a short box to the full 92% on the first live run. The box
+  uses `height: fit-content` (what the browser's own dialog uses), fixed before the commit.
 - The box keeps the `logout-confirm` class (not a new dialog class) so the page lock
   (`html:has(.logout-confirm[open])`) and the backdrop of auth.css still hold it; updates.css
   cannot carry the backdrop colour itself (its house rules forbid `rgb(`). So the laptop backdrop
