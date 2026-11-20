@@ -356,13 +356,19 @@ type UpdateItem struct {
 	// the reader's own report while that report is still removed (quick
 	// 261118-rz6, which replaced vvb's Policy link): the row opens the author's
 	// box for that report, never the report itself, so it is kept apart from
-	// ReportID, which a row opens.
+	// ReportID, which a row opens. Amended 2026-11-20 (quick 261120-w7m): the
+	// hidden while reviewed row (own_review) sets it too, while the report is
+	// under review or removed.
 	ReviewReportID *int64
 	// Area is the report's stored coarse area name cut by AreaWords (quick
 	// 261119-sps, owner 2026-11-19). It is empty whenever the row hides the
 	// report's own words (an unavailable report, a finished Rescue report, the
 	// rolled up row), on a row not about one report, and while no name is
 	// stored. The reader's own report rows carry it like any other row.
+	// Amended 2026-11-20 (quick 261120-w7m): a row about the reader's own
+	// report carries it, with the report line, category and severity, in
+	// every moderation state when the reader is the author (not for a
+	// finished Rescue report, and not once the report is gone).
 	Area string
 }
 
@@ -533,6 +539,16 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		// removed since); the hidden row opens nothing; the removed and stays
 		// removed rows open the author's box while the report is still
 		// removed, and nothing once it was restored.
+		//
+		// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag
+		// check: "show which report it is" and "that report should be opened
+		// up when you click the notification"): while the report exists and
+		// the reader is its author, the row also carries the report's first
+		// line, category, severity and area, whatever its moderation state,
+		// because the reader wrote it. A finished Rescue report still shows
+		// no line and no area, and a gone report reads as the one line. The
+		// hidden row (own_review) now opens the author's box while the report
+		// is under review or removed, and the report once it is not withheld.
 		if kind.IsOwnReport() {
 			item.Available = true
 			item.Event = OwnReportLine(kind)
@@ -541,15 +557,48 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 				if !unavailable {
 					item.ReportID = row.ReportID
 				}
+			case UpdateOwnReview:
+				switch {
+				case ok && (meta.Moderation == ModerationReview || meta.Moderation == ModerationRemoved):
+					item.ReviewReportID = row.ReportID
+				case ok && !unavailable:
+					item.ReportID = row.ReportID
+				}
 			case UpdateOwnRemoved, UpdateOwnStaysRemoved:
 				if ok && meta.Moderation == ModerationRemoved {
 					item.ReviewReportID = row.ReportID
 				}
 			}
-			// Quick 261119-sps: the area only while the report is not withheld
-			// or gone. item.Available is true on these rows whatever the
-			// state, so it cannot be the test.
-			if ok && !unavailable {
+			author := ok && reporterByReport[rep.ID] != nil && *reporterByReport[rep.ID] == accountID
+			switch {
+			case author:
+				// The Rescue rule reads the report as it would be without its
+				// moderation state: a withheld report has no feed view, but an
+				// expired or resolved Rescue report keeps its words and area
+				// to itself here too.
+				ownRescue := finishedRescue
+				if unavailable && meta.Category == CategoryRescueNeeded {
+					under := meta
+					under.Moderation = ModerationClear
+					uvis, _ := Resolve(under, tally, now)
+					uview := ViewOf(uvis, rep.ExpiresAt, now)
+					ownRescue = uview == FeedViewResolved || uview == FeedViewPast
+				}
+				item.Category = meta.Category
+				item.Severity = meta.Severity
+				item.ReportLine = ReportFirstLine(Report{
+					ID:          rep.ID,
+					Category:    meta.Category,
+					Severity:    meta.Severity,
+					Description: rep.Description,
+					CreatedAt:   rep.CreatedAt,
+					ExpiresAt:   rep.ExpiresAt,
+				}, ownRescue)
+				item.Area = areaOf(rep, ownRescue)
+			case ok && !unavailable:
+				// Quick 261119-sps: the area only while the report is not
+				// withheld or gone. item.Available is true on these rows
+				// whatever the state, so it cannot be the test.
 				item.Area = areaOf(rep, finishedRescue)
 			}
 			page.Items = append(page.Items, item)

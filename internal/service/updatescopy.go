@@ -59,13 +59,22 @@ func EventLine(k UpdateKind) string {
 	}
 }
 
-// The lines of the four rows about the reader's own report (quick 261117-vvb,
-// owner 2026-11-17). Each row is this one line and its time: it never shows
-// the report's words, category or trust, and never reads as no longer
-// available.
+// The lines of the rows about the reader's own report (quick 261117-vvb,
+// owner 2026-11-17). Each row is this line and its time, never a trust line,
+// and never reads as no longer available.
+//
+// Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show
+// which report it is, because they're gonna be multiple reports"): while the
+// report still exists and the reader is its author, the row also carries the
+// report's first line, category, severity and area, whatever its moderation
+// state (the list builder fills them; a finished Rescue report still shows no
+// line and no area). A report that is gone reads as this one line only.
+//
+// OwnReviewLine is written only by the flag hide (internal/service/flag.go,
+// three places flagged the report), so it says why: people flagged it.
 const (
 	OwnShownLine   = "Your report passed the text check and is now showing."
-	OwnReviewLine  = "Your report is hidden while it's reviewed."
+	OwnReviewLine  = "Your report is hidden while it's reviewed, because people flagged it."
 	OwnKeptLine    = "Your report is showing again. Sorry for the wait."
 	OwnRemovedLine = "Your report was removed after review."
 	// The two rows of quick 261118-rz6 (owner 2026-11-18).

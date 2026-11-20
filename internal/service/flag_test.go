@@ -96,13 +96,16 @@ func TestServerCopyFlag(t *testing.T) {
 // TestServerCopyReviewHide pins the words of quick 261117-vvb: the four bell
 // rows about the reader's own report, as the owner agreed them on 2026-11-17,
 // and the flag route's position refusal.
+//
+// Amended 2026-11-20 (owner on the Phase 4 flag check: "happened because
+// someone reported it"): the hidden row says why, because people flagged it.
 func TestServerCopyReviewHide(t *testing.T) {
 	lines := []struct {
 		kind service.UpdateKind
 		want string
 	}{
 		{service.UpdateOwnShown, "Your report passed the text check and is now showing."},
-		{service.UpdateOwnReview, "Your report is hidden while it's reviewed."},
+		{service.UpdateOwnReview, "Your report is hidden while it's reviewed, because people flagged it."},
 		{service.UpdateOwnKept, "Your report is showing again. Sorry for the wait."},
 		{service.UpdateOwnRemoved, "Your report was removed after review."},
 	}

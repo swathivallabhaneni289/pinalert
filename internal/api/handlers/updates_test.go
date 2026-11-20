@@ -126,6 +126,19 @@ func TestUpdateRowLabel(t *testing.T) {
 			},
 			want: "Your report is shown. 1 hour ago",
 		},
+		// Added 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check):
+		// the author's own row reads its line, the report line, then the type
+		// sentence with the area, then the time.
+		{
+			name: "the author's own row names the report",
+			item: service.UpdateItem{
+				Kind: service.UpdateOwnReview, ReviewReportID: &id, Available: true, Unread: true,
+				CreatedAt: ago(5 * time.Minute), Event: service.OwnReviewLine,
+				ReportLine: "Water over the bridge", Category: service.CategoryFlood, Severity: service.SeverityLow,
+				Area: "Benz Circle",
+			},
+			want: "New. Your report is hidden while it's reviewed, because people flagged it. Water over the bridge. Flood, Low, Benz Circle. 5 minutes ago",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

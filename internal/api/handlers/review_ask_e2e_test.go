@@ -5,7 +5,9 @@
 // moderator sees the ask with the note under Review asks and answers Keep
 // removed or Restore, the author's bell says so, a restored report is on
 // Nearby again and three places cannot hide it, and the note is in no public
-// answer.
+// answer. Amended 2026-11-20 (quick 261120-w7m): the box also answers the
+// author of a report under review (in_review), and every answer carries the
+// author's own report.
 package handlers_test
 
 import (
@@ -21,10 +23,16 @@ import (
 	"pinalert/internal/service"
 )
 
-// rzBox is the author's box answer.
+// rzBox is the author's box answer. Amended 2026-11-20 (quick 261120-w7m): it
+// carries the author's own report too.
 type rzBox struct {
-	Why   string `json:"why"`
-	State string `json:"state"`
+	Why      string `json:"why"`
+	State    string `json:"state"`
+	Text     string `json:"text"`
+	Category string `json:"category"`
+	Severity string `json:"severity"`
+	Area     string `json:"area"`
+	Posted   string `json:"posted"`
 }
 
 func rzBoxURL(baseURL string, id int64) string {
@@ -143,16 +151,36 @@ func TestReviewAskFlow(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("GET box: %d %s", status, boxRaw)
 		}
-		if box := rzDecodeBox(t, boxRaw); box.Why != "Why: False" || box.State != "can_ask" {
+		// Amended 2026-11-20 (owner on the Phase 4 flag check: "show which
+		// report it is"): the box carries the author's own report, its whole
+		// text, type and posting time, where it used to carry no report words.
+		box := rzDecodeBox(t, boxRaw)
+		if box.Why != "Why: False" || box.State != "can_ask" {
 			t.Errorf("box = %+v, want Why: False and can_ask", box)
 		}
-		for _, banned := range []string{descRemoved, "flag", "moderator", "spam"} {
+		if box.Text != descRemoved || box.Category != "Flood" || box.Severity != "Low" || box.Area != "" || !strings.HasPrefix(box.Posted, "Posted ") {
+			t.Errorf("box report = %+v, want the author's own report with no area", box)
+		}
+		if row.ReportLine != descRemoved {
+			t.Errorf("own_removed row report line %q, want %q", row.ReportLine, descRemoved)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE reports SET area_name = 'Benz Circle' WHERE id = $1`, removed); err != nil {
+			t.Fatalf("naming the area: %v", err)
+		}
+		if _, again := rzGet(t, author, srv.URL, removed); rzDecodeBox(t, again).Area != "Benz Circle" {
+			t.Errorf("the box with a stored area: %s, want area Benz Circle", again)
+		}
+		for _, banned := range []string{"flag", "moderator", "spam"} {
 			if strings.Contains(strings.ToLower(string(boxRaw)), strings.ToLower(banned)) {
 				t.Errorf("the box carries %q: %s", banned, boxRaw)
 			}
 		}
 	})
 
+	// Amended 2026-11-20 (owner on the Phase 4 flag check: "that report should
+	// be opened up when you click the notification"): GET on the author's own
+	// report under review answers in_review with the report; a stranger and
+	// the moderator still get 404 for it, and POST on it is still 404.
 	t.Run("a stranger, a shown, a held and a hidden report all answer 404", func(t *testing.T) {
 		cases := []struct {
 			name   string
@@ -163,7 +191,8 @@ func TestReviewAskFlow(t *testing.T) {
 			{"the moderator", moderator, removed},
 			{"a shown report", author, shown},
 			{"a held report", author, held},
-			{"a report under review", author, review},
+			{"a stranger on a report under review", stranger, review},
+			{"the moderator on a report under review", moderator, review},
 			{"no report", author, 999999},
 		}
 		for _, c := range cases {
@@ -173,6 +202,17 @@ func TestReviewAskFlow(t *testing.T) {
 			if status, raw := rzAsk(t, c.client, srv.URL, c.id, `{}`); status != http.StatusNotFound {
 				t.Errorf("%s: POST %d %s, want 404", c.name, status, raw)
 			}
+		}
+		status, raw := rzGet(t, author, srv.URL, review)
+		if status != http.StatusOK {
+			t.Fatalf("the author's GET on a report under review: %d %s, want 200", status, raw)
+		}
+		if box := rzDecodeBox(t, raw); box.State != "in_review" || box.Why != "" || box.Text != "Road blocked by a fallen tree" ||
+			box.Category != "Flood" || box.Severity != "Low" || !strings.HasPrefix(box.Posted, "Posted ") {
+			t.Errorf("the in_review box = %+v", box)
+		}
+		if status, raw := rzAsk(t, author, srv.URL, review, `{}`); status != http.StatusNotFound {
+			t.Errorf("the author's POST on a report under review: %d %s, want 404", status, raw)
 		}
 		anon := &http.Client{}
 		resp, err := anon.Get(rzBoxURL(srv.URL, removed))

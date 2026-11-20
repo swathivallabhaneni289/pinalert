@@ -48,7 +48,9 @@ type UpdateWire struct {
 	// was removed or stays removed, while it is still removed: the row opens
 	// the reader's box for that report (why it was removed and Ask for
 	// review, GET /reports/{id}/review-ask), never the report itself. Absent on
-	// every other row.
+	// every other row. Amended 2026-11-20 (quick 261120-w7m): the row that
+	// says the reader's own report is hidden while it is reviewed carries it
+	// too, while the report is under review or removed.
 	ReviewReportID *int64 `json:"review_report_id,omitempty" example:"17"`
 	// Available is false when the report was held, removed or has gone since the
 	// update was made.

@@ -232,9 +232,13 @@ func updateSeverityClass(s service.Severity) string {
 // · {Category}" for an event row, and the row's own line for the Reliable note,
 // the follow note (Phase 9, D-09: its line already names the person and the
 // category), an unavailable report and the rolled up row (UI-SPEC B2).
+//
+// Amended 2026-11-20 (quick 261120-w7m): a row about the reader's own report
+// now carries a category, but its line is a whole sentence, so the summary
+// stays that one line as before.
 func updatesHubSummary(item service.UpdateItem) string {
 	switch {
-	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "":
+	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "", item.Kind.IsOwnReport():
 		return item.Event
 	default:
 		return item.Event + " · " + updateCategoryWord(item.Category)
@@ -282,6 +286,10 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 			// reader's box while it is still removed, like the bell's rows. The
 			// other rows about the reader's own report link only through
 			// ReportID above, so the hidden row stays a plain row.
+			// Amended 2026-11-20 (quick 261120-w7m): the hidden row opens the
+			// box too while the report is under review or removed, and links
+			// to the report once it is showing; it is plain only once the
+			// report is gone. OwnPlain then only matters on that plain row.
 			if item.ReviewReportID != nil {
 				row.ReviewReportID = *item.ReviewReportID
 			}

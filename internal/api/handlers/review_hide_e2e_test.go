@@ -3,7 +3,9 @@
 // one, flags from three places hide a report for everyone, the author's bell
 // and full updates list say so in plain rows, a moderator's Keep brings it back
 // for good, a Remove points the author to the Policy, and the place cell is in
-// no answer.
+// no answer. Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag
+// check): the author's rows carry the report's first line and type, and the
+// hidden row opens the author's box (in_review) while the report is reviewed.
 package handlers_test
 
 import (
@@ -177,22 +179,66 @@ func TestReviewHideFlow(t *testing.T) {
 		resp.Body.Close()
 	})
 
-	t.Run("the author's bell says it is hidden, in a plain row with no report words", func(t *testing.T) {
+	// Amended 2026-11-20 (owner on the Phase 4 flag check: "show which report
+	// it is" and "that report should be opened up when you click the
+	// notification"): the hidden row says why, carries the report's first line
+	// and type, and opens the author's box (review_report_id), where it used to
+	// be a plain row with no report words. The box answers the author with
+	// in_review and the report, and still answers everyone else 404.
+	t.Run("the author's bell says it is hidden, with the report, in a row that opens their box", func(t *testing.T) {
 		rows, raw := vvbBell(t, author, srv.URL)
 		row, ok := rows["own_review"]
 		if !ok {
 			t.Fatalf("no own_review row in the author's bell: %s", raw)
 		}
-		if row.Event != "Your report is hidden while it's reviewed." || !row.Available || row.ReportID != nil || row.Link != "" || row.ReviewReportID != nil {
-			t.Errorf("own_review row = %+v, want the hidden line, available, no report id and no link", row)
+		if row.Event != "Your report is hidden while it's reviewed, because people flagged it." || !row.Available || row.ReportID != nil || row.Link != "" ||
+			row.ReviewReportID == nil || *row.ReviewReportID != hidden {
+			t.Errorf("own_review row = %+v, want the hidden line, available, no report id, no link and review_report_id %d", row, hidden)
 		}
-		if row.ReportLine != "" || row.Category != "" || row.Trust != "" {
-			t.Errorf("own_review row shows report detail: %+v", row)
+		if row.ReportLine != descHidden || row.Category != "Flood" || row.Trust != "" {
+			t.Errorf("own_review row = %+v, want the report line %q, Flood and no trust line", row, descHidden)
 		}
-		for _, banned := range []string{service.UnavailableLine, descHidden} {
-			if strings.Contains(raw, banned) {
-				t.Errorf("the author's bell carries %q", banned)
+		if strings.Contains(raw, service.UnavailableLine) {
+			t.Errorf("the author's bell carries %q", service.UnavailableLine)
+		}
+		if _, readerBell := vvbBell(t, reader, srv.URL); strings.Contains(readerBell, descHidden) {
+			t.Errorf("another reader's bell carries the hidden report's words: %s", readerBell)
+		}
+
+		status, boxRaw := rzGet(t, author, srv.URL, hidden)
+		if status != http.StatusOK {
+			t.Fatalf("the author's GET box of the hidden report: %d %s", status, boxRaw)
+		}
+		box := rzDecodeBox(t, boxRaw)
+		if box.State != "in_review" || box.Why != "" || box.Text != descHidden || box.Category != "Flood" || box.Severity != "Low" ||
+			!strings.HasPrefix(box.Posted, "Posted ") {
+			t.Errorf("box = %+v, want in_review with the report and no Why", box)
+		}
+		for _, banned := range []string{"flag", "moderator", "cell", "latitude"} {
+			if strings.Contains(strings.ToLower(string(boxRaw)), banned) {
+				t.Errorf("the in_review box carries %q: %s", banned, boxRaw)
 			}
+		}
+		for name, client := range map[string]*http.Client{"reader": reader, "moderator": moderator, "flagger": flaggers[0]} {
+			if status, raw := rzGet(t, client, srv.URL, hidden); status != http.StatusNotFound {
+				t.Errorf("%s: GET box of the hidden report %d %s, want 404", name, status, raw)
+			}
+		}
+		if status, raw := rzAsk(t, author, srv.URL, hidden, `{}`); status != http.StatusNotFound {
+			t.Errorf("the author's POST ask on a report under review: %d %s, want 404", status, raw)
+		}
+
+		page := getPageBody(t, author, srv.URL, "/profile?part=updates")
+		hiddenRow := vvbRowOf(t, page, "Your report is hidden while it&#39;s reviewed, because people flagged it.")
+		if !strings.Contains(hiddenRow, `<button type="button" class="urow__link urow__box" data-review-ask="`+strconv.FormatInt(hidden, 10)+`"`) ||
+			strings.Contains(hiddenRow, "href=") || !strings.Contains(hiddenRow, `urow--new`) {
+			t.Errorf("the hidden row is not a box button with the new mark: %s", hiddenRow)
+		}
+		if !strings.Contains(hiddenRow, `<span class="urow__line">`+descHidden+`</span>`) || !strings.Contains(hiddenRow, `Flood &middot; Low`) {
+			t.Errorf("the hidden row lacks the report line or the type line: %s", hiddenRow)
+		}
+		if strings.Contains(hiddenRow, `visually-hidden`) {
+			t.Errorf("the box row carries the plain row's hidden New.: %s", hiddenRow)
 		}
 	})
 
@@ -258,10 +304,24 @@ func TestReviewHideFlow(t *testing.T) {
 			row.ReviewReportID == nil || *row.ReviewReportID != removed {
 			t.Errorf("own_removed row = %+v, want the removed line, no link, no report id and review_report_id %d", row, removed)
 		}
-		for _, banned := range []string{service.UnavailableLine, descRemoved, descHidden} {
-			if strings.Contains(raw, banned) {
-				t.Errorf("the author's bell carries %q", banned)
-			}
+		// Amended 2026-11-20 (owner on the Phase 4 flag check: "show which
+		// report it is"): the author's removed row carries the report's first
+		// line and type; it used to carry no report words.
+		if row.ReportLine != descRemoved || row.Category != "Flood" || row.Trust != "" {
+			t.Errorf("own_removed row = %+v, want the report line %q and Flood", row, descRemoved)
+		}
+		if strings.Contains(raw, service.UnavailableLine) {
+			t.Errorf("the author's bell carries %q", service.UnavailableLine)
+		}
+		if _, readerBell := vvbBell(t, reader, srv.URL); strings.Contains(readerBell, descRemoved) {
+			t.Errorf("another reader's bell carries the removed report's words: %s", readerBell)
+		}
+		status, boxRaw := rzGet(t, author, srv.URL, removed)
+		if status != http.StatusOK {
+			t.Fatalf("GET box: %d %s", status, boxRaw)
+		}
+		if box := rzDecodeBox(t, boxRaw); box.State != "can_ask" || box.Text != descRemoved || box.Category != "Flood" || box.Severity != "Low" || !strings.HasPrefix(box.Posted, "Posted ") {
+			t.Errorf("box = %+v, want can_ask with the report", box)
 		}
 	})
 
@@ -270,17 +330,20 @@ func TestReviewHideFlow(t *testing.T) {
 		if strings.Contains(page, service.UnavailableLine) {
 			t.Errorf("the updates list says %q", service.UnavailableLine)
 		}
-		hiddenRow := vvbRowOf(t, page, "Your report is hidden while it&#39;s reviewed.")
-		if strings.Contains(hiddenRow, "href=") {
-			t.Errorf("the hidden row is a link: %s", hiddenRow)
+		// Amended 2026-11-20 (owner on the Phase 4 flag check: "that report
+		// should be opened up when you click the notification"): the report was
+		// kept, so the hidden row now opens it on Nearby, with its words. It
+		// used to stay a plain row; the plain row with the hidden New. is left
+		// for a report that is gone (service test TestOwnRowsOfAGoneReport).
+		hiddenRow := vvbRowOf(t, page, "Your report is hidden while it&#39;s reviewed, because people flagged it.")
+		if !strings.Contains(hiddenRow, `href="/?report=`+strconv.FormatInt(hidden, 10)+`"`) || strings.Contains(hiddenRow, "data-review-ask") {
+			t.Errorf("the hidden row of a kept report does not open the report: %s", hiddenRow)
 		}
-		// Review fix 2026-11-18: the unread hidden row carries the new mark and
-		// says New. to a screen reader, like the bell; other plain rows do not.
 		if !strings.Contains(hiddenRow, `data-unread="true"`) {
 			t.Fatalf("setup: the hidden row is not unread: %s", hiddenRow)
 		}
-		if !strings.Contains(hiddenRow, `<li class="urow urow--new urow--plain"`) || !strings.Contains(hiddenRow, `<span class="visually-hidden">New.</span>`) {
-			t.Errorf("the unread hidden row has no new mark: %s", hiddenRow)
+		if !strings.Contains(hiddenRow, `<li class="urow urow--new"`) || !strings.Contains(hiddenRow, descHidden) {
+			t.Errorf("the unread hidden row has no new mark or no report line: %s", hiddenRow)
 		}
 		keptRow := vvbRowOf(t, page, "Your report is showing again. Sorry for the wait.")
 		if !strings.Contains(keptRow, `href="/?report=`+strconv.FormatInt(hidden, 10)+`"`) {
@@ -292,6 +355,9 @@ func TestReviewHideFlow(t *testing.T) {
 		if !strings.Contains(removedRow, `<button type="button" class="urow__link urow__box" data-review-ask="`+strconv.FormatInt(removed, 10)+`"`) ||
 			strings.Contains(removedRow, "href=") || !strings.Contains(removedRow, `urow--new`) {
 			t.Errorf("the removed row is not a box button with the new mark: %s", removedRow)
+		}
+		if !strings.Contains(removedRow, `<span class="urow__line">`+descRemoved+`</span>`) || !strings.Contains(removedRow, `Flood &middot; Low`) {
+			t.Errorf("the removed row lacks the report line or the type line: %s", removedRow)
 		}
 		if strings.Contains(page, `href="/policy"`) {
 			t.Error("the updates list still links to the Policy")
