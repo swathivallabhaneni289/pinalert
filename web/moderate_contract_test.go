@@ -692,7 +692,9 @@ func p426RuleWithSelector(rules []cssRule, sel string) (cssRule, bool) {
 
 // TestModerateStylesheet (P4-A22, D-08): the page links moderate.css after
 // chrome.css, and the stylesheet keeps to tokens, the 640px phone frame, neutral
-// rows, the hidden guard and the two action tracks.
+// rows, the hidden guard and the two action tracks. Amended 2026-11-23 (owner on
+// the moderator screen: "Use the whole screen."): it also pins the full width
+// laptop bands and the card grid of the min-width 900px block.
 //
 // Honest limit of this test's claim: it reads declarations out of the source;
 // it cannot prove how the page looks at 320 and 360 px, which the human check
@@ -722,13 +724,20 @@ func TestModerateStylesheet(t *testing.T) {
 	p426WantNone(t, "moderate.css", css, "!important", "rgb(", "rgba(", "hsl(", "999px", "transition", "animation",
 		"--severity", "--color-severity")
 
-	const mediaMin, mediaForced = "@media (min-width: 360px)", "@media (forced-colors: active)"
+	// Amended 2026-11-23 (owner on the moderator screen: "I want each section to
+	// be divided and given a proper space. I don't want everything to be stacked
+	// in the middle of the page. Use the whole screen."): the laptop layout lives
+	// in its own min-width 900px block. It is read on purpose and pinned below,
+	// and it is left out of the phone base, so the phone pins keep reading the
+	// phone rules.
+	const mediaMin, mediaLaptop, mediaForced = "@media (min-width: 360px)", "@media (min-width: 900px)", "@media (forced-colors: active)"
 	minBlock := p426MediaBlock(css, mediaMin)
+	laptopBlock := p426MediaBlock(css, mediaLaptop)
 	forcedBlock := p426MediaBlock(css, mediaForced)
-	if minBlock == "" || forcedBlock == "" {
-		t.Fatal("moderate.css needs the 360px block and the forced colors block")
+	if minBlock == "" || laptopBlock == "" || forcedBlock == "" {
+		t.Fatal("moderate.css needs the 360px block, the 900px laptop block and the forced colors block")
 	}
-	outside := p426WithoutBlock(p426WithoutBlock(css, mediaMin), mediaForced)
+	outside := p426WithoutBlock(p426WithoutBlock(p426WithoutBlock(css, mediaMin), mediaLaptop), mediaForced)
 	rules := parseCSSRules(outside)
 
 	hex := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
@@ -760,7 +769,7 @@ func TestModerateStylesheet(t *testing.T) {
 			}
 		}
 	}
-	if system.MatchString(outside) || system.MatchString(minBlock) {
+	if system.MatchString(outside) || system.MatchString(minBlock) || system.MatchString(laptopBlock) {
 		t.Error("system colour keywords belong only inside the forced colors block")
 	}
 
@@ -790,11 +799,59 @@ func TestModerateStylesheet(t *testing.T) {
 			t.Errorf(".mod-page padding-bottom %q lacks %s", page["padding-bottom"], token)
 		}
 	}
-	want(".mod-section", "margin-top", "var(--space-xl)")
+	// Amended 2026-11-23 (owner on the moderator screen: "I want each section to
+	// be divided and given a proper space"): on the phone every section, and the
+	// Find a report band, starts with a hairline with --space-xl above and below.
+	want(".mod-section", "margin-top", "var(--space-xl)", "border-top", "1px solid var(--color-border)",
+		"padding", "var(--space-xl) var(--space-md) 0")
+	want(".mod-band", "margin-top", "var(--space-xl)", "border-top", "1px solid var(--color-border)")
 	need(".mod-section__line")
 	want(".mod-row", "background", "var(--color-bg)", "border", "1px solid var(--color-border)",
 		"border-radius", "8px", "padding", "var(--space-md)")
-	want(".mod-row:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-sm)")
+	// Amended 2026-11-23 (owner on the moderator screen: "i dont want anything
+	// stacked or placed anything too closely"): the parts of a card are
+	// --space-12 apart, up from --space-sm.
+	want(".mod-row:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-12)")
+
+	// Amended 2026-11-23 (owner on the moderator screen: "Use the whole
+	// screen."): the laptop block pins the full width page, the Settings bands
+	// (260px | 1fr, 40px apart, a hairline on top) and the card grid.
+	laptopRules := parseCSSRules(laptopBlock)
+	wantLaptop := func(sel string, pairs ...string) {
+		t.Helper()
+		r, ok := p426RuleWithSelector(laptopRules, sel)
+		if !ok {
+			t.Errorf("the 900px block has no rule for %q", sel)
+			return
+		}
+		d := declsOf(r.declBody)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			if d[pairs[i]] != pairs[i+1] {
+				t.Errorf("%s at 900px: %s = %q, want %q", sel, pairs[i], d[pairs[i]], pairs[i+1])
+			}
+		}
+	}
+	wantLaptop(".mod-page", "max-width", "none", "margin", "0")
+	for _, sel := range []string{".mod-section:not([hidden])", ".mod-band:not([hidden])"} {
+		wantLaptop(sel, "display", "grid", "grid-template-columns", "260px minmax(0, 1fr)", "column-gap", "40px",
+			"border-top", "1px solid var(--color-border)", "margin", "0")
+	}
+	const cards = "repeat(auto-fill, minmax(min(100%, 380px), 1fr))"
+	wantLaptop(".mod-list:not([hidden])", "display", "grid", "grid-template-columns", cards, "align-items", "start",
+		"gap", "var(--space-lg)")
+	wantLaptop("#mod-find-result:not([hidden])", "display", "grid", "grid-template-columns", cards)
+	wantLaptop(".mod-row", "padding", "var(--space-lg)")
+	// The right inset keeps every band clear of the person button and the
+	// light and dark button.
+	for _, sel := range []string{".mod-section:not([hidden])", ".mod-head:not([hidden])"} {
+		r, ok := p426RuleWithSelector(laptopRules, sel)
+		if !ok {
+			continue
+		}
+		if pad := declsOf(r.declBody)["padding"]; !strings.Contains(pad, "calc(var(--touch-target-min) + var(--space-lg) + var(--space-md))") {
+			t.Errorf("%s at 900px: padding %q keeps no right inset for the floating buttons", sel, pad)
+		}
+	}
 	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-body)")
 	for _, banned := range []string{"max-height", "overflow", "-webkit-line-clamp", "line-clamp"} {
 		if _, has := text[banned]; has {

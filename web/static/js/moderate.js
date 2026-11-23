@@ -179,12 +179,16 @@
   var findResult = document.getElementById('mod-find-result');
   var sections = {};
   var complete = !!(refreshBtn && refreshError && findForm && findInput && findResult);
+  // Amended 2026-11-23 (quick 261123-q7r, owner on the moderator screen: "Use
+  // the whole screen"): a heading now sits in the section's head wrapper, so
+  // the section is the nearest section element, not the heading's parent, and
+  // aria-busy stays on the section.
   LISTS.forEach(function (list) {
     var heading = document.getElementById('mod-h-' + list.slug);
     var count = document.getElementById('mod-count-' + list.slug);
     var listEl = document.getElementById('mod-list-' + list.slug);
     var empty = document.getElementById('mod-empty-' + list.slug);
-    if (!heading || !count || !listEl || !empty || !heading.parentNode) {
+    if (!heading || !count || !listEl || !empty || !heading.closest('section')) {
       // The two lists of quick 261118-rz6 are wired only when their parts are
       // on the page, like the Comments section; the three Phase 4 lists must be.
       if (!list.answers) {
@@ -192,7 +196,7 @@
       }
       return;
     }
-    sections[list.key] = { heading: heading, count: count, list: listEl, empty: empty, section: heading.parentNode };
+    sections[list.key] = { heading: heading, count: count, list: listEl, empty: empty, section: heading.closest('section') };
   });
   LISTS = LISTS.filter(function (list) {
     return Object.prototype.hasOwnProperty.call(sections, list.key);
@@ -208,8 +212,8 @@
     var total = document.getElementById('mod-count-comments');
     var listEl = document.getElementById('mod-list-comments');
     var empty = document.getElementById('mod-empty-comments');
-    if (heading && total && listEl && empty && heading.parentNode) {
-      commentsUi = { heading: heading, total: total, list: listEl, empty: empty, section: heading.parentNode };
+    if (heading && total && listEl && empty && heading.closest('section')) {
+      commentsUi = { heading: heading, total: total, list: listEl, empty: empty, section: heading.closest('section') };
     }
   }());
   var commentEntries = {};
