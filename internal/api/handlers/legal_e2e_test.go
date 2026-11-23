@@ -747,7 +747,8 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		"Profiles, following and ratings",
 		"Your profile is off by default. It appears only after you switch on Public profile in Settings.",
 		"your username, your name, your home area, your stars, the month and year you joined, your reports from the last 30 days, and your Followers and Following lists",
-		"A report that has ended shows only a rough area and the date it ended, with no time and no link to the report.",
+		// Amended 2026-11-23 (owner, Phase 9 check 1): finished reports open on a profile.
+		"A report that has ended shows its words, a rough area and the date it ended, and opens with its comments.",
 		"appear only as a number, never by name",
 		"You can turn on Notify me for someone you follow",
 		"give you one to five stars",

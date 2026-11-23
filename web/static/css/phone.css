@@ -1410,6 +1410,15 @@
   .leaflet-container .report-page .comments .comment-thread__toggle::before {
     background-color: var(--color-text);
   }
+
+  /* Added 2026-11-23 after quick 261123-p5w: the running line keeps the
+     phone's Body 16 (UI-SPEC 7a) for the username and the words, so the
+     Instagram arrangement does not shrink the text on a phone. */
+  .leaflet-container .report-page .comments .comment__head:not([hidden]),
+  .leaflet-container .report-page .comments .comment__words:not([hidden]) {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+  }
 }
 
 /* A landscape phone has little height, so the strip goes and the report
