@@ -225,8 +225,10 @@ a7bf9196, d0e49aaa and ccd59097 are on the branch (`git rev-list --count b52d4f6
 
 Sixteen review findings, 2026-11-23. Each was confirmed with a scratch probe run through
 `go test -overlay`, so nothing was written into the repository for the probe. All 16 were
-applied. One gap spelling was skipped, and two findings took the docs option they offer. Commits:
-db5ad485 (code), 6e179177 (lists), 1b6ad130 (terms version docs).
+applied, with the exceptions listed under Deviations. Commits: db5ad485 (code), 6e179177
+(lists), 1b6ad130 (terms version docs), f683f535 (test only: three bare words that are listed
+only inside phrases join the words that may never be listed alone, and the doc pin ignores line
+wrapping).
 
 - **Code (3 findings).** A spelled out run now also tries its first letter, its last letter, and
   both left off, so a one letter word next to it no longer hides it. Look alike stretches are
@@ -254,6 +256,15 @@ db5ad485 (code), 6e179177 (lists), 1b6ad130 (terms version docs).
   unrefused, so MODERATION.md now says this strict rule is on purpose. The bare liar words were
   deleted.
 - **Deviations.**
+  - Caste words: the suggested sentences could not go into `wlEmergencySentences`, because a
+    flagged entry gives a non-empty score map and that test allows none. A generated check over
+    every flagged entry, `TestWordListFlaggedEntriesAreNeverRefused`, does that job instead.
+  - Terms version: took the docs and pin test option.
+  - Mild insults: took the docs option. a-harassing-en-01, a-harassing-te-01 and
+    a-harassing-ta-01 rely on them.
+  - Gaps: one spelling was skipped because of a clash with another language.
+  - Slur families: two shortened threat forms were dropped. A two letter word that is one letter
+    doubled cannot survive the repeated letter and look alike cases.
   - One locality name outside the named lines moved to `[profanity]` in both scripts.
   - The probes still show 6 collisions outside the findings, left as they are: en.txt:31,
     hi-latn.txt:43, 50, 85 and 86, and te.txt:37.
@@ -263,7 +274,9 @@ db5ad485 (code), 6e179177 (lists), 1b6ad130 (terms version docs).
 Lists: 325 entries became 389, phrases went from 70 to 122, and glued entries from 70 to 73.
 `WordListModel` is `pinalert-wordlist-2`.
 
-Gate on the scratch database p9_k2n_fix, dropped afterwards:
+Full gate at 1b6ad130 on the scratch database p9_k2n_fix, dropped afterwards. After f683f535,
+which changed tests only, the moderation tests (plain and `-race`), the fixture test and the
+terms tests were run again and passed. No server was started and no port was used.
 
 | Gate | Result |
 |------|--------|
