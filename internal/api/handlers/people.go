@@ -97,9 +97,15 @@ type BlockedPeopleResponse struct {
 }
 
 // ProfileReportRowResponse is one report of a profile. A live row carries its
-// id, description and posting time. A finished row carries no id, no
-// description and no time, only the date it ended (never a time), and its place
-// is blurred to about 5 km on the server. No row carries a coordinate.
+// id, description and posting time. A finished row carries no time, only the
+// date it ended (never a time), and its place is blurred to about 5 km on the
+// server. No row carries a coordinate.
+//
+// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open right?"):
+// a finished row carries its id and its description too, so the profile can
+// open it with its comments, except a finished Rescue row, which carries
+// neither (03.1 D-23). Every row carries confirmed_count and disputed_count,
+// the trust panel's counts of distinct places.
 type ProfileReportRowResponse struct {
 	ID           *int64 `json:"id,omitempty" example:"42"`
 	Live         bool   `json:"live" example:"true"`
@@ -109,7 +115,11 @@ type ProfileReportRowResponse struct {
 	Severity     string `json:"severity" enums:"low,medium,critical" example:"critical"`
 	CategoryWord string `json:"category_word" example:"Flood"`
 	SeverityWord string `json:"severity_word" example:"Critical"`
-	// Description is present on a live row only.
+	// ConfirmedCount and DisputedCount are the distinct places that confirm and
+	// dispute the report, as in the trust panel.
+	ConfirmedCount int `json:"confirmed_count" example:"6"`
+	DisputedCount  int `json:"disputed_count" example:"1"`
+	// Description is absent on a finished Rescue row only.
 	Description   string `json:"description,omitempty" example:"Water rising fast near the market bridge."`
 	FinishedTitle string `json:"finished_title,omitempty" example:"Flood, Critical"`
 	AreaLine      string `json:"area_line,omitempty" example:"Near Benz Circle"`
@@ -341,8 +351,10 @@ func peopleList(name string, read func(ctx context.Context, viewerID int64, user
 // @Summary List a person's recent reports
 // @Description Returns the reports this person posted in the last 30 days, newest first, at most 100
 // @Description (cut is true when more existed). A live report carries its id, words, description and
-// @Description posting time. A finished report is blurred to about 5 km on the server and carries no
-// @Description id, no description and no time, only the date it ended. No row carries a coordinate.
+// @Description posting time. A finished report is blurred to about 5 km on the server and carries its
+// @Description id and description but no time, only the date it ended; a finished Rescue report carries
+// @Description no id and no description. Every row carries confirmed_count and disputed_count, the
+// @Description distinct places that confirm and dispute it. No row carries a coordinate.
 // @Description With lat and lon (both or neither) a live row also says how far away it is from that
 // @Description point. The same 404 as the profile is returned for a person the caller may not see.
 // @Description Requires a session verified by email; an unverified caller receives 401.
@@ -427,27 +439,33 @@ func PersonReports(people *service.PeopleService, reports *service.ReportService
 	}
 }
 
-// profileReportRowResponse maps one service row. A finished row never gets an
-// id, a description or a time, whatever the service row holds.
+// profileReportRowResponse maps one service row. A finished row never gets a
+// time, whatever the service row holds. Amended 2026-11-23 (owner, Phase 9
+// check 1): a row that opens (live, or finished and not Rescue) gets its id and
+// its description; a finished Rescue row gets neither.
 func profileReportRowResponse(row service.ProfileReportRow) ProfileReportRowResponse {
 	v := row.View
 	out := ProfileReportRowResponse{
-		Live:          row.Live,
-		Status:        row.Status,
-		StatusWord:    row.StatusWord,
-		Category:      string(v.Category),
-		Severity:      string(v.Severity),
-		CategoryWord:  service.CategoryWord(v.Category),
-		SeverityWord:  service.SeverityWord(v.Severity),
-		FinishedTitle: row.FinishedTitle,
-		AreaLine:      row.AreaLine,
-		DistanceText:  row.DistanceText,
-		DisputedLine:  row.DisputedLine,
+		Live:           row.Live,
+		Status:         row.Status,
+		StatusWord:     row.StatusWord,
+		Category:       string(v.Category),
+		Severity:       string(v.Severity),
+		CategoryWord:   service.CategoryWord(v.Category),
+		SeverityWord:   service.SeverityWord(v.Severity),
+		ConfirmedCount: row.ConfirmedCount,
+		DisputedCount:  row.DisputedCount,
+		FinishedTitle:  row.FinishedTitle,
+		AreaLine:       row.AreaLine,
+		DistanceText:   row.DistanceText,
+		DisputedLine:   row.DisputedLine,
 	}
-	if row.Live {
+	if row.Opens && v.ID != 0 {
 		id := v.ID
 		out.ID = &id
 		out.Description = v.Description
+	}
+	if row.Live {
 		out.PostedAt = v.CreatedAt.UTC().Format(rfc3339Milli)
 	} else {
 		out.EndedOn = row.EndedOn

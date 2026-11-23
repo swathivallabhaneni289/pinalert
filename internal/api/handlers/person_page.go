@@ -73,12 +73,28 @@ type personViewModel struct {
 }
 
 // personReportRow is one row of Recent reports, written by the server like a My
-// activity row. A live row has an Href (the Phase 8 report link) and the exact
-// point the map already shows. A finished row has no Href and carries only the
-// coarse cell centre in Lat and Lon (Approx true): the page never holds a
-// finished report's exact point, its id or a time of day (D-20, T-09-40).
+// activity row. A live row has an Href (the Phase 8 report link, which the
+// opened report's Show on map button follows) and the exact point the map
+// already shows. A finished row has no Href and carries only the coarse cell
+// centre in Lat and Lon (Approx true): the page never holds a finished
+// report's exact point or a time of day (T-09-40).
+//
+// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open right?"):
+// every row that Opens is a button that opens the report window, live and
+// finished alike; ReportID, Category, Severity and CommentsOpen are what the
+// window and its comments read. A finished Rescue row does not open and keeps
+// no id and no words (03.1 D-23). LabelLine is the short counts line of every
+// row, "Flood · Medium · 6 confirmed · 1 disputed"; AreaLine is written for
+// every row, shown in the window, and in the row itself only for a row that
+// does not open.
 type personReportRow struct {
 	Href             string
+	Opens            bool
+	Live             bool
+	ReportID         int64
+	Category         string
+	Severity         string
+	CommentsOpen     bool
 	Title            string
 	LabelLine        string
 	AreaLine         string
@@ -112,16 +128,25 @@ func personReportRows(rows []service.ProfileReportRow, now time.Time) []personRe
 	for _, row := range rows {
 		v := row.View
 		pr := personReportRow{
+			Live:         row.Live,
+			Category:     string(v.Category),
+			Severity:     string(v.Severity),
+			CommentsOpen: v.CommentsOpen,
 			StatusWord:   row.StatusWord,
 			IconGlyph:    "icon-glyph--" + string(v.Category),
 			Lat:          v.Latitude,
 			Lon:          v.Longitude,
 			DisputedLine: row.DisputedLine,
+			AreaLine:     row.AreaLine,
+			LabelLine:    personCountsLine(row),
+		}
+		if row.Opens && v.ID != 0 {
+			pr.Opens = true
+			pr.ReportID = v.ID
+			pr.Title = v.Description
 		}
 		if row.Live {
 			pr.Href = personReportHref(v.ID)
-			pr.Title = v.Description
-			pr.LabelLine = service.CategoryWord(v.Category) + " · " + service.SeverityWord(v.Severity)
 			pr.WhenText = "Posted " + profileRelativeTime(v.CreatedAt, now)
 			pr.SeverityClass = "sev-" + string(v.Severity)
 			pr.BeingChecked = v.BeingChecked
@@ -136,8 +161,6 @@ func personReportRows(rows []service.ProfileReportRow, now time.Time) []personRe
 				pr.ChipClass = "person-chip--" + pr.SeverityClass
 			}
 		} else {
-			pr.Title = row.FinishedTitle
-			pr.AreaLine = row.AreaLine
 			pr.WhenText = "Ended " + row.EndedOn
 			pr.Approx = true
 			pr.AccessiblePrefix = "Ended."
@@ -147,9 +170,31 @@ func personReportRows(rows []service.ProfileReportRow, now time.Time) []personRe
 				pr.ChipClass = "person-chip--grey"
 			}
 		}
+		// A row with no words (a finished Rescue row, or a report stored with no
+		// description) is titled by its category and severity.
+		if pr.Title == "" {
+			pr.Title = service.CategoryWord(v.Category) + ", " + service.SeverityWord(v.Severity)
+		}
 		out = append(out, pr)
 	}
 	return out
+}
+
+// personCountsLine is the short second line of a profile row (quick
+// 261123-p5w, owner: "these many people approved it and these many people
+// disaaproved it. by again not making it too wordy"): the category, the
+// severity and the confirmed and disputed counts, joined by dots.
+func personCountsLine(row service.ProfileReportRow) string {
+	v := row.View
+	confirmed, disputed := row.ConfirmedText, row.DisputedText
+	if confirmed == "" {
+		confirmed = strconv.Itoa(row.ConfirmedCount)
+	}
+	if disputed == "" {
+		disputed = strconv.Itoa(row.DisputedCount)
+	}
+	return service.CategoryWord(v.Category) + " · " + service.SeverityWord(v.Severity) +
+		" · " + confirmed + " confirmed · " + disputed + " disputed"
 }
 
 // personPageHeaders sets the headers every answer of the profile routes carries:

@@ -4,6 +4,9 @@ package service_test
 // PROF-02, D-06, D-07, T-09-16, T-09-18): the 30 day window and its order, a
 // withheld report never listed, finished reports blurred with no id, no words
 // and no time, the Rescue rule kept, the distance rule and the cut at 100.
+// Amended 2026-11-23 (owner, Phase 9 check 1): a finished report other than a
+// Rescue one keeps its id and its words, so the profile can open it, and every
+// row carries its confirmed and disputed counts.
 // Helpers carry the prefix prp so they never collide with other files.
 
 import (
@@ -191,13 +194,24 @@ func TestProfileReportsFinishedAreCoarse(t *testing.T) {
 		service.ProfileStatusResolved: closedAt.In(zone).Format("2 January 2006"),
 		service.ProfileStatusExpired:  r.now.Add(-22 * time.Hour).In(zone).Format("2 January 2006"),
 	}
+	// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open
+	// right?"): a finished row keeps its id and its words, so the profile can
+	// open it with its comments. Its point stays the coarse cell and it still
+	// carries no time.
+	wantWords := map[string]string{
+		service.ProfileStatusResolved: "road blocked by a tree",
+		service.ProfileStatusExpired:  "call me on 9876543210",
+	}
 	for _, row := range page.Rows[1:] {
 		if row.Live {
 			t.Fatalf("a finished report listed as live: %+v", row)
 		}
 		v := row.View
-		if v.ID != 0 || v.Description != "" {
-			t.Errorf("finished row leaks id %d or text %q", v.ID, v.Description)
+		if v.ID == 0 || !row.Opens || v.Description != wantWords[row.Status] {
+			t.Errorf("finished %s row: id %d opens %v words %q, want its id, opens and %q", row.Status, v.ID, row.Opens, v.Description, wantWords[row.Status])
+		}
+		if row.Status == service.ProfileStatusResolved && v.ID != resolvedID {
+			t.Errorf("resolved row id = %d, want %d", v.ID, resolvedID)
 		}
 		if v.Latitude != wantLat || v.Longitude != wantLon || v.Geohash != wantCell || len(v.Geohash) != 5 {
 			t.Errorf("finished point = (%v, %v, %q), want the precision 5 cell (%v, %v, %q)", v.Latitude, v.Longitude, v.Geohash, wantLat, wantLon, wantCell)
@@ -244,11 +258,76 @@ func TestProfileReportsRescueKeepsD23(t *testing.T) {
 	if v.Geohash != want5 || len(v.Geohash) != 5 {
 		t.Errorf("rescue geohash = %q, want the precision 5 cell %q", v.Geohash, want5)
 	}
-	if v.Description != "" || v.ID != 0 {
-		t.Errorf("rescue row leaks text %q or id %d", v.Description, v.ID)
+	// Amended 2026-11-23 (quick 261123-p5w): other finished rows now keep their
+	// id and words, and a finished Rescue row still keeps neither and does not
+	// open (03.1 D-23).
+	if v.Description != "" || v.ID != 0 || page.Rows[0].Opens {
+		t.Errorf("rescue row leaks text %q or id %d, or opens (%v)", v.Description, v.ID, page.Rows[0].Opens)
 	}
 	if page.Rows[0].FinishedTitle != "Rescue needed, Critical" {
 		t.Errorf("title = %q", page.Rows[0].FinishedTitle)
+	}
+}
+
+// TestProfileReportsFinishedOpenWithCounts pins quick 261123-p5w (owner,
+// Phase 9 check 1: "they should also open right? ... these many people
+// approved it and these many people disaaproved it"): a finished row carries
+// its id, its words, how it ended, its end date with no time and its confirmed
+// and disputed counts; a live row carries its counts too; withheld and removed
+// reports are still never listed.
+func TestProfileReportsFinishedOpenWithCounts(t *testing.T) {
+	r := newPrpRig(t)
+	cells := []string{"tdr1v8y", "tdr1vc3", "tdr1vd2"}
+	vote := r.now.Add(-26 * time.Hour)
+
+	done := r.add(t, prpReport{description: "water stood here all night", created: r.now.Add(-30 * time.Hour), expires: r.now.Add(-20 * time.Hour)})
+	r.vote(t, done, r.voters[0], "content", "confirm", cells[0], vote)
+	r.vote(t, done, r.voters[1], "content", "confirm", cells[1], vote)
+	r.vote(t, done, r.voters[2], "content", "dispute", cells[2], vote)
+
+	live := r.add(t, prpReport{description: "water at the gate", created: r.now.Add(-time.Hour), expires: r.now.Add(7 * time.Hour)})
+	r.vote(t, live, r.voters[0], "content", "confirm", cells[0], r.now.Add(-30*time.Minute))
+	r.vote(t, live, r.voters[1], "content", "dispute", cells[1], r.now.Add(-30*time.Minute))
+
+	for _, state := range []string{"pending", "removed"} {
+		r.add(t, prpReport{description: "withheld words here", created: r.now.Add(-25 * time.Hour), expires: r.now.Add(-17 * time.Hour), moderation: state})
+	}
+
+	page := r.read(t, nil)
+	if len(page.Rows) != 2 {
+		t.Fatalf("rows = %d, want 2 (withheld and removed reports are never listed)", len(page.Rows))
+	}
+	for _, row := range page.Rows {
+		if row.View.Description == "withheld words here" {
+			t.Fatalf("a withheld report is listed: %+v", row.View.Report)
+		}
+	}
+
+	l, f := page.Rows[0], page.Rows[1]
+	if !l.Live || l.View.ID != live || !l.Opens {
+		t.Fatalf("row 0 = live %v id %d opens %v, want the live report %d", l.Live, l.View.ID, l.Opens, live)
+	}
+	if l.ConfirmedCount != 1 || l.DisputedCount != 1 || l.ConfirmedText != "1" || l.DisputedText != "1" {
+		t.Errorf("live counts = %d (%q) confirmed, %d (%q) disputed, want 1 and 1", l.ConfirmedCount, l.ConfirmedText, l.DisputedCount, l.DisputedText)
+	}
+
+	if f.Live || f.View.ID != done || !f.Opens || f.View.Description != "water stood here all night" {
+		t.Fatalf("finished row = live %v id %d opens %v words %q, want report %d with its words", f.Live, f.View.ID, f.Opens, f.View.Description, done)
+	}
+	if f.Status != service.ProfileStatusExpired || f.StatusWord != "Expired" {
+		t.Errorf("finished row ended as %q %q, want expired", f.Status, f.StatusWord)
+	}
+	if want := r.now.Add(-20 * time.Hour).In(time.FixedZone("IST", 5*3600+1800)).Format("2 January 2006"); f.EndedOn != want {
+		t.Errorf("ended on %q, want the date %q", f.EndedOn, want)
+	}
+	if !f.View.CreatedAt.IsZero() || !f.View.ExpiresAt.IsZero() || f.View.WrittenAt != nil || (f.View.History != nil && !f.View.History.At.IsZero()) {
+		t.Errorf("finished row carries a time: %+v", f.View.Report)
+	}
+	if f.ConfirmedCount != 2 || f.DisputedCount != 1 || f.ConfirmedText != "2" || f.DisputedText != "1" {
+		t.Errorf("finished counts = %d (%q) confirmed, %d (%q) disputed, want 2 and 1", f.ConfirmedCount, f.ConfirmedText, f.DisputedCount, f.DisputedText)
+	}
+	if f.View.CommentsOpen {
+		t.Errorf("a finished row says comments are open")
 	}
 }
 

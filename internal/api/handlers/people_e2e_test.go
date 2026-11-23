@@ -424,8 +424,14 @@ func TestBlockRoutes(t *testing.T) {
 var p907DateOnly = regexp.MustCompile(`^[0-9]{1,2} [A-Z][a-z]+ [0-9]{4}$`)
 
 // TestProfileReportsRoute is V10 (D-20): a live row carries its id and
-// description, a finished row carries neither and only a date, no row carries a
-// coordinate, a distance appears with lat and lon, and half a pair is a 400.
+// description, a finished row carries only a date and no time, no row carries
+// a coordinate, a distance appears with lat and lon, and half a pair is a 400.
+//
+// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open right?"):
+// a finished row now carries its id and its description too, so the profile
+// can open it with its comments (a finished Rescue row still carries neither,
+// TestProfileReportsRescueKeepsD23 in the service). It still carries no
+// posted_at and no time. Every row carries confirmed_count and disputed_count.
 func TestProfileReportsRoute(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, _ := p907Person(t, srv, mailer, pool, "p907-rep-viewer@example.com", "rep_viewer", false)
@@ -443,6 +449,11 @@ func TestProfileReportsRoute(t *testing.T) {
 				t.Fatalf("a row carries %q: %v", banned, row)
 			}
 		}
+		for _, count := range []string{"confirmed_count", "disputed_count"} {
+			if _, ok := row[count].(float64); !ok {
+				t.Fatalf("a row carries no number %q: %v", count, row)
+			}
+		}
 		if row["live"] == true {
 			live++
 			if row["id"] != float64(liveID) || row["description"] != "seeded history report" || row["posted_at"] == nil {
@@ -451,10 +462,11 @@ func TestProfileReportsRoute(t *testing.T) {
 			continue
 		}
 		finished++
-		for _, banned := range []string{"id", "description", "posted_at"} {
-			if _, has := row[banned]; has {
-				t.Fatalf("a finished row carries %q: %v", banned, row)
-			}
+		if _, has := row["posted_at"]; has {
+			t.Fatalf("a finished row carries posted_at: %v", row)
+		}
+		if id, ok := row["id"].(float64); !ok || id <= 0 || row["description"] != "seeded history report" {
+			t.Fatalf("a finished row lacks its id or its words: %v", row)
 		}
 		ended, _ := row["ended_on"].(string)
 		if !p907DateOnly.MatchString(ended) {
