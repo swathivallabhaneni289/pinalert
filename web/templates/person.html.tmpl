@@ -9,8 +9,10 @@
   <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/places.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/comments.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/window.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
@@ -124,7 +126,7 @@
 
     <section id="person-reports-section" class="person-reports" aria-labelledby="person-reports-title">
       <h2 id="person-reports-title" class="person-reports__title">Recent reports</h2>
-      {{/* Plan 09-11 (D-06, D-07, UI-SPEC Surface 5): the rows are drawn here, on the server, as My activity draws its rows. person-reports.js only fills each Distance cell from the position Nearby kept. A live row is a link to the Phase 8 report link; a finished row is plain content with no link, no tabindex and no chevron, and its coordinates are the coarse cell centre. */}}
+      {{/* Plan 09-11 (D-06, D-07, UI-SPEC Surface 5): the rows are drawn here, on the server, as My activity draws its rows. person-reports.js fills each Distance cell from the position Nearby kept. A finished row's coordinates are the coarse cell centre. Amended 2026-11-23 (quick 261123-p5w): every row but a finished Rescue row is a button that opens the report window, and person-reports.js drives that window too. */}}
       <div id="person-reports" class="person-reports__list">
         {{if .ReportsFailed}}
         <div class="error-state person-reports__state" id="person-reports-error">
@@ -147,30 +149,28 @@
           </div>
           <ol class="person-report-list">
             {{range .Reports}}
-            {{if .Href}}
-            {{/* Quick 261118-saj: a Critical report people in different places flagged carries the Being checked mark after its label line. The row is one link, so the mark is not a second control: its words are part of the link's name, a mouse resting on it or a tap on it shows the line (person-reports.js), and the opened report has the full mark. */}}
-            <li class="person-report person-report--live {{.SeverityClass}}">
-              <a class="person-report__body" href="{{.Href}}">
+            {{/* Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1: "they should also open right?"): every row that opens is one button, live and finished alike, that opens the report window (#report-window) with its comments beside it; the data attributes are what the window and comments.js read. The second line is the short counts line. A finished Rescue row does not open: it is plain content with no id, no words and no chevron (03.1 D-23), and keeps its area line in the row. Quick 261118-saj: a Critical report people in different places flagged carries the Being checked mark after its label line. The row is one control, so the mark is not a second control: its words are part of the button's name, a mouse resting on it or a tap on it shows the line (person-reports.js). */}}
+            <li class="person-report {{if .Live}}person-report--live {{.SeverityClass}}{{else}}person-report--finished{{end}}">
+              {{if .Opens}}
+              <button type="button" class="person-report__body person-report__body--opens" aria-haspopup="dialog" data-report-id="{{.ReportID}}" data-category="{{.Category}}" data-severity="{{.Severity}}" data-comments-open="{{if .CommentsOpen}}true{{else}}false{{end}}" data-live="{{if .Live}}true{{else}}false{{end}}"{{if .Href}} data-map-href="{{.Href}}"{{end}}{{if .AreaLine}} data-area="{{.AreaLine}}"{{end}}>
                 <span class="icon-badge person-report__disc" aria-hidden="true"><span class="icon-glyph {{.IconGlyph}}"></span></span>
-                <span class="person-report__report">{{if .AccessiblePrefix}}<span class="visually-hidden">{{.AccessiblePrefix}} </span>{{end}}<span class="person-report__title">{{.Title}}</span><span class="person-report__label">{{.LabelLine}}{{if .BeingChecked}} <span class="person-report__check" data-check-mark><span class="person-report__check-glyph" aria-hidden="true"></span><span class="visually-hidden">Being checked.</span><span class="person-report__check-tip" aria-hidden="true" hidden>Being checked.</span></span>{{end}}</span>{{if .DisputedLine}}<span class="person-report__disputed" aria-hidden="true">{{.DisputedLine}}</span>{{end}}</span>
-                {{/* Review fix IN-T04: the hidden prefix already says Disputed or Not confirmed yet at the start of the row's name, so the visible line and the chip are skipped by a screen reader and the state is read once. */}}
-                <span class="person-report__status"><span class="person-chip {{.ChipClass}}"{{if .AccessiblePrefix}} aria-hidden="true"{{end}}>{{.StatusWord}}</span></span>
+                <span class="person-report__report">{{if .AccessiblePrefix}}<span class="visually-hidden">{{.AccessiblePrefix}} </span>{{end}}<span class="person-report__title">{{.Title}}</span><span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span>{{if .BeingChecked}} <span class="person-report__check" data-check-mark><span class="person-report__check-glyph" aria-hidden="true"></span><span class="visually-hidden">Being checked.</span><span class="person-report__check-tip" aria-hidden="true" hidden>Being checked.</span></span>{{end}}</span>{{if .DisputedLine}}<span class="person-report__disputed" aria-hidden="true">{{.DisputedLine}}</span>{{end}}</span>
+                {{/* Review fix IN-T04: the hidden prefix already says Disputed, Not confirmed yet or Ended at the start of the row's name, so the visible line and the chip are skipped by a screen reader and the state is read once. */}}
+                <span class="person-report__status"><span class="person-chip {{.ChipClass}}"{{if and .AccessiblePrefix .Live}} aria-hidden="true"{{end}}>{{.StatusWord}}</span></span>
                 <span class="person-report__when">{{.WhenText}}</span>
                 <span class="person-report__foot"><span class="person-report__distance" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-approx="{{.Approx}}"></span><span class="app-icon app-icon--chevron-right person-report__chevron" aria-hidden="true"></span></span>
-              </a>
-            </li>
-            {{else}}
-            <li class="person-report person-report--finished">
+              </button>
+              {{else}}
               <div class="person-report__body">
                 <span class="icon-badge person-report__disc" aria-hidden="true"><span class="icon-glyph {{.IconGlyph}}"></span></span>
-                <span class="person-report__report"><span class="visually-hidden">{{.AccessiblePrefix}} </span><span class="person-report__title">{{.Title}}</span>{{if .AreaLine}}<span class="person-report__label">{{.AreaLine}}</span>{{end}}</span>
+                <span class="person-report__report"><span class="visually-hidden">{{.AccessiblePrefix}} </span><span class="person-report__title">{{.Title}}</span><span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span></span>{{if .AreaLine}}<span class="person-report__label">{{.AreaLine}}</span>{{end}}</span>
                 <span class="person-report__status"><span class="person-chip {{.ChipClass}}">{{.StatusWord}}</span></span>
                 <span class="person-report__when">{{.WhenText}}</span>
-                {{/* Quick 261109-n25: a finished row has no chevron, so with no distance its foot would be an empty bordered strip on the phone. It starts hidden and person-reports.js shows it only when it writes a distance. */}}
+                {{/* Quick 261109-n25: a row with no chevron and no distance would show an empty bordered strip on the phone. Its foot starts hidden and person-reports.js shows it only when it writes a distance. */}}
                 <span class="person-report__foot" hidden><span class="person-report__distance" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-approx="{{.Approx}}"></span></span>
               </div>
+              {{end}}
             </li>
-            {{end}}
             {{end}}
           </ol>
         </div>
@@ -212,6 +212,38 @@
   {{template "people_list_window" .}}
   {{end}}
 
+  {{if and (not .NotFound) (not .LoadFailed) (not .BlockedByYou) .Reports}}
+  {{/* Quick 261123-p5w (owner, Phase 9 check 1: "the comments section should beside the report like how instagram shows"): the report window, opened by a row of Recent reports. It is the app's one window (window.css) widened by --app-window-width: on a laptop the report on the left and its comments on the right, divided by a hairline; on a phone full screen, the report on top and the comments under it with the box pinned at the bottom. The X is the one way to close it besides Escape, as the windows that hold a typed field. person-reports.js fills the report half with textContent from the row that opened it, and mounts comments.js into #report-window-comments. That mount sits inside the two host classes comments.css scopes every rule to (.leaflet-container .report-page), so the comments look the same here as on the report page; no Leaflet is loaded on this page. */}}
+  <div class="app-window report-window" id="report-window" hidden>
+    <div class="app-window__panel report-window__panel" role="dialog" aria-modal="true" aria-labelledby="report-window-title">
+      <div class="app-window__head report-window__head">
+        <h2 class="app-window__title report-window__title" id="report-window-title" tabindex="-1">Report</h2>
+        <button type="button" class="app-window__close" id="report-window-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+      </div>
+      <div class="report-window__main" id="report-window-main">
+        <article class="report-window__report" id="report-window-report" aria-labelledby="report-window-words">
+          <div class="report-window__top">
+            <span class="icon-badge report-window__disc" id="report-window-disc" aria-hidden="true"><span class="icon-glyph" id="report-window-glyph"></span></span>
+            <span class="person-chip" id="report-window-chip"></span>
+          </div>
+          <p class="report-window__words" id="report-window-words"></p>
+          <p class="report-window__counts" id="report-window-counts"></p>
+          <p class="report-window__disputed" id="report-window-disputed" hidden></p>
+          <p class="report-window__line" id="report-window-when"></p>
+          <p class="report-window__line" id="report-window-area" hidden></p>
+          <a class="btn report-window__map" id="report-window-map" href="/" hidden>Show on map</a>
+        </article>
+        <div class="report-window__comments leaflet-container"><div class="report-page" id="report-window-comments"></div></div>
+      </div>
+    </div>
+  </div>
+  {{/* The Flag window and the comment Delete and Block boxes the comments of the report window use, as on Nearby, direct children of the body so the window's page lock leaves them usable. The toast says who was blocked. */}}
+  {{template "flag_dialog.html.tmpl" .}}
+  {{template "comment_delete_confirm"}}
+  {{template "comment_block_confirm"}}
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  {{end}}
+
   {{if and (not .NotFound) (not .LoadFailed) .Profile.IsSelf}}
   {{/* Quick 261113-t4y: the Username, Name and Home area edit windows, opened by the rows of the edit panel. They sit at the body level. */}}
   {{template "profile_edit_windows" .}}
@@ -223,6 +255,12 @@
 
   {{template "app_bottombar" .}}
 
+  {{if and (not .NotFound) (not .LoadFailed) (not .BlockedByYou) .Reports}}
+  {{/* Quick 261123-p5w: the shared store and helpers (app.js), the comments and the Flag window of the report window, as the Activity page loads app.js. */}}
+  <script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/comments.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/flag.js?v={{.AssetVersion}}" defer></script>
+  {{end}}
   <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>

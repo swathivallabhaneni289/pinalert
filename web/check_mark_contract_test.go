@@ -79,14 +79,17 @@ func TestCheckMarkContract(t *testing.T) {
 		}
 	}
 	// The profile's live row: the mark sits in the label line inside the row's
-	// link, as text and a line, never a second control.
+	// one control, as text and a line, never a second control. Amended
+	// 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1): the row is a button
+	// that opens the report window, and the label line is the short counts line
+	// in its own span; the mark still follows it once.
 	person := cmRead(t, TemplatesFS, "templates/person.html.tmpl")
-	const personMark = `<span class="person-report__label">{{.LabelLine}}{{if .BeingChecked}} <span class="person-report__check" data-check-mark><span class="person-report__check-glyph" aria-hidden="true"></span><span class="visually-hidden">Being checked.</span><span class="person-report__check-tip" aria-hidden="true" hidden>Being checked.</span></span>{{end}}</span>`
+	const personMark = `<span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span>{{if .BeingChecked}} <span class="person-report__check" data-check-mark><span class="person-report__check-glyph" aria-hidden="true"></span><span class="visually-hidden">Being checked.</span><span class="person-report__check-tip" aria-hidden="true" hidden>Being checked.</span></span>{{end}}</span>`
 	if strings.Count(person, personMark) != 1 {
 		t.Error("person.html.tmpl does not draw the mark once in the live row's label line")
 	}
 	if strings.Contains(person, `class="person-report__check"><button`) || strings.Contains(person, `data-check-mark><button`) {
-		t.Error("the profile row's mark must not be a button inside the link")
+		t.Error("the profile row's mark must not be a button inside the row")
 	}
 	personCSS := cmRead(t, StaticFS, "static/css/person.css")
 	for _, want := range []string{`mask-image: url("/static/icons/flag.svg");`, ".person-report__check-tip:not([hidden])", "bottom: calc(100% + var(--space-sm));"} {

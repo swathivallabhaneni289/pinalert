@@ -224,9 +224,21 @@ func TestFlagScriptLoadOrder(t *testing.T) {
 	p424Ordered(t, "low.html.tmpl", low,
 		"/static/js/queue.js", "/static/js/flag.js", "/static/js/report-form.js", "/static/js/low.js")
 
+	// Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1: "the
+	// comments section should beside the report like how instagram shows"):
+	// the profile page opens a report with its comments in a window, and a
+	// comment there is flagged through the same Flag window, so person.html.tmpl
+	// loads flag.js once, after app.js and comments.js, and calls the partial.
+	person := p424ReadTemplate(t, "person.html.tmpl")
+	if n := strings.Count(person, tag); n != 1 {
+		t.Errorf("person.html.tmpl loads flag.js %d times, want 1", n)
+	}
+	p424Ordered(t, "person.html.tmpl", person,
+		"/static/js/app.js", "/static/js/comments.js", "/static/js/flag.js", "/static/js/person-reports.js")
+
 	for name, text := range findFullPageTemplates(t) {
 		page := strings.TrimPrefix(name, "templates/")
-		wantsFlag := page == "index.html.tmpl" || page == "low.html.tmpl"
+		wantsFlag := page == "index.html.tmpl" || page == "low.html.tmpl" || page == "person.html.tmpl"
 		if got := strings.Contains(text, "/static/js/flag.js"); got != wantsFlag {
 			t.Errorf("%s: loads flag.js = %v, want %v", page, got, wantsFlag)
 		}

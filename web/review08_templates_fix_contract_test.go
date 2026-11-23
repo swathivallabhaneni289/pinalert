@@ -96,11 +96,25 @@ func TestPanelComposerPinnedToPanelBottom(t *testing.T) {
 	popup := p16Rule(t, rules, media, pane+" .leaflet-popup")
 	box := p16Rule(t, rules, media, pane+" .report-page .comments .composer:not([hidden])")
 
-	// No composer rule anywhere is sticky: its parent is .comments.
+	// No composer rule anywhere is sticky: its parent is .comments. Amended
+	// 2026-11-23 (quick 261123-p5w): the one exception is the report window of
+	// a profile, where .comments and its host wrapper are display contents, so
+	// the box's containing block is the scrolling part itself (the comments
+	// column on a laptop, the whole window body on a phone) and sticky holds
+	// whatever the scroll. person.css must make both display contents for that.
+	const windowBox = ".report-window .leaflet-container .report-page .comments .composer:not([hidden])"
 	for _, r := range p16AllCSS(t) {
 		if strings.Contains(r.Head, "composer") && r.Decls["position"] == "sticky" {
+			if r.File == "static/css/person.css" && r.Head == windowBox {
+				continue
+			}
 			t.Errorf("%s: %q is sticky, which sticks only while .comments is on screen", r.File, r.Head)
 		}
+	}
+	personRules := commentRules(t, "static/css/person.css")
+	contents := p16Rule(t, personRules, "", ".report-window__comments > .report-page, .report-window .leaflet-container .report-page .comments:not([hidden])")
+	if contents.Decls["display"] != "contents" {
+		t.Errorf("person.css: the window's comments host and root are display %q, want contents so the sticky box holds", contents.Decls["display"])
 	}
 	if box.Decls["position"] != "fixed" || box.Decls["bottom"] != "0" {
 		t.Errorf("the panel box is position %q bottom %q, want fixed at 0", box.Decls["position"], box.Decls["bottom"])
