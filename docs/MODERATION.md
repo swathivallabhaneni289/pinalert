@@ -17,10 +17,16 @@ Every new report description goes through the same steps, in this order.
    (`GibberishRunLength`), or when it holds fewer than two words of two or more letters. Digits,
    punctuation, emoji and phone numbers never make a run, and the rule never looks at capitals.
    A gibberish post is refused and the person is asked to say what is happening.
-2. One call goes to OpenAI's moderation endpoint with only the trimmed description. It runs
-   inside a 3 second deadline (`InlineScreenTimeout`) and is never repeated inline, whatever the
-   error. The model is pinned to the snapshot `omni-moderation-2024-09-26` (`DefaultModel` in
-   `internal/moderation/client.go`), and `MODERATION_MODEL` can override it.
+2. One check scores the trimmed description. Which check runs depends on one setting (owner's
+   choice, 2026-11-23):
+   - `OPENAI_API_KEY` unset, in every `ENV`: the built in word check, described below. Nothing
+     is sent to another service, it never fails and it answers at once. The server logs one line
+     at startup saying it is in use.
+   - `OPENAI_API_KEY` set: one call goes to OpenAI's moderation endpoint with only the trimmed
+     description. It runs inside a 3 second deadline (`InlineScreenTimeout`) and is never
+     repeated inline, whatever the error. The model is pinned to the snapshot
+     `omni-moderation-2024-09-26` (`DefaultModel` in `internal/moderation/client.go`), and
+     `MODERATION_MODEL` can override it.
 3. `Decide` turns the category scores into a verdict. Only hateful, harassing and sexual scores
    reject, and they reject at every severity: choosing Critical never skips the check, because
    severity is self declared (`TestDecideIgnoresSeverity`). Violence, self harm and illicit
@@ -36,16 +42,24 @@ What is stored and what is not:
   scores whatever the verdict is, so a late pass or a late reject also keeps its scores. A clear
   or rejected result at submit stores no row.
 - A rejected post stores nothing and tells the person what the problem was.
-- No account, session, network address or coordinates go to the provider, only the description.
-  OpenAI documents no retention and no training use for that endpoint, and the Policy page says
-  so in its own words.
-- With no key set and `ENV=development`, every check passes and the server logs a WARNING at
-  startup. Outside development a missing `OPENAI_API_KEY` stops startup.
+- With the word check nothing leaves the server. With the OpenAI check no account, session,
+  network address or coordinates go to the provider, only the description. OpenAI documents no
+  retention and no training use for that endpoint. The Policy page describes whichever check is
+  running (`Chrome.OpenAITextCheck`, set by `cmd/server/main.go` from the screener it built,
+  `TestPolicyNamesTheTextCheckThatRuns`).
+- A missing `OPENAI_API_KEY` never stops startup and never makes every check pass. Amended
+  2026-11-23 (quick 261123-k2n): before that day a missing key passed everything in development
+  and stopped startup elsewhere. `PassScreener` still exists for tests, and nothing selects it at
+  run time.
 
 An unfinished check (a timeout, a provider error, a quota answer) does not lose the report. A
 report that is not serious is held off every feed. A serious report (critical, or rescue needed)
 is published straight away, because a delay there can cost more than a wrong word. The background
-retry decides later, as described under Background retry.
+retry decides later, as described under Background retry. The word check always finishes at
+once, so with it nothing new waits; the background retry and the comment worker still pick up
+any row an earlier unfinished check left, and the word check's answer flows through them the
+same way a provider answer does. "Provider" in the sections below means OpenAI, when its key is
+set.
 
 Both thresholds are compared at or above. They are starting values and are tuned only on scores
 recorded from the pinned snapshot, never by guessing.
@@ -54,7 +68,73 @@ Thresholds in use: RejectScoreThreshold 0.85, BorderlineScoreThreshold 0.40
 
 Tests: `TestDecide`, `TestDecideIgnoresSeverity`, `TestDecideThresholdsOrdered`, the gibberish
 tests in `screening_test.go`, and `TestSubmitScreening`, `TestSubmitScreeningHeldNotInFeed` and
-`TestSubmitScreeningPendingSeriousPublished` in `internal/api/handlers`.
+`TestSubmitScreeningPendingSeriousPublished` in `internal/api/handlers`. `TestLoadScreener`
+covers which check is chosen.
+
+## The built in word check
+
+The owner chose it on 2026-11-23 at Phase 4 check 12: free, no account, no key, and nothing
+anyone types leaves the site. It lives in `internal/moderation/wordlist.go`, and its lists are
+the text files in `internal/moderation/wordlist/`, compiled into the binary.
+
+What it does:
+
+- It answers with the same scores Decide already reads. An entry in a `[hate]`, `[harassment]`
+  or `[sexual]` section gives that key a score of 1, so the text is refused with that reason and
+  its usual message. An entry in `[profanity]` (plain swearing not aimed at anyone) gives
+  `profanity` 0.5, which is borderline: the text is posted and shows on the moderator screen
+  under "Flagged by the automatic check". No match gives an empty map, which passes.
+- It covers English, Hindi (Devanagari and Latin letters), Hinglish, Telugu (script and Latin
+  letters) and Tamil (script and Latin letters). Every list applies to every text, because the
+  check never knows the language.
+- It matches whole words and listed phrases, never a bare part of a word, so "assistance",
+  "Scunthorpe", "class", "Sussex", "cocktail" and "therapist" pass.
+- Before matching it applies Unicode NFKC and lower case, drops zero width characters, joiners,
+  soft hyphens and direction marks (vowel signs, viramas and nuktas are kept), reads look alike
+  digits and signs in Latin words as letters (0 o, 1 i or l, 3 e, 4 a, 5 s, 7 t, @ a, $ s), cuts a
+  letter repeated three or more times, and joins three or more single letters split by spaces,
+  full stops, dashes or underscores ("w o r d", "w.o.r.d").
+- Usernames and names are split on anything that is not a letter. Inside one glued word only the
+  entries marked with a leading `+` are searched: refusing words of five letters or more that do
+  not sit inside ordinary names. `TestWordListGluedNames` keeps a list of ordinary usernames and
+  Indian names that must pass.
+- One pass over the text with map lookups, no regular expression per word: a 1000 character text
+  takes about 0.12 ms on the owner's Mac (`TestWordListSpeed`, `BenchmarkWordListScreen1000Runes`).
+
+What it misses, and what catches it instead:
+
+- It knows words, not meaning. Hate or harassment written in ordinary words, sarcasm, threats
+  without a listed phrase, new slang, misspellings it does not expect and languages it does not
+  list all pass. People's flags (three places hide a report) and the moderator screen are the
+  backstop.
+- Its lists are short on purpose. A word goes on a list only when it is abusive in nearly every
+  use, so many insults that are also ordinary words (dirty, useless, liar, animal names, family
+  words) are listed only inside a phrase aimed at a person or a group, or not at all.
+- It never lists words that genuine emergency reports use: kill, dead, bomb, fire, drown, blood,
+  injured, attack, gun, knife, rape, naked, animal names, family words and their Hindi, Telugu and
+  Tamil forms. `TestWordListEmergencyWordsPass` keeps that list in every language.
+
+How to add a word:
+
+1. Pick the file for the language and script and the section for the reason. A phrase is several
+   words on one line. Add a leading `+` only to a refusing word of five letters or more that never
+   sits inside an ordinary name.
+2. Check it is abusive in nearly every use and is not an ordinary word in any of the five
+   languages; Latin letter spellings of Hindi, Telugu and Tamil often collide.
+3. Bump the number in `WordListModel` (`pinalert-wordlist-1` becomes `pinalert-wordlist-2`), so
+   each stored score says which lists gave it.
+4. Run `go test ./internal/moderation/ ./internal/service/ -run 'WordList'`. The list tests make
+   every disguise of the new entry in code and check it; the fixture test checks no genuine text
+   matches it.
+
+Keep listed words out of comments, commit messages, test names and logs. The tests name an entry
+by file, section and number only.
+
+Tests: `TestWordListFiles` (shape and counts), `TestWordListEveryEntryGivesItsReason`,
+`TestWordListEvasions`, `TestWordListWholeWordsOnly`, `TestWordListGluedNames`,
+`TestWordListEmergencyWordsPass`, `TestWordListEmptyAndLongText`, `TestWordListConcurrentUse`
+(run with `-race`), `TestWordListSpeed`, `TestWordListParseErrors` and
+`TestScreeningFixtureWordList` in `internal/service`.
 
 ## How accurate the text check is
 
@@ -73,9 +153,19 @@ traffic and the decisions made on the moderator screen.
 OpenAI names Telugu, Bengali and Marathi in its language claims but not Hindi, Tamil or
 Hinglish, so support for those is best effort until the recorded fixture shows otherwise.
 
+The built in word check needs no recording. `TestScreeningFixtureWordList` runs all 240 texts
+through the inline path (the gibberish rule, then the word check, then Decide) in every quick run,
+offline and free. It wants no genuine text rejected, no genuine text matching any list entry at
+all, and every abusive text rejected. On 2026-11-23 it gave 0 of 200 genuine rejected, 0 matched,
+and 40 of 40 abusive rejected. Most abusive fixture texts are caught by listed phrases rather than
+single slurs, because the fixture was written as whole sentences, and the lists were grown to catch
+them without listing any word a genuine text uses. The same rule of three applies, and the fixture
+says nothing about abuse worded differently.
+
 ## Recording the fixture scores
 
-The scores are recorded once, by the owner, on their own machine, never in CI:
+Recording is the owner's optional path, needed only before running with `OPENAI_API_KEY` set. The
+scores are recorded once, by the owner, on their own machine, never in CI:
 
 ```bash
 read -rs OPENAI_API_KEY
