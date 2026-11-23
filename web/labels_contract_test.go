@@ -431,6 +431,14 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/person.css" && r.Head == ".person-report__disc" {
 			continue
 		}
+		// Added 2026-11-23 (quick 261123-p5w, Radii: 50 percent is for discs):
+		// the same 40px category disc at the top of the report window opened
+		// from a Recent reports row is a drawing, not a control. It is
+		// aria-hidden and the report's words beside it name the report.
+		// person.css is exempted for exactly this head.
+		if r.File == "static/css/person.css" && r.Head == ".report-window__disc" {
+			continue
+		}
 		// Phase 9 plan 11 (UI-SPEC 4a, Radii: 50 percent is for discs): the 40px
 		// letter disc of a Followers, Following or Blocked people row is a
 		// drawing, not a control. It is aria-hidden and the username beside it

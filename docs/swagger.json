@@ -2576,7 +2576,7 @@
         },
         "/people/{username}/reports": {
             "get": {
-                "description": "Returns the reports this person posted in the last 30 days, newest first, at most 100\n(cut is true when more existed). A live report carries its id, words, description and\nposting time. A finished report is blurred to about 5 km on the server and carries no\nid, no description and no time, only the date it ended. No row carries a coordinate.\nWith lat and lon (both or neither) a live row also says how far away it is from that\npoint. The same 404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns the reports this person posted in the last 30 days, newest first, at most 100\n(cut is true when more existed). A live report carries its id, words, description and\nposting time. A finished report is blurred to about 5 km on the server and carries its\nid and description but no time, only the date it ended; a finished Rescue report carries\nno id and no description. Every row carries confirmed_count and disputed_count, the\ndistinct places that confirm and dispute it. No row carries a coordinate.\nWith lat and lon (both or neither) a live row also says how far away it is from that\npoint. The same 404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -5696,10 +5696,19 @@
                     "type": "string",
                     "example": "Flood"
                 },
+                "confirmed_count": {
+                    "description": "ConfirmedCount and DisputedCount are the distinct places that confirm and\ndispute the report, as in the trust panel.",
+                    "type": "integer",
+                    "example": 6
+                },
                 "description": {
-                    "description": "Description is present on a live row only.",
+                    "description": "Description is absent on a finished Rescue row only.",
                     "type": "string",
                     "example": "Water rising fast near the market bridge."
+                },
+                "disputed_count": {
+                    "type": "integer",
+                    "example": 1
                 },
                 "disputed_line": {
                     "type": "string",

@@ -1290,10 +1290,19 @@ definitions:
       category_word:
         example: Flood
         type: string
+      confirmed_count:
+        description: |-
+          ConfirmedCount and DisputedCount are the distinct places that confirm and
+          dispute the report, as in the trust panel.
+        example: 6
+        type: integer
       description:
-        description: Description is present on a live row only.
+        description: Description is absent on a finished Rescue row only.
         example: Water rising fast near the market bridge.
         type: string
+      disputed_count:
+        example: 1
+        type: integer
       disputed_line:
         example: 'Disputed: may not be true'
         type: string
@@ -4047,8 +4056,10 @@ paths:
       description: |-
         Returns the reports this person posted in the last 30 days, newest first, at most 100
         (cut is true when more existed). A live report carries its id, words, description and
-        posting time. A finished report is blurred to about 5 km on the server and carries no
-        id, no description and no time, only the date it ended. No row carries a coordinate.
+        posting time. A finished report is blurred to about 5 km on the server and carries its
+        id and description but no time, only the date it ended; a finished Rescue report carries
+        no id and no description. Every row carries confirmed_count and disputed_count, the
+        distinct places that confirm and dispute it. No row carries a coordinate.
         With lat and lon (both or neither) a live row also says how far away it is from that
         point. The same 404 as the profile is returned for a person the caller may not see.
         Requires a session verified by email; an unverified caller receives 401.

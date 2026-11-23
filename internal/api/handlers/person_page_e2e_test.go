@@ -326,9 +326,14 @@ func p911Dispute(t *testing.T, pool *pgxpool.Pool, reportID int64, now time.Time
 	}
 }
 
-// TestPersonPageRecentReports is V10 for the page: a live report is a link to
-// the Phase 8 report link, a disputed one is listed with its line and its word,
+// TestPersonPageRecentReports is V10 for the page: a live report carries the
+// Phase 8 report link, a disputed one is listed with its line and its word,
 // the finished ones are listed, and a report older than 30 days is absent.
+//
+// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open right?"):
+// every row is a button that opens the report window, live and finished
+// alike; a live row's report link is the window's Show on map address
+// (data-map-href), and a finished row has none.
 func TestPersonPageRecentReports(t *testing.T) {
 	body, liveID, disputedID, _ := p911Setup(t)
 	rows := p911RowPattern.FindAllString(body, -1)
@@ -336,13 +341,16 @@ func TestPersonPageRecentReports(t *testing.T) {
 	var live, finished int
 	var sawLive, sawDisputed bool
 	for _, row := range rows {
+		if !strings.Contains(row, `<button type="button" class="person-report__body person-report__body--opens" aria-haspopup="dialog" data-report-id="`) {
+			t.Errorf("a row does not open the report window: %s", row)
+		}
 		switch {
 		case strings.Contains(row, "person-report--live"):
 			live++
-			if !strings.Contains(row, `<a class="person-report__body" href="/?report=`) {
-				t.Errorf("a live row is not a link to the report link: %s", row)
+			if !strings.Contains(row, `data-live="true" data-map-href="/?report=`) || !strings.Contains(row, `data-comments-open="true"`) {
+				t.Errorf("a live row lacks its report link for Show on map or its open comments: %s", row)
 			}
-			if strings.Contains(row, `href="/?report=`+strconv.FormatInt(liveID, 10)+`"`) {
+			if strings.Contains(row, `data-map-href="/?report=`+strconv.FormatInt(liveID, 10)+`"`) {
 				sawLive = true
 				if !strings.Contains(row, "Not confirmed yet") || !strings.Contains(row, "Posted ") {
 					t.Errorf("the live row lacks its status word or its time: %s", row)
@@ -354,7 +362,7 @@ func TestPersonPageRecentReports(t *testing.T) {
 					t.Errorf("the not confirmed row must read its state once: hidden prefix, chip aria-hidden: %s", row)
 				}
 			}
-			if strings.Contains(row, `href="/?report=`+strconv.FormatInt(disputedID, 10)+`"`) {
+			if strings.Contains(row, `data-map-href="/?report=`+strconv.FormatInt(disputedID, 10)+`"`) {
 				sawDisputed = true
 				// Amended 2026-10-30 by the review fix IN-T04: the chip now
 				// carries aria-hidden, and so does the visible line, because
@@ -367,6 +375,9 @@ func TestPersonPageRecentReports(t *testing.T) {
 			}
 		case strings.Contains(row, "person-report--finished"):
 			finished++
+			if strings.Contains(row, "data-map-href") || !strings.Contains(row, `data-live="false"`) || !strings.Contains(row, `data-comments-open="false"`) {
+				t.Errorf("a finished row offers Show on map or open comments: %s", row)
+			}
 		default:
 			t.Errorf("a row is neither live nor finished: %s", row)
 		}
@@ -394,11 +405,26 @@ func TestPersonPageRecentReports(t *testing.T) {
 			t.Errorf("the section still holds %q", banned)
 		}
 	}
+	// Amended 2026-11-23 (quick 261123-p5w): a foot starts hidden exactly for a
+	// row that does not open (it has no chevron); every row here opens.
 	for _, row := range rows {
-		finishedRow := strings.Contains(row, "person-report--finished")
+		plainRow := !strings.Contains(row, "person-report__body--opens")
 		hiddenFoot := strings.Contains(row, `<span class="person-report__foot" hidden>`)
-		if finishedRow != hiddenFoot {
-			t.Errorf("a row's foot starts hidden exactly for a finished row (finished %v, hidden %v): %s", finishedRow, hiddenFoot, row)
+		if plainRow != hiddenFoot {
+			t.Errorf("a row's foot starts hidden exactly for a row that does not open (plain %v, hidden %v): %s", plainRow, hiddenFoot, row)
+		}
+	}
+	// The short counts line under every title (owner: "these many people
+	// approved it and these many people disaaproved it. by again not making it
+	// too wordy").
+	counts := regexp.MustCompile(`<span class="person-report__counts">[A-Za-z/ ]+ · (Low|Medium|Critical) · [0-9]+\+? confirmed · [0-9]+\+? disputed</span>`)
+	if got := len(counts.FindAllString(body, -1)); got != len(rows) || got == 0 {
+		t.Errorf("%d rows carry the counts line, want every one of the %d rows", got, len(rows))
+	}
+	// The report window and what its comments need are on the page.
+	for _, want := range []string{`id="report-window"`, `id="report-window-comments"`, `id="flag-dialog"`, `id="comment-delete-confirm"`, `id="comment-block-confirm"`, `/static/js/comments.js`, `/static/js/app.js`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q for the report window", want)
 		}
 	}
 }
@@ -470,9 +496,14 @@ func TestPersonPageFewerWords(t *testing.T) {
 }
 
 // TestPersonPageFinishedRowsAreCoarse is T-09-40 and D-20 for the page: a
-// finished row is not a link and holds no tabindex, no description, no id and no
-// time of day; its coordinates are the precision 5 cell centre, never the
-// stored point, and its When text is the word Ended and a date.
+// finished row is not a link and holds no time of day; its coordinates are the
+// precision 5 cell centre, never the stored point, and its When text is the
+// word Ended and a date.
+//
+// Amended 2026-11-23 (owner, Phase 9 check 1: "they should also open right?"):
+// a finished row is now a button that opens the report window, so it carries
+// its id, its words and the chevron, with closed comments and no Show on map
+// address. It still carries no link, no time and no exact point.
 func TestPersonPageFinishedRowsAreCoarse(t *testing.T) {
 	body, _, _, _ := p911Setup(t)
 	storedLat, storedLon := 12.9716, 77.5946
@@ -490,9 +521,14 @@ func TestPersonPageFinishedRowsAreCoarse(t *testing.T) {
 			continue
 		}
 		seen++
-		for _, banned := range []string{"<a ", "href=", "tabindex", "seeded history report", "app-icon--chevron-right", "data-report-id"} {
+		for _, banned := range []string{"<a ", "href=", "tabindex", "data-map-href"} {
 			if strings.Contains(row, banned) {
 				t.Errorf("a finished row holds %q: %s", banned, row)
+			}
+		}
+		for _, want := range []string{`data-report-id="`, "seeded history report", "app-icon--chevron-right", `data-comments-open="false"`} {
+			if !strings.Contains(row, want) {
+				t.Errorf("a finished row that opens lacks %q: %s", want, row)
 			}
 		}
 		for _, banned := range []string{"12.9716", "77.5946"} {
@@ -676,5 +712,56 @@ func TestPersonPageCentred(t *testing.T) {
 	}
 	if strings.Contains(block, `id="person-rating"`) {
 		t.Errorf("your own page draws the rating box")
+	}
+}
+
+// TestPersonPageFinishedRowOlderThanTheCommentsRead pins the review fix of quick
+// 261123-p5w (2026-11-23). A profile lists finished reports for 30 days
+// (ProfileReportsWindow) while the comments read serves a finished report for 7
+// (HistoryWindow, the Focus rule the timeline and Share follow). A finished row
+// that ended 13 days ago still opens the report window, and its comments read
+// answers 404, which the window (person-reports.js, gone_as_closed) shows as
+// "Comments are closed" instead of an empty column. A row that ended 4 days ago
+// reads its comments, closed.
+func TestPersonPageFinishedRowOlderThanTheCommentsRead(t *testing.T) {
+	srv, mailer, pool := p907Server(t)
+	viewer, _ := p907Person(t, srv, mailer, pool, "p5w-viewer@example.com", "p5w_viewer", false)
+	now := time.Now().UTC()
+	testutil.SeedPublicReporter(t, pool, "p5w-owner@example.com", "p5w_owner", "sess-p5w-owner", now)
+	oldID := testutil.SeedHistoryReport(t, pool, "sess-p5w-owner", "low", "flood", now.Add(-13*24*time.Hour))
+	recentID := testutil.SeedHistoryReport(t, pool, "sess-p5w-owner", "low", "flood", now.Add(-4*24*time.Hour))
+
+	status, body, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/u/p5w_owner", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /u/p5w_owner: status = %d, want 200", status)
+	}
+	for _, id := range []int64{oldID, recentID} {
+		var row string
+		for _, r := range p911RowPattern.FindAllString(body, -1) {
+			if strings.Contains(r, `data-report-id="`+strconv.FormatInt(id, 10)+`"`) {
+				row = r
+			}
+		}
+		if row == "" {
+			t.Fatalf("the finished report %d is not listed as a row that opens:\n%s", id, body)
+		}
+		if !strings.Contains(row, "person-report__body--opens") || !strings.Contains(row, `data-comments-open="false"`) {
+			t.Errorf("the finished row %d does not open with closed comments: %s", id, row)
+		}
+	}
+
+	status, raw, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(oldID, 10)+"/comments", "")
+	if status != http.StatusNotFound {
+		t.Errorf("comments of a report that ended 13 days ago: status = %d, want 404 (the window shows the closed line): %s", status, raw)
+	}
+	status, raw, _ = p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(recentID, 10)+"/comments", "")
+	if status != http.StatusOK {
+		t.Fatalf("comments of a report that ended 4 days ago: status = %d, want 200: %s", status, raw)
+	}
+	var list struct {
+		CommentsOpen *bool `json:"comments_open"`
+	}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil || list.CommentsOpen == nil || *list.CommentsOpen {
+		t.Errorf("comments of a report that ended 4 days ago: comments_open = %v (err %v), want false", list.CommentsOpen, err)
 	}
 }

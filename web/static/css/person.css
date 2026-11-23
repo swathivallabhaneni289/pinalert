@@ -491,8 +491,10 @@ h1.person-username {
    hex values activity.css checks at 4.5 to 1 in both themes
    (TestPersonChipTintsMatchActivity pins them equal). No text is faded; a
    finished row is marked by a grey disc, the word Ended in its name and the
-   absence of a link, never by opacity. */
-main.person-page {
+   absence of a link, never by opacity. Since quick 261123-p5w the report
+   window, which sits outside the main, takes the same tints. */
+main.person-page,
+.report-window {
   --p-chip-critical-bg: #FAEDEC;
   --p-chip-critical-ink: #BE433A;
   --p-chip-medium-bg: #FAEFDD;
@@ -502,7 +504,8 @@ main.person-page {
 }
 
 @media (prefers-color-scheme: dark) {
-  main.person-page {
+  main.person-page,
+  .report-window {
     --p-chip-critical-bg: var(--color-severity-critical-bg);
     --p-chip-critical-ink: var(--color-severity-critical);
     --p-chip-medium-bg: var(--color-severity-medium-bg);
@@ -512,7 +515,8 @@ main.person-page {
   }
 }
 
-:root[data-theme="dark"] main.person-page {
+:root[data-theme="dark"] main.person-page,
+:root[data-theme="dark"] .report-window {
   --p-chip-critical-bg: var(--color-severity-critical-bg);
   --p-chip-critical-ink: var(--color-severity-critical);
   --p-chip-medium-bg: var(--color-severity-medium-bg);
@@ -521,7 +525,8 @@ main.person-page {
   --p-chip-low-ink: var(--color-severity-low);
 }
 
-:root[data-theme="light"] main.person-page {
+:root[data-theme="light"] main.person-page,
+:root[data-theme="light"] .report-window {
   --p-chip-critical-bg: #FAEDEC;
   --p-chip-critical-ink: #BE433A;
   --p-chip-medium-bg: #FAEFDD;
@@ -599,7 +604,26 @@ main.person-page {
   text-decoration: none;
 }
 
-a.person-report__body:hover {
+/* Amended 2026-11-23 (quick 261123-p5w): a row that opens the report window is
+   a button, live and finished alike, so it drops the button look and keeps
+   the card. Its ring sits just inside the card, which the laptop box clips. */
+button.person-report__body {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-family);
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.person-report__body:focus-visible {
+  outline-offset: -2px;
+}
+
+.person-report__body--opens:hover {
   background: var(--color-surface);
 }
 
@@ -656,7 +680,7 @@ a.person-report__body:hover {
 
 /* Review fix WR-T02: the hovered row is filled with --color-surface, and muted
    text only sits on --color-bg, so the line takes the full text colour then. */
-a.person-report__body:hover .person-report__label {
+.person-report__body--opens:hover .person-report__label {
   color: var(--color-text);
 }
 
@@ -1105,6 +1129,200 @@ a.person-report__body:hover .person-report__label {
   .people-row__link,
   .people-row--plain {
     padding: var(--space-sm) var(--space-lg);
+  }
+}
+
+/* ---- The report window (quick 261123-p5w) --------------------------------
+   Owner, Phase 9 check 1: "the comments section should beside the report like
+   how instagram shows". The app's one window (window.css), widened. On a phone
+   it is full screen: the report on top and its comments under it, scrolling
+   together, with the comment box pinned at the bottom. From 900px it is a
+   centred window about min(1040px, 92%) wide and up to 90% of the screen
+   tall: the report on the left, the comments on the right, a hairline
+   between, each half scrolling on its own and the box pinned at the bottom of
+   the comments. The comments are comments.js's own section; its root and its
+   host wrapper are display contents here, so the box can stick to the bottom
+   of the scrolling part that holds it. */
+.report-window {
+  --app-window-width: 1040px;
+}
+
+.report-window .app-window__panel {
+  overflow: hidden;
+}
+
+.report-window__title:focus {
+  outline: none;
+}
+
+.report-window__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.report-window__report {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.report-window__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.report-window__disc {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.report-window__report--live.sev-critical .report-window__disc {
+  background: var(--p-chip-critical-bg);
+  color: var(--p-chip-critical-ink);
+}
+
+.report-window__report--live.sev-medium .report-window__disc {
+  background: var(--p-chip-medium-bg);
+  color: var(--p-chip-medium-ink);
+}
+
+.report-window__report--live.sev-low .report-window__disc {
+  background: var(--p-chip-low-bg);
+  color: var(--p-chip-low-ink);
+}
+
+.report-window__report--finished .report-window__disc {
+  background: var(--color-age-stale);
+  color: var(--color-text);
+}
+
+.report-window__words {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-regular);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.report-window__counts {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  overflow-wrap: anywhere;
+}
+
+.report-window__disputed:not([hidden]) {
+  display: block;
+  margin: 0;
+  color: var(--color-severity-critical);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.report-window__line:not([hidden]) {
+  display: block;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.report-window__map:not([hidden]) {
+  align-self: flex-start;
+  margin-top: var(--space-sm);
+}
+
+/* The comments half: a column whose box is the one the pinned comment box
+   sticks inside. It fills the rest of the window, so with few comments the
+   box still sits at the bottom. */
+.report-window__comments {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-md) var(--space-md) 0;
+}
+
+.report-window__comments > .report-page,
+.report-window .leaflet-container .report-page .comments:not([hidden]) {
+  display: contents;
+}
+
+.report-window .leaflet-container .report-page .comments .composer:not([hidden]) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: auto calc(var(--space-md) * -1) 0;
+  padding: var(--space-12) var(--space-md);
+  padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
+  background: var(--color-bg);
+}
+
+/* "Comments are closed" ends the column the same way, with its own air. */
+.report-window .leaflet-container .report-page .comments .comments__closed:not([hidden]) {
+  margin-top: auto;
+  padding-bottom: var(--space-md);
+}
+
+@media (min-width: 900px) {
+  .report-window .app-window__panel {
+    height: min(720px, 90%);
+    max-height: 90%;
+  }
+
+  .report-window__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .report-window__report {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-lg);
+    border-bottom: 0;
+  }
+
+  .report-window__comments {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--space-lg);
+    border-left: 1px solid var(--color-border);
+  }
+
+  /* The Comments N head stays at the top of its column while the list
+     scrolls. */
+  .report-window .leaflet-container .report-page .comments .comments__heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(var(--space-lg) * -1) 0;
+    padding: var(--space-lg) var(--space-lg) var(--space-12);
+    background: var(--color-bg);
+  }
+
+  .report-window .leaflet-container .report-page .comments .composer:not([hidden]) {
+    margin: auto calc(var(--space-lg) * -1) 0;
+    padding: var(--space-12) var(--space-lg) var(--space-md);
   }
 }
 

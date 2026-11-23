@@ -92,15 +92,19 @@
   margin-top: var(--space-12);
 }
 
+/* Amended 2026-11-23 (quick 261123-p5w, owner: "i think we should show the
+   comments section how instagram does"): a third column at the right end
+   holds the thumbs up and its count. The More button (the three dots) ends
+   the line under the words. */
 .leaflet-container .report-page .comments .comment__row:not([hidden]) {
   display: grid;
-  grid-template-columns: var(--comment-disc) minmax(0, 1fr);
+  grid-template-columns: var(--comment-disc) minmax(0, 1fr) auto;
   column-gap: var(--space-12);
   align-items: start;
 }
 
 .leaflet-container .report-page .comments .comment--reply > .comment__row:not([hidden]) {
-  grid-template-columns: var(--comment-disc-small) minmax(0, 1fr);
+  grid-template-columns: var(--comment-disc-small) minmax(0, 1fr) auto;
 }
 
 .leaflet-container .report-page .comments .comment__body {
@@ -187,10 +191,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.leaflet-container .report-page .comments .comment__time--head {
-  display: none;
-}
-
 .leaflet-container .report-page .comments .comment__words:not([hidden]) {
   display: inline;
   margin: 0;
@@ -216,15 +216,22 @@
   color: var(--color-text-muted);
 }
 
-/* The meta line: flex, a 12px gap, wrapping, no negative margin, so no control's
-   44px area overlaps another (UI-SPEC 7a, D13). It starts with the time on the
-   laptop. */
+/* The meta line: flex, wrapping, no negative margin, so no control's 44px area
+   overlaps another (UI-SPEC 7a, D13). Since quick 261123-p5w it reads
+   "2 min ago · Reply" on both sizes: the time, a dot and Reply, 4px apart. */
 .leaflet-container .report-page .comments .comment__meta:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-12);
+  gap: 0 var(--space-xs);
   margin: 0;
+}
+
+.leaflet-container .report-page .comments .comment__dot:not([hidden]) {
+  display: inline;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
 }
 
 .leaflet-container .report-page .comments .comment__time--meta:not([hidden]) {
@@ -236,9 +243,7 @@
 }
 
 .leaflet-container .report-page .comments .comment__reply:not([hidden]),
-.leaflet-container .report-page .comments .comment__delete:not([hidden]),
-.leaflet-container .report-page .comments .comment__flag:not([hidden]),
-.leaflet-container .report-page .comments .comment__block:not([hidden]),
+.leaflet-container .report-page .comments .comment__more:not([hidden]),
 .leaflet-container .report-page .comments .comment-thread__toggle:not([hidden]),
 .leaflet-container .report-page .comments .composer__cancel:not([hidden]) {
   display: inline-flex;
@@ -260,12 +265,112 @@
 }
 
 .leaflet-container .report-page .comments .comment__reply:not([hidden]):hover,
-.leaflet-container .report-page .comments .comment__delete:not([hidden]):hover,
-.leaflet-container .report-page .comments .comment__flag:not([hidden]):hover,
-.leaflet-container .report-page .comments .comment__block:not([hidden]):hover,
+.leaflet-container .report-page .comments .comment__more:not([hidden]):hover,
 .leaflet-container .report-page .comments .comment-thread__toggle:not([hidden]):hover,
 .leaflet-container .report-page .comments .composer__cancel:not([hidden]):hover {
   color: var(--color-text);
+}
+
+/* Reply sits right after the dot, so it keeps no 44px width of empty air on
+   its left; its height stays the touch target. */
+.leaflet-container .report-page .comments .comment__reply:not([hidden]) {
+  min-width: 0;
+  padding: 0 var(--space-xs);
+}
+
+/* ---- The side column (quick 261123-p5w): the thumbs up at the right end,
+   in the middle of the comment's height as Instagram places its like ---- */
+
+.leaflet-container .report-page .comments .comment__side:not([hidden]) {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-min);
+  margin: 0;
+}
+
+/* More ends the line under the words, at its right edge, and its menu hangs
+   from it. */
+.leaflet-container .report-page .comments .comment__more-wrap:not([hidden]) {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+}
+
+/* The More glyph, the shipped ellipsis icon as a mask in the text colour. */
+.leaflet-container .report-page .comments .comment__more-icon:not([hidden]) {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask-image: url("/static/icons/ellipsis.svg");
+  mask-image: url("/static/icons/ellipsis.svg");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+/* The small menu of More: under it at the right edge, or above it when below has
+   no room (data-above, comments.js). The profile More menu's look. */
+.leaflet-container .report-page .comments .comment__menu:not([hidden]) {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 160px;
+  margin: 0;
+  padding: var(--space-xs) 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.leaflet-container .report-page .comments .comment__menu[data-above]:not([hidden]) {
+  top: auto;
+  bottom: 100%;
+}
+
+.leaflet-container .report-page .comments .comment__item:not([hidden]) {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-md);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.leaflet-container .report-page .comments .comment__item:not([hidden]):hover,
+.leaflet-container .report-page .comments .comment__item:not([hidden]):focus-visible {
+  background: var(--color-surface);
+}
+
+.leaflet-container .report-page .comments .comment__item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Delete is the one item that ends something of your own; it reads in the
+   critical colour, as the destructive button of its box does. */
+.leaflet-container .report-page .comments .comment__delete:not([hidden]) {
+  color: var(--color-severity-critical);
 }
 
 /* Flagged keeps full contrast: it is the answer to the press, not an off
@@ -273,6 +378,7 @@
 .leaflet-container .report-page .comments .comment__flag--sent:not([hidden]),
 .leaflet-container .report-page .comments .comment__flag--sent:not([hidden]):hover {
   color: var(--color-text);
+  background: none;
   cursor: default;
 }
 

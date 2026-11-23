@@ -362,8 +362,14 @@ func TestPersonProfileCompact(t *testing.T) {
 		}
 	}
 	// The only custom properties person.css defines are the six chip tints that
-	// were there before.
+	// were there before. Amended 2026-11-23 (quick 261123-p5w): it also sets
+	// --app-window-width, the hook window.css reads to widen the one window
+	// ("A page can widen it by setting --app-window-width on .app-window"), for
+	// the report window. That is window.css's own property, not a new one.
 	for _, m := range regexp.MustCompile(`(?m)^\s*(--[a-z0-9-]+)\s*:`).FindAllStringSubmatch(css, -1) {
+		if m[1] == "--app-window-width" {
+			continue
+		}
 		if !strings.HasPrefix(m[1], "--p-chip-") {
 			t.Errorf("person.css defines the new custom property %s", m[1])
 		}

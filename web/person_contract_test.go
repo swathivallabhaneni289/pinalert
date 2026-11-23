@@ -286,28 +286,39 @@ func TestPersonReportsSection(t *testing.T) {
 		"No reports in the last 30 days",
 		`{{if .ReportsCut}}<p class="person-reports__cut">{{.ReportsCutText}}</p>{{end}}`,
 		`class="person-report__distance" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-approx="{{.Approx}}"></span>`,
-		`<a class="person-report__body" href="{{.Href}}">`,
+		// Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1: "they
+		// should also open right?"): every row that opens, live and finished
+		// alike, is one button that opens the report window, carrying what the
+		// window and its comments read. Show on map in the window follows the
+		// live row's link, so the row itself is no longer a link.
+		`<button type="button" class="person-report__body person-report__body--opens" aria-haspopup="dialog" data-report-id="{{.ReportID}}" data-category="{{.Category}}" data-severity="{{.Severity}}" data-comments-open="{{if .CommentsOpen}}true{{else}}false{{end}}" data-live="{{if .Live}}true{{else}}false{{end}}"{{if .Href}} data-map-href="{{.Href}}"{{end}}{{if .AreaLine}} data-area="{{.AreaLine}}"{{end}}>`,
+		`{{if .Opens}}`,
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the reports section lacks %q", want)
 		}
 	}
 
-	// The finished row branch: from its li to the end of that li.
-	const open = `<li class="person-report person-report--finished">`
+	// The row branch that does not open (a finished Rescue row, 03.1 D-23): from
+	// its plain body to the end of that body. Amended 2026-11-23 (quick
+	// 261123-p5w): until then every finished row took this branch.
+	const open = "{{else}}\n              <div class=\"person-report__body\">"
 	at := strings.Index(section, open)
 	if at == -1 {
-		t.Fatalf("the reports section has no finished row branch")
+		t.Fatalf("the reports section has no branch for a row that does not open")
 	}
-	finished := section[at : at+strings.Index(section[at:], "</li>")]
-	for _, banned := range []string{"<a ", "href", "tabindex", "app-icon--chevron-right", "{{.Href}}", "data-report-id"} {
-		if strings.Contains(finished, banned) {
-			t.Errorf("the finished row branch holds %q: a finished row is never a link or focusable", banned)
+	plain := section[at : at+strings.Index(section[at:], "</li>")]
+	for _, banned := range []string{"<a ", "<button", "href", "tabindex", "app-icon--chevron-right", "{{.Href}}", "data-report-id"} {
+		if strings.Contains(plain, banned) {
+			t.Errorf("the plain row branch holds %q: a row that does not open is never a link or focusable", banned)
 		}
 	}
-	// The live branch is the only place a link is made.
-	if strings.Count(section, `<a class="person-report__body"`) != 1 {
-		t.Errorf("exactly one row branch may make a link")
+	// No row branch makes a link, and exactly one makes the opening button.
+	if strings.Count(section, `<a class="person-report__body"`) != 0 {
+		t.Errorf("a row branch still makes a link; rows open the report window")
+	}
+	if strings.Count(section, `<button type="button" class="person-report__body`) != 1 {
+		t.Errorf("exactly one row branch makes the opening button")
 	}
 
 	// The scripts of the page: position first, then the distance filler.
@@ -669,7 +680,9 @@ func TestPersonColumnHeadsAndHoverKeepContrast(t *testing.T) {
 			t.Errorf(".person-report-cols is on the surface colour and must take var(--color-text) (WR-T02)")
 		}
 	}
-	hover := p26Find(rules, "", "a.person-report__body:hover .person-report__label")
+	// Amended 2026-11-23 (quick 261123-p5w): the row that opens is a button
+	// marked person-report__body--opens, live and finished alike.
+	hover := p26Find(rules, "", ".person-report__body--opens:hover .person-report__label")
 	if len(hover) == 0 {
 		t.Errorf("person.css: a hovered row's line must switch to var(--color-text) while the row is on the surface colour (WR-T02)")
 	}
