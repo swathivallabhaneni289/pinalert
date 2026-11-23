@@ -1,0 +1,109 @@
+# English. Words and phrases the built in text check refuses or flags.
+#
+# Format (the same in every file of this folder):
+#   [hate] [harassment] [sexual]  refuse the text with that reason
+#   [profanity]                   post the text and list it for a moderator
+#   one entry per line; an entry of several words is a phrase and matches only
+#   those words in that order; a leading + also finds the word inside one glued
+#   name (allowed only in the three refusing sections, for five letters or more).
+# An entry belongs here only when it is abusive in nearly every use. Never add
+# a word that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
++nigger
++niggers
++nigga
++niggas
+kike
+kikes
+gook
+gooks
++raghead
++ragheads
++towelhead
++towelheads
++wetback
++wetbacks
++faggot
++faggots
+tranny
+trannies
++shemale
++shemales
+subhuman
+subhumans
+are not human
+are not humans
+is not human
+not even human
+filthy animals
+
+[harassment]
+idiot
+idiots
+moron
+morons
++bastard
++bastards
++asshole
++assholes
++motherfucker
++motherfuckers
+fucker
+fuckers
++dickhead
++dickheads
++scumbag
++scumbags
+slut
+sluts
+whore
+whores
+cunt
+cunts
+dumbass
+stfu
+son of a bitch
+fuck you
+fuck off
+screw you
+piece of shit
+lying fool
+you fool
+
+[sexual]
+porn
+porno
++blowjob
++blowjobs
++handjob
++handjobs
+boobs
+horny
+sexy
+nudes
+dildo
++masturbate
++masturbating
+orgasm
+send nudes
+sex with you
+sex with me
+have sex with you
+let me touch you
+rip your clothes off
+suck my dick
+
+[profanity]
+fuck
+fucks
+fucking
+fuckin
+fucked
+shit
+shits
+shitty
+bullshit
+crap
+crappy
+wtf

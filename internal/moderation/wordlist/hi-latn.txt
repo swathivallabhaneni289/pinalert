@@ -1,0 +1,88 @@
+# Hindi written in Latin letters, and Hinglish. Words and phrases the built in
+# text check refuses or flags. The format is described at the top of en.txt.
+# An entry belongs here only when it is abusive in nearly every use, and never
+# when it is an ordinary word in another language this site serves (several
+# Telugu, Tamil and Hindi words look alike in Latin letters). Never add a word
+# that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
+bhangi
+chuhra
+chuhre
+achhoot
+katua
+katue
+katuwe
+mlechh
+malechh
+mleccha
+habshi
+neech jaati
+neech jati
+insaan nahi jaanwar
+insaan nahin jaanwar
+insan nahi janwar
+insaan nahi janwar
+jaati ke log gande
+jati ke log gande
+dharm ke log gande
+
+[harassment]
++madarchod
++maderchod
++madarchot
++behenchod
++bhenchod
++benchod
++bahenchod
++behnchod
++bhainchod
++chutiya
++chutiye
++chootiya
++bhosdike
++bhosadike
++bhosdiwale
+bhosdi
+bsdk
+harami
++haramzada
++haramzade
++haramzaadi
++haramkhor
+kamina
+kamine
+kaminey
+gaandu
+bhadwa
+bhadwe
+bharwa
+chinal
+chhinal
+kutte ki aulad
+kutte ki aulaad
+suar ki aulad
+sabak sikhaunga
+sabak sikha dunga
+jhoothe insaan
+jhoote insaan
+jhuthe insaan
+ghatiya insaan
+
+[sexual]
+lund
+lauda
+lawda
++chudai
+jism chahiye
+sex karna
+sex karenge
+sex karte
+
+[profanity]
+gaand
+jhaant
+jhant
+bakchod
+bakchodi
+chutiyapa

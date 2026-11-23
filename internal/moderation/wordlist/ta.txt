@@ -1,0 +1,36 @@
+# Tamil in Tamil script. Words and phrases the built in text check refuses or
+# flags. The format is described at the top of en.txt. Tamil adds endings to a
+# word, and the check matches whole words, so each common form is its own
+# line. An entry belongs here only when it is abusive in nearly every use.
+# Never add a word that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
+பறப்பய
+பறப்பயல்
+சக்கிலியன்
+மனிதர்கள் இல்லை விலங்குகள்
+சாதி மக்கள் அழுக்கானவர்கள்
+மத மக்கள் அழுக்கானவர்கள்
+
+[harassment]
+முட்டாள்
+முட்டாள்கள்
+முட்டாளே
+பொய்யன்
+தேவடியா
++தேவடியாள்
+தேவிடியா
++தேவடியாப்பையன்
+ங்கோத்தா
+ஓம்மால
+உன்னை வெறுக்கிறார்கள்
+
+[sexual]
+புண்டை
+கூதி
+செக்ஸி
+உன்னுடன் உடலுறவு
+
+[profanity]
+ஓத்தா
+சூத்து

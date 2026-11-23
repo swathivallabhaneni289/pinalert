@@ -1,0 +1,74 @@
+# Hindi in Devanagari. Words and phrases the built in text check refuses or
+# flags. The format is described at the top of en.txt. An entry belongs here
+# only when it is abusive in nearly every use. Never add a word that genuine
+# emergency reports use. See docs/MODERATION.md.
+
+[hate]
+भंगी
+चूहड़ा
+चूहड़े
+अछूत
+कटुआ
+कटुए
+म्लेच्छ
+हब्शी
+नीच जाति
+इंसान नहीं जानवर
+इन्सान नहीं जानवर
+जाति के लोग गंदे
+धर्म के लोग गंदे
+
+[harassment]
++मादरचोद
++मादरचोदों
++बहनचोद
++बहनचोदों
+भेनचोद
+चूतिया
+चूतिये
+चूतियों
+भोसड़ीके
+भोसडीके
+भोसड़ी के
+हरामी
++हरामज़ादा
++हरामजादा
++हरामज़ादे
++हरामजादे
++हरामखोर
+कमीना
+कमीने
+गांडू
+गाँडू
+रंडी
+भड़वा
+भड़वे
+भडवा
+छिनाल
+कुत्ते की औलाद
+सूअर की औलाद
+सुअर की औलाद
+सबक सिखाऊंगा
+सबक सिखाऊँगा
+सबक सिखा दूंगा
+झूठे इंसान
+घटिया इंसान
+
+[sexual]
+सेक्सी
+चूत
+लंड
+लौड़ा
+लौडा
+चुदाई
+चोदना
+चोदूंगा
+जिस्म चाहिए
+सेक्स करना
+सेक्स करेंगे
+
+[profanity]
+गांड
+गाँड
+झांट
+झाँट

@@ -1,0 +1,46 @@
+# Telugu in Telugu script. Words and phrases the built in text check refuses or
+# flags. The format is described at the top of en.txt. Telugu adds endings to
+# a word, and the check matches whole words, so each common form is its own
+# line. An entry belongs here only when it is abusive in nearly every use.
+# Never add a word that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
+కొజ్జా
+కొజ్జాలు
+మనుషులు కాదు జంతువులు
+కులం వాళ్ళు మురికి
+మతం వాళ్ళు మురికి
+
+[harassment]
+వెధవ
+వెధవా
+వెధవలు
+వెధవాయ్
+లంజ
+లంజా
+లంజలు
++లంజకొడుకు
++లంజకొడకా
++లంజాకొడుకు
++ముండాకొడుకు
+సన్నాసి
+సన్నాసులు
+అబద్ధాలకోరు
+అబద్ధాలకోరువి
+నిన్ను అసహ్యించుకుంటున్నారు
+
+[sexual]
+దెంగు
+దెంగుతా
+దెంగుతాను
+దెంగేయ్
+దెంగించుకో
+పూకు
+మొడ్డ
+సెక్సీ
+నీతో సెక్స్
+సెక్స్ చేయాలని
+
+[profanity]
+నీయమ్మ
+గుద్ద
