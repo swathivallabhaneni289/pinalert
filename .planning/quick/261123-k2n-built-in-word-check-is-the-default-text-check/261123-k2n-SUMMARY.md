@@ -31,7 +31,9 @@ key-files:
     - README.md
     - docs/MODERATION.md
     - .planning/PROJECT.md
-plan_head_before: b52d4f6b
+plan_head_before: b52d4f6b2e255d5c7b50e07f50fd195275f2d259
+plan_head_after: ccd59097070164c6f5e3f6db71eccfbf1b4bc9cf
+commits: 6
 ---
 
 # Quick 261123-k2n: Pinalert's own word check is the default text check
@@ -83,7 +85,9 @@ refuses to start without the key, and nothing selects the pass everything screen
 | ta (Tamil script) | 6 | 11 | 4 | 2 |
 | ta-latn (Tamil in Latin letters) | 5 | 11 | 2 | 2 |
 
-Total 325 entries, of which 70 are phrases and 77 are searched inside glued words.
+Total 325 entries, of which 70 are phrases and 70 are searched inside glued words (77 before the
+fix commit ccd59097, which made seven entries whole word only after a sweep of the system word
+list found them inside ordinary English and Hindi words).
 
 ## Tests
 
@@ -95,8 +99,11 @@ scratch database p9_k2n (created for this run, migrated by `testutil.NewTestDB`,
 | `go build ./...` | pass |
 | `go vet ./...` | pass |
 | `node --test web/*.mjs` | 1747 pass, 0 fail, 0 skipped |
-| `go test ./... -p 1 -count=1 -v` | 22 packages ok, 0 FAIL; 2559 top level tests pass, 0 fail, 3 skip; 7098 pass with subtests |
+| `go test ./... -p 1 -count=1 -v` | 22 packages ok, 0 FAIL; 2560 top level tests pass, 0 fail, 3 skip; 7099 pass with subtests |
 | `go test -race -count=1 ./internal/moderation/...` | ok |
+
+All five gates were run twice, before and after the fix commit ccd59097, green both times; the
+numbers above are from the run at ccd59097.
 
 The 3 skips are the two live network tests (`TestGeocodeLive`, `TestOfficialLive`) and the OpenAI
 recorded score test `TestScreeningFixture`, which skips until someone records, as before.
@@ -110,7 +117,8 @@ New and amended tests:
   repeated letters, capitals, full width, spaced letters with five separators, look alike digits
   and signs), `TestWordListLookAlikeMix`, `TestWordListWholeWordsOnly` (assistance, Scunthorpe,
   class, Sussex, cocktail, therapist and more), `TestWordListGluedNames` (50 ordinary usernames and
-  Indian names pass, every `+` entry is found glued), `TestWordListEmergencyWordsPass` (words and
+  Indian names pass, every `+` entry is found glued), `TestWordListGluedEntriesAvoidDictionaryWords`,
+  `TestWordListEmergencyWordsPass` (words and
   sentences in English, Hindi, Hinglish, Telugu and Tamil in script and Latin letters, animals and
   family words included), `TestWordListEmptyAndLongText`, `TestWordListConcurrentUse`,
   `TestWordListSpeed`, `BenchmarkWordListScreen1000Runes`, `TestWordListParseErrors`. Every case
@@ -155,6 +163,11 @@ Screenshots (WebKit through Playwright, scratchpad only, never in the repo):
 - `/private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/k2n/shots/policy-how-reports-are-checked.png`
 - `/private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/k2n/shots/policy-other-services.png`
 - `/private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/k2n/shots/moderate-screen.png`
+  (it shows the borderline report's text, so the profanity entry is visible in it)
+
+The live look ran on a build of a7bf9196, before the fix commit ccd59097; that commit
+only changes which entries are searched inside glued words, and none of the live cases used one
+of those seven.
 
 The server was stopped and p9_k2n_live dropped afterwards; the log (it held sign up codes) and
 cookie jars were deleted.
@@ -169,7 +182,10 @@ cookie jars were deleted.
    of both is unchanged (Rule 2, the Policy must describe the check that runs).
 3. **Glued search is opt in per entry** (a leading `+`), not automatic for every refusing word of
    five letters or more. Several such words sit inside common Indian names and ordinary words, so
-   an automatic rule would refuse ordinary usernames. `NewWordListScreener` refuses a `+` on
+   an automatic rule would refuse ordinary usernames. The screener only sees text, so the glued
+   search runs on reports and comments too, not only on names; `TestWordListGluedEntriesAvoidDictionaryWords`
+   refuses a `+` entry found inside any word of `/usr/share/dict/words` (it skips where the file
+   is missing, as on the Linux CI image). `NewWordListScreener` refuses a `+` on
    anything but a single refusing word of five letters or more. Devanagari, Telugu and Tamil vowel
    signs are marks, not letters, so few script entries reach five letters; their common forms are
    listed one per line instead.
@@ -178,8 +194,18 @@ cookie jars were deleted.
 5. **Screenshots used Playwright WebKit**, not Safari, because the login needed a cookie from the
    curl session. The iPhone simulator was not used.
 6. **No commit ledger file** was written in the git folder (the task forbade writes there), so
-   `plan_head_after` and the measured count are taken with `git rev-list` at the end.
+   `plan_head_after` and `commits` in the frontmatter were measured with `git rev-list --count
+   b52d4f6b..ccd59097` (6 code and docs commits; this summary is one more).
 7. **No STATE.md, ROADMAP.md or REQUIREMENTS.md update**, as the plan's rules ask.
+8. **The speed test's bound** is 500 microseconds on macOS (the plan's "well under a millisecond on
+   this Mac") and 3 milliseconds elsewhere, so a slower shared CI runner fails only on a clear
+   regression.
+
+## Effect to know before merging
+
+Moving `CurrentTermsVersion` to 2026-11-23 sends every existing account through the agree step
+once more on its next visit, including the accounts on the owner's own test copy once it runs a
+build with this change.
 
 ## Known limits
 
@@ -191,7 +217,6 @@ differently. The fixture was written for the test, not taken from real traffic.
 
 ## Self-Check
 
-PASSED. The created files exist; the five code and docs commits 80e68f1f, 70769efb, 1cf6d1c6,
-a7bf9196 and d0e49aaa are on the branch (`git rev-list --count b52d4f6b..HEAD` gave 5 before this
-summary's own commit); the scratch databases p9_k2n and p9_k2n_live are dropped; the server on
-port 8791 is stopped.
+PASSED. The created files exist; the six code and docs commits 80e68f1f, 70769efb, 1cf6d1c6,
+a7bf9196, d0e49aaa and ccd59097 are on the branch (`git rev-list --count b52d4f6b..ccd59097` gives
+6); the scratch databases p9_k2n and p9_k2n_live are dropped; the server on port 8791 is stopped.
