@@ -221,7 +221,10 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
     piece('p', 'review-ask-asked', true, 'Asked.');
     piece('p', 'review-ask-none', true, 'No asks left.');
     piece('p', 'review-ask-error', true).setAttribute('data-failed', "Couldn't send. Try again.");
-    piece('button', 'review-ask-close', false, 'Close');
+    // Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+    // "instead of close maybe we should have a symbol"): review-ask-close is the
+    // X of the window head, named Close, with no words of its own.
+    piece('button', 'review-ask-close', false).setAttribute('aria-label', 'Close');
     piece('button', 'review-ask-send', true, 'Ask for review');
   }
 
@@ -746,9 +749,11 @@ test('a row for a report that is no longer removed opens nothing and the bell re
 });
 
 // Review fix 2026-11-18: a box opened from the bell closes the list behind it,
-// so Close sends focus to the bell; a box opened from a row outside the bell
-// (the full updates list) sends it back to that row.
-test('Close shuts the box and focus goes to the bell, or back to a row outside the bell', async () => {
+// so Close sent focus to the bell; a box opened from a row outside the bell
+// (the full updates list) sends it back to that row. Amended 2026-11-20 (quick
+// 261120-b4k, owner on the Phase 4 flag check: "instead of close maybe we
+// should have a symbol"): the X does what Close did.
+test('the X shuts the box and focus goes to the bell, or back to a row outside the bell', async () => {
   const { env } = await openBoxFrom();
   env.answer({ state: 'asked' });
   await flush();
@@ -756,7 +761,7 @@ test('Close shuts the box and focus goes to the bell, or back to a row outside t
   askPart(env, 'close').fire('click');
   assert.equal(env.askBox.open, false);
   assert.equal(env.doc.activeElement, env.trigger, 'the list closed with the box open, so the bell takes focus');
-  assert.equal(env.panel.hidden, true, 'Close does not open the list again');
+  assert.equal(env.panel.hidden, true, 'the X does not open the list again');
 
   const page = load({ box: true });
   page.answer({ unread: 0, updates: [] });
@@ -771,6 +776,42 @@ test('Close shuts the box and focus goes to the bell, or back to a row outside t
   assert.equal(page.trigger.getAttribute('aria-expanded'), 'false', 'a row outside the bell leaves the bell as it was');
   askPart(page, 'close').fire('click');
   assert.equal(page.doc.activeElement, listRow, 'a row outside the bell takes focus back');
+});
+
+// Quick 261120-b4k (owner on the Phase 4 flag check, 2026-11-20: "instead of
+// close maybe we should have a symbol"): the X is the one way the box's own
+// controls close it. It is named Close and holds no words; from an Updates
+// screen row in Under review it shuts the box and sends focus back to that row,
+// and Escape (the dialog's own close) does the same. With neither Asked. nor
+// No asks left. shown, focus after an ask goes to the X.
+test('the X is named Close, shuts the Under review box from an Updates row and returns focus there, as Escape does', async () => {
+  const page = load({ box: true });
+  page.answer({ unread: 0, updates: [] });
+  await flush();
+  const x = askPart(page, 'close');
+  assert.equal(x.getAttribute('aria-label'), 'Close');
+  assert.equal(x.own, '', 'the X shows a symbol, not the word Close');
+  const listRow = new FakeEl(page.doc, 'button');
+  listRow.setAttribute('data-review-ask', '60');
+  page.doc.documentElement.appendChild(listRow);
+  page.doc.fireDoc('click', { target: listRow, preventDefault() {} });
+  page.answer({ state: 'in_review', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted 5 min ago' });
+  await flush();
+  assert.equal(page.askBox.open, true);
+  assert.equal(askPart(page, 'title').textContent, 'Under review');
+  assert.equal(page.doc.activeElement, askPart(page, 'title'), 'the title takes the first focus, not the X');
+  assert.equal(x.hidden, false);
+  assert.equal(askPart(page, 'send').hidden, true);
+  x.fire('click');
+  assert.equal(page.askBox.open, false);
+  assert.equal(page.doc.activeElement, listRow, 'the X sends focus back to the Updates row');
+
+  page.doc.fireDoc('click', { target: listRow, preventDefault() {} });
+  page.answer({ state: 'in_review', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted 5 min ago' });
+  await flush();
+  assert.equal(page.askBox.open, true);
+  page.askBox.close();
+  assert.equal(page.doc.activeElement, listRow, 'Escape closes it the same way');
 });
 
 test('a network failure opens the box with the failure line only', async () => {
@@ -859,7 +900,7 @@ test('with no area the type line is category and severity only', async () => {
   assert.equal(askPart(env, 'asked').hidden, false);
 });
 
-test('the hidden row under review opens Under review with the report and Close only', async () => {
+test('the hidden row under review opens Under review with the report and the X only', async () => {
   const { env } = await openReviewBoxFrom();
   const get = env.pending()[0];
   assert.equal(get.url, '/api/reports/60/review-ask');
@@ -880,7 +921,7 @@ test('the hidden row under review opens Under review with the report and Close o
   assert.equal(askPart(env, 'close').hidden, false);
   askPart(env, 'close').fire('click');
   assert.equal(env.askBox.open, false);
-  assert.equal(env.doc.activeElement, env.trigger, 'Close sends focus to the bell');
+  assert.equal(env.doc.activeElement, env.trigger, 'the X sends focus to the bell');
 });
 
 test('the same box opened again after in_review reads Removed for a removed report', async () => {

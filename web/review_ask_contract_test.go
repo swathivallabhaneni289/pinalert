@@ -30,16 +30,22 @@ func TestReviewAskBoxMarkup(t *testing.T) {
 	p421InOrder(t, "the box", box,
 		`<dialog id="review-ask-box" class="logout-confirm review-ask" aria-labelledby="review-ask-title">`,
 		`id="review-ask-title" tabindex="-1">Removed</h2>`,
+		// Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+		// "instead of close maybe we should have a symbol"): the X sits right
+		// after the title in the window head and the Close button is gone
+		// (TestReviewAskBoxIsAWindow pins the whole window).
+		`id="review-ask-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>`,
 		`id="review-ask-why" hidden></p>`,
 		`<label for="review-ask-note">Note (optional)</label>`,
 		`<textarea id="review-ask-note" maxlength="200"`,
 		`id="review-ask-asked" tabindex="-1" hidden>Asked.</p>`,
 		`id="review-ask-none" tabindex="-1" hidden>No asks left.</p>`,
 		`id="review-ask-error" role="alert" data-failed="Couldn't send. Try again." hidden></p>`,
-		// Amended 2026-11-18: the action first, as on screen (quick 261118-uoe stack).
 		`id="review-ask-send" hidden>Ask for review</button>`,
-		`id="review-ask-close">Close</button>`,
 		`</dialog>`)
+	if strings.Contains(box, `>Close</button>`) {
+		t.Error("the box still holds a Close button")
+	}
 	for _, banned := range []string{"placeholder", "flag", "moderator said", "Policy"} {
 		if strings.Contains(strings.SplitN(box, "*/}}", 2)[1], banned) {
 			t.Errorf("the box holds %q", banned)
@@ -171,8 +177,11 @@ func TestReviewAskBoxShowsTheReport(t *testing.T) {
 		`<p class="review-ask__what" id="review-ask-what"></p>`,
 		`<p class="review-ask__posted" id="review-ask-posted"></p>`,
 		`id="review-ask-in-review" hidden>Hidden from others while a moderator reviews it.</p>`,
-		`id="review-ask-why" hidden></p>`,
-		`id="review-ask-close">Close</button>`)
+		`id="review-ask-why" hidden></p>`)
+	// Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+	// "instead of close maybe we should have a symbol"): the Close button that
+	// ended this order is gone; the X sits in the window head, before the report
+	// (TestReviewAskBoxIsAWindow).
 	code := stripJSComments(p421ReadStatic(t, "js/updates.js"))
 	for _, want := range []string{
 		"'in_review'", "'data-review'", "'data-removed'", "ask.reportText.textContent = words",
@@ -183,7 +192,9 @@ func TestReviewAskBoxShowsTheReport(t *testing.T) {
 		}
 	}
 	css := p421ReadStatic(t, "css/updates.css")
-	for _, want := range []string{".review-ask__report:not([hidden]) {", "overflow-wrap: anywhere;", ".logout-confirm__title:has(+ .review-ask__report:not([hidden])) {"} {
+	// Amended 2026-11-20 (quick 261120-b4k): the title's gap rule above the
+	// report is gone, since the title sits in the window head.
+	for _, want := range []string{".review-ask__report:not([hidden]) {", "overflow-wrap: anywhere;"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("updates.css lacks %q", want)
 		}

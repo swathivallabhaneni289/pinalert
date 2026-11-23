@@ -632,7 +632,12 @@
   // under the title (the server's text, type words and posted line), and has a
   // fourth state, in_review, for the row that says the report is hidden while
   // it is reviewed: the title reads Under review, one line says it is hidden
-  // from others, and only Close shows.
+  // from others, and only the X shows.
+  //
+  // Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
+  // "instead of close maybe we should have a symbol"): the box has the
+  // Settings window head, and its X (review-ask-close, named Close) replaces
+  // the Close button and does exactly what Close did.
   var askBox = document.getElementById('review-ask-box');
   var ask = null;
   if (askBox && typeof askBox.showModal === 'function') {
@@ -750,7 +755,7 @@
   // focus, the way the Log out box closes the person menu, so nothing behind
   // the box changes while it is open (review fix, 2026-11-18). It sets the two
   // attributes app-bar.js setOpen(false) sets; app-bar.js then finds nothing
-  // left to close. Close sends focus to the bell (onAskClosed).
+  // left to close. The X sends focus to the bell (onAskClosed).
   function openAsk(id, opener) {
     if (!ask || ask.busy || askBox.open) {
       return;
@@ -796,7 +801,7 @@
 
   // focusAskOutcome moves focus to the state line the answer shows, Asked. or
   // No asks left. (tabindex -1, drawn with no ring), so a screen reader reads
-  // the outcome; with neither shown it goes to Close (review fix, 2026-11-18).
+  // the outcome; with neither shown it goes to the X (review fix, 2026-11-18).
   // Ask for review is hidden by then, so focus must move somewhere.
   function focusAskOutcome() {
     if (!ask.asked.hidden) {
@@ -868,7 +873,7 @@
     }
   }
 
-  // onAskClosed runs however the box closes (Close, or Escape on a keyboard).
+  // onAskClosed runs however the box closes (the X, or Escape on a keyboard).
   // Focus goes back to the row that opened it, or to the bell when that row
   // sat in the bell list, which is closed by now.
   function onAskClosed() {
