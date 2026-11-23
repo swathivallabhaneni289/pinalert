@@ -369,11 +369,16 @@ var touchControls = []string{
 	// the Like, Delete and Flag buttons of a comment's meta line, each 44px
 	// high and wide through --touch-target-min in comments.css. No other entry
 	// changed.
-	".comment__like", ".comment__delete", ".comment__flag",
+	// Amended 2026-11-23 by quick 261123-p5w (owner: "i think we should show
+	// the comments section how instagram does"): Delete, Flag and Block are the
+	// items of one More menu now, so they share the .comment__item rule, and
+	// the More button that opens it joins the list. Each is 44px through
+	// --touch-target-min in comments.css. The .comment__delete, .comment__flag
+	// and .comment__block entries became .comment__item and .comment__more.
+	".comment__like", ".comment__item", ".comment__more",
 	// Amended 2026-10-30 by quick 261030-u78 (WR-E04): the Block button beside
 	// Flag, 44px through --touch-target-min in the same comments.css rule as
-	// Flag. No other entry changed.
-	".comment__block",
+	// Flag. Since 2026-11-23 it is a .comment__item (above).
 	// Amended 2026-10-29 by review fix round 2 (SK-01): the Show more replies
 	// button of a long thread, 44px through --touch-target-min in comments.css,
 	// in the same rule as Show more comments. No other entry changed.

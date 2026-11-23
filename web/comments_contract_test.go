@@ -328,7 +328,11 @@ func TestCommentBlockIsAButton(t *testing.T) {
 		"block-author", "'Block'",
 		"You will not see their comments. They are not told.",
 		"You can unblock them in Settings, Blocked people.",
-		"element('button', 'comment__block')",
+		// Amended 2026-11-23 (quick 261123-p5w, owner: "i think we should show
+		// the comments section how instagram does"): Block is an item of the
+		// More menu, so it carries the menu item class too.
+		"element('button', 'comment__block comment__item')",
+		"block.setAttribute('role', 'menuitem')",
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("comments.js (comments stripped) lacks %q", want)
@@ -346,21 +350,26 @@ func TestCommentBlockIsAButton(t *testing.T) {
 	if strings.Contains(js, "element('a', 'comment__block')") || strings.Contains(js, `createElement('a')`) {
 		t.Error("comments.js builds the Block control as a link; it is a button")
 	}
-	for _, file := range []string{"static/css/comments.css", "static/css/phone.css"} {
-		shared := 0
-		for _, r := range commentRules(t, file) {
-			heads := strings.Join(p16HeadParts(r.Head), "\n")
-			// The Flagged state (.comment__flag--sent) is its own rule and has no
-			// Block counterpart; only the base Flag rules are shared.
-			if strings.Contains(heads, ".comment__flag:not([hidden])") {
-				if !strings.Contains(heads, ".comment__block") {
-					t.Errorf("%s: the rule %q lists .comment__flag but not .comment__block", file, r.Head)
-				}
-				shared++
-			}
+	// Amended 2026-11-23 (quick 261123-p5w): Flag and Block share their look
+	// through the one menu item class every item of the More menu carries, so
+	// no rule lists .comment__flag beside .comment__block any more. Both are
+	// built with the class (and Flag keeps it in both of its states), and
+	// comments.css draws the class as a 44px real button. The phone sheet no
+	// longer recolours them: the menu sits on the page colour.
+	for _, want := range []string{
+		"element('button', 'comment__flag comment__item')",
+		"'comment__flag comment__flag--sent comment__item'",
+		"writeClass(rec.flag, 'comment__flag comment__item')",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("comments.js (comments stripped) lacks %q", want)
 		}
-		if shared == 0 {
-			t.Errorf("%s has no rule listing .comment__flag; the walk may have stopped matching", file)
+	}
+	item := p16Rule(t, commentRules(t, "static/css/comments.css"), "", ".leaflet-container .report-page .comments .comment__item:not([hidden])")
+	p16MustDecl(t, ".comment__item", item, map[string]string{"min-height": "var(--touch-target-min)", "display": "flex", "cursor": "pointer"})
+	for _, r := range commentRules(t, "static/css/comments.css") {
+		if strings.Contains(r.Head, ".comment__block") || (strings.Contains(r.Head, ".comment__flag:not") && !strings.Contains(r.Head, "--sent")) {
+			t.Errorf("comments.css: %q styles Flag or Block on its own; they share .comment__item", r.Head)
 		}
 	}
 }

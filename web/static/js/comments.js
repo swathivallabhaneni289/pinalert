@@ -23,6 +23,17 @@
 // confirm box and only then sends POST /api/comments/{id}/block-author, after
 // which the list is read again at once so the blocked person's words go.
 //
+// Amended 2026-11-23 (quick 261123-p5w, owner: "i think we should show the
+// comments section how instagram does"): the controls moved. The line under a
+// comment is "2 min ago · Reply" on both sizes, with the username and the words
+// on one running line above it. The thumbs up and its count sit at the right
+// end of the comment, and Delete, Flag and Block sit in the small menu of one
+// More button at the right end of the line under the words (only the items
+// that apply; no More when none does). The
+// menu follows the profile More menu's pattern, and every box an item opens
+// gives focus back to More. The same nodes serve the report page and the report
+// window of a profile.
+//
 // The list is built once and refreshed in place: a node map by comment id
 // means a poll, a post or a vote updates or inserts nodes and never rebuilds
 // the list or the box, so typed words, focus, the selection and every open
@@ -103,6 +114,9 @@ window.PinalertComments = (function () {
   var BLOCK_TEXT_ID = 'comment-block-text';
   var BLOCK_CANCEL_ID = 'comment-block-cancel';
   var BLOCK_YES_ID = 'comment-block-yes';
+  // Quick 261123-p5w: the More button that holds Delete, Flag and Block.
+  var MORE_NAME = 'More for this comment';
+  var MENU_NAME = 'Comment options';
   var STATUS_NO_CONTENT = 204;
   var TOAST_MS = 4000;
 
@@ -480,23 +494,30 @@ window.PinalertComments = (function () {
       var tag = element('span', 'comment__tag');
       Pinalert.setText(tag, REPORTER_TAG);
       tag.hidden = true;
-      var timeHead = element('time', 'comment__time comment__time--head');
       head.appendChild(author);
       head.appendChild(tag);
-      head.appendChild(timeHead);
       var words = element('p', 'comment__words');
       var gone = element('p', 'comment__gone');
       gone.hidden = true;
-      // The meta line: the time on the laptop arrangement (the phone has it on
-      // the head line), then the controls. Plan 08-17 adds Like, Delete and
-      // Flag after the Reply button.
+      // The meta line under the words: "2 min ago · Reply" (quick 261123-p5w,
+      // owner: "i think we should show the comments section how instagram
+      // does"). The dot goes with Reply, so a closed report shows the time
+      // alone. Until 2026-11-23 the phone drew the time on the top line beside
+      // the username and the meta line also held Like, Delete, Flag and Block.
       var meta = element('div', 'comment__meta');
       var timeMeta = element('time', 'comment__time comment__time--meta');
+      var dot = element('span', 'comment__dot');
+      dot.setAttribute('aria-hidden', 'true');
+      Pinalert.setText(dot, '·');
       var reply = element('button', 'comment__reply');
       reply.setAttribute('type', 'button');
       Pinalert.setText(reply, REPLY_LABEL);
-      // Like, Delete and Flag (plan 08-17, D-02, D-14): the thumbs up with its
-      // count, then Delete on your own comment or Flag on someone else's.
+      // The side column at the right end of the comment (quick 261123-p5w): the
+      // thumbs up with its count, as Instagram places its like. The More button,
+      // whose small menu holds Delete on your own comment and Flag and Block
+      // on someone else's, ends the line under the words.
+      var side = element('div', 'comment__side');
+      // Like (plan 08-17, D-02, D-14): the thumbs up with its count.
       var like = element('button', 'comment__like');
       like.setAttribute('type', 'button');
       like.setAttribute('aria-pressed', 'false');
@@ -515,34 +536,61 @@ window.PinalertComments = (function () {
       var likesCount = element('span', 'comment__like-count');
       likes.appendChild(likesIcon);
       likes.appendChild(likesCount);
-      var del = element('button', 'comment__delete');
+      // The More button and its menu (quick 261123-p5w). The button is drawn only
+      // when one of its items applies; the menu holds only the items that do.
+      var more = element('button', 'comment__more');
+      more.setAttribute('type', 'button');
+      more.setAttribute('aria-label', MORE_NAME);
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('aria-expanded', 'false');
+      more.hidden = true;
+      var moreIcon = element('span', 'comment__more-icon');
+      moreIcon.setAttribute('aria-hidden', 'true');
+      more.appendChild(moreIcon);
+      var menu = element('div', 'comment__menu');
+      menu.id = uid + '-menu-' + String(data.id);
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', MENU_NAME);
+      menu.hidden = true;
+      more.setAttribute('aria-controls', menu.id);
+      var del = element('button', 'comment__delete comment__item');
       del.setAttribute('type', 'button');
+      del.setAttribute('role', 'menuitem');
       del.setAttribute('aria-label', DELETE_NAME);
       Pinalert.setText(del, DELETE_LABEL);
       del.hidden = true;
-      var flag = element('button', 'comment__flag');
+      var flag = element('button', 'comment__flag comment__item');
       flag.setAttribute('type', 'button');
+      flag.setAttribute('role', 'menuitem');
       flag.setAttribute('aria-label', FLAG_NAME);
       Pinalert.setText(flag, FLAG_LABEL);
       flag.hidden = true;
       // Block (quick 261030-u78, WR-E04): right after Flag on everyone else's
       // comment. A real button, never a link.
-      var block = element('button', 'comment__block');
+      var block = element('button', 'comment__block comment__item');
       block.setAttribute('type', 'button');
+      block.setAttribute('role', 'menuitem');
       block.setAttribute('aria-label', BLOCK_LABEL);
       Pinalert.setText(block, BLOCK_LABEL);
       block.hidden = true;
+      menu.appendChild(del);
+      menu.appendChild(flag);
+      menu.appendChild(block);
       var held = element('span', 'comment__held');
       Pinalert.setText(held, HELD_LINE);
       held.hidden = true;
+      // More ends the line under the words, at its right edge; its menu hangs
+      // from it.
+      var moreWrap = element('span', 'comment__more-wrap');
+      moreWrap.appendChild(more);
+      moreWrap.appendChild(menu);
       meta.appendChild(timeMeta);
+      meta.appendChild(dot);
       meta.appendChild(reply);
-      meta.appendChild(like);
-      meta.appendChild(likes);
-      meta.appendChild(del);
-      meta.appendChild(flag);
-      meta.appendChild(block);
       meta.appendChild(held);
+      meta.appendChild(moreWrap);
+      side.appendChild(like);
+      side.appendChild(likes);
       var actionError = element('div', 'inline-error comment__error');
       actionError.setAttribute('role', 'alert');
       actionError.hidden = true;
@@ -555,12 +603,14 @@ window.PinalertComments = (function () {
       body.appendChild(actionError);
       rowEl.appendChild(disc);
       rowEl.appendChild(body);
+      rowEl.appendChild(side);
       li.appendChild(rowEl);
       var rec = {
         id: String(data.id), isReply: isReply, rootId: String(rootId), data: data, li: li, disc: disc, discKey: '',
-        head: head, author: author, tag: tag, timeHead: timeHead, words: words, gone: gone, meta: meta,
-        timeMeta: timeMeta, reply: reply, held: held, wordsKey: null,
+        head: head, author: author, tag: tag, words: words, gone: gone, meta: meta,
+        timeMeta: timeMeta, dot: dot, reply: reply, held: held, wordsKey: null, side: side,
         like: like, likeCount: likeCount, likes: likes, likesCount: likesCount, del: del, flag: flag, block: block,
+        more: more, menu: menu,
         error: actionError, errorText: actionErrorText,
         likeBusy: false, deleteBusy: false, flagSent: false, blockBusy: false,
         thread: null
@@ -573,16 +623,44 @@ window.PinalertComments = (function () {
         evt.stopPropagation();
         onLike(rec);
       });
+      more.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        if (menuOpenFor === rec) {
+          closeMenu(true);
+        } else {
+          openMenu(rec);
+        }
+      });
+      more.addEventListener('keydown', function (evt) {
+        if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+          evt.preventDefault();
+          evt.stopPropagation();
+          openMenu(rec, evt.key === 'ArrowUp');
+        }
+      });
+      menu.addEventListener('keydown', function (evt) {
+        onMenuKeydown(rec, evt);
+      });
+      // A menu item closes the menu first, so the box or window it opens takes
+      // focus from a page with no open menu; each returns focus to More.
       del.addEventListener('click', function (evt) {
         evt.stopPropagation();
+        closeMenu(false);
         onDelete(rec);
       });
       flag.addEventListener('click', function (evt) {
         evt.stopPropagation();
+        // Flagged is the answer to an earlier press, not a control: the menu
+        // stays open and nothing is sent.
+        if (flag.getAttribute('aria-disabled') === 'true') {
+          return;
+        }
+        closeMenu(false);
         onFlag(rec);
       });
       block.addEventListener('click', function (evt) {
         evt.stopPropagation();
+        closeMenu(false);
         onBlock(rec);
       });
       if (!isReply) {
@@ -671,6 +749,7 @@ window.PinalertComments = (function () {
       rec.head.hidden = placeholder;
       rec.words.hidden = placeholder;
       rec.meta.hidden = placeholder;
+      rec.side.hidden = placeholder;
       rec.gone.hidden = !placeholder;
       if (placeholder) {
         writeText(rec.gone, data.removed === true ? REMOVED_LINE
@@ -678,21 +757,22 @@ window.PinalertComments = (function () {
         // A placeholder carries no Like, no count, no Delete, no Flag and no
         // Block, and a poll never adds them back (review W4).
         rec.block.hidden = true;
+        rec.more.hidden = true;
+        dropMenu(rec);
         rec.error.hidden = true;
         return;
       }
       writeText(rec.author, String(data.author || ''));
       rec.tag.hidden = data.is_reporter !== true;
       var when = data.at ? Pinalert.relativeTime(data.at) : '';
-      writeText(rec.timeHead, when);
       writeText(rec.timeMeta, when);
       var iso = typeof data.at === 'string' ? data.at : '';
-      rec.timeHead.setAttribute('datetime', iso);
       rec.timeMeta.setAttribute('datetime', iso);
       writeWords(rec, data);
       var held = data.held === true;
       rec.held.hidden = !held;
       rec.reply.hidden = held || !commentsOpen;
+      rec.dot.hidden = rec.reply.hidden || when === '';
       writeActions(rec);
     }
 
@@ -733,12 +813,12 @@ window.PinalertComments = (function () {
         rec.flag.setAttribute('aria-disabled', 'true');
         rec.flag.removeAttribute('aria-label');
         writeText(rec.flag, FLAGGED_LABEL);
-        writeClass(rec.flag, 'comment__flag comment__flag--sent');
+        writeClass(rec.flag, 'comment__flag comment__flag--sent comment__item');
       } else {
         rec.flag.removeAttribute('aria-disabled');
         rec.flag.setAttribute('aria-label', FLAG_NAME);
         writeText(rec.flag, FLAG_LABEL);
-        writeClass(rec.flag, 'comment__flag');
+        writeClass(rec.flag, 'comment__flag comment__item');
       }
       // Block follows Flag's rule, never the commentsOpen one (a safety
       // action), and shows only where the author's name is shown (review
@@ -754,6 +834,194 @@ window.PinalertComments = (function () {
         rec.block.setAttribute('aria-disabled', 'true');
       } else {
         rec.block.removeAttribute('aria-disabled');
+      }
+      // The More button shows only while one of its items applies (quick
+      // 261123-p5w); an open menu whose items all went closes, and focus goes
+      // back to the heading if it was inside.
+      var anyItem = !rec.del.hidden || !rec.flag.hidden || !rec.block.hidden;
+      rec.more.hidden = placeholder || !anyItem;
+      if (rec.more.hidden) {
+        dropMenu(rec);
+      }
+    }
+
+    // dropMenu closes the open menu of a comment whose More went away, and puts
+    // focus on the heading when it was inside the menu.
+    function dropMenu(rec) {
+      if (menuOpenFor !== rec) {
+        return;
+      }
+      var hadFocus = typeof rec.menu.contains === 'function' && rec.menu.contains(document.activeElement);
+      closeMenu(false);
+      if (hadFocus) {
+        heading.focus({ preventScroll: true });
+      }
+    }
+
+    // ---- The More menu (quick 261123-p5w) ----
+    //
+    // One menu is open at a time in a section. It is the profile More menu's
+    // pattern (person.js): a real button with aria-haspopup, aria-expanded and
+    // aria-controls opens a role menu of real buttons; Enter, Space and the
+    // arrow keys open it on its first item (ArrowUp on its last), the arrows,
+    // Home and End move, Escape closes it and puts focus back on More, Tab and a
+    // press anywhere else close it.
+    var menuOpenFor = null;
+
+    function menuItemsOf(rec) {
+      var out = [];
+      [rec.del, rec.flag, rec.block].forEach(function (item) {
+        if (!item.hidden) {
+          out.push(item);
+        }
+      });
+      return out;
+    }
+
+    function onOutsidePress(evt) {
+      var rec = menuOpenFor;
+      if (!rec) {
+        return;
+      }
+      var target = evt && evt.target;
+      if (target && (rec.more.contains(target) || rec.menu.contains(target))) {
+        return;
+      }
+      closeMenu(false);
+    }
+
+    // placeMenu opens the menu below More, or above it when below would pass the
+    // bottom of the box that scrolls the comments, the window or the pinned
+    // comment box, and above has more room.
+    function placeMenu(rec) {
+      rec.menu.removeAttribute('data-above');
+      if (typeof rec.menu.getBoundingClientRect !== 'function' || typeof window.getComputedStyle !== 'function') {
+        return;
+      }
+      var bottom = window.innerHeight || Infinity;
+      var top = 0;
+      for (var n = rec.menu.parentNode; n && n.nodeType === 1 && n !== document.body; n = n.parentNode) {
+        var style = window.getComputedStyle(n);
+        if (style && style.overflowY && style.overflowY !== 'visible') {
+          var box = n.getBoundingClientRect();
+          bottom = Math.min(bottom, box.bottom);
+          top = Math.max(top, box.top);
+        }
+      }
+      if (!form.hidden && typeof form.getBoundingClientRect === 'function') {
+        var pinned = form.getBoundingClientRect();
+        if (pinned.height > 0 && pinned.top < bottom && pinned.top > rec.more.getBoundingClientRect().bottom) {
+          bottom = Math.min(bottom, pinned.top);
+        }
+      }
+      var below = rec.menu.getBoundingClientRect();
+      if (below.bottom <= bottom) {
+        return;
+      }
+      var trigger = rec.more.getBoundingClientRect();
+      if (trigger.top - top > bottom - trigger.bottom) {
+        rec.menu.setAttribute('data-above', '');
+      }
+    }
+
+    function openMenu(rec, last) {
+      if (menuOpenFor && menuOpenFor !== rec) {
+        closeMenu(false);
+      }
+      var items = menuItemsOf(rec);
+      if (rec.more.hidden || items.length === 0) {
+        return;
+      }
+      rec.menu.hidden = false;
+      rec.more.setAttribute('aria-expanded', 'true');
+      menuOpenFor = rec;
+      placeMenu(rec);
+      document.addEventListener('pointerdown', onOutsidePress, true);
+      items[last ? items.length - 1 : 0].focus();
+    }
+
+    function closeMenu(restoreFocus) {
+      var rec = menuOpenFor;
+      if (!rec) {
+        return;
+      }
+      menuOpenFor = null;
+      rec.menu.hidden = true;
+      rec.menu.removeAttribute('data-above');
+      rec.more.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', onOutsidePress, true);
+      if (restoreFocus && !rec.more.hidden) {
+        rec.more.focus();
+      }
+    }
+
+    function onMenuKeydown(rec, evt) {
+      var items = menuItemsOf(rec);
+      var at = items.indexOf(document.activeElement);
+      switch (evt.key) {
+        case 'ArrowDown':
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (items.length > 0) {
+            items[(at + 1) % items.length].focus();
+          }
+          break;
+        case 'ArrowUp':
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (items.length > 0) {
+            items[(at <= 0 ? items.length : at) - 1].focus();
+          }
+          break;
+        case 'Home':
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (items.length > 0) {
+            items[0].focus();
+          }
+          break;
+        case 'End':
+          evt.preventDefault();
+          evt.stopPropagation();
+          if (items.length > 0) {
+            items[items.length - 1].focus();
+          }
+          break;
+        case 'Escape':
+          // Escape closes the menu only, never the window or the panel around it.
+          evt.preventDefault();
+          evt.stopPropagation();
+          closeMenu(true);
+          break;
+        case 'Tab':
+          closeMenu(false);
+          break;
+        default:
+          break;
+      }
+    }
+
+    // moreOrHeading puts focus on the More button of a comment when it is still
+    // in the section and shown, and on the comments heading otherwise, never
+    // on a detached or hidden button (review WR-03, carried to More on
+    // 2026-11-23).
+    function moreUsable(rec) {
+      for (var n = rec.more; n; n = n.parentNode) {
+        if (n === root) {
+          return true;
+        }
+        if (n.hidden) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    function focusMoreOrHeading(rec) {
+      if (moreUsable(rec)) {
+        rec.more.focus();
+      } else {
+        heading.focus({ preventScroll: true });
       }
     }
 
@@ -834,7 +1102,7 @@ window.PinalertComments = (function () {
         return;
       }
       clearActionError(rec);
-      var asked = { opener: rec.del, answered: false, run: function () {
+      var asked = { opener: rec.more, answered: false, run: function () {
         sendDelete(rec);
       } };
       if (!openDeleteBox(asked)) {
@@ -847,7 +1115,7 @@ window.PinalertComments = (function () {
     function sendDelete(rec) {
       if (navigator.onLine === false) {
         showActionError(rec, OFFLINE_ACTION);
-        rec.del.focus();
+        focusMoreOrHeading(rec);
         return;
       }
       rec.deleteBusy = true;
@@ -859,12 +1127,12 @@ window.PinalertComments = (function () {
           return;
         }
         writeActions(rec);
-        rec.del.focus();
+        focusMoreOrHeading(rec);
         actionFailed(rec, res);
       }).catch(function () {
         rec.deleteBusy = false;
         writeActions(rec);
-        rec.del.focus();
+        focusMoreOrHeading(rec);
         showActionError(rec, navigator.onLine === false ? OFFLINE_ACTION : ACTION_ERROR);
       });
     }
@@ -898,6 +1166,9 @@ window.PinalertComments = (function () {
       if (replyTarget && replyTarget.replyToId === rec.id) {
         clearReplyTarget(false);
       }
+      if (menuOpenFor === rec) {
+        closeMenu(false);
+      }
       if (rec.li.parentNode) {
         rec.li.parentNode.removeChild(rec.li);
       }
@@ -925,7 +1196,7 @@ window.PinalertComments = (function () {
       }
       window.PinalertFlag.openForComment({
         commentId: rec.id,
-        opener: rec.flag,
+        opener: rec.more,
         onSent: function () {
           rec.flagSent = true;
           writeActions(rec);
@@ -948,8 +1219,8 @@ window.PinalertComments = (function () {
       clearActionError(rec);
       var title = BLOCK_LABEL + ' ' + name + '?';
       var lines = [BLOCK_LINE_SEEN, BLOCK_LINE_SETTINGS];
-      var asked = { opener: rec.block, answered: false, restore: function () {
-        focusBlockOrHeading(rec);
+      var asked = { opener: rec.more, answered: false, restore: function () {
+        focusMoreOrHeading(rec);
       }, run: function () {
         sendBlock(rec, name);
       } };
@@ -960,33 +1231,11 @@ window.PinalertComments = (function () {
       }
     }
 
-    // blockUsable says whether a Block button can still take focus: it is in
-    // this section and neither it nor any row around it is hidden. A poll can
-    // take a comment away or turn it into a placeholder while the box is open
-    // or the request is out (review WR-03). It walks parentNode up to the
-    // section, so it needs nothing newer than the DOM the page already uses.
-    function blockUsable(rec) {
-      for (var n = rec.block; n; n = n.parentNode) {
-        if (n === root) {
-          return true;
-        }
-        if (n.hidden) {
-          return false;
-        }
-      }
-      return false;
-    }
-
-    // focusBlockOrHeading puts focus back on Block when it is still there and
-    // on the comments heading otherwise, never on a detached or hidden button
-    // or the page body (review WR-03).
-    function focusBlockOrHeading(rec) {
-      if (blockUsable(rec)) {
-        rec.block.focus();
-      } else {
-        heading.focus({ preventScroll: true });
-      }
-    }
+    // Focus after a Block goes back through focusMoreOrHeading: the More button
+    // while it is still in this section and shown, the heading otherwise. A
+    // poll can take a comment away or turn it into a placeholder while the box
+    // is open or the request is out (review WR-03). Until 2026-11-23 it went
+    // back to the Block button, which now sits in the closed menu.
 
     function sendBlock(rec, name) {
       // Its own busy guard, so a second press that reaches it by any path
@@ -996,7 +1245,7 @@ window.PinalertComments = (function () {
       }
       if (navigator.onLine === false) {
         showActionError(rec, OFFLINE_ACTION);
-        focusBlockOrHeading(rec);
+        focusMoreOrHeading(rec);
         return;
       }
       rec.blockBusy = true;
@@ -1013,13 +1262,13 @@ window.PinalertComments = (function () {
         if (res.status === STATUS_GONE) {
           heading.focus({ preventScroll: true });
         } else {
-          focusBlockOrHeading(rec);
+          focusMoreOrHeading(rec);
         }
         actionFailed(rec, res);
       }).catch(function () {
         rec.blockBusy = false;
         writeActions(rec);
-        focusBlockOrHeading(rec);
+        focusMoreOrHeading(rec);
         showActionError(rec, navigator.onLine === false ? OFFLINE_ACTION : ACTION_ERROR);
       });
     }
@@ -1233,6 +1482,9 @@ window.PinalertComments = (function () {
       if (replyTarget && replyTarget.rootId === id) {
         clearReplyTarget(false);
       }
+      if (menuOpenFor && (menuOpenFor === rec || menuOpenFor.rootId === id)) {
+        closeMenu(false);
+      }
       if (rec.thread) {
         for (var i = 0; i < rec.thread.replyIds.length; i++) {
           delete nodes[rec.thread.replyIds[i]];
@@ -1304,6 +1556,7 @@ window.PinalertComments = (function () {
     // ---- the list area ----
 
     function clearList() {
+      closeMenu(false);
       nodes = {};
       rootIds = [];
       // A cleared list starts again from the first page.
@@ -2002,6 +2255,7 @@ window.PinalertComments = (function () {
       active = false;
       stopPolling();
       stopLoad();
+      closeMenu(false);
     }
 
     function refresh() {

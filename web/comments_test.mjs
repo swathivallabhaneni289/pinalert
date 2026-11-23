@@ -125,6 +125,10 @@ class FakeEl {
     return event;
   }
   hasClass(name) { return this.className.split(' ').includes(name); }
+  contains(node) {
+    for (let n = node; n; n = n.parentNode) { if (n === this) { return true; } }
+    return false;
+  }
 }
 
 function walk(el, out = []) {
@@ -414,7 +418,12 @@ test('own comment shows the username and no tag', async () => {
   const letter = find(plain, 'comment__disc');
   assert.equal(letter.textContent, 'M', 'a letter disc: the first character, upper case');
   assert.equal(letter.hasClass('icon-badge'), false);
-  assert.equal(find(own, 'comment__time--head').getAttribute('datetime'), '2026-10-29T08:00:00Z');
+  // Amended 2026-11-23 (quick 261123-p5w, owner: "i think we should show the
+  // comments section how instagram does"): a comment draws its time once, at
+  // the start of the line under the words, on both sizes. The head line copy
+  // the phone used is gone.
+  assert.equal(find(own, 'comment__time--head'), null, 'no time on the head line');
+  assert.equal(find(own, 'comment__time--meta').getAttribute('datetime'), '2026-10-29T08:00:00Z');
   assert.equal(find(own, 'comment__time--meta').textContent, 'at 2026-10-29T08:00:00Z');
   assert.equal(find(page.view.el, 'comment__disc--own').textContent, 'P', 'the box shows your own letter once your name is known');
 });
@@ -909,6 +918,8 @@ function addBoxes(env) {
 function likeButton(li) { return find(li, 'comment__like'); }
 function deleteButton(li) { return find(li, 'comment__delete'); }
 function flagButton(li) { return find(li, 'comment__flag'); }
+// Quick 261123-p5w: the ⋯ button that holds Delete, Flag and Block.
+function moreButton(li) { return find(li, 'comment__more'); }
 function actionError(li) { return find(li, 'comment__error'); }
 
 test('like toggles with aria-pressed', async () => {
@@ -986,7 +997,9 @@ test('delete asks first and leaves a placeholder', async () => {
   boxes.cancel.fire('click');
   assert.equal(boxes.box.open, false);
   assert.equal(posts(env).length, 0, 'Cancel sends nothing');
-  assert.equal(env.doc.activeElement, deleteButton(withReplies), 'focus returns to Delete');
+  // Amended 2026-11-23 (quick 261123-p5w): Delete sits in the ⋯ menu, which is
+  // closed while the box is open, so focus returns to ⋯.
+  assert.equal(env.doc.activeElement, moreButton(withReplies), 'focus returns to the ⋯ button');
   deleteButton(withReplies).fire('click');
   boxes.yes.fire('click');
   assert.equal(lastFetch(env).address, '/api/comments/1/delete');
@@ -1035,7 +1048,7 @@ test('delete failure keeps the comment and says why', async () => {
   assert.equal(page.items().length, 1);
   assert.equal(actionError(li).hidden, false);
   assert.equal(actionError(li).textContent, "You're reacting very quickly. You can try again in 20 seconds.");
-  assert.equal(env.doc.activeElement, deleteButton(li));
+  assert.equal(env.doc.activeElement, moreButton(li), 'focus returns to ⋯ (quick 261123-p5w)');
 });
 
 test('flag opens comment mode', async () => {
@@ -1050,7 +1063,7 @@ test('flag opens comment mode', async () => {
   flag.fire('click');
   assert.equal(opened.length, 1);
   assert.equal(String(opened[0].commentId), '7');
-  assert.equal(opened[0].opener, flag);
+  assert.equal(opened[0].opener, moreButton(li), 'the Flag window returns focus to ⋯ (quick 261123-p5w)');
   assert.equal(posts(env).length, 0, 'this control never sends a flag itself');
   assert.equal(typeof opened[0].onSent, 'function');
   opened[0].onSent();
@@ -1633,8 +1646,11 @@ test('Block sits right after Flag with its own name', async () => {
   assert.equal(block.textContent, 'Block');
   assert.equal(block.getAttribute('aria-label'), 'Block ravi.k');
   assert.equal(block.hidden, false);
-  const meta = find(named, 'comment__meta');
-  assert.equal(meta.children[meta.children.indexOf(flagButton(named)) + 1], block, 'the next element after Flag');
+  // Amended 2026-11-23 (quick 261123-p5w): Flag and Block are items of the ⋯
+  // menu now, Block still right after Flag.
+  const menu = find(named, 'comment__menu');
+  assert.equal(menu.children[menu.children.indexOf(flagButton(named)) + 1], block, 'the next item after Flag');
+  assert.equal(block.getAttribute('role'), 'menuitem');
 });
 
 test('Block is hidden where it does not belong', async () => {
@@ -1680,7 +1696,7 @@ test('Block asks first in the box and only its Block button sends', async () => 
   b.cancel.fire('click');
   assert.equal(b.box.open, false);
   assert.equal(blockPosts(env).length, 0, 'Cancel sends nothing');
-  assert.equal(env.doc.activeElement, blockButton(li), 'focus returns to Block');
+  assert.equal(env.doc.activeElement, moreButton(li), 'focus returns to ⋯ (quick 261123-p5w)');
   blockButton(li).fire('click');
   assert.equal(b.text.children.length, 2, 'the lines are replaced, not added to');
   b.yes.fire('click');
@@ -1763,7 +1779,7 @@ test('Block failures show the calm line and change nothing', async () => {
   assert.equal(await attempt((f) => f.reply(429, { error: { field: 'rate_people', message: 'Too fast. You can try again in 20 seconds.' } })), 0, 'no list read');
   assert.equal(actionError(li).hidden, false);
   assert.equal(actionError(li).textContent, 'Too fast. You can try again in 20 seconds.');
-  assert.equal(env.doc.activeElement, blockButton(li), 'focus returns to Block');
+  assert.equal(env.doc.activeElement, moreButton(li), 'focus returns to ⋯ (quick 261123-p5w)');
   assert.equal(blockButton(li).hasAttribute('aria-disabled'), false);
   assert.equal(await attempt((f) => f.reply(500, null)), 0);
   assert.equal(actionError(li).textContent, "Couldn't save that. Try again.");
@@ -1801,7 +1817,7 @@ test('Block offline sends nothing', async () => {
   boxes.block.yes.fire('click');
   assert.equal(blockPosts(env).length, 0);
   assert.equal(actionError(li).textContent, "You're offline, so this wasn't saved. Try again when you have a signal.");
-  assert.equal(env.doc.activeElement, blockButton(li));
+  assert.equal(env.doc.activeElement, moreButton(li), 'focus returns to ⋯ (quick 261123-p5w)');
 });
 
 test('Block with no box in the page asks with window.confirm', async () => {
@@ -2050,4 +2066,173 @@ test('IN-01: a second Block press while sending sends nothing more', async () =>
   b.yes.fire('click');
   later.forEach((fn) => fn());
   assert.equal(blockPosts(env).length, 1, 'one request');
+});
+
+// ---- Quick 261123-p5w (owner, Phase 9 check 1: "i think we should show the
+// comments section how instagram does"): the line under a comment is
+// "2 min ago · Reply", the thumbs up sits at the right end of the comment, and
+// Delete, Flag and Block sit in the small menu of one ⋯ button. ----
+
+function menuOf(li) { return find(li, 'comment__menu'); }
+function shownItems(li) { return menuOf(li).children.filter((n) => !n.hidden); }
+function key(el, name, over = {}) { return el.fire('keydown', { key: name, ...over }); }
+
+test('p5w: the line under a comment is the time, a dot and Reply, and the like is at the right end', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { likes: 3 })]);
+  const li = page.items()[0];
+  const meta = find(li, 'comment__meta');
+  const shown = meta.children.filter((n) => !n.hidden).map((n) => n.className);
+  assert.deepEqual(shown, ['comment__time comment__time--meta', 'comment__dot', 'comment__reply', 'comment__more-wrap'], 'time · Reply, then ⋯ at the end');
+  assert.equal(meta.children[meta.children.length - 1].children[0], moreButton(li), '⋯ ends the line');
+  assert.equal(find(meta, 'comment__dot').getAttribute('aria-hidden'), 'true', 'the dot is not read');
+  assert.equal(find(meta, 'comment__like'), null, 'the like left the meta line');
+  const row = find(li, 'comment__row');
+  const side = row.children[row.children.length - 1];
+  assert.ok(side.hasClass('comment__side'), 'the side column is the last part of the row');
+  assert.equal(side.children[0], likeButton(li), 'the thumbs up is first at the right end');
+  assert.equal(likeButton(li).getAttribute('aria-pressed'), 'false');
+  assert.equal(find(likeButton(li), 'comment__like-count').textContent, '3', 'the count is beside the thumb');
+});
+
+test('p5w: a closed report shows the time alone, with no dot and no Reply', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { likes: 2 })], { comments_open: false });
+  const li = page.items()[0];
+  assert.equal(find(li, 'comment__dot').hidden, true);
+  assert.equal(find(li, 'comment__reply').hidden, true);
+  assert.equal(likeButton(li).hidden, true, 'no Like on a closed report');
+  assert.equal(find(li, 'comment__likes').hidden, false, 'the count shows as plain text');
+  assert.equal(moreButton(li).hidden, false, 'Flag and Block stay, so ⋯ stays');
+});
+
+test('p5w: ⋯ holds only what applies', async () => {
+  const env = load();
+  const page = await start(env, [
+    cm(1, { is_own: true, can_delete: true, author: 'me' }),
+    cm(2, { author: 'ravi.k' }),
+    cm(3, { author: 'New member', author_kind: 'new_member' }),
+    cm(4, { is_own: true, held: true, can_delete: true, author: 'me' }),
+    cm(5, { deleted: true, author: '', words: '' })
+  ]);
+  const [own, other, newbie, held, gone] = page.items();
+  assert.deepEqual(shownItems(own).map((n) => n.textContent), ['Delete'], 'your own comment: Delete only');
+  assert.deepEqual(shownItems(other).map((n) => n.textContent), ['Flag', 'Block'], 'someone else: Flag and Block');
+  assert.deepEqual(shownItems(newbie).map((n) => n.textContent), ['Flag'], 'a name not shown: Flag only');
+  assert.deepEqual(shownItems(held).map((n) => n.textContent), ['Delete'], 'your held comment: Delete only');
+  assert.equal(moreButton(gone).hidden, true, 'a placeholder has no ⋯');
+  assert.equal(find(gone, 'comment__side').hidden, true, 'and no side column');
+  const more = moreButton(other);
+  assert.equal(more.tagName, 'BUTTON');
+  assert.equal(more.getAttribute('type'), 'button');
+  assert.equal(more.getAttribute('aria-label'), 'More for this comment');
+  assert.equal(more.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+  assert.equal(more.getAttribute('aria-controls'), menuOf(other).id);
+  assert.equal(menuOf(other).getAttribute('role'), 'menu');
+  assert.equal(menuOf(other).hidden, true, 'the menu starts closed');
+  shownItems(other).forEach((item) => {
+    assert.equal(item.tagName, 'BUTTON');
+    assert.equal(item.getAttribute('role'), 'menuitem');
+    assert.ok(item.hasClass('comment__item'), item.textContent + ' keeps the menu item look after a write');
+  });
+});
+
+test('p5w: ⋯ opens on its first item, the arrows move, Escape closes and returns focus', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { author: 'ravi.k' })]);
+  const li = page.items()[0];
+  const more = moreButton(li);
+  more.fire('click');
+  assert.equal(menuOf(li).hidden, false, 'Enter, Space or a press opens it');
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.doc.activeElement, flagButton(li), 'focus is on the first item');
+  key(menuOf(li), 'ArrowDown');
+  assert.equal(env.doc.activeElement, blockButton(li));
+  key(menuOf(li), 'ArrowDown');
+  assert.equal(env.doc.activeElement, flagButton(li), 'the arrows wrap');
+  key(menuOf(li), 'ArrowUp');
+  assert.equal(env.doc.activeElement, blockButton(li));
+  key(menuOf(li), 'Home');
+  assert.equal(env.doc.activeElement, flagButton(li));
+  key(menuOf(li), 'End');
+  assert.equal(env.doc.activeElement, blockButton(li));
+  const esc = key(menuOf(li), 'Escape');
+  assert.equal(esc.stopped, true, 'Escape stops at the menu, so no window or panel around it closes');
+  assert.equal(menuOf(li).hidden, true);
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.doc.activeElement, more, 'focus returns to ⋯');
+  key(more, 'ArrowUp');
+  assert.equal(menuOf(li).hidden, false, 'ArrowUp opens it');
+  assert.equal(env.doc.activeElement, blockButton(li), 'on its last item');
+  key(menuOf(li), 'Tab');
+  assert.equal(menuOf(li).hidden, true, 'Tab closes it');
+  more.fire('click');
+  more.fire('click');
+  assert.equal(menuOf(li).hidden, true, 'a second press closes it');
+  assert.equal(env.doc.activeElement, more);
+});
+
+test('p5w: one menu is open at a time and a press elsewhere closes it', async () => {
+  const env = load();
+  const page = await start(env, [cm(1), cm(2)]);
+  const [a, b] = page.items();
+  moreButton(a).fire('click');
+  moreButton(b).fire('click');
+  assert.equal(menuOf(a).hidden, true, 'opening the second closes the first');
+  assert.equal(menuOf(b).hidden, false);
+  (env.doc.listeners.pointerdown || []).slice().forEach((fn) => fn({ type: 'pointerdown', target: find(a, 'comment__words') }));
+  assert.equal(menuOf(b).hidden, true, 'a press outside closes it');
+  assert.equal((env.doc.listeners.pointerdown || []).length, 0, 'the outside listener goes with it');
+});
+
+test('p5w: an item closes the menu and its box returns focus to ⋯', async () => {
+  const env = load();
+  const boxes = addBoxes(env);
+  const page = await start(env, [cm(1, { is_own: true, can_delete: true, author: 'me' })]);
+  const li = page.items()[0];
+  moreButton(li).fire('click');
+  assert.equal(env.doc.activeElement, deleteButton(li));
+  deleteButton(li).fire('click');
+  assert.equal(menuOf(li).hidden, true, 'the menu closes before the box opens');
+  assert.equal(boxes.box.open, true);
+  boxes.cancel.fire('click');
+  assert.equal(env.doc.activeElement, moreButton(li), 'focus returns to ⋯');
+});
+
+test('p5w: Flagged stays in the menu and opens nothing', async () => {
+  const env = load();
+  const opened = [];
+  env.sandbox.PinalertFlag = { openForComment(opts) { opened.push(opts); } };
+  const page = await start(env, [cm(1, { viewer_flagged: true })]);
+  const li = page.items()[0];
+  moreButton(li).fire('click');
+  assert.equal(flagButton(li).textContent, 'Flagged');
+  assert.equal(flagButton(li).getAttribute('aria-disabled'), 'true');
+  assert.ok(flagButton(li).hasClass('comment__item'), 'Flagged keeps the menu item look');
+  flagButton(li).fire('click');
+  assert.equal(opened.length, 0);
+  assert.equal(menuOf(li).hidden, false, 'the menu stays open');
+});
+
+test('p5w: a comment that becomes a placeholder while its menu is open closes it', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { replies: [cm(2)], reply_count: 1 })]);
+  const li = page.items()[0];
+  moreButton(li).fire('click');
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1, { removed: true, author: '', words: '', replies: [cm(2)], reply_count: 1 })]));
+  await flush();
+  assert.equal(menuOf(li).hidden, true);
+  assert.equal(moreButton(li).hidden, true);
+  assert.equal(env.doc.activeElement, heading(page), 'focus goes to the heading, never to a hidden item');
+});
+
+test('p5w: closing the section closes an open menu', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const li = page.items()[0];
+  moreButton(li).fire('click');
+  page.view.close();
+  assert.equal(menuOf(li).hidden, true);
 });
