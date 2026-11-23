@@ -73,9 +73,12 @@ func TestPeopleAndReportsSection(t *testing.T) {
 		t.Errorf("the People and reports section has %d button rows, want exactly 3 (Muted reports, Muted people, Blocked people)", got)
 	}
 	// No second line under any row but the switch's: a simple option carries no
-	// hint text.
-	if got := strings.Count(region, "place-row__sub"); got != 1 {
-		t.Errorf("the People and reports section carries %d second lines, want 1 (the Public profile line)", got)
+	// hint text. Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1):
+	// the switch carries two lines now, the second saying that your reports
+	// from the last 30 days show on your profile, which the owner asked for
+	// when finished reports started to open there.
+	if got := strings.Count(region, "place-row__sub"); got != 2 {
+		t.Errorf("the People and reports section carries %d second lines, want 2 (the two Public profile lines)", got)
 	}
 }
 
@@ -130,9 +133,16 @@ func TestPeopleAndReportsRowOrder(t *testing.T) {
 			t.Errorf("the Public profile row lacks %q", want)
 		}
 	}
-	if got := strings.Count(switchRow, "place-row__sub"); got != 1 || strings.Contains(switchRow, "app-icon--chevron-right") {
-		t.Errorf("the Public profile row carries %d second lines (want 1) or a chevron", got)
+	// Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1): the switch
+	// row carries a second line, in the same muted sub line style, right after
+	// the first: "Your reports from the last 30 days show on your profile."
+	if got := strings.Count(switchRow, "place-row__sub"); got != 2 || strings.Contains(switchRow, "app-icon--chevron-right") {
+		t.Errorf("the Public profile row carries %d second lines (want 2) or a chevron", got)
 	}
+	p421InOrder(t, "the Public profile lines", switchRow,
+		`<span class="place-row__sub">Anyone can see your profile and follow you.</span>`,
+		`<span class="place-row__sub" id="settings-profile-reports-line">Your reports from the last 30 days show on your profile.</span>`,
+		`id="settings-profile-switch"`)
 	for _, id := range []string{"settings-muted-people-row", "settings-blocked-row"} {
 		row := regexp.MustCompile(`<button type="button" class="place-row" id="` + id + `" aria-haspopup="dialog"[^>]*>`).FindString(region)
 		if row == "" {

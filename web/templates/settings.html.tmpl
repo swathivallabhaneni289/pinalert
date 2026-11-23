@@ -124,6 +124,8 @@
           <span class="place-row__text">
             <span class="place-row__label">Public profile</span>
             <span class="place-row__sub">Anyone can see your profile and follow you.</span>
+            {{/* Quick 261123-p5w (owner, Phase 9 check 1): your finished reports open on your profile now, with their words and comments, so the switch says up front what a public profile shows. The owner asked for this line. */}}
+            <span class="place-row__sub" id="settings-profile-reports-line">Your reports from the last 30 days show on your profile.</span>
           </span>
           <input class="place-switch" type="checkbox" role="switch" id="settings-profile-switch" name="profile_public"{{if .ProfilePublic}} checked{{end}}>
         </label>
