@@ -4,7 +4,10 @@ slug: profile-reports-open-like-a-post-with-comments-beside
 date: 2026-11-23
 status: complete
 plan_head_before: 27e7cccf699d0928a59bb87bcf646db4642c0e89
+plan_head_after: 9ca9f855
 commits: 4
+# commits counts the four code commits (27e7cccf..9ca9f855); this summary adds
+# two docs commits after them.
 ---
 
 # Quick 261123-p5w: profile reports open like a post, with the comments beside the report
@@ -145,6 +148,16 @@ passed.
 - The Settings line shows in the same colour as the line above it.
 - Nothing scrolls sideways and no two controls overlap.
 
+A second probe drove the real Flag window, Block box and Delete box from the More menu inside the report window
+at 390x844 and 1280x800. All 16 checks passed:
+- Flag opens above the window with focus on its title.
+- Go back returns focus to More, with the window still open, the page still inert and the scroll lock still on.
+- Escape then closes the window.
+- Block and Delete each open their box, and Cancel returns focus to More.
+- `app.js` makes no feed read on a profile.
+
+Screenshots: `390x844-9-flag-from-menu.png` and `1280x800-10-block-box.png` in the same folder.
+
 Two defects found in the look and fixed before commit:
 - The Flag item lost its menu style after a poll (its class was rewritten).
 - The More button jumped right when a comment had no likes (the like column collapsed).
@@ -183,7 +196,11 @@ for example:
    - The file belongs to the parallel quick task 261123-k2n, so it was not touched.
    - Suggested words once k2n has merged: "A report that has ended shows its words, a rough area and the date it
      ended, and opens with its comments."
-6. No migration was needed.
+6. **Smaller comment words on the phone report page.** The comment words on the phone report page are now label
+   size (14px) instead of body size (16px). The phone rule that set 16px also put the words on their own line;
+   removing it puts the username and the words on one line as asked, at the laptop size. The owner did not ask
+   for the size change. If 16px is wanted back on the phone, it is one rule in `phone.css`.
+7. No migration was needed.
 
 ## Threat Flags
 
