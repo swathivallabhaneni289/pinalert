@@ -34,8 +34,8 @@ How confirmations are counted, why a place is a precision 7 geohash cell, the 1 
    export RESEND_API_KEY="re_..."                   # optional when ENV=development, required otherwise, see Email delivery below
    export RESEND_FROM="Pinalert <onboarding@resend.dev>"  # optional; defaults to the Resend sandbox sender when unset
    export NOMINATIM_CONTACT_EMAIL="you@example.com"  # optional, safe to leave unset; see below
-   # export OPENAI_API_KEY="sk-..."                  # optional when ENV=development (each text check passes with a WARNING), required otherwise: the server will not start without it
-   # export MODERATION_MODEL="omni-moderation-2024-09-26"  # optional, that pinned snapshot is the default
+   # export OPENAI_API_KEY="sk-..."                  # optional everywhere; unset means the built in word check, which sends nothing to another service (the owner's choice, 2026-11-23); set means OpenAI's moderation service checks texts
+   # export MODERATION_MODEL="omni-moderation-2024-09-26"  # optional, only read with OPENAI_API_KEY set; that pinned snapshot is the default
    # export CONTACT_EMAIL="contact@yourdomain.com"   # optional, empty means no contact block on any page
    # export EMERGENCY_PRIMARY="112"                  # optional, default 112
    # export EMERGENCY_OLDER="100,101,108"            # optional, this is the default; set but empty drops the older numbers text
@@ -67,8 +67,9 @@ How confirmations are counted, why a place is a precision 7 geohash cell, the 1 
    either service. Leaving it unset is safe and the server still starts, falling back to the project
    repository URL as the identifier, so unlike `SESSION_SECRET` and `RESEND_API_KEY` this variable
    never blocks boot. The text check, the limits, the moderator screen and the numbers settings are
-   described in [docs/MODERATION.md](./docs/MODERATION.md). A missing `OPENAI_API_KEY` outside
-   `ENV=development`, a malformed `CONTACT_EMAIL`, a missing `CLIENT_IP_HEADER` outside
+   described in [docs/MODERATION.md](./docs/MODERATION.md). With no `OPENAI_API_KEY` the server
+   uses its own built in word check in every `ENV` and logs one line saying so; it never refuses to
+   start over the key. A malformed `CONTACT_EMAIL`, a missing `CLIENT_IP_HEADER` outside
    `ENV=development`, a `CLIENT_IP_HEADER` that is not a plain header
    name and a malformed `MODERATOR_EMAILS` entry each stop startup with a message that names the
    setting.
@@ -172,8 +173,14 @@ sender is the first):
    choose their own address, and a wrong header makes the per address limits on place search and
    the sign in and code limits see one shared address for every visitor.
 6. Set `MODERATOR_EMAILS` to the verified emails of your moderators and bookmark `/moderate`.
-7. Set `OPENAI_API_KEY` and check that a fresh zero balance key is accepted by running the
-   recorder once (see [docs/MODERATION.md](./docs/MODERATION.md)).
+7. Leave `OPENAI_API_KEY` unset to keep the built in word check (the owner's choice, 2026-11-23:
+   free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
+   service instead, set the key and first record the fixture scores once with the recorder (see
+   [docs/MODERATION.md](./docs/MODERATION.md)), which also shows whether a fresh zero balance key
+   is accepted. The Policy describes whichever check runs, and the two texts are two different
+   agreements. So once any account exists, switching `OPENAI_API_KEY` on or off changes the Policy
+   text: on that day move the Policy "Last updated" date and `service.CurrentTermsVersion`
+   together, as in step 9, so every account agrees again to the text that now runs.
 8. Have a lawyer or mentor read the Disclaimer and Policy pages before any wide promotion.
 9. On the day of the first public deploy, move the Policy "Last updated" date and
    `service.CurrentTermsVersion` (in `internal/service/profile.go`) together to that day, so every

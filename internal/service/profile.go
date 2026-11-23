@@ -46,7 +46,17 @@ import (
 // account passes the terms step once more, in the same fill in visit as step 4.
 // Phase 5 plan 20 had already set 2026-10-29; nothing was deployed between,
 // so no account agreed to the in between text and the date stays the same.
-const CurrentTermsVersion = "2026-10-29"
+//
+// Moved 2026-11-23 (quick 261123-k2n): the Policy now says which text check
+// runs, the built in word check or OpenAI's service, so every account agrees
+// once more.
+//
+// Review fix, 2026-11-23: those two Policy texts share this one version,
+// which does not follow OPENAI_API_KEY. Once any account exists, switching
+// the key on or off changes the text, so move this version and the Policy
+// date together on that day (README step 7,
+// TestTextCheckSwitchNeedsTheTermsVersionMoved).
+const CurrentTermsVersion = "2026-11-23"
 
 // HomeAreaCellPrecision is the geohash precision of the stored home area cell.
 // Five characters is a cell of about 5 km, the same grid the project uses for

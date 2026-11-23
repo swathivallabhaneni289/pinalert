@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -281,7 +282,11 @@ func TestLegalPagesRender(t *testing.T) {
 		// its author can ask for a review from the bell, up to 3 times.
 		"The bell also says why it was removed, and its author can ask for a review there, up to 3 times.",
 		"Flags you send, and their reasons. When the page already knows where you are, a flag also keeps a rough square about 150 metres wide, never your exact spot.",
-		"For borderline reports, and for reports whose check finished after they were saved: the check's result, its scores and which model gave them, without the report text.",
+		// Amended 2026-11-23 (owner at check 12: "yes build it", quick
+		// 261123-k2n): a zero Chrome renders the built in word check, so the
+		// stored item says which check gave the scores. The OpenAI wording is
+		// pinned in TestPolicyNamesTheTextCheckThatRuns.
+		"For borderline reports, and for reports whose check finished after they were saved: the check's result, its scores and which check gave them, without the report text.",
 		// Quick 261016-pho: the place search now goes to Photon first, a
 		// second third party, with the text and a position.
 		"what you type, and the position of your pin or the middle of the map, go through Pinalert to Photon, a search service run by komoot. If Photon can't answer, the search goes to OpenStreetMap's Nominatim service instead. The places found come from OpenStreetMap.",
@@ -673,6 +678,43 @@ func TestTermsVersionFollowsPolicyDate(t *testing.T) {
 	}
 }
 
+// TestTextCheckSwitchNeedsTheTermsVersionMoved pins the review fix of
+// 2026-11-23 (quick 261123-k2n): the Policy has one text for the built in
+// word check and another for OpenAI's service, under one terms version that
+// does not follow OPENAI_API_KEY. The two rendered Policies must differ (so
+// they are two agreements), and README step 7, docs/MODERATION.md and the
+// comment beside service.CurrentTermsVersion must each tell the operator to
+// move the version and the Policy date together when the key is switched on
+// or off once accounts exist.
+func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
+	policyFor := func(on bool) string {
+		cfg := handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: on}}
+		rec := legalRender(t, cfg, handlers.LegalPolicyPage, nil)
+		_, policy, found := strings.Cut(legalText(t, rec.Body.String()), "Policy Rules, privacy and terms")
+		if !found {
+			t.Fatalf("the rendered page has no Policy part")
+		}
+		return policy
+	}
+	if policyFor(false) == policyFor(true) {
+		t.Fatalf("the two text checks give the same Policy; this test and README step 7 can go")
+	}
+	for _, c := range []struct{ path, want string }{
+		{"../../../README.md", "switching `OPENAI_API_KEY` on or off changes the Policy\n   text: on that day move the Policy \"Last updated\" date and `service.CurrentTermsVersion`\n   together"},
+		{"../../../docs/MODERATION.md", "switching `OPENAI_API_KEY` on or off changes the Policy text, and the Policy \"Last updated\"\n  date and `service.CurrentTermsVersion` must move together to that day"},
+		{"../../service/profile.go", "switching\n// the key on or off changes the text, so move this version and the Policy\n// date together on that day"},
+	} {
+		raw, err := os.ReadFile(c.path)
+		if err != nil {
+			t.Fatalf("read %s: %v", c.path, err)
+		}
+		flat := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "//", " ")), " ") }
+		if !strings.Contains(flat(string(raw)), flat(c.want)) {
+			t.Errorf("%s no longer says to move the terms version when the text check is switched", c.path)
+		}
+	}
+}
+
 // TestPolicyNamesProfilesFollowingAndRatings pins the Policy text Phase 9 plan
 // 27 added (D-17): an opt in profile, what it shows, the public Followers and
 // Following lists, tapped ratings with moderators able to see and remove them,
@@ -689,8 +731,13 @@ func TestTermsVersionFollowsPolicyDate(t *testing.T) {
 // Amended 2026-11-17 (quick 261117-lq0, owner: "use a different sentence or a
 // word"): the switch is named Public profile, so the three sentences that named
 // Let others follow me name Public profile. Nothing else in them changed.
+//
+// Amended 2026-11-23 (owner at check 12: "yes build it", quick 261123-k2n):
+// the two sentences that name OpenAI show only when OPENAI_API_KEY is set, so
+// this test renders with the OpenAI check on. The word check wording is pinned
+// in TestPolicyNamesTheTextCheckThatRuns.
 func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
-	rec := legalRender(t, handlers.AuthConfig{AssetVersion: "test"}, handlers.LegalPolicyPage, nil)
+	rec := legalRender(t, handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: true}}, handlers.LegalPolicyPage, nil)
 	text := legalText(t, rec.Body.String())
 	_, policy, found := strings.Cut(text, "Policy Rules, privacy and terms")
 	if !found {
@@ -726,5 +773,72 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		if n := strings.Count(policy, phrase); n != 1 {
 			t.Errorf("the Policy holds %q %d times, want exactly once", phrase, n)
 		}
+	}
+}
+
+// TestPolicyNamesTheTextCheckThatRuns pins the two ways the Policy describes
+// the text check (quick 261123-k2n, owner at Phase 4 check 12 on 2026-11-23:
+// "yes build it"). With no OPENAI_API_KEY Pinalert checks the text itself and
+// says nothing is sent to another service; with the key set the OpenAI
+// sentences are the ones written before, unchanged. Each state's sentences
+// are on the page exactly once and the other state's are absent, and the
+// rules list reads the same in both.
+func TestPolicyNamesTheTextCheckThatRuns(t *testing.T) {
+	wordCheck := []string{
+		"Every report's description is checked automatically by Pinalert itself, against lists of abusive words. Nothing is sent to another service for this check.",
+		"Comments are checked the same way before others see them. Clearly hateful, harassing or sexual text is refused, and a comment whose check can't finish waits, seen only by you, until it does. A flag on a comment never hides it by itself.",
+		"Usernames are checked the same way when you choose or change one. A username the check calls clearly hateful, harassing or sexual is refused.",
+		"When you switch on Public profile, and whenever you change your name while it is on, your name is checked the same way. A name the check refuses, or cannot finish checking, is not shown.",
+		"A comment is checked the same way as a report. When the check finishes on a comment, its result, its scores and which check gave them are kept with the comment.",
+		"the check's result, its scores and which check gave them, without the report text.",
+		"Report, comment, username and name checks: no other service. Pinalert checks the text itself, as described above.",
+	}
+	openAI := []string{
+		"Every report's description is checked automatically by OpenAI's moderation service. Only the description is sent, never your account, your sign in, your network address or your location. OpenAI documents no retention and no training use for moderation requests.",
+		"Comments are checked by the same service before others see them. Only the comment is sent, never your account, your sign in, your network address or your location.",
+		"Usernames are checked by the same service when you choose or change one. Only the username is sent, never your account, your sign in, your network address or your location.",
+		"your name is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location.",
+		"A comment is checked by the same service as a report. When the check finishes on a comment, its result, its scores and which model gave them are kept with the comment.",
+		"the check's result, its scores and which model gave them, without the report text.",
+		"Report, comment, username and name checks: OpenAI, as described above.",
+	}
+	rules := []string{
+		"Clearly hateful, harassing or sexual text is rejected, and nothing is stored.",
+		"Text made of random characters with no real words is always rejected.",
+		"Borderline text is posted, and a moderator may look at it.",
+	}
+	for _, c := range []struct {
+		name          string
+		on            bool
+		want, absent  []string
+		mustNotNameAI bool
+	}{
+		{"no key: the built in word check", false, wordCheck, openAI, true},
+		{"key set: OpenAI", true, openAI, wordCheck, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: c.on}}
+			rec := legalRender(t, cfg, handlers.LegalPolicyPage, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			_, policy, found := strings.Cut(legalText(t, rec.Body.String()), "Policy Rules, privacy and terms")
+			if !found {
+				t.Fatalf("the rendered page has no Policy part")
+			}
+			for _, phrase := range append(append([]string{}, c.want...), rules...) {
+				if n := strings.Count(policy, phrase); n != 1 {
+					t.Errorf("the Policy holds %q %d times, want exactly once", phrase, n)
+				}
+			}
+			for _, phrase := range c.absent {
+				if strings.Contains(policy, phrase) {
+					t.Errorf("the Policy holds %q, which belongs to the other check", phrase)
+				}
+			}
+			if c.mustNotNameAI && strings.Contains(policy, "OpenAI") {
+				t.Errorf("with no key the Policy still names OpenAI")
+			}
+		})
 	}
 }

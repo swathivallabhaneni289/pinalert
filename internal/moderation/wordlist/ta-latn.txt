@@ -1,0 +1,37 @@
+# Tamil written in Latin letters. Words and phrases the built in text check
+# refuses or flags. The format is described at the top of en.txt. An entry
+# belongs here only when it is abusive in nearly every use, and never when it
+# is an ordinary word in another language this site serves. Never add a word
+# that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
+parappaya
+paraippaya
+parapayal
+paraichi
+paraichchi
+
+[harassment]
+muttaal
+muttal
++thevidiya
++thevdiya
++thevidiyal
++thevidiyapaiyan
++thevdiyapaiya
+ommala
++thevudiya
+ngotha
++pundamavan
+unna kolluven
+unnai kolluven
+unna konnuduven
+
+[sexual]
+pundai
+koothi
+oombu
+
+[profanity]
+chakkiliyan
+sakkiliyan

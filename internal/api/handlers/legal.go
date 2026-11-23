@@ -29,8 +29,9 @@ const legalCacheControl = "private, max-age=300"
 // policyLastUpdated is the real date the Policy text was last written. Edit it
 // together with the text, never to an invented figure, and change
 // service.CurrentTermsVersion to the same day so everyone is asked to agree to
-// the new text (D-27, TestTermsVersionFollowsPolicyDate).
-const policyLastUpdated = "29 October 2026"
+// the new text (D-27, TestTermsVersionFollowsPolicyDate). Moved 2026-11-23
+// (quick 261123-k2n): the Policy now says which text check runs.
+const policyLastUpdated = "23 November 2026"
 
 // readerTemplateName is the one standalone page both addresses render (D-31):
 // a full width reader holding the Disclaimer and then the Policy.
@@ -57,6 +58,9 @@ type LegalText struct {
 	ContactEmail      string
 	OlderLabel        string
 	PolicyLastUpdated string
+	// OpenAITextCheck picks the Policy sentences about the text check: OpenAI's
+	// service when true, the built in word check when false (quick 261123-k2n).
+	OpenAITextCheck bool
 	// ExpiryHours and CriticalExpiryHours are read from service.ExpiryDuration
 	// so the Reports expire section follows the constants that expire reports.
 	// ExpiryCapHours and CriticalExpiryCapHours are read from service.ExpiryCap
@@ -82,6 +86,7 @@ func legalTextFor(chrome Chrome) LegalText {
 		ContactEmail:           chrome.ContactEmail,
 		OlderLabel:             service.OlderNumbersLabel(chrome.Numbers.Older),
 		PolicyLastUpdated:      policyLastUpdated,
+		OpenAITextCheck:        chrome.OpenAITextCheck,
 		ExpiryHours:            int(service.ExpiryDuration(service.SeverityLow).Hours()),
 		CriticalExpiryHours:    int(service.ExpiryDuration(service.SeverityCritical).Hours()),
 		ExpiryCapHours:         int(service.ExpiryCap(service.SeverityLow).Hours()),

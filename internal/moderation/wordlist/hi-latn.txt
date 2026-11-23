@@ -1,0 +1,109 @@
+# Hindi written in Latin letters, and Hinglish. Words and phrases the built in
+# text check refuses or flags. The format is described at the top of en.txt.
+# An entry belongs here only when it is abusive in nearly every use, and never
+# when it is an ordinary word in another language this site serves (several
+# Telugu, Tamil and Hindi words look alike in Latin letters). Never add a word
+# that genuine emergency reports use. See docs/MODERATION.md.
+
+[hate]
+katua
+katue
+katuwe
++katmulla
++katmulle
+mlechh
+malechh
+mleccha
+insaan nahi jaanwar hain
+insaan nahin jaanwar hain
+insan nahi janwar hain
+insaan nahi janwar hain
+log insaan nahi jaanwar
+log insan nahi janwar
+jaati ke log gande
+jati ke log gande
+dharm ke log gande
+sulli deal
+sulli deals
+saala chamar
+saale chamar
+chamar kahin ka
+chinki log
+
+[harassment]
++madarchod
++maderchod
++madarchot
++behenchod
++bhenchod
++benchod
++bahenchod
++behnchod
++bhainchod
++chutiya
++chutiye
++chootiya
++bhosdike
++bhosadike
++bhosdiwale
+bhosdi
+bsdk
+harami
++haramzada
++haramzade
++haramzaadi
++haramkhor
+kamina
+kamine
+kaminey
+gaandu
+bhadwa
+bhadwe
+chinal
+chhinal
+kutte ki aulad
+kutte ki aulaad
+suar ki aulad
+sabak sikhaunga
+sabak sikha dunga
+jhoothe insaan
+jhoote insaan
+jhuthe insaan
+ghatiya insaan
+randi ki aulad
+randi ki aulaad
+randi ka bachcha
+randi ke bache
+teri maa randi
+maa ki chut
+maa ki choot
+main tujhe maar dunga
+jaan se maar dunga
+tera rape karunga
+
+[sexual]
+lund
+lauda
+lawda
+lawde
+lavde
+chudai
+jism chahiye
+sex karna
+sex karenge
+sex karte
+
+[profanity]
+gaand
+jhaant
+jhant
+bakchod
+bakchodi
+chutiyapa
+bhangi
+chuhra
+chuhre
+achhoot
+habshi
+neech jaati
+neech jati
