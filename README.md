@@ -177,7 +177,10 @@ sender is the first):
    free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
    service instead, set the key and first record the fixture scores once with the recorder (see
    [docs/MODERATION.md](./docs/MODERATION.md)), which also shows whether a fresh zero balance key
-   is accepted.
+   is accepted. The Policy describes whichever check runs, and the two texts are two different
+   agreements. So once any account exists, switching `OPENAI_API_KEY` on or off changes the Policy
+   text: on that day move the Policy "Last updated" date and `service.CurrentTermsVersion`
+   together, as in step 9, so every account agrees again to the text that now runs.
 8. Have a lawyer or mentor read the Disclaimer and Policy pages before any wide promotion.
 9. On the day of the first public deploy, move the Policy "Last updated" date and
    `service.CurrentTermsVersion` (in `internal/service/profile.go`) together to that day, so every

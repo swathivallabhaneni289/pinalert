@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -674,6 +675,42 @@ func TestTermsVersionFollowsPolicyDate(t *testing.T) {
 	if !shown.Equal(version) {
 		t.Errorf("the Policy says last updated %s but CurrentTermsVersion is %s; change them together (D-27)",
 			shown.Format("2006-01-02"), service.CurrentTermsVersion)
+	}
+}
+
+// TestTextCheckSwitchNeedsTheTermsVersionMoved pins the review fix of
+// 2026-11-23 (quick 261123-k2n): the Policy has one text for the built in
+// word check and another for OpenAI's service, under one terms version that
+// does not follow OPENAI_API_KEY. The two rendered Policies must differ (so
+// they are two agreements), and README step 7, docs/MODERATION.md and the
+// comment beside service.CurrentTermsVersion must each tell the operator to
+// move the version and the Policy date together when the key is switched on
+// or off once accounts exist.
+func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
+	policyFor := func(on bool) string {
+		cfg := handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: on}}
+		rec := legalRender(t, cfg, handlers.LegalPolicyPage, nil)
+		_, policy, found := strings.Cut(legalText(t, rec.Body.String()), "Policy Rules, privacy and terms")
+		if !found {
+			t.Fatalf("the rendered page has no Policy part")
+		}
+		return policy
+	}
+	if policyFor(false) == policyFor(true) {
+		t.Fatalf("the two text checks give the same Policy; this test and README step 7 can go")
+	}
+	for _, c := range []struct{ path, want string }{
+		{"../../../README.md", "switching `OPENAI_API_KEY` on or off changes the Policy\n   text: on that day move the Policy \"Last updated\" date and `service.CurrentTermsVersion`\n   together"},
+		{"../../../docs/MODERATION.md", "switching `OPENAI_API_KEY` on or off changes the Policy text, and the Policy \"Last updated\"\n  date and `service.CurrentTermsVersion` must move together to that day"},
+		{"../../service/profile.go", "switching\n// the key on or off changes the text, so move this version and the Policy\n// date together on that day"},
+	} {
+		raw, err := os.ReadFile(c.path)
+		if err != nil {
+			t.Fatalf("read %s: %v", c.path, err)
+		}
+		if !strings.Contains(string(raw), c.want) {
+			t.Errorf("%s no longer says to move the terms version when the text check is switched", c.path)
+		}
 	}
 }
 
