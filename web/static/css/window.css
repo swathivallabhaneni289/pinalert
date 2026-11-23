@@ -250,6 +250,13 @@
   color: var(--color-text);
 }
 
+/* The author's report box (quick 261120-b4k) is a native dialog drawn as a
+   window, so it dims the page as much as the windows above do, not the 55% of
+   the Log out style boxes it is built on. Added 2026-11-23. */
+.logout-confirm.review-ask::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
 /* While a window is open the page behind stops scrolling. The script marks
    the root element, as the report form does (modal.css). */
 html[data-modal-open] {
