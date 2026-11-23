@@ -259,16 +259,25 @@ func (s *WordListScreener) Screen(ctx context.Context, text string) (Result, err
 	return Result{Model: WordListModel, Scores: scores}, nil
 }
 
-// match returns the sections of every entry found in text.
+// match returns the sections of every entry found in text. The words and the
+// phrases are matched twice when the text has a look alike stretch: once with
+// the stretch split at its digits and signs, once with it read as letters, so
+// a look alike in any word of a phrase still finds the phrase (review fix,
+// 2026-11-23).
 func (s *WordListScreener) match(text string) wordMask {
 	plain, leet := tokenize(normalizeText(text))
-	var m wordMask
-	for i := range plain {
-		m |= s.matchWord(&plain[i])
-		m |= s.matchPhrases(plain, i)
+	m := s.matchSequence(plain)
+	if leet != nil {
+		m |= s.matchSequence(leet)
 	}
-	for i := range leet {
-		m |= s.matchWord(&leet[i])
+	return m
+}
+
+func (s *WordListScreener) matchSequence(words []textWord) wordMask {
+	var m wordMask
+	for i := range words {
+		m |= s.matchWord(&words[i])
+		m |= s.matchPhrases(words, i)
 	}
 	return m
 }
@@ -279,8 +288,8 @@ func (s *WordListScreener) matchWord(t *textWord) wordMask {
 		m |= s.words[k]
 		m |= s.matchGlued(k)
 	}
-	if t.squeezed != "" {
-		m |= s.squeezed[t.squeezed]
+	for _, k := range t.squeezed {
+		m |= s.squeezed[k]
 	}
 	return m
 }
@@ -334,13 +343,15 @@ func (s *WordListScreener) matchPhrases(words []textWord, i int) wordMask {
 	return m
 }
 
-// textWord is one word of the checked text. keys holds the word and, when it
-// differs, the word with every letter run of three or more cut to one letter.
-// squeezed is set only when such a run existed: the word with every repeated
-// letter cut to one, looked up among the listed words cut the same way.
+// textWord is one word of the checked text. keys holds each reading of the
+// word (one, or several for a look alike stretch or a spelled out run) and,
+// when it differs, that reading with every letter run of three or more cut to
+// one letter. squeezed holds, only for a reading that had such a run, the
+// reading with every repeated letter cut to one, looked up among the listed
+// words cut the same way.
 type textWord struct {
 	keys     []string
-	squeezed string
+	squeezed []string
 }
 
 func (t *textWord) has(k string) bool {
@@ -352,18 +363,30 @@ func (t *textWord) has(k string) bool {
 	return false
 }
 
-func newTextWord(w string) textWord {
-	t := textWord{keys: []string{w}}
+func (t *textWord) add(w string) {
+	if !t.has(w) {
+		t.keys = append(t.keys, w)
+	}
 	if cut := squeezeRuns(w, 3); cut != w {
-		t.keys = append(t.keys, cut)
-		t.squeezed = squeezeRuns(w, 2)
+		if !t.has(cut) {
+			t.keys = append(t.keys, cut)
+		}
+		t.squeezed = append(t.squeezed, squeezeRuns(w, 2))
+	}
+}
+
+func newTextWord(readings ...string) textWord {
+	var t textWord
+	for _, w := range readings {
+		t.add(w)
 	}
 	return t
 }
 
 // normalizeText prepares text for matching: hidden characters out, then
-// Unicode NFKC, then lower case. Vowel signs, viramas and nuktas are marks
-// and stay, so Devanagari, Telugu and Tamil words keep every letter.
+// Unicode NFKC, then the accents and other marks on Latin letters out, then
+// lower case. Vowel signs, viramas and nuktas on Devanagari, Telugu and Tamil
+// letters are marks and stay, so those words keep every letter.
 func normalizeText(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if isHiddenRune(r) {
@@ -371,7 +394,33 @@ func normalizeText(s string) string {
 		}
 		return r
 	}, s)
-	return strings.ToLower(norm.NFKC.String(s))
+	return strings.ToLower(dropLatinMarks(norm.NFKC.String(s)))
+}
+
+// dropLatinMarks removes every nonspacing mark that sits on a Latin letter or
+// on any other ASCII character: an accent from a long press, a combining
+// accent, or a strike through line drawn over each letter (review fix,
+// 2026-11-23). Marks stack, so the letter the marks sit on decides, not the
+// rune just before. A mark on any other letter stays, so an Indic word comes
+// back exactly as NFKC left it (TestWordListMarksKeepIndicWords).
+func dropLatinMarks(s string) string {
+	d := norm.NFD.String(s)
+	var b strings.Builder
+	dropped := false
+	base := rune(-1)
+	for _, r := range d {
+		if !unicode.IsMark(r) {
+			base = r
+		} else if base >= 0 && unicode.Is(unicode.Mn, r) && (base < 0x80 || unicode.Is(unicode.Latin, base)) {
+			dropped = true
+			continue
+		}
+		b.WriteRune(r)
+	}
+	if !dropped {
+		return s
+	}
+	return norm.NFC.String(b.String())
 }
 
 // isHiddenRune reports the zero width and invisible format characters that
@@ -435,17 +484,24 @@ func isSpacedGap(gap []rune) bool {
 	return true
 }
 
-type span struct{ start, end int }
+// token is one piece of the text before spelled out letters are joined: a run
+// of letters and marks, or a whole look alike stretch with its readings.
+type token struct {
+	start, end int
+	readings   []string
+}
 
 // tokenize splits normalised text in one pass. plain holds the words split on
-// anything that is not a letter or a mark, with each run of three or more
-// single letters split only by spaces, full stops, dashes or underscores
-// joined into one word. leet holds, for each stretch of Latin letters mixed
-// with look alike digits or signs, the stretch read as letters (a one tried
-// as i and as l); it is checked as a word, never as part of a phrase.
+// anything that is not a letter or a mark. When some stretch of Latin letters
+// is mixed with look alike digits or signs, leet holds the same words with
+// that stretch read as letters (a one tried as i and as l) in place of its
+// split pieces, so phrases are matched across it too; otherwise leet is nil.
+// In both, a run of three or more single letters split only by spaces, full
+// stops, dashes or underscores is joined into one word (joinSpaced).
 func tokenize(text string) (plain, leet []textWord) {
 	rs := []rune(text)
-	var words []span
+	var pieces, mixed []token
+	anyLeet := false
 	for i := 0; i < len(rs); {
 		if !isChunkRune(rs[i]) {
 			i++
@@ -456,18 +512,21 @@ func tokenize(text string) (plain, leet []textWord) {
 			i++
 		}
 		chunk := rs[start:i]
-		mixed, latin := false, false
+		isMixed, latin := false, false
 		for _, r := range chunk {
 			if !isLetterOrMark(r) {
-				mixed = true
+				isMixed = true
 			} else if unicode.Is(unicode.Latin, r) {
 				latin = true
 			}
 		}
-		if mixed && latin {
-			for _, w := range leetReadings(chunk) {
-				leet = append(leet, newTextWord(w))
-			}
+		var readings []string
+		if isMixed && latin {
+			readings = leetReadings(chunk)
+		}
+		if readings != nil {
+			anyLeet = true
+			mixed = append(mixed, token{start: start, end: i, readings: readings})
 		}
 		for j := start; j < i; {
 			if !isLetterOrMark(rs[j]) {
@@ -478,39 +537,76 @@ func tokenize(text string) (plain, leet []textWord) {
 			for j < i && isLetterOrMark(rs[j]) {
 				j++
 			}
-			words = append(words, span{ws, j})
+			p := token{start: ws, end: j}
+			pieces = append(pieces, p)
+			if readings == nil {
+				mixed = append(mixed, p)
+			}
 		}
 	}
+	plain = joinSpaced(rs, pieces)
+	if anyLeet {
+		leet = joinSpaced(rs, mixed)
+	}
+	return plain, leet
+}
 
-	single := func(w span) bool {
+// joinSpaced turns tokens into words. A run of three or more one letter
+// tokens split only by spaced gaps becomes one word. A one letter word next to
+// a spelled out word, as in a, I or u, joins the run too, so the run also
+// answers with its first letter, its last letter and both left off while
+// three letters or more remain: at most three more readings per run, so the
+// pass stays linear (review fix, 2026-11-23).
+func joinSpaced(rs []rune, toks []token) []textWord {
+	single := func(t token) bool {
+		if t.readings != nil {
+			return false
+		}
 		n := 0
-		for _, r := range rs[w.start:w.end] {
+		for _, r := range rs[t.start:t.end] {
 			if unicode.IsLetter(r) {
 				n++
 			}
 		}
 		return n == 1
 	}
-	for i := 0; i < len(words); {
+	joined := func(run []token) string {
+		var b strings.Builder
+		for _, t := range run {
+			b.WriteString(string(rs[t.start:t.end]))
+		}
+		return b.String()
+	}
+	out := make([]textWord, 0, len(toks))
+	for i := 0; i < len(toks); {
 		j := i
-		if single(words[i]) {
-			for j+1 < len(words) && single(words[j+1]) && isSpacedGap(rs[words[j].end:words[j+1].start]) {
+		if single(toks[i]) {
+			for j+1 < len(toks) && single(toks[j+1]) && isSpacedGap(rs[toks[j].end:toks[j+1].start]) {
 				j++
 			}
 		}
-		if j-i+1 >= 3 {
-			var b strings.Builder
-			for _, w := range words[i : j+1] {
-				b.WriteString(string(rs[w.start:w.end]))
+		if n := j - i + 1; n >= 3 {
+			run := toks[i : j+1]
+			w := newTextWord(joined(run))
+			if n >= 4 {
+				w.add(joined(run[1:]))
+				w.add(joined(run[:n-1]))
 			}
-			plain = append(plain, newTextWord(b.String()))
+			if n >= 5 {
+				w.add(joined(run[1 : n-1]))
+			}
+			out = append(out, w)
 			i = j + 1
 			continue
 		}
-		plain = append(plain, newTextWord(string(rs[words[i].start:words[i].end])))
+		if toks[i].readings != nil {
+			out = append(out, newTextWord(toks[i].readings...))
+		} else {
+			out = append(out, newTextWord(string(rs[toks[i].start:toks[i].end])))
+		}
 		i++
 	}
-	return plain, leet
+	return out
 }
 
 // leetReadings reads one stretch of Latin letters, digits and signs as

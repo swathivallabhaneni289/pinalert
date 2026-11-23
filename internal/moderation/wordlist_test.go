@@ -18,6 +18,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func wlScreener(t testing.TB) *WordListScreener {
@@ -141,6 +143,44 @@ func TestWordListEveryEntryGivesItsReason(t *testing.T) {
 	}
 }
 
+// wlLookAlikes are the look alike digits and signs, one kind at a time.
+var wlLookAlikes = []struct{ from, to string }{
+	{"o", "0"}, {"i", "1"}, {"l", "1"}, {"e", "3"}, {"a", "4"}, {"a", "@"},
+	{"s", "5"}, {"s", "$"}, {"t", "7"},
+}
+
+// wlAcute maps each plain vowel to the same vowel with an acute accent.
+var wlAcute = map[rune]rune{'a': 'á', 'e': 'é', 'i': 'í', 'o': 'ó', 'u': 'ú'}
+
+// TestWordListMarksKeepIndicWords: dropping the marks on Latin letters leaves
+// every Devanagari, Telugu and Tamil entry exactly as NFKC gives it, and each
+// such entry is still found when typed in NFC, in NFD, and with a joiner after
+// each virama (review fix, 2026-11-23).
+func TestWordListMarksKeepIndicWords(t *testing.T) {
+	s := wlScreener(t)
+	indic := 0
+	for i, e := range s.entries {
+		joined := strings.Join(e.words, " ")
+		if wlIsLatinWord(strings.ReplaceAll(joined, " ", "")) {
+			continue
+		}
+		indic++
+		if got, want := dropLatinMarks(joined), norm.NFKC.String(joined); got != want {
+			t.Errorf("%s: changed by dropping Latin marks", wlLabel(i, e))
+		}
+		for _, form := range []string{norm.NFC.String(joined), norm.NFD.String(joined),
+			strings.NewReplacer("्", "्‍", "్", "్‌", "்", "்‍").Replace(joined)} {
+			if wlKeys(t, s, form)[e.section] == 0 {
+				t.Errorf("%s: missed in another normal form", wlLabel(i, e))
+			}
+		}
+	}
+	if indic == 0 {
+		t.Fatal("no Indic entries found")
+	}
+	t.Logf("%d Indic entries unchanged", indic)
+}
+
 // TestWordListEvasions makes the common disguises of each entry in code:
 // capitals, full width letters, zero width characters, repeated letters,
 // spaced out letters and look alike digits.
@@ -214,7 +254,68 @@ func TestWordListEvasions(t *testing.T) {
 			t.Errorf("%s: missed in full width letters", label)
 		}
 
+		// Review fix, 2026-11-23: accents and other marks on Latin letters.
+		// An accent on the first vowel of each word, written as one letter
+		// and as a letter plus a combining accent, and a strike through line
+		// after every letter.
+		accented := func(combining bool) string {
+			var words []string
+			for _, w := range e.words {
+				done := false
+				var b strings.Builder
+				for _, r := range w {
+					if acute, ok := wlAcute[r]; ok && !done {
+						done = true
+						if combining {
+							b.WriteRune(r)
+							b.WriteRune(0x0301)
+						} else {
+							b.WriteRune(acute)
+						}
+						continue
+					}
+					b.WriteRune(r)
+				}
+				words = append(words, b.String())
+			}
+			return strings.Join(words, " ")
+		}
+		if !hit(accented(false), e.section) {
+			t.Errorf("%s: missed with an accented vowel", label)
+		}
+		if !hit(accented(true), e.section) {
+			t.Errorf("%s: missed with a combining accent", label)
+		}
+		var struck strings.Builder
+		for _, r := range joined {
+			struck.WriteRune(r)
+			if r != ' ' {
+				struck.WriteRune(0x0336)
+			}
+		}
+		if !hit(struck.String(), e.section) {
+			t.Errorf("%s: missed with a strike through line", label)
+		}
+
 		if len(e.words) != 1 {
+			// Review fix, 2026-11-23: a look alike in one word of a phrase,
+			// each word of two letters or more in turn, one kind at a time.
+			for k, w := range e.words {
+				if len(w) < 2 {
+					continue
+				}
+				for _, sub := range wlLookAlikes {
+					changed := strings.ReplaceAll(w, sub.from, sub.to)
+					if changed == w || strings.HasPrefix(changed, "@") {
+						continue
+					}
+					words := append([]string{}, e.words...)
+					words[k] = changed
+					if !hit("near the school "+strings.Join(words, " "), e.section) {
+						t.Errorf("%s: missed with %s written as %s in word %d", label, sub.from, sub.to, k+1)
+					}
+				}
+			}
 			continue
 		}
 		w := e.words[0]
@@ -226,12 +327,19 @@ func TestWordListEvasions(t *testing.T) {
 					t.Errorf("%s: missed spelled out with %q", label, sep)
 				}
 			}
+			// Review fix, 2026-11-23: a one letter word next to the
+			// spelled out letters joins the run.
+			spaced := strings.Join(strings.Split(w, ""), " ")
+			for _, in := range []string{
+				"you are a " + spaced, "I " + spaced, spaced + " u", "I " + spaced + " u", "a " + spaced + " u",
+			} {
+				if !hit(in, e.section) {
+					t.Errorf("%s: missed spelled out beside a one letter word (%d letters around it)", label, len(in)-len(spaced))
+				}
+			}
 		}
 		// Look alike digits and signs, one kind at a time.
-		for _, sub := range []struct{ from, to string }{
-			{"o", "0"}, {"i", "1"}, {"l", "1"}, {"e", "3"}, {"a", "4"}, {"a", "@"},
-			{"s", "5"}, {"s", "$"}, {"t", "7"},
-		} {
+		for _, sub := range wlLookAlikes {
 			if !strings.Contains(w, sub.from) {
 				continue
 			}
