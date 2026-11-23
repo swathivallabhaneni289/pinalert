@@ -212,3 +212,56 @@ for example:
 
 - Commits `64667faf`, `8a1c643c`, `5c6d974a` and `9ca9f855` are on the branch.
 - The new files `web/person_report_window_test.mjs` and `web/report_window_contract_test.go` exist.
+
+## Review fixes
+
+Commit `76a53624`. All three findings were real. Findings 1 and 3 are the same bug, so one fix covers both.
+
+1. **Finished rows that ended 8 to 30 days ago opened with a blank comments column (findings 1 and 3).**
+   - The cause: the profile lists finished reports for 30 days, but the comments read serves them for only 7.
+     On a 404, `comments.js` hid the whole section.
+   - The fix: the window now passes `gone_as_closed` to `comments.js`. A 404 then shows the heading and the one
+     quiet line "Comments are closed", with no list, no count and no box. This also holds after the 30 second
+     poll. The report page still hides the section, as before.
+   - This is the narrow option. Showing the comments of older reports (option a) would change the Focus rule
+     that the timeline and Share follow, so it is left for the owner.
+   - D-07 in 09-CONTEXT and `docs/TRUST-MODEL.md` now say what an older finished row shows.
+   - New tests:
+     - `TestPersonPageFinishedRowOlderThanTheCommentsRead`: a row that ended 13 days ago opens, and its read
+       answers 404; a row that ended 4 days ago reads with `comments_open` false.
+     - A `comments_test.mjs` test: hidden by default, closed when asked, the same after the poll.
+2. **Tab and Escape slipped out of the report window (finding 2).**
+   - Tab is now caught on the document in the capture phase. Each press moves by hand to the next or previous
+     control, wrapping at either end.
+   - The title and the page count as before the first control. Tab from an open comment menu moves on from its
+     More button.
+   - Escape is caught on the document in the bubble phase. It skips an Escape already used, and it waits while
+     a box or the Flag window is open. So the menu's and the reply's own Escape still come first.
+   - Escape from inside the comment box, with no reply target, still does not close the window. The box stops
+     every key, as before.
+   - Three new tests in `person_report_window_test.mjs`. The fake document now has capture and bubble listeners.
+
+Skipped: nothing.
+
+Tests:
+- `go build ./...` and `go vet ./...`: clean.
+- `node --test web/*.mjs`: 1769 pass, 0 fail.
+- `go test ./... -p 1 -count=1 -v`: 7080 pass, 0 fail, 3 skip. The 3 skips are the same network-only tests as
+  before.
+- All of these ran in the scratch database `p9_p5w_fix` under `env -i`. The database was dropped afterwards.
+
+Live look:
+- Port 8798, seeded with `cmd/seedprofiles`, signed in as anita.r, on /u/ravi.k.
+- Playwright WebKit at 390x844 (touch) and 1280x800, light and dark: 72 of 72 checks passed.
+- Report 6 (ended 10 November, read 404) and report 5 (ended 19 November) both show "Comments are closed" with
+  no box. The list is not left busy, and nothing scrolls sideways.
+- 40 presses each of Tab, Option+Tab and Shift+Tab never left the window, and each reached the comment box and
+  Post.
+- Shift+Tab from the title stays inside. A press on the report words followed by Escape closes the window, with
+  focus back on the row. The menu's Escape closes only the menu.
+- Screenshots are in
+  `/private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/p5w-fix/shots/`,
+  for example `laptop-light-finished-6.png` and `phone-light-finished-6.png`.
+
+Owner question left open: should a profile's finished reports show their comments for the full 30 days? That
+means widening the comments read for profile rows, which changes the Focus parity rule (review W5).
