@@ -30,7 +30,7 @@ import (
 // WordListModel names the built in check in a stored result. Bump the number
 // whenever an entry in wordlist/ is added, removed or changed, so a stored
 // score always says which lists gave it.
-const WordListModel = "pinalert-wordlist-2"
+const WordListModel = "pinalert-wordlist-3"
 
 // ProfanityScore is the score a profanity entry gives. It is at or above the
 // borderline line and below the reject line of service.Decide

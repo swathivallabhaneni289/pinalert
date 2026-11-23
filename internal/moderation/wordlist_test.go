@@ -577,6 +577,8 @@ var wlEmergencySentences = []string{
 	"మార్కెట్లో మంటలు, సిలిండర్ పేలుడు, సహాయం కావాలి",
 	"రోడ్డు మీద రక్తం ఉంది, తుపాకీ కాల్పులు, కత్తి దొరికింది",
 	"కుక్కలు, పందులు వరదలో చిక్కుకున్నాయి",
+	// Added 2026-11-23: a phonetic keyboard spelling of dengue with the dental letter.
+	"వరద తర్వాత దెంగు జ్వరం కేసులు పెరిగాయి",
 	"మా బావ ఇంట్లో చిక్కుకున్నాడు, త్వరగా రండి",
 	"కారు గుద్దింది, ఒకరికి గాయాలు, గుడ్డ కట్టాము",
 	"Goda kooli iddaru chanipoyaru, okariki gaayalu",

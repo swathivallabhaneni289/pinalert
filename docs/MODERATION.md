@@ -153,7 +153,7 @@ How to add a word:
    sits inside an ordinary word or name, in any of the five languages.
 2. Check it is abusive in nearly every use and is not an ordinary word in any of the five
    languages; Latin letter spellings of Hindi, Telugu and Tamil often collide.
-3. Bump the number in `WordListModel` (`pinalert-wordlist-2` becomes `pinalert-wordlist-3`), so
+3. Bump the number in `WordListModel` (`pinalert-wordlist-3` becomes `pinalert-wordlist-4`), so
    each stored score says which lists gave it.
 4. Run `go test ./internal/moderation/ ./internal/service/ -run 'WordList'`. The list tests make
    every disguise of the new entry in code and check it; the fixture test checks no genuine text
