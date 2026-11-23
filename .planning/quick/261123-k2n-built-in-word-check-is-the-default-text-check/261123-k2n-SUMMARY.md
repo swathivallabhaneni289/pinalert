@@ -220,3 +220,57 @@ differently. The fixture was written for the test, not taken from real traffic.
 PASSED. The created files exist; the six code and docs commits 80e68f1f, 70769efb, 1cf6d1c6,
 a7bf9196, d0e49aaa and ccd59097 are on the branch (`git rev-list --count b52d4f6b..ccd59097` gives
 6); the scratch databases p9_k2n and p9_k2n_live are dropped; the server on port 8791 is stopped.
+
+## Review fixes
+
+Sixteen review findings, 2026-11-23. Each was confirmed with a scratch probe run through
+`go test -overlay`, so nothing was written into the repository for the probe. All 16 were
+applied. One gap spelling was skipped, and two findings took the docs option they offer. Commits:
+db5ad485 (code), 6e179177 (lists), 1b6ad130 (terms version docs).
+
+- **Code (3 findings).** A spelled out run now also tries its first letter, its last letter, and
+  both left off, so a one letter word next to it no longer hides it. Look alike stretches are
+  read as letters in a second word sequence, so phrases match across them. Accents, combining
+  marks and strike through lines on Latin letters are dropped. All 140 Indic entries are
+  unchanged. Against the old code, the new evasion cases fail 550 times for spaced runs, about
+  205 times for each accent form, and once or more for each look alike kind inside phrases.
+- **False positives (9 findings).**
+  - 11 entries deleted.
+  - Dehumanising phrases in 6 files now need a word for people in front.
+  - 16 entries moved from refusing to `[profanity]`: community names, caste words and one
+    locality name.
+  - 1 glued entry is now whole word only.
+  - 16 ordinary sentences and 7 ordinary usernames were added to the tests.
+  - A new test checks every flagged entry (43 checked, 1 skipped) inside relief sentences.
+- **Gaps (2 findings).** Missing spellings, and slur families added as phrases where the bare
+  form is an ordinary word, plus first person threat phrases. One short Telugu spelling was
+  skipped because it is also a Tamil verb in Latin letters.
+- **Terms version (1 finding, docs path).** README step 7, MODERATION.md and the comment beside
+  `CurrentTermsVersion` now say to move the version and the Policy date together when the key is
+  switched once accounts exist. `TestTextCheckSwitchNeedsTheTermsVersionMoved` pins this. The
+  version was not tied to the setting in code, because that touches the welcome flow, AcceptTerms,
+  onboarding state and the date test.
+- **Mild insults (finding kept, docs path).** Moving them would leave 3 abusive fixture texts
+  unrefused, so MODERATION.md now says this strict rule is on purpose. The bare liar words were
+  deleted.
+- **Deviations.**
+  - One locality name outside the named lines moved to `[profanity]` in both scripts.
+  - The probes still show 6 collisions outside the findings, left as they are: en.txt:31,
+    hi-latn.txt:43, 50, 85 and 86, and te.txt:37.
+  - One flagged Hindi entry is still refused through a glued entry inside it. This was already
+    true before.
+
+Lists: 325 entries became 389, phrases went from 70 to 122, and glued entries from 70 to 73.
+`WordListModel` is `pinalert-wordlist-2`.
+
+Gate on the scratch database p9_k2n_fix, dropped afterwards:
+
+| Gate | Result |
+|------|--------|
+| build, vet | pass |
+| node | 1747 pass, 0 fail |
+| `go test ./... -p 1 -count=1` | 22 ok; 2563 top level pass, 0 fail, 3 skip (as before); 7102 with subtests |
+| race (moderation) | ok |
+
+The fixture still gives 0 of 200 genuine texts rejected or matched, and 40 of 40 abusive texts
+rejected. The speed test measures about 0.15 ms per 1000 runes.
