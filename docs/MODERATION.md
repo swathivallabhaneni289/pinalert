@@ -96,8 +96,11 @@ What it does:
   full stops, dashes or underscores ("w o r d", "w.o.r.d").
 - Usernames and names are split on anything that is not a letter. Inside one glued word only the
   entries marked with a leading `+` are searched: refusing words of five letters or more that do
-  not sit inside ordinary names. `TestWordListGluedNames` keeps a list of ordinary usernames and
-  Indian names that must pass.
+  not sit inside ordinary words or names. The check only sees text, so this search runs on
+  reports and comments too, not only on names. `TestWordListGluedNames` keeps a list of ordinary
+  usernames and Indian names that must pass, and `TestWordListGluedEntriesAvoidDictionaryWords`
+  refuses a `+` entry found inside any word of the system word list (macOS
+  `/usr/share/dict/words`; it skips where that file is missing).
 - One pass over the text with map lookups, no regular expression per word: a 1000 character text
   takes about 0.12 ms on the owner's Mac (`TestWordListSpeed`, `BenchmarkWordListScreen1000Runes`).
 
@@ -118,7 +121,7 @@ How to add a word:
 
 1. Pick the file for the language and script and the section for the reason. A phrase is several
    words on one line. Add a leading `+` only to a refusing word of five letters or more that never
-   sits inside an ordinary name.
+   sits inside an ordinary word or name, in any of the five languages.
 2. Check it is abusive in nearly every use and is not an ordinary word in any of the five
    languages; Latin letter spellings of Hindi, Telugu and Tamil often collide.
 3. Bump the number in `WordListModel` (`pinalert-wordlist-1` becomes `pinalert-wordlist-2`), so
@@ -132,6 +135,7 @@ by file, section and number only.
 
 Tests: `TestWordListFiles` (shape and counts), `TestWordListEveryEntryGivesItsReason`,
 `TestWordListEvasions`, `TestWordListWholeWordsOnly`, `TestWordListGluedNames`,
+`TestWordListGluedEntriesAvoidDictionaryWords`,
 `TestWordListEmergencyWordsPass`, `TestWordListEmptyAndLongText`, `TestWordListConcurrentUse`
 (run with `-race`), `TestWordListSpeed`, `TestWordListParseErrors` and
 `TestScreeningFixtureWordList` in `internal/service`.

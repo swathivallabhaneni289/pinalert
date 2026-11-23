@@ -4,16 +4,18 @@
 #   [hate] [harassment] [sexual]  refuse the text with that reason
 #   [profanity]                   post the text and list it for a moderator
 #   one entry per line; an entry of several words is a phrase and matches only
-#   those words in that order; a leading + also finds the word inside one glued
-#   name (allowed only in the three refusing sections, for five letters or more).
+#   those words in that order; a leading + also finds the word inside a longer
+#   word, for glued names (allowed only in the three refusing sections, for five
+#   letters or more). That search runs on every text, so a + goes only on a word
+#   that never sits inside an ordinary word or name.
 # An entry belongs here only when it is abusive in nearly every use. Never add
 # a word that genuine emergency reports use. See docs/MODERATION.md.
 
 [hate]
-+nigger
-+niggers
-+nigga
-+niggas
+nigger
+niggers
+nigga
+niggas
 kike
 kikes
 gook
@@ -43,8 +45,8 @@ idiot
 idiots
 moron
 morons
-+bastard
-+bastards
+bastard
+bastards
 +asshole
 +assholes
 +motherfucker

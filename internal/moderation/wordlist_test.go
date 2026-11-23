@@ -6,8 +6,11 @@ package moderation
 // section and an entry number, never the entry itself.
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -273,6 +276,9 @@ func TestWordListWholeWordsOnly(t *testing.T) {
 		"therapist", "analysis", "grape", "shitake", "assassin", "bass", "spice", "Dickens",
 		"hancock", "peacock", "shuttlecock", "titanic", "laudable", "grandiose", "brandish",
 		"thorny", "sexton", "pussycat", "documentary", "Hoboken", "Arsenal",
+		// Ordinary words that hold a listed word inside them; those entries
+		// are whole word only (no +), found by a sweep of /usr/share/dict/words.
+		"sniggering", "sniggers", "niggardly", "bastardize", "chudail",
 	}
 	for _, w := range ordinary {
 		if got := wlKeys(t, s, "The "+w+" is fine"); len(got) != 0 {
@@ -342,6 +348,45 @@ func TestWordListGluedNames(t *testing.T) {
 			if got := wlKeys(t, s, f); got[e.section] == 0 {
 				t.Errorf("%s: missed inside a glued word", wlLabel(i, e))
 			}
+		}
+	}
+}
+
+// TestWordListGluedEntriesAvoidDictionaryWords: the + search runs inside every
+// word of every text, so no + entry in Latin letters may sit inside an
+// ordinary English word other than its own forms with a plain ending. It reads
+// the system word list and skips where there is none (the Linux CI image).
+func TestWordListGluedEntriesAvoidDictionaryWords(t *testing.T) {
+	fh, err := os.Open("/usr/share/dict/words")
+	if err != nil {
+		t.Skip("no /usr/share/dict/words on this machine")
+	}
+	defer fh.Close()
+	var dict []string
+	sc := bufio.NewScanner(fh)
+	for sc.Scan() {
+		dict = append(dict, normalizeText(strings.TrimSpace(sc.Text())))
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	plain := map[string]bool{"": true, "s": true, "es": true, "ed": true, "ing": true, "er": true, "ers": true, "y": true, "ly": true}
+	s := wlScreener(t)
+	for i, e := range s.entries {
+		if !e.glued || !wlIsLatinWord(e.words[0]) {
+			continue
+		}
+		w := e.words[0]
+		hits := 0
+		for _, d := range dict {
+			k := strings.Index(d, w)
+			if k < 0 || (k == 0 && plain[d[len(w):]]) {
+				continue
+			}
+			hits++
+		}
+		if hits > 0 {
+			t.Errorf("%s sits inside %d ordinary dictionary words; drop its +", wlLabel(i, e), hits)
 		}
 	}
 }
@@ -555,8 +600,15 @@ func TestWordListSpeed(t *testing.T) {
 	}
 	per := time.Since(start) / runs
 	t.Logf("a 1000 rune text takes %v on average", per)
-	if per > 500*time.Microsecond {
-		t.Errorf("a 1000 rune text takes %v, want well under a millisecond", per)
+	// The plan's line is "well under a millisecond on this Mac". A shared
+	// CI runner can be several times slower, so off macOS only a clear
+	// regression fails.
+	limit := 500 * time.Microsecond
+	if runtime.GOOS != "darwin" {
+		limit = 3 * time.Millisecond
+	}
+	if per > limit {
+		t.Errorf("a 1000 rune text takes %v, want under %v", per, limit)
 	}
 }
 
