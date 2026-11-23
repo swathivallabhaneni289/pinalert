@@ -6,26 +6,29 @@
 # that genuine emergency reports use. See docs/MODERATION.md.
 
 [hate]
-bhangi
-chuhra
-chuhre
-achhoot
 katua
 katue
 katuwe
++katmulla
++katmulle
 mlechh
 malechh
 mleccha
-habshi
-neech jaati
-neech jati
-insaan nahi jaanwar
-insaan nahin jaanwar
-insan nahi janwar
-insaan nahi janwar
+insaan nahi jaanwar hain
+insaan nahin jaanwar hain
+insan nahi janwar hain
+insaan nahi janwar hain
+log insaan nahi jaanwar
+log insan nahi janwar
 jaati ke log gande
 jati ke log gande
 dharm ke log gande
+sulli deal
+sulli deals
+saala chamar
+saale chamar
+chamar kahin ka
+chinki log
 
 [harassment]
 +madarchod
@@ -56,7 +59,6 @@ kaminey
 gaandu
 bhadwa
 bhadwe
-bharwa
 chinal
 chhinal
 kutte ki aulad
@@ -68,11 +70,23 @@ jhoothe insaan
 jhoote insaan
 jhuthe insaan
 ghatiya insaan
+randi ki aulad
+randi ki aulaad
+randi ka bachcha
+randi ke bache
+teri maa randi
+maa ki chut
+maa ki choot
+main tujhe maar dunga
+jaan se maar dunga
+tera rape karunga
 
 [sexual]
 lund
 lauda
 lawda
+lawde
+lavde
 chudai
 jism chahiye
 sex karna
@@ -86,3 +100,10 @@ jhant
 bakchod
 bakchodi
 chutiyapa
+bhangi
+chuhra
+chuhre
+achhoot
+habshi
+neech jaati
+neech jati

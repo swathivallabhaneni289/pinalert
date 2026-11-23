@@ -7,20 +7,25 @@
 [hate]
 kojja
 kojjalu
-manushulu kaadu jantuvulu
+vaallu manushulu kaadu jantuvulu
+vallu manushulu kaadu jantuvulu
+vaallu manushulu kadu jantuvulu
 
 [harassment]
 vedhava
 vedava
 vedhavalu
 vedavalu
-lanja
 lanjalu
 +lanjakoduku
 +lanjakodaka
 +lanjakodka
++lanjakoduka
 +mundakoduku
 badkhav
+ninnu champestha
+ninnu champesta
+ninnu champestanu
 
 [sexual]
 dengutha
@@ -29,6 +34,8 @@ dengey
 +dengichuko
 pooku
 modda
+erripuku
+erripooku
 
 [profanity]
 neeyamma

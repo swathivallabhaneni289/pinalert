@@ -431,6 +431,10 @@ func TestWordListGluedNames(t *testing.T) {
 		"lanjewar", "kolanjiappan", "sharma.rahul", "priya_iyer", "reddy99", "naidu_k", "pillai.s",
 		"mukherjee", "bhattacharya", "deshmukh", "kamath", "choudhary", "two_words", "twowords",
 		"rescue_team_kochi", "floodwatch", "shelter4u", "help_123", "a.b.c", "x_y_z_team",
+		// Review fix, 2026-11-23: the Tamil given name Ilango glued to common
+		// father's names, and the Hindi word for thumb in Latin letters.
+		"ilangothangaraj", "ilangothamizh", "ilangothambi", "ilango_thangam", "ilangothalaivar",
+		"angotha", "angotha_lagao",
 	}
 	for _, u := range usernames {
 		text := strings.NewReplacer("_", " ", ".", " ").Replace(u)
@@ -587,6 +591,68 @@ var wlEmergencySentences = []string{
 	"Naaygal panni vellathil sikkiyullana",
 	"En machan veetil sikkiyullar, udhavi venum",
 	"Poramboke land la thanni nikkudhu, thee pidichiruchu",
+	// Review fix, 2026-11-23: ordinary uses of entries the review removed or
+	// narrowed. A dispute saying the bodies seen are animals, in every
+	// language; a complaint about camp conditions; a dispute saying people
+	// are being fooled; filling water vessels and gas cylinders, and a dish;
+	// a flooded town on the Konkan highway; the colloquial Tamil word for one.
+	"Dispute: the body near the canal is not human, it is a dead calf",
+	"Those bodies floating near the bridge are not human, they are cattle",
+	"Checked it myself, the remains are not even human, just a goat",
+	"Nadi mein jo body mili woh insaan nahi jaanwar ki hai, afwah mat failao",
+	"नदी में मिला शव इंसान नहीं जानवर का है, अफवाह मत फैलाओ",
+	"వాగులో కొట్టుకొచ్చినవి మనుషులు కాదు జంతువులు, పుకార్లు నమ్మకండి",
+	"Vaagulo kottukochinavi manushulu kaadu jantuvulu, pukarlu nammakandi",
+	"ஆற்றில் மிதந்தவை மனிதர்கள் இல்லை விலங்குகள், வதந்தி நம்ப வேண்டாம்",
+	"Families at the school relief camp are living in subhuman conditions, no toilets",
+	"This report is fake, they are making you fool, the road is open",
+	"Tanker aa gaya sector 5 mein, sab bartan bharwa lo, kal pani nahi aayega",
+	"Gas cylinder bharwa lo, supply band ho sakti hai",
+	"Langar mein roti aur bharwa aloo mil raha hai",
+	"Mumbai Goa highway near Lanja is flooded, avoid the route",
+	"Otha vazhi dhaan open, matha road ellam thanni",
+	"Oththa roobai kooda illa, ATM velai seyyala",
+}
+
+// TestWordListFlaggedEntriesAreNeverRefused: an entry in [profanity] is
+// posted and listed for a moderator, never refused. The review of
+// 2026-11-23 moved community names, caste words and locality names there
+// because people use them to name a place or to report how they were
+// treated, so each one, inside an ordinary relief sentence, must give no
+// refusing key. An entry holding a + entry inside it is refused through that
+// one and is skipped (counted in the log).
+func TestWordListFlaggedEntriesAreNeverRefused(t *testing.T) {
+	s := wlScreener(t)
+	checked, skipped := 0, 0
+	for i, e := range s.entries {
+		if e.mask&strongMask != 0 {
+			continue
+		}
+		joined := strings.Join(e.words, " ")
+		inside := false
+		for _, g := range s.entries {
+			if g.glued && strings.Contains(strings.ReplaceAll(joined, " ", ""), g.words[0]) {
+				inside = true
+			}
+		}
+		if inside {
+			skipped++
+			continue
+		}
+		checked++
+		for _, in := range []string{
+			"Water has entered " + joined + " colony, families need boats",
+			"At the relief camp they called us " + joined + " and gave no food",
+		} {
+			got := wlKeys(t, s, in)
+			for _, sec := range wordSections {
+				if sec.mask&strongMask != 0 && got[sec.name] > 0 {
+					t.Errorf("%s: refused as %s inside an ordinary sentence", wlLabel(i, e), sec.name)
+				}
+			}
+		}
+	}
+	t.Logf("%d flagged entries checked, %d skipped", checked, skipped)
 }
 
 // TestWordListEmergencyWordsPass: words and sentences of genuine disaster

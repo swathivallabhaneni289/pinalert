@@ -8,26 +8,30 @@
 parappaya
 paraippaya
 parapayal
-chakkiliyan
-sakkiliyan
+paraichi
+paraichchi
 
 [harassment]
 muttaal
 muttal
-poyyan
 +thevidiya
 +thevdiya
 +thevidiyal
 +thevidiyapaiyan
 +thevdiyapaiya
 ommala
-+ngotha
-+pundamavane
++thevudiya
+ngotha
++pundamavan
+unna kolluven
+unnai kolluven
+unna konnuduven
 
 [sexual]
 pundai
 koothi
+oombu
 
 [profanity]
-otha
-oththa
+chakkiliyan
+sakkiliyan

@@ -90,10 +90,15 @@ What it does:
 - It matches whole words and listed phrases, never a bare part of a word, so "assistance",
   "Scunthorpe", "class", "Sussex", "cocktail" and "therapist" pass.
 - Before matching it applies Unicode NFKC and lower case, drops zero width characters, joiners,
-  soft hyphens and direction marks (vowel signs, viramas and nuktas are kept), reads look alike
-  digits and signs in Latin words as letters (0 o, 1 i or l, 3 e, 4 a, 5 s, 7 t, @ a, $ s), cuts a
-  letter repeated three or more times, and joins three or more single letters split by spaces,
-  full stops, dashes or underscores ("w o r d", "w.o.r.d").
+  soft hyphens and direction marks, and drops accents and other marks on Latin letters ("é", a
+  combining accent, a strike through line over each letter). Vowel signs, viramas and nuktas on
+  Devanagari, Telugu and Tamil letters are kept (`TestWordListMarksKeepIndicWords`). It reads
+  look alike digits and signs in Latin words as letters (0 o, 1 i or l, 3 e, 4 a, 5 s, 7 t, @ a,
+  $ s), in single words and inside phrases alike, cuts a letter repeated three or more times, and
+  joins three or more single letters split by spaces, full stops, dashes or underscores
+  ("w o r d", "w.o.r.d"). A one letter word next to the spelled out letters ("a", "I", "u")
+  joins that run, so the run is also tried with its first letter, its last letter, and both left
+  off. Review fixes of 2026-11-23.
 - Usernames and names are split on anything that is not a letter. Inside one glued word only the
   entries marked with a leading `+` are searched: refusing words of five letters or more that do
   not sit inside ordinary words or names. The check only sees text, so this search runs on
@@ -102,7 +107,7 @@ What it does:
   refuses a `+` entry found inside any word of the system word list (macOS
   `/usr/share/dict/words`; it skips where that file is missing).
 - One pass over the text with map lookups, no regular expression per word: a 1000 character text
-  takes about 0.12 ms on the owner's Mac (`TestWordListSpeed`, `BenchmarkWordListScreen1000Runes`).
+  takes about 0.15 ms on the owner's Mac (`TestWordListSpeed`, `BenchmarkWordListScreen1000Runes`).
 
 What it misses, and what catches it instead:
 
@@ -112,7 +117,27 @@ What it misses, and what catches it instead:
   backstop.
 - Its lists are short on purpose. A word goes on a list only when it is abusive in nearly every
   use, so many insults that are also ordinary words (dirty, useless, liar, animal names, family
-  words) are listed only inside a phrase aimed at a person or a group, or not at all.
+  words) are listed only inside a phrase aimed at a person or a group, or not at all. Since the
+  review of 2026-11-23 no bare word for a liar is listed in any language.
+- Mild insults for a foolish or worthless person are refused even when no one in the thread is
+  named, on purpose: on an emergency feed such a word in a report or comment is nearly always
+  aimed at a responder, a neighbour or another reader, and the fixture's harassing examples rely
+  on them. Plain swearing at the situation only flags, so a coarser text can be posted where a
+  milder insult is refused. That is the stricter rule, chosen, not an accident.
+- Phrases that deny a group is human need a word for people in front ("they", "people", and the
+  Hindi, Telugu and Tamil pronouns for people), because the same words without it are how a
+  reader disputes a rumour that bodies seen in water are human. A dispute that starts with
+  "they" in English still matches; the moderator screen and an appeal by flag are the backstop.
+- Community names that are also self names, names on official lists or names of localities, and
+  the Hindi words for untouchability and low caste, are in `[profanity]`: the text is posted and
+  listed for a moderator, never refused. People use these words to name a colony or a street in
+  a flood report, and to report how they were treated at a relief camp, which the site must
+  carry. Slur forms and insult phrases built on them stay refusing.
+  `TestWordListFlaggedEntriesAreNeverRefused` checks every flagged entry inside an ordinary
+  relief sentence gives no refusing key.
+- A listed first person threat phrase is refused as harassment even inside a report that quotes
+  what someone shouted. A report told in the third person ("a man shouted that he would hurt us")
+  passes.
 - It never lists words that genuine emergency reports use: kill, dead, bomb, fire, drown, blood,
   injured, attack, gun, knife, rape, naked, animal names, family words and their Hindi, Telugu and
   Tamil forms. `TestWordListEmergencyWordsPass` keeps that list in every language.
@@ -124,7 +149,7 @@ How to add a word:
    sits inside an ordinary word or name, in any of the five languages.
 2. Check it is abusive in nearly every use and is not an ordinary word in any of the five
    languages; Latin letter spellings of Hindi, Telugu and Tamil often collide.
-3. Bump the number in `WordListModel` (`pinalert-wordlist-1` becomes `pinalert-wordlist-2`), so
+3. Bump the number in `WordListModel` (`pinalert-wordlist-2` becomes `pinalert-wordlist-3`), so
    each stored score says which lists gave it.
 4. Run `go test ./internal/moderation/ ./internal/service/ -run 'WordList'`. The list tests make
    every disguise of the new entry in code and check it; the fixture test checks no genuine text
@@ -135,8 +160,9 @@ by file, section and number only.
 
 Tests: `TestWordListFiles` (shape and counts), `TestWordListEveryEntryGivesItsReason`,
 `TestWordListEvasions`, `TestWordListWholeWordsOnly`, `TestWordListGluedNames`,
-`TestWordListGluedEntriesAvoidDictionaryWords`,
-`TestWordListEmergencyWordsPass`, `TestWordListEmptyAndLongText`, `TestWordListConcurrentUse`
+`TestWordListGluedEntriesAvoidDictionaryWords`, `TestWordListMarksKeepIndicWords`,
+`TestWordListEmergencyWordsPass`, `TestWordListFlaggedEntriesAreNeverRefused`,
+`TestWordListEmptyAndLongText`, `TestWordListConcurrentUse`
 (run with `-race`), `TestWordListSpeed`, `TestWordListParseErrors` and
 `TestScreeningFixtureWordList` in `internal/service`.
 
