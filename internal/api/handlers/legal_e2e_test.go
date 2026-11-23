@@ -708,7 +708,8 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", c.path, err)
 		}
-		if !strings.Contains(string(raw), c.want) {
+		flat := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "//", " ")), " ") }
+		if !strings.Contains(flat(string(raw)), flat(c.want)) {
 			t.Errorf("%s no longer says to move the terms version when the text check is switched", c.path)
 		}
 	}

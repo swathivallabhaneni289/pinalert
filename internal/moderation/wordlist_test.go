@@ -539,6 +539,10 @@ var wlEmergencyWords = []string{
 	"kolai", "irandhar", "maranam", "saavu", "pinam", "kundu", "vedippu", "thee", "ratham",
 	"kaayam", "thuppakki", "kathi", "naai", "panni", "kazhudhai", "erumai", "paambu", "machan",
 	"udhavi", "porambokku", "poramboke", "porukki",
+	// Review fix, 2026-11-23: bare words that are listed only inside phrases,
+	// because alone they are a pet name, a community self name and the Tamil
+	// word for dry twigs.
+	"chinki", "chamar", "sulli",
 }
 
 var wlEmergencySentences = []string{
