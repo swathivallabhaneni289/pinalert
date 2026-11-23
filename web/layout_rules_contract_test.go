@@ -243,6 +243,10 @@ var chosenDarkAllowed = []layoutAllow{
 		"Allowed 2026-10-17 (plan 03.4-16): a pressed vote button that is too far keeps the inverted neutral fill of A13; same reason as the Confirm entry."},
 	{"static/css/phone.css", ".leaflet-container .leaflet-detail-pane .vote-btn[aria-pressed=\"true\"]:not([hidden])",
 		"Allowed 2026-10-17 (plan 03.4-16): the phone detail sheet's pressed vote button, the A13 inverted neutral fill; same reason as the Confirm entry."},
+	{"static/css/modal.css", ".post-window #category-grid .category-tile--selected",
+		"Allowed 2026-11-23 (owner on the Phase 4 checks: \"when we are selecting an issue can we make it somehow a little noticeable on what we selected?\"): the chosen tile in the Post a report window keeps the soft grey fill and adds a 2px outline in the text colour (the 1px border plus a 1px inset shadow) and a check, replacing O-2's fill only look."},
+	{"static/css/modal.css", ".post-window .happening-pick[aria-checked=\"true\"]",
+		"Allowed 2026-11-23 (owner, as the chosen tile entry): the chosen What is happening pick keeps the soft grey fill and adds the same 2px outline in the text colour."},
 }
 
 // heavyBorder is true for a border width of 2px or more in a declaration value.
@@ -789,20 +793,29 @@ func TestMockupOverrides(t *testing.T) {
 		layoutWalk(t, StaticFS, "static", []string{".js", ".css"}, check)
 	})
 
-	t.Run("chosen category tile is the soft grey fill", func(t *testing.T) {
+	// Amended 2026-11-23 (owner on the Phase 4 checks: "when we are selecting
+	// an issue can we make it somehow a little noticeable on what we
+	// selected?"): O-2's fill only tile is replaced. The chosen tile keeps the
+	// soft grey fill, never a dark fill, and adds a 2px outline in the text
+	// colour drawn as the 1px border plus a 1px inset shadow.
+	t.Run("chosen category tile is the soft grey fill with an outline", func(t *testing.T) {
 		const head = ".post-window #category-grid .category-tile--selected"
 		rule := p31mRule(t, "static/css/modal.css", "", head)
 		if got := rule.Decls["background"]; got != "var(--color-surface)" {
 			t.Errorf("%s background is %q, want var(--color-surface) (O-2)", head, got)
 		}
+		if got := rule.Decls["border-color"]; got != "var(--color-text)" {
+			t.Errorf("%s border-color is %q, want var(--color-text) (2026-11-23)", head, got)
+		}
+		if got := rule.Decls["box-shadow"]; got != "inset 0 0 0 1px var(--color-text)" {
+			t.Errorf("%s box-shadow is %q, want inset 0 0 0 1px var(--color-text) (2026-11-23)", head, got)
+		}
 		for prop, value := range rule.Decls {
-			if strings.HasPrefix(prop, "border") && prop != "border-radius" {
-				if strings.Contains(value, "var(--color-text)") || heavyBorder.MatchString(value) {
-					t.Errorf("%s declares %s: %s; no dark and no 2px border on the chosen tile (O-2)", head, prop, value)
-				}
+			if strings.HasPrefix(prop, "border") && prop != "border-radius" && heavyBorder.MatchString(value) {
+				t.Errorf("%s declares %s: %s; the outline is drawn without resizing the tile", head, prop, value)
 			}
-			if strings.HasPrefix(prop, "outline") || prop == "box-shadow" {
-				t.Errorf("%s declares %s; the chosen tile is a fill only (O-2)", head, prop)
+			if strings.HasPrefix(prop, "outline") {
+				t.Errorf("%s declares %s; the focus ring stays the global one", head, prop)
 			}
 		}
 	})

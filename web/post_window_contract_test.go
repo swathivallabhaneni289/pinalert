@@ -266,16 +266,28 @@ func TestPostWindowChosenTileSoftFill(t *testing.T) {
 	if decls["font-weight"] != "var(--font-weight-semibold)" {
 		t.Errorf("the chosen tile label weight is %q, want var(--font-weight-semibold)", decls["font-weight"])
 	}
-	if decls["border-color"] != "var(--color-border)" {
-		t.Errorf("the chosen tile border colour is %q, want var(--color-border), never the text colour", decls["border-color"])
+	// Amended 2026-11-23 (owner on the Phase 4 checks: "when we are selecting
+	// an issue can we make it somehow a little noticeable on what we
+	// selected?"): the chosen tile keeps the fill and gets a 2px outline in the
+	// text colour, the 1px border plus a 1px inset shadow so the tile keeps its
+	// size, and the severity boxes' check. It is still never a dark fill.
+	if decls["border-color"] != "var(--color-text)" {
+		t.Errorf("the chosen tile border colour is %q, want var(--color-text)", decls["border-color"])
+	}
+	if decls["box-shadow"] != "inset 0 0 0 1px var(--color-text)" {
+		t.Errorf("the chosen tile box-shadow is %q, want inset 0 0 0 1px var(--color-text)", decls["box-shadow"])
 	}
 	for name, value := range decls {
-		if strings.Contains(name, "border") && (strings.Contains(value, "2px") || value == "var(--color-text)") {
-			t.Errorf("the chosen tile declares %s: %s; no dark and no 2px border (mockup override 3)", name, value)
+		if strings.Contains(name, "border") && strings.Contains(value, "2px") {
+			t.Errorf("the chosen tile declares %s: %s; the outline is drawn without resizing the tile", name, value)
 		}
-		if strings.Contains(name, "outline") || name == "box-shadow" {
-			t.Errorf("the chosen tile declares %s; it is a fill only", name)
+		if strings.Contains(name, "outline") {
+			t.Errorf("the chosen tile declares %s; the focus ring stays the global one", name)
 		}
+	}
+	check, ok := ruleBySelector(parseCSSRules(css), ".post-window #category-grid .category-tile--selected::after")
+	if !ok || !strings.Contains(check.declBody, `url("/static/icons/check.svg")`) {
+		t.Errorf("the chosen tile has no check drawn from check.svg")
 	}
 	if declsOf(glyph.declBody)["color"] != "var(--color-text)" {
 		t.Errorf("the chosen glyph colour is %q, want var(--color-text)", declsOf(glyph.declBody)["color"])
@@ -694,15 +706,20 @@ func TestPostWindowPicksSoftFill(t *testing.T) {
 	if decls["font-weight"] != "var(--font-weight-semibold)" {
 		t.Errorf("the chosen pick weight is %q, want var(--font-weight-semibold)", decls["font-weight"])
 	}
-	if decls["border-color"] != "var(--color-border)" {
-		t.Errorf("the chosen pick border colour is %q, want var(--color-border)", decls["border-color"])
+	// Amended 2026-11-23 (owner, as the chosen tile): the chosen pick gets the
+	// 2px outline in the text colour, the 1px border plus a 1px inset shadow.
+	if decls["border-color"] != "var(--color-text)" {
+		t.Errorf("the chosen pick border colour is %q, want var(--color-text)", decls["border-color"])
+	}
+	if decls["box-shadow"] != "inset 0 0 0 1px var(--color-text)" {
+		t.Errorf("the chosen pick box-shadow is %q, want inset 0 0 0 1px var(--color-text)", decls["box-shadow"])
 	}
 	for name, value := range decls {
-		if strings.Contains(name, "border") && (strings.Contains(value, "2px") || value == "var(--color-text)") {
-			t.Errorf("the chosen pick declares %s: %s; no dark and no 2px border", name, value)
+		if strings.Contains(name, "border") && strings.Contains(value, "2px") {
+			t.Errorf("the chosen pick declares %s: %s; the outline is drawn without resizing the pick", name, value)
 		}
-		if strings.Contains(name, "outline") || name == "box-shadow" {
-			t.Errorf("the chosen pick declares %s; it is a fill only", name)
+		if strings.Contains(name, "outline") {
+			t.Errorf("the chosen pick declares %s; the focus ring stays the global one", name)
 		}
 	}
 	base, ok := ruleBySelector(rules, ".post-window .happening-pick")
