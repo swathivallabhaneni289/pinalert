@@ -1,15 +1,35 @@
-/* moderate.css: the moderator screen (04-26, D-08, P4-A22). One centred
-   column of 640px, phone first. Every length is a token except the named
-   values 640px, 8px and 1px, and the one radius restated from the built
-   visibility chip. Colour comes from the neutral tokens only: a moderation
-   row never takes a severity tint.
+/* moderate.css: the moderator screen (04-26, D-08, P4-A22), phone first.
 
-   Classes owned here: mod-page, mod-page__line, mod-find, mod-find__help,
-   mod-find__status, mod-section, mod-section__line, mod-count, mod-list,
-   mod-empty, mod-hint, mod-row and its parts, mod-scores, and since quick
-   261118-rz6 mod-reasons and mod-reason (the inline mod-confirm left then). The hidden attribute rule of this repo applies: every rule that sets
-   a display on a mod class carries :not([hidden]), so a hidden element stays
-   hidden. A summary keeps its native display so the browser marker stays. */
+   Amended 2026-11-23 (quick 261123-q7r, owner on the moderator screen: "I
+   want each section to be divided and given a proper space. I don't want
+   everything to be stacked in the middle of the page. Use the whole screen."
+   and "i dont want anything stacked or placed anything too closely. use good
+   font and size."): the page is no longer one centred column of 640px on
+   every screen. Below 900px it stays one column of at most 640px, and each
+   part (Find a report and every section) starts with a full width hairline
+   and even room above and below it. From 900px the page takes the full width
+   of the window: the head band holds the title and its line with Refresh
+   lists at the right end, and Find a report and every section are bands with
+   a hairline on top, the title and its line in a 260px left column and the
+   form and rows on the right, 40px apart, as in the laptop Settings page
+   (places.css). The rows there sit in a grid of cards of at least 380px, and
+   a field is held near 480px with its button beside it. Every band keeps a
+   right inset as wide as the person button and the light and dark button, so
+   no title, button, field or row sits under them.
+
+   Every length is a token except the named values 640px, 8px, 2px and 1px,
+   the 260px, 40px, 380px and 480px of the laptop bands, the one radius
+   restated from the built visibility chip and the 16px check. Colour comes
+   from the neutral tokens only: a moderation row never takes a severity tint.
+
+   Classes owned here: mod-page, mod-page__line, mod-head, mod-band, mod-find,
+   mod-find__help, mod-find__status, mod-section, mod-section__head,
+   mod-section__body, mod-section__line, mod-count, mod-list, mod-empty,
+   mod-hint, mod-row and its parts, mod-scores, and since quick 261118-rz6
+   mod-reasons and mod-reason (the inline mod-confirm left then). The hidden
+   attribute rule of this repo applies: every rule that sets a display on a
+   mod class carries :not([hidden]), so a hidden element stays hidden. A
+   summary keeps its native display so the browser marker stays. */
 
 .mod-page {
   max-width: 640px;
@@ -28,8 +48,11 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
+   or placed anything too closely"): a heading and its line are at least
+   --space-sm apart, here and in every section. */
 .mod-page__line {
-  margin: var(--space-xs) 0 0;
+  margin: var(--space-sm) 0 0;
   padding-right: calc(var(--touch-target-min) + var(--space-md));
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
@@ -44,10 +67,12 @@
   margin-top: var(--space-sm);
 }
 
+/* Amended 2026-11-23 (quick 261123-q7r): the form is the first part of its
+   band or section body, so the room above it comes from the band. */
 .mod-find:not([hidden]) {
   display: grid;
   gap: var(--space-sm);
-  margin-top: var(--space-md);
+  margin-top: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
 }
@@ -85,8 +110,24 @@
   line-height: var(--line-height-label);
 }
 
+/* Amended 2026-11-23 (quick 261123-q7r, owner on the moderator screen: "I
+   want each section to be divided and given a proper space"): on the phone
+   Find a report and every section start with a hairline across the full width
+   of the column (the negative side margins undo the page padding), with
+   --space-xl above it and below it. */
+.mod-band,
 .mod-section {
   margin-top: var(--space-xl);
+  margin-right: calc(-1 * var(--space-md));
+  margin-left: calc(-1 * var(--space-md));
+  padding: var(--space-xl) var(--space-md) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* The head of a section (the heading and its line) sits --space-md above its
+   body: the form, the rows, the empty line and the hint. */
+.mod-section__head {
+  margin-bottom: var(--space-md);
 }
 
 .mod-section h2 {
@@ -102,7 +143,7 @@
 }
 
 .mod-section__line {
-  margin: var(--space-xs) 0 var(--space-md);
+  margin: var(--space-sm) 0 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   color: var(--color-text);
@@ -139,7 +180,7 @@
 }
 
 .mod-hint {
-  margin: var(--space-xs) 0 0;
+  margin: var(--space-sm) 0 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
 }
@@ -152,10 +193,14 @@
   color: var(--color-text);
 }
 
+/* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
+   or placed anything too closely"): the parts of a card (the id line, the
+   meta line, the text, the flag counts, the buttons, the line under them and
+   View on the main page) are --space-12 apart. */
 .mod-row:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-12);
 }
 
 .mod-row p {
@@ -219,6 +264,19 @@
 .mod-flag-notes__head {
   margin: var(--space-sm) 0 var(--space-xs) 0;
   font-weight: var(--font-weight-semibold);
+}
+
+/* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
+   or placed anything too closely"): the notes sit --space-12 below the flag
+   counts, and the What people wrote line --space-sm above the first note. The
+   .mod-row p rule zeroed the margins of the line above, so these two restate
+   them inside a row. */
+.mod-flag-notes-block {
+  margin-top: var(--space-12);
+}
+
+.mod-row .mod-flag-notes__head {
+  margin: 0 0 var(--space-sm);
 }
 
 .mod-flag-notes {
@@ -370,11 +428,185 @@
   }
 }
 
+/* The laptop (quick 261123-q7r, owner 2026-11-23 on the moderator screen:
+   "I want each section to be divided and given a proper space. I don't want
+   everything to be stacked in the middle of the page. Use the whole screen.
+   And do the needful."). The look of the laptop Settings page (places.css,
+   owner 2026-10-22: "i need this display for settings for laptop"): bands
+   across the full width, each with a hairline on top, the title and its line
+   in a 260px left column and the content on the right, 40px apart.
+
+   The right inset of every band is the light and dark button's width plus
+   its --space-lg from the edge plus --space-md of air (the inset of low.css),
+   so the person button at the top right and the light and dark button fixed
+   at the bottom right never cover a title, a button, a field or a row. */
+@media (min-width: 900px) {
+  .mod-page {
+    max-width: none;
+    margin: 0;
+    padding: 0 0 calc(var(--space-lg) + var(--touch-target-min) + var(--space-md));
+  }
+
+  /* The head band: the title and its line on the left, Refresh lists at the
+     right end of the same band, the refresh error line under it. */
+  .mod-head:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      "title refresh"
+      "line refresh"
+      "error error";
+    column-gap: 40px;
+    align-items: center;
+    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) var(--space-lg) var(--space-lg);
+  }
+
+  .mod-page h1 {
+    grid-area: title;
+    padding-right: 0;
+  }
+
+  .mod-page__line {
+    grid-area: line;
+    padding-right: 0;
+  }
+
+  #mod-refresh {
+    grid-area: refresh;
+    margin-top: 0;
+  }
+
+  #mod-refresh-error {
+    grid-area: error;
+    justify-self: end;
+  }
+
+  /* Find a report and the seven sections: the Settings laptop band. */
+  .mod-band:not([hidden]),
+  .mod-section:not([hidden]) {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: 40px;
+    align-items: start;
+    margin: 0;
+    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) 40px var(--space-lg);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .mod-section__head {
+    margin-bottom: 0;
+  }
+
+  /* Find a report: its label is the left column title, and on the right the
+     field (held near 480px) has Find report beside it on one line, with the
+     help line under the field. The two narrow tracks are the 40px column gap
+     of the band and the --space-sm between the field and its button, so the
+     field lines up with the rows of every section below. */
+  #mod-find-form:not([hidden]) {
+    grid-column: 1 / -1;
+    grid-template-columns: 260px 40px minmax(0, 480px) var(--space-sm) max-content;
+    grid-template-areas:
+      "label . input . button"
+      ". . help . .";
+    column-gap: 0;
+    row-gap: var(--space-sm);
+    align-items: center;
+  }
+
+  #mod-find-form label {
+    grid-area: label;
+    font-size: var(--font-size-heading);
+    line-height: var(--line-height-heading);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  #mod-find-form input {
+    grid-area: input;
+  }
+
+  #mod-find-form .mod-find__help {
+    grid-area: help;
+  }
+
+  #mod-find-form button {
+    grid-area: button;
+  }
+
+  /* A found report shows in the right column, drawn as a card like the rows
+     of the lists; the note above it takes the whole row of the grid. */
+  #mod-find-result:not([hidden]) {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    align-items: start;
+    gap: var(--space-lg);
+    margin-top: 0;
+  }
+
+  #mod-find-result:not(:empty) {
+    margin-top: var(--space-lg);
+  }
+
+  #mod-find-result > :not(.mod-row) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  /* Ratings: the username field with Show ratings beside it on one line, the
+     label above the field, as in Find a report. */
+  #mod-ratings-form:not([hidden]) {
+    grid-template-columns: minmax(0, 480px) max-content;
+    grid-template-areas:
+      "label ."
+      "input button";
+    column-gap: var(--space-sm);
+    row-gap: var(--space-sm);
+    align-items: center;
+  }
+
+  #mod-ratings-form label {
+    grid-area: label;
+  }
+
+  #mod-ratings-form input {
+    grid-area: input;
+  }
+
+  #mod-ratings-form button {
+    grid-area: button;
+  }
+
+  #mod-ratings-list:not([hidden]) {
+    margin-top: var(--space-lg);
+  }
+
+  /* The rows of a list are cards side by side, aligned at the top. A card is
+     never narrower than 380px (or the column) and never stretches across the
+     whole right column while there is room for another, so Keep and Remove
+     stay two buttons of a usable width on one line. */
+  .mod-list:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    align-items: start;
+    gap: var(--space-lg);
+  }
+
+  .mod-row {
+    padding: var(--space-lg);
+  }
+}
+
 @media (forced-colors: active) {
   .mod-row,
   .mod-row__state:not([hidden]),
   .mod-find input {
     border: 1px solid CanvasText;
+  }
+
+  /* Quick 261123-q7r: the hairline on top of each band stays visible. */
+  .mod-band:not([hidden]),
+  .mod-section:not([hidden]) {
+    border-top: 1px solid CanvasText;
   }
 
   .mod-reason[aria-checked="true"] {

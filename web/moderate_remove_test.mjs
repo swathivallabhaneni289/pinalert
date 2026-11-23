@@ -140,8 +140,12 @@ const REASONS = ['spam', 'abusive', 'false', 'dangerous', 'other'];
 const WORDS = { spam: 'Spam', abusive: 'Abusive', false: 'False', dangerous: 'Dangerous', other: 'Other' };
 
 // load builds the page with the five lists and the Why remove? box, evaluates
-// moderate.js and answers its queue read with queue.
-async function load(queue) {
+// moderate.js and answers its queue read with queue. Amended 2026-11-23 (quick
+// 261123-q7r, owner on the moderator screen: "Use the whole screen"): each
+// section holds a head wrapper (the heading) and a body wrapper (the list and
+// the empty line), as the template does. With hold set, the queue read is left
+// unanswered so a test can read the page while the lists load.
+async function load(queue, opts = {}) {
   const doc = {
     activeElement: null,
     byId: {},
@@ -163,12 +167,19 @@ async function load(queue) {
   make('form', 'mod-find-form', root);
   make('input', 'mod-find', root);
   make('div', 'mod-find-result', root);
+  const sections = {};
   ['asks', 'auto', 'people', 'pending', 'removed'].forEach((slug) => {
     const section = make('section', '', root);
-    make('h2', 'mod-h-' + slug, section);
-    make('span', 'mod-count-' + slug, section);
-    make('ol', 'mod-list-' + slug, section);
-    make('p', 'mod-empty-' + slug, section);
+    section.className = 'mod-section';
+    const head = make('div', '', section);
+    head.className = 'mod-section__head';
+    const heading = make('h2', 'mod-h-' + slug, head);
+    make('span', 'mod-count-' + slug, heading);
+    const body = make('div', '', section);
+    body.className = 'mod-section__body';
+    make('ol', 'mod-list-' + slug, body);
+    make('p', 'mod-empty-' + slug, body);
+    sections[slug] = { section, head, body };
   });
   const box = make('dialog', 'mod-remove-confirm', root);
   make('h2', 'mod-remove-title', box);
@@ -214,9 +225,12 @@ async function load(queue) {
 
   const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => body });
   assert.equal(fetches[0].url, '/api/moderation/queue');
+  if (opts.hold) {
+    return { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections };
+  }
   answer(0, 200, queue);
   await flush();
-  return { doc, root, box, reasons, cancel, go, fetches, answer, toasts };
+  return { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections };
 }
 
 const QUEUE = {
@@ -399,4 +413,28 @@ test('a stale Restore shows the already handled line and keeps the row', async (
   assert.equal(rowsOf(env, 'removed').length, 3);
   assert.match(row.textContent, /This report was already handled\. Refresh the lists\./);
   assert.equal(env.doc.activeElement, buttonOf(row, 'restore'));
+});
+
+// Quick 261123-q7r (owner 2026-11-23 on the moderator screen: "Use the whole
+// screen"): the heading sits in a head wrapper, so the busy state must still
+// land on the section element, and the hint inside the section body.
+test('aria-busy lands on the section element while the lists load, not on a wrapper, and the hint sits in the body', async () => {
+  const env = await load(QUEUE, { hold: true });
+  const slugs = ['asks', 'auto', 'people', 'pending', 'removed'];
+  slugs.forEach((slug) => {
+    const s = env.sections[slug];
+    assert.equal(s.section.getAttribute('aria-busy'), 'true', slug + ': the section is busy while the lists load');
+    assert.equal(s.head.getAttribute('aria-busy'), null, slug + ': the head wrapper is not the section');
+    assert.equal(s.body.getAttribute('aria-busy'), null, slug + ': the body wrapper is not the section');
+  });
+  env.answer(0, 200, QUEUE);
+  await flush();
+  slugs.forEach((slug) => {
+    assert.equal(env.sections[slug].section.getAttribute('aria-busy'), null, slug + ': busy is cleared after the load');
+  });
+  const empty = env.doc.byId['mod-empty-auto'];
+  assert.equal(empty.hidden, false);
+  const hint = empty.nextElementSibling;
+  assert.ok(hint && hint.className === 'mod-hint', 'the hint follows the first empty line');
+  assert.equal(hint.parentNode, env.sections.auto.body, 'the hint sits in the section body');
 });
