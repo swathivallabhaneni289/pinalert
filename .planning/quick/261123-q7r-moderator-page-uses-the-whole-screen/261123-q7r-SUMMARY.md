@@ -139,11 +139,13 @@ Screenshots, all in the scratchpad and none in the repo:
 
 ## Deviations
 
-1. **Phone overlap is left as it was.** At 320 and 390, once the page is scrolled, cards pass under the
-   person button.
+1. **Phone overlap: the plan's rectangle check fails at 320 and 390, at the middle and bottom of the
+   page.** Once the page is scrolled, cards pass under the person button.
    - The button sits in the sticky top wrapper, so it stays at the top right at every scroll position.
-     This was already true before this change: the phone layout keeps the same full width rows, and the
-     plan asks for rows "one per line, full width" and forms "as they are".
+   - This was most likely already true before this change. That comes from the old stylesheet's
+     geometry (full width rows inside 16px of page padding, and the sticky button 16px from the right
+     edge); the old build was not measured again.
+   - The plan asks for phone rows "one per line, full width" and forms "as they are".
    - Keeping the rows clear would take a right gutter of about 60px on a 320px screen. That would break
      the full width rows, so it was not added.
    - The top of the phone page is clear: the title and its line keep their padding for the button.
@@ -156,3 +158,7 @@ Screenshots, all in the scratchpad and none in the repo:
    the parts touched.
 4. **The Find a report label is at heading size only on the laptop**, where it is the left column title.
    On the phone it keeps its form label look ("Forms stay as they are").
+5. **Forced colours was checked in the stylesheet only, not rendered.** The live look rendered light and
+   dark at every size but did not emulate forced colours. The CanvasText hairline rule is in the
+   source; the source checks in TestModerateStylesheet keep system colours inside the forced colours
+   block.
