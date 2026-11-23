@@ -658,12 +658,8 @@ html[data-modal-open] {
  * issue can we make it somehow a little noticeable on what we selected?"),
  * replacing O-2's fill only look: the chosen tile keeps the grey fill and gets
  * a 2px outline in the text colour (the 1px border plus a 1px inset shadow, so
- * the tile does not change size) and the severity boxes' small check at the
- * top right. */
-.post-window #category-grid .category-tile {
-  position: relative;
-}
-
+ * the tile does not change size). No check: the owner asked for none ("can we
+ * not have tick?"), the same day. */
 .post-window #category-grid .category-tile--selected {
   border-color: var(--color-text);
   box-shadow: inset 0 0 0 1px var(--color-text);
@@ -674,24 +670,6 @@ html[data-modal-open] {
 
 .post-window #category-grid .category-tile--selected .icon-glyph {
   color: var(--color-text);
-}
-
-.post-window #category-grid .category-tile--selected::after {
-  content: "";
-  content: "" / "";
-  position: absolute;
-  top: var(--space-sm);
-  right: var(--space-sm);
-  width: 16px;
-  height: 16px;
-  background-color: currentColor;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-image: url("/static/icons/check.svg"); mask-image: url("/static/icons/check.svg");
 }
 
 /* Three severity boxes in a row. Each has a 4px edge in its own colour and the
@@ -925,8 +903,7 @@ html[data-modal-open] {
   /* The check is a mask painted with a background colour, which a forced
      colours theme replaces with Canvas, so it would vanish. It opts out of
      the adjustment and takes the button text colour. */
-  .post-window .severity-box[aria-checked="true"]::after,
-  .post-window #category-grid .category-tile--selected::after {
+  .post-window .severity-box[aria-checked="true"]::after {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

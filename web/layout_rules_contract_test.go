@@ -244,7 +244,7 @@ var chosenDarkAllowed = []layoutAllow{
 	{"static/css/phone.css", ".leaflet-container .leaflet-detail-pane .vote-btn[aria-pressed=\"true\"]:not([hidden])",
 		"Allowed 2026-10-17 (plan 03.4-16): the phone detail sheet's pressed vote button, the A13 inverted neutral fill; same reason as the Confirm entry."},
 	{"static/css/modal.css", ".post-window #category-grid .category-tile--selected",
-		"Allowed 2026-11-23 (owner on the Phase 4 checks: \"when we are selecting an issue can we make it somehow a little noticeable on what we selected?\"): the chosen tile in the Post a report window keeps the soft grey fill and adds a 2px outline in the text colour (the 1px border plus a 1px inset shadow) and a check, replacing O-2's fill only look."},
+		"Allowed 2026-11-23 (owner on the Phase 4 checks: \"when we are selecting an issue can we make it somehow a little noticeable on what we selected?\"): the chosen tile in the Post a report window keeps the soft grey fill and adds a 2px outline in the text colour (the 1px border plus a 1px inset shadow), with no check, replacing O-2's fill only look."},
 	{"static/css/modal.css", ".post-window .happening-pick[aria-checked=\"true\"]",
 		"Allowed 2026-11-23 (owner, as the chosen tile entry): the chosen What is happening pick keeps the soft grey fill and adds the same 2px outline in the text colour."},
 }

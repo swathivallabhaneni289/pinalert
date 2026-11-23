@@ -270,7 +270,8 @@ func TestPostWindowChosenTileSoftFill(t *testing.T) {
 	// an issue can we make it somehow a little noticeable on what we
 	// selected?"): the chosen tile keeps the fill and gets a 2px outline in the
 	// text colour, the 1px border plus a 1px inset shadow so the tile keeps its
-	// size, and the severity boxes' check. It is still never a dark fill.
+	// size. It is still never a dark fill, and it has no check (owner the same
+	// day: "can we not have tick?").
 	if decls["border-color"] != "var(--color-text)" {
 		t.Errorf("the chosen tile border colour is %q, want var(--color-text)", decls["border-color"])
 	}
@@ -285,9 +286,8 @@ func TestPostWindowChosenTileSoftFill(t *testing.T) {
 			t.Errorf("the chosen tile declares %s; the focus ring stays the global one", name)
 		}
 	}
-	check, ok := ruleBySelector(parseCSSRules(css), ".post-window #category-grid .category-tile--selected::after")
-	if !ok || !strings.Contains(check.declBody, `url("/static/icons/check.svg")`) {
-		t.Errorf("the chosen tile has no check drawn from check.svg")
+	if strings.Contains(css, ".category-tile--selected::after") {
+		t.Errorf("the chosen tile draws a check; the owner asked for none")
 	}
 	if declsOf(glyph.declBody)["color"] != "var(--color-text)" {
 		t.Errorf("the chosen glyph colour is %q, want var(--color-text)", declsOf(glyph.declBody)["color"])
