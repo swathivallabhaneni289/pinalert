@@ -1624,6 +1624,24 @@ window.PinalertComments = (function () {
       root.hidden = true;
     }
 
+    // showGoneAsClosed is what a report the comments read no longer serves
+    // shows when the caller asked for it (report.gone_as_closed): the heading
+    // and the one quiet "Comments are closed" line, no list, no count and no
+    // box. Review fix, quick 261123-p5w: a profile lists finished reports for
+    // 30 days (ProfileReportsWindow) while the comments read serves them for 7
+    // (HistoryWindow), so the profile's report window would otherwise show an
+    // empty column. The report page keeps hiding the section.
+    function showGoneAsClosed() {
+      clearList();
+      mode = 'rows';
+      total = 0;
+      more = false;
+      nextAfter = 0;
+      applyOpenState(false);
+      root.hidden = false;
+      syncParts();
+    }
+
     function applyOpenState(next) {
       if (next === commentsOpen) {
         return;
@@ -1761,7 +1779,11 @@ window.PinalertComments = (function () {
         }
         inflight = null;
         if (res.status === STATUS_GONE) {
-          hideSection();
+          if (current && current.gone_as_closed === true) {
+            showGoneAsClosed();
+          } else {
+            hideSection();
+          }
           return;
         }
         if (!res.ok) {

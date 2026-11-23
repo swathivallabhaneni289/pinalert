@@ -755,6 +755,47 @@ test('closed replaces the box', async () => {
   assert.equal(page3.form.hidden, true);
 });
 
+// Review fix, quick 261123-p5w (2026-11-23): a profile lists finished reports
+// for 30 days while the comments read serves them for 7, so the profile's report
+// window asks for gone_as_closed and a 404 shows the closed line instead of an
+// empty column. Without the flag, as on the report page, the section hides.
+test('a report the read no longer serves: hidden by default, closed when asked', async () => {
+  const env = load();
+  const mount = new FakeEl(env.doc, 'div');
+  const view = env.Comments.create(report({ comments_open: false }), mount);
+  view.open();
+  lastFetch(env).reply(404, { error: { field: 'report', message: 'This report is no longer available.' } });
+  await flush();
+  assert.equal(view.el.hidden, true, 'the report page hides the section');
+
+  const env2 = load();
+  const mount2 = new FakeEl(env2.doc, 'div');
+  const view2 = env2.Comments.create(report({ comments_open: false, gone_as_closed: true }), mount2);
+  view2.open();
+  lastFetch(env2).reply(404, { error: { field: 'report', message: 'This report is no longer available.' } });
+  await flush();
+  const check = () => {
+    assert.equal(view2.el.hidden, false, 'the section stays');
+    assert.equal(find(view2.el, 'comments__heading').textContent, 'Comments');
+    const closed = find(view2.el, 'comments__closed');
+    assert.equal(closed.hidden, false, 'the one quiet line');
+    assert.equal(closed.textContent, 'Comments are closed');
+    assert.equal(find(view2.el, 'composer').hidden, true, 'no box');
+    assert.equal(find(view2.el, 'comments__empty').hidden, true);
+    assert.equal(find(view2.el, 'comments__count').hidden, true, 'no count');
+    const list = find(view2.el, 'comments__list');
+    assert.equal(list.hidden, true);
+    assert.equal(list.getAttribute('aria-busy'), 'false', 'the list is not left busy');
+    assert.equal(findAll(list, 'comment--skeleton').length, 0);
+  };
+  check();
+  env2.advance(30000);
+  assert.equal(env2.fetches.length, 2, 'the poll asks again');
+  lastFetch(env2).reply(404, { error: { field: 'report', message: 'This report is no longer available.' } });
+  await flush();
+  check();
+});
+
 test('held own comment', async () => {
   const env = load();
   const page = await start(env, [cm(1, { author: 'priya.vja', is_own: true, can_delete: true, held: true, words: 'Pending words' })], { comment_count: 0 });

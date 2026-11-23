@@ -253,10 +253,14 @@ window.PinalertPersonReports = (function () {
   // afresh for each opening and closed with the window, so its 30 second poll
   // stops. Whether people may still comment is the server's comments_open, as
   // on the report page: a finished report shows "Comments are closed" and no
-  // box.
+  // box. A finished report the comments read no longer serves (the profile
+  // lists 30 days, the read serves 7) shows that line too, never an empty
+  // column (review fix).
   //
   // The window closes by its X and by Escape, as the windows that hold a typed
-  // field do (window.css); a press on the dim area does nothing. Focus goes
+  // field do (window.css); a press on the dim area does nothing. Tab and
+  // Escape are heard on the document while it is open, so focus stays inside
+  // and Escape still works after a press on its text (review fix). Focus goes
   // back to the row. While it is open the page behind is inert and does not
   // scroll. The Flag window, the comment Delete and Block boxes, the toast and
   // the polite status line stay usable, so the lock leaves them alone; the Flag
@@ -318,7 +322,6 @@ window.PinalertPersonReports = (function () {
     winEls.close.addEventListener('click', function () {
       closeWindow(true);
     });
-    win.addEventListener('keydown', onWindowKeydown);
     return winEls;
   }
 
@@ -400,6 +403,9 @@ window.PinalertPersonReports = (function () {
     return false;
   }
 
+  // focusables lists the window's controls in page order, leaving out the
+  // items of an open comment menu: the menu keeps its own arrow keys, and Tab
+  // from it moves on from its More button (review fix, quick 261123-p5w).
   function focusables() {
     var all = win.querySelectorAll('button, a[href], textarea, input, select, [tabindex]:not([tabindex="-1"])');
     var out = [];
@@ -410,7 +416,7 @@ window.PinalertPersonReports = (function () {
       }
       var shown = true;
       for (var n = el; n && n !== win; n = n.parentNode) {
-        if (n.hidden) {
+        if (n.hidden || (n.getAttribute && n.getAttribute('role') === 'menu')) {
           shown = false;
           break;
         }
@@ -422,32 +428,65 @@ window.PinalertPersonReports = (function () {
     return out;
   }
 
-  function onWindowKeydown(evt) {
-    if (aboveOpen()) {
-      return;
+  // tabFrom is where Tab counts from: the More button of an open comment
+  // menu when focus is in that menu, and the focused node otherwise.
+  function tabFrom(active) {
+    for (var n = active; n && n !== win; n = n.parentNode) {
+      if (n.getAttribute && n.getAttribute('role') === 'menu' && n.id) {
+        var more = win.querySelector('[aria-controls="' + n.id + '"]');
+        return more || active;
+      }
     }
-    if (evt.key === 'Escape') {
-      evt.preventDefault();
-      closeWindow(true);
-      return;
-    }
-    if (evt.key !== 'Tab') {
+    return active;
+  }
+
+  // onWindowTab runs in the capture phase on the document while the window is
+  // open, so the comment box, which stops every key at its form, cannot keep
+  // Tab from it. Every Tab is moved by hand to the next or the previous
+  // control of the window, wrapping at either end: Safari's own Tab skips
+  // buttons and would leave the window from the comment box. Focus that is on
+  // no control of the window (the title, or the page after a press on text)
+  // counts as before the first one (review fix, quick 261123-p5w).
+  function onWindowTab(evt) {
+    if (evt.key !== 'Tab' || !win || win.hidden || aboveOpen()) {
       return;
     }
     var items = focusables();
     if (items.length === 0) {
       return;
     }
-    var first = items[0];
-    var last = items[items.length - 1];
-    var active = document.activeElement;
-    if (evt.shiftKey && (active === first || !win.contains(active))) {
-      evt.preventDefault();
-      last.focus();
-    } else if (!evt.shiftKey && (active === last || !win.contains(active))) {
-      evt.preventDefault();
-      first.focus();
+    evt.preventDefault();
+    var at = items.indexOf(tabFrom(document.activeElement));
+    var next;
+    if (evt.shiftKey) {
+      next = at <= 0 ? items[items.length - 1] : items[at - 1];
+    } else {
+      next = at < 0 || at === items.length - 1 ? items[0] : items[at + 1];
     }
+    next.focus();
+  }
+
+  // onWindowEscape runs in the bubble phase on the document while the window
+  // is open, so Escape still closes it after a press on its text has put focus
+  // on the page. An Escape a comment menu or the comment box already used (to
+  // close the menu or drop a reply) never gets here or is marked used, and a
+  // box or the Flag window above takes Escape first (review fix, quick
+  // 261123-p5w).
+  function onWindowEscape(evt) {
+    if (evt.key !== 'Escape' || evt.defaultPrevented || !win || win.hidden || aboveOpen()) {
+      return;
+    }
+    evt.preventDefault();
+    closeWindow(true);
+  }
+
+  function listenKeys(on) {
+    var fn = on ? 'addEventListener' : 'removeEventListener';
+    if (typeof document[fn] !== 'function') {
+      return;
+    }
+    document[fn]('keydown', onWindowTab, true);
+    document[fn]('keydown', onWindowEscape, false);
   }
 
   // fillReport writes the report half from the row: the icon in the row's
@@ -519,7 +558,11 @@ window.PinalertPersonReports = (function () {
       id: id,
       category: row.getAttribute('data-category') || '',
       severity: SEVERITIES.indexOf(severity) >= 0 ? severity : '',
-      comments_open: row.getAttribute('data-comments-open') === 'true'
+      comments_open: row.getAttribute('data-comments-open') === 'true',
+      // A finished report the comments read no longer serves (it ended more
+      // than 7 days ago, the profile lists 30) shows the closed line, never an
+      // empty column (review fix, quick 261123-p5w).
+      gone_as_closed: true
     }, winEls.comments);
     section.open();
   }
@@ -554,6 +597,7 @@ window.PinalertPersonReports = (function () {
       winEls.main.scrollTop = 0;
     }
     lockPage();
+    listenKeys(true);
     mountComments(row);
     winEls.title.focus();
   }
@@ -564,6 +608,7 @@ window.PinalertPersonReports = (function () {
     }
     dropComments();
     win.hidden = true;
+    listenKeys(false);
     unlockPage();
     if (restoreFocus && opener && typeof opener.focus === 'function') {
       opener.focus();

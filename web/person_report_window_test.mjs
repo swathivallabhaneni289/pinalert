@@ -81,10 +81,15 @@ class FakeEl {
       type, target: this, currentTarget: null, stopped: false, defaultPrevented: false,
       preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, ...over
     };
+    // The document hears the event first in the capture phase and last in the
+    // bubble phase, as a browser does (review fix: the window listens there).
+    const docl = (capture) => (this.doc.listeners[type] || []).filter((l) => l.capture === capture).slice();
+    docl(true).forEach((l) => { if (!evt.stopped) { evt.currentTarget = this.doc; l.fn(evt); } });
     for (let n = this; n && !evt.stopped; n = n.parentNode) {
       evt.currentTarget = n;
       (n.handlers[type] || []).slice().forEach((fn) => fn(evt));
     }
+    docl(false).forEach((l) => { if (!evt.stopped) { evt.currentTarget = this.doc; l.fn(evt); } });
     return evt;
   }
   hasClass(c) { return this.className.split(/\s+/).includes(c); }
@@ -126,7 +131,8 @@ function matches(el, sel, scope) {
 function page({ liveHref = '/?report=7', liveId = '7' } = {}) {
   const doc = {
     readyState: 'complete', activeElement: null, listeners: {},
-    addEventListener(type, fn) { (doc.listeners[type] = doc.listeners[type] || []).push(fn); },
+    addEventListener(type, fn, capture) { (doc.listeners[type] = doc.listeners[type] || []).push({ fn, capture: capture === true }); },
+    removeEventListener(type, fn, capture) { doc.listeners[type] = (doc.listeners[type] || []).filter((l) => !(l.fn === fn && l.capture === (capture === true))); },
     getElementById(id) { return doc.body.all().find((el) => el.id === id) || null; },
     querySelector(sel) { return doc.body.querySelector(sel); },
     querySelectorAll(sel) { return doc.body.querySelectorAll(sel); }
@@ -214,7 +220,7 @@ test('a live row opens the window with its report, Show on map and open comments
   assert.equal(map.hidden, false, 'Show on map on a live report');
   assert.equal(map.getAttribute('href'), '/?report=7');
   assert.equal(p.made.length, 1, 'one comments section');
-  assert.deepEqual({ ...p.made[0].report }, { id: '7', category: 'flood', severity: 'medium', comments_open: true });
+  assert.deepEqual({ ...p.made[0].report }, { id: '7', category: 'flood', severity: 'medium', comments_open: true, gone_as_closed: true });
   assert.equal(p.made[0].mount, p.id('report-window-comments'), 'mounted beside the report');
   assert.equal(p.made[0].opened, 1, 'and opened, so it loads');
 });
@@ -306,4 +312,88 @@ test('every word reaches the window as text', () => {
   for (const sink of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write']) {
     assert.equal(src.includes(sink), false, 'person-reports.js uses ' + sink);
   }
+});
+
+// Review fix, quick 261123-p5w (2026-11-23): Tab and Escape are heard on the
+// document while the window is open. The comment box stops every key at its
+// form, focus starts on the title (no control), and a press on text puts focus
+// on the page, and none of those may let focus out or stop Escape.
+function withComments(p) {
+  const el = (tag, attrs, ...kids) => new FakeEl(p.doc, tag, attrs).add(...kids);
+  p.window.PinalertComments.create = (report, mount) => {
+    const more = el('button', { type: 'button', class: 'comment__more', 'aria-controls': 'menu-1' });
+    const item = el('button', { type: 'button', role: 'menuitem' });
+    const menu = el('div', { class: 'comment__menu', role: 'menu', id: 'menu-1' }, item);
+    menu.hidden = true;
+    menu.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape') { evt.preventDefault(); evt.stopPropagation(); menu.hidden = true; more.focus(); }
+      if (evt.key === 'Tab') { menu.hidden = true; }
+    });
+    const like = el('button', { type: 'button', class: 'comment__like' });
+    const input = el('textarea', {});
+    const post = el('button', { type: 'button', class: 'composer__post' });
+    const form = el('form', { class: 'composer' }, input, post);
+    form.addEventListener('keydown', (evt) => { evt.stopPropagation(); });
+    const section = { report, el: el('section', { class: 'comments' }, like, more, menu, form), more, item, menu, like, input, post };
+    section.open = () => {};
+    section.close = () => {};
+    mount.appendChild(section.el);
+    p.made.push(section);
+    return section;
+  };
+  return p;
+}
+
+test('Tab never leaves the window, from the title, the comment box or the last control', () => {
+  const p = withComments(page());
+  p.finished.fire('click');
+  const s = p.made[0];
+  const close = p.id('report-window-close');
+  let evt = p.id('report-window-title').fire('keydown', { key: 'Tab' });
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(p.doc.activeElement, close, 'Tab from the title goes to the first control');
+  p.id('report-window-title').focus();
+  p.id('report-window-title').fire('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(p.doc.activeElement, s.post, 'Shift+Tab from the title goes to the last control');
+  s.input.focus();
+  evt = s.input.fire('keydown', { key: 'Tab' });
+  assert.equal(evt.defaultPrevented, true, 'heard although the form stops the key');
+  assert.equal(p.doc.activeElement, s.post, 'Tab from the box goes to Post');
+  s.post.fire('keydown', { key: 'Tab' });
+  assert.equal(p.doc.activeElement, close, 'and from Post wraps to the X');
+  close.fire('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(p.doc.activeElement, s.post, 'Shift+Tab from the X wraps to Post');
+  p.doc.activeElement = p.doc.body;
+  p.doc.body.fire('keydown', { key: 'Tab' });
+  assert.equal(p.doc.activeElement, close, 'focus on the page counts as before the first control');
+});
+
+test('Tab from an open comment menu moves on from its More button', () => {
+  const p = withComments(page());
+  p.finished.fire('click');
+  const s = p.made[0];
+  s.menu.hidden = false;
+  s.item.focus();
+  s.item.fire('keydown', { key: 'Tab' });
+  assert.equal(p.doc.activeElement, s.input, 'the control after More');
+  assert.equal(s.menu.hidden, true, 'and the menu closes itself');
+});
+
+test('Escape closes the window with focus on the page, and a menu Escape closes only the menu', () => {
+  const p = withComments(page());
+  p.finished.fire('click');
+  const s = p.made[0];
+  s.menu.hidden = false;
+  s.item.focus();
+  s.item.fire('keydown', { key: 'Escape' });
+  assert.equal(s.menu.hidden, true, 'the menu closes');
+  assert.equal(p.win.hidden, false, 'the window stays');
+  p.doc.activeElement = p.doc.body;
+  const evt = p.doc.body.fire('keydown', { key: 'Escape' });
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(p.win.hidden, true, 'Escape after a press on text closes the window');
+  assert.equal(p.doc.activeElement, p.finished, 'focus is back on the row');
+  p.doc.activeElement = p.doc.body;
+  const after = p.doc.body.fire('keydown', { key: 'Tab' });
+  assert.equal(after.defaultPrevented, false, 'a closed window hears no keys');
 });

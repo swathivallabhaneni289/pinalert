@@ -714,3 +714,54 @@ func TestPersonPageCentred(t *testing.T) {
 		t.Errorf("your own page draws the rating box")
 	}
 }
+
+// TestPersonPageFinishedRowOlderThanTheCommentsRead pins the review fix of quick
+// 261123-p5w (2026-11-23). A profile lists finished reports for 30 days
+// (ProfileReportsWindow) while the comments read serves a finished report for 7
+// (HistoryWindow, the Focus rule the timeline and Share follow). A finished row
+// that ended 13 days ago still opens the report window, and its comments read
+// answers 404, which the window (person-reports.js, gone_as_closed) shows as
+// "Comments are closed" instead of an empty column. A row that ended 4 days ago
+// reads its comments, closed.
+func TestPersonPageFinishedRowOlderThanTheCommentsRead(t *testing.T) {
+	srv, mailer, pool := p907Server(t)
+	viewer, _ := p907Person(t, srv, mailer, pool, "p5w-viewer@example.com", "p5w_viewer", false)
+	now := time.Now().UTC()
+	testutil.SeedPublicReporter(t, pool, "p5w-owner@example.com", "p5w_owner", "sess-p5w-owner", now)
+	oldID := testutil.SeedHistoryReport(t, pool, "sess-p5w-owner", "low", "flood", now.Add(-13*24*time.Hour))
+	recentID := testutil.SeedHistoryReport(t, pool, "sess-p5w-owner", "low", "flood", now.Add(-4*24*time.Hour))
+
+	status, body, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/u/p5w_owner", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /u/p5w_owner: status = %d, want 200", status)
+	}
+	for _, id := range []int64{oldID, recentID} {
+		var row string
+		for _, r := range p911RowPattern.FindAllString(body, -1) {
+			if strings.Contains(r, `data-report-id="`+strconv.FormatInt(id, 10)+`"`) {
+				row = r
+			}
+		}
+		if row == "" {
+			t.Fatalf("the finished report %d is not listed as a row that opens:\n%s", id, body)
+		}
+		if !strings.Contains(row, "person-report__body--opens") || !strings.Contains(row, `data-comments-open="false"`) {
+			t.Errorf("the finished row %d does not open with closed comments: %s", id, row)
+		}
+	}
+
+	status, raw, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(oldID, 10)+"/comments", "")
+	if status != http.StatusNotFound {
+		t.Errorf("comments of a report that ended 13 days ago: status = %d, want 404 (the window shows the closed line): %s", status, raw)
+	}
+	status, raw, _ = p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(recentID, 10)+"/comments", "")
+	if status != http.StatusOK {
+		t.Fatalf("comments of a report that ended 4 days ago: status = %d, want 200: %s", status, raw)
+	}
+	var list struct {
+		CommentsOpen *bool `json:"comments_open"`
+	}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil || list.CommentsOpen == nil || *list.CommentsOpen {
+		t.Errorf("comments of a report that ended 4 days ago: comments_open = %v (err %v), want false", list.CommentsOpen, err)
+	}
+}
