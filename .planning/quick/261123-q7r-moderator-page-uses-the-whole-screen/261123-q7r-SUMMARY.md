@@ -117,7 +117,8 @@ section starts with a full width hairline.
   text box, rows and controls by their box):
   - 899, 900, 1280 and 1440: no overlap with the person button or the light/dark button, in both themes.
   - 320 and 390, top of the page: no overlap.
-  - 320 and 390, middle and bottom: cards scroll under the person button. See Deviations.
+  - 320 and 390, middle and bottom: rows, fields, buttons and text all scroll under the person
+    button. See Deviations and Review fixes.
 - **Actions at 1440**, all of which worked:
   - Keep took the row out: 8 rows became 7.
   - Remove opened the Why remove? box. Spam, then Remove, took the row out (7 became 6) and closed the box.
@@ -140,11 +141,12 @@ Screenshots, all in the scratchpad and none in the repo:
 ## Deviations
 
 1. **Phone overlap: the plan's rectangle check fails at 320 and 390, at the middle and bottom of the
-   page.** Once the page is scrolled, cards pass under the person button.
+   page.** Once the page is scrolled, the person button covers rows and also fields, buttons and
+   text: for example the Find a report field and its help line, Keep removed and Restore, the section
+   lines, the ask notes and the row text.
    - The button sits in the sticky top wrapper, so it stays at the top right at every scroll position.
-   - This was most likely already true before this change. That comes from the old stylesheet's
-     geometry (full width rows inside 16px of page padding, and the sticky button 16px from the right
-     edge); the old build was not measured again.
+   - This was already true before this change, by about the same amount. The old build was measured
+     in the review (see Review fixes).
    - The plan asks for phone rows "one per line, full width" and forms "as they are".
    - Keeping the rows clear would take a right gutter of about 60px on a 320px screen. That would break
      the full width rows, so it was not added.
@@ -162,3 +164,34 @@ Screenshots, all in the scratchpad and none in the repo:
    dark at every size but did not emulate forced colours. The CanvasText hairline rule is in the
    source; the source checks in TestModerateStylesheet keep system colours inside the forced colours
    block.
+
+## Review fixes
+
+One finding: on the phone, once the page is scrolled, the person button covers rows and also fields,
+buttons and text. Deviation 1 had said only cards.
+
+- **Confirmed.** WebKit sweep every 20px of scroll, on a filled scratch copy (port 8789, database
+  p9_q7r_fix, made up example.com people, dropped afterwards). The counts are row, control and text hits.
+
+  | Width | This build | Old build (b3822aeb code) |
+  |-------|------------|---------------------------|
+  | 320 touch | 499, 145, 368 | 482, 143, 362 |
+  | 390 touch | 394, 93, 307 | 413, 94, 346 |
+  | 900 | 0, 0, 0 | 0, 0, 0 |
+  | 1440 | 0, 0, 0 | 0, 0, 0 |
+
+  The old build fails the same way, so this did not start here. The laptop inset works.
+- **Fixed.** Deviation 1 and the floating buttons result now say what is covered.
+- **Skipped: the layout change itself.** It needs the owner. The plan asks for phone rows that are
+  "one per line, full width", and also says nothing may sit under the button. Both cannot hold. The
+  choices, in plain words:
+  - a right margin of about 60px on phone rows, so they all get narrower;
+  - a solid strip across the top, so the page scrolls under a bar and not under a floating circle.
+    That changes the shared person button header on this page, which by design has no bar behind it;
+  - leave it and accept the overlap on the phone.
+
+  Recommendation: the solid strip, because it keeps rows full width. It is a separate quick task for
+  the owner to pick, not part of this one.
+- **Tests after the review.** `node --test web/*.mjs`: 1748 pass, 0 fail. `go test ./... -p 1
+  -count=1` on p9_q7r_fix: 2545 pass, 0 fail, 3 skipped (TestGeocodeLive, TestOfficialLive and
+  TestScreeningFixture, which need live keys or network).
