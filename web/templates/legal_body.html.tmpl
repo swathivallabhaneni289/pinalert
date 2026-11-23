@@ -5,8 +5,9 @@
   time flow, so what people agree to cannot drift from what is published.
 
   The dot is a LegalText value. It holds the server settings the text reads
-  (numbers, contact address, expiry hours, glossary) and nothing about an account
-  (R-07). Wording changes here only when the owner agrees the new text; when it
+  (numbers, contact address, expiry hours, glossary, and OpenAITextCheck, which
+  picks the sentences for the text check that really runs, quick 261123-k2n) and
+  nothing about an account (R-07). Wording changes here only when the owner agrees the new text; when it
   does, policyLastUpdated and service.CurrentTermsVersion change with it.
 
   Structure (plan 31): the two part titles, Disclaimer and Policy, are the only
@@ -93,7 +94,11 @@
 
     <section class="legal-section">
       <h3>How reports are checked</h3>
+      {{if .OpenAITextCheck}}
       <p>Every report's description is checked automatically by OpenAI's moderation service. Only the description is sent, never your account, your sign in, your network address or your location. OpenAI documents no retention and no training use for moderation requests.</p>
+      {{else}}
+      <p>Every report's description is checked automatically by Pinalert itself, against lists of abusive words. Nothing is sent to another service for this check.</p>
+      {{end}}
       <ul>
         <li>Clearly hateful, harassing or sexual text is rejected, and nothing is stored.</li>
         <li>Text made of random characters with no real words is always rejected.</li>
@@ -102,9 +107,15 @@
         <li>If the check can't finish in time, a normal report waits, unseen, until it does. A critical report is published at once and checked afterwards. A Rescue needed report posted before that category was retired keeps this rule until it fades.</li>
       </ul>
       <p>The check doesn't catch everything that breaks the rules, so such text can still be posted and a moderator may remove it later. The check can also be wrong, which is why moderators exist. Photos are not accepted.</p>
+      {{if .OpenAITextCheck}}
       <p>Comments are checked by the same service before others see them. Only the comment is sent, never your account, your sign in, your network address or your location. Clearly hateful, harassing or sexual text is refused, and a comment whose check can't finish waits, seen only by you, until it does. A flag on a comment never hides it by itself.</p>
       <p>Usernames are checked by the same service when you choose or change one. Only the username is sent, never your account, your sign in, your network address or your location. A username the check calls clearly hateful, harassing or sexual is refused.</p>
       <p>When you switch on Public profile, and whenever you change your name while it is on, your name is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location. A name the check refuses, or cannot finish checking, is not shown.</p>
+      {{else}}
+      <p>Comments are checked the same way before others see them. Clearly hateful, harassing or sexual text is refused, and a comment whose check can't finish waits, seen only by you, until it does. A flag on a comment never hides it by itself.</p>
+      <p>Usernames are checked the same way when you choose or change one. A username the check calls clearly hateful, harassing or sexual is refused.</p>
+      <p>When you switch on Public profile, and whenever you change your name while it is on, your name is checked the same way. A name the check refuses, or cannot finish checking, is not shown.</p>
+      {{end}}
     </section>
 
     <section class="legal-section">
@@ -145,7 +156,11 @@
         <li>Your reports, each with its place, its time and your account.</li>
         <li>Your votes, kept as a rough square about 150 metres wide, never as your exact spot.</li>
         <li>Flags you send, and their reasons. When the page already knows where you are, a flag also keeps a rough square about 150 metres wide, never your exact spot.</li>
+        {{if .OpenAITextCheck}}
         <li>Your comments and replies, with the time and your username. Other people see them. A comment is checked by the same service as a report. When the check finishes on a comment, its result, its scores and which model gave them are kept with the comment.</li>
+        {{else}}
+        <li>Your comments and replies, with the time and your username. Other people see them. A comment is checked the same way as a report. When the check finishes on a comment, its result, its scores and which check gave them are kept with the comment.</li>
+        {{end}}
         <li>The likes you give to comments, and the flags you send on comments, with any note you add. A moderator may read a flag note. Nobody else can.</li>
         <li>When you delete a comment, its words are removed and "Comment deleted" stays so replies still read. When you delete your account, your comments are blanked and your likes and flags are removed.</li>
         <li>Who you follow and who follows you, and who you have blocked or muted. When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, profile switched off, or tag lost) until you delete your account. Follows are public on a profile that is switched on. Blocks, mutes and ended follows are private.</li>
@@ -153,7 +168,11 @@
         <li>Whether Notify me is on for each person you follow, and when you switched it on.</li>
         <li>The ratings you give, each with the person rated, the stars and the time. For a rating a moderator removes, the moderator and the time are kept too. When you remove your own rating it stops counting, but the rating stays stored and a moderator can still see it. If a moderator removes every rating you gave, your account can no longer rate, for good, and that is kept with the moderator and the time.</li>
         <li>For a report you share: a random link code. Anyone with the link can see only the report's kind and severity, a rough area, what is happening for a Critical report, its state and how many people confirmed it in one short sentence, and when. They see no comments, no names and no exact spot, and they need no account.</li>
+        {{if .OpenAITextCheck}}
         <li>For borderline reports, and for reports whose check finished after they were saved: the check's result, its scores and which model gave them, without the report text.</li>
+        {{else}}
+        <li>For borderline reports, and for reports whose check finished after they were saved: the check's result, its scores and which check gave them, without the report text.</li>
+        {{end}}
       </ul>
       <p>Nothing here is deleted on a schedule yet. Reports, votes, flags and sign in records all stay stored, and an expired report only stops showing in the lists.</p>
       {{if .ContactEmail}}
@@ -169,7 +188,11 @@
         <li>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</li>
         <li>Official alerts are copied from NDMA SACHET and hazard events from GDACS. District areas come from the Local Government Directory via Datameet and ramSeraph, CC0.</li>
         <li>Place search: what you type, and the position of your pin or the middle of the map, go through Pinalert to Photon, a search service run by komoot. If Photon can't answer, the search goes to OpenStreetMap's Nominatim service instead. The places found come from OpenStreetMap.</li>
+        {{if .OpenAITextCheck}}
         <li>Report, comment, username and name checks: OpenAI, as described above.</li>
+        {{else}}
+        <li>Report, comment, username and name checks: no other service. Pinalert checks the text itself, as described above.</li>
+        {{end}}
         <li>Sign in emails: Resend sends them, so it sees your email address and the email, including any code.</li>
       </ul>
       <p>These services see each request the way any website does.</p>
