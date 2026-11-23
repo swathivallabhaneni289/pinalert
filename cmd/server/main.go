@@ -367,15 +367,18 @@ func main() {
 	mail = mailer.NewSendCeiling(mail, ceilingLimits(), time.Now)
 
 	// LoadScreener selects the OpenAI moderation client when OPENAI_API_KEY is
-	// set, a pass everything screener with a WARNING in development, and fails
-	// fast otherwise, which is the startup contract the mailer follows. One
-	// screener value is built per process, so its request and token budget is
-	// process wide, and the background text check worker reuses this same
-	// value. The key is never logged.
-	screener, err := moderation.LoadScreener(env)
+	// set, and the built in word check otherwise, in every ENV. One screener
+	// value is built per process, so the client's request and token budget is
+	// process wide, and the background text check workers reuse this same
+	// value. The key is never logged. Amended 2026-11-23 (quick 261123-k2n,
+	// owner at Phase 4 check 12: "nope i want only free and something safe"):
+	// a missing key no longer stops startup.
+	screener, err := moderation.LoadScreener()
 	if err != nil {
 		log.Fatalf("loading text screener: %v", err)
 	}
+	// The Policy describes the check that really runs (quick 261123-k2n).
+	_, openAITextCheck := screener.(*moderation.Client)
 
 	assetVersion := strconv.FormatInt(time.Now().Unix(), 10)
 
@@ -555,7 +558,7 @@ func main() {
 		Auth: handlers.AuthConfig{
 			AssetVersion: assetVersion,
 		},
-		Chrome:   handlers.Chrome{Numbers: emergencyNumbers, ContactEmail: contactEmail},
+		Chrome:   handlers.Chrome{Numbers: emergencyNumbers, ContactEmail: contactEmail, OpenAITextCheck: openAITextCheck},
 		Template: tmpl,
 		// Parsed once from MODERATOR_EMAILS above; empty admits nobody.
 		ModeratorEmails: moderatorEmails,

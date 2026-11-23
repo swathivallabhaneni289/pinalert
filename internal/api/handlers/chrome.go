@@ -146,6 +146,11 @@ type Chrome struct {
 	Numbers      EmergencyNumbers
 	ContactEmail string
 	LowDataPage  bool
+	// OpenAITextCheck is true when OPENAI_API_KEY is set and OpenAI's
+	// moderation service checks texts, and false when the built in word
+	// check does, so the Policy describes the check that really runs
+	// (quick 261123-k2n). main.go sets it from the screener it built.
+	OpenAITextCheck bool
 }
 
 // withDefaults returns a copy whose Numbers is the default set when the
