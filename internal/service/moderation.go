@@ -406,6 +406,24 @@ func ParseModeratorEmails(raw string) (map[string]struct{}, error) {
 	return set, nil
 }
 
+// IsModerator is the one moderator rule (D-08, quick 261124-m4l). An account
+// is a moderator when it has a password and its stored email is in allowed,
+// the set ParseModeratorEmails made from MODERATOR_EMAILS. An empty or nil set
+// admits nobody. The stored email was normalised at sign in, so a plain key
+// lookup is enough.
+//
+// The moderator gate (requireModerator), the page that answers a sign in and
+// the person menu of every page all call this one function, so the three
+// cannot drift. The caller supplies email and hasPassword from its own lookup
+// of the session's account row, never from the request.
+func IsModerator(allowed map[string]struct{}, email string, hasPassword bool) bool {
+	if len(allowed) == 0 || !hasPassword {
+		return false
+	}
+	_, listed := allowed[email]
+	return listed
+}
+
 // ModerationViewOf names the view a report is in and the word the moderator
 // screen shows for it. A withheld report is in no view (Phase 4's own wrap,
 // since ViewOf knows nothing about moderation). Every other visibility goes

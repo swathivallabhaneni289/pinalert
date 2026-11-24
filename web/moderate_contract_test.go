@@ -986,9 +986,32 @@ func TestModerateCommentsSection(t *testing.T) {
 //
 // Honest limit of this test's claim: it finds the written address forms; a link
 // assembled from pieces at run time would not be seen, and none is written.
+//
+// Amended 2026-11-24 (owner, quick 261124-m4l): "so instead of typing
+// /moderator we can just login and look at these reviews?", then "yes build
+// it". Two written forms are now allowed, and each is pinned to exactly one
+// place:
+//   - auth.js lists '/moderate' once, in NEXT_PATHS, the allow list of pages a
+//     sign in answer may name. It is a target the server chose, not a link the
+//     page draws, so a non moderator's page still holds nothing.
+//   - account_header.html.tmpl draws one extra menu item from
+//     .Chrome.MenuExtra, which only the server fills, and only for a listed
+//     moderator (or Nearby on the moderator screen). The template itself still
+//     writes no moderator address or word outside its comments; the words come
+//     from Go constants. The render tests in internal/api/handlers
+//     (moderator_menu_e2e_test.go) prove a non moderator's page holds neither.
+//
+// Amended 2026-11-24 (owner, quick 261124-m4l review fix, "yes build it"): the
+// phone draws no person menu on the app bar pages, so settings.html.tmpl draws
+// the same .Chrome.MenuExtra item once more, as a row under My activity. It is
+// held to the menu template's rule: no moderator address or word outside its
+// comments, and .Chrome.MenuExtra drawn exactly once.
+//
+// Every other check is as it was.
 func TestModerateNotLinkedAnywhere(t *testing.T) {
-	templates, scripts := 0, 0
+	templates, scripts, extraHolders := 0, 0, 0
 	forbidden := []string{`href="/moderate`, `"/moderate"`, `'/moderate'`}
+	const authNextPaths = `var NEXT_PATHS = ['/', '/low', '/moderate'];`
 	err := fs.WalkDir(StaticFS, "static/js", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -999,6 +1022,12 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 		}
 		scripts++
 		code := stripJSComments(string(raw))
+		if path == "static/js/auth.js" {
+			if n := strings.Count(code, authNextPaths); n != 1 {
+				t.Errorf("%s holds the sign in allow list %q %d times, want exactly 1", path, authNextPaths, n)
+			}
+			code = strings.Replace(code, authNextPaths, "", 1)
+		}
 		for _, f := range forbidden {
 			if strings.Contains(code, f) {
 				t.Errorf("%s links to the moderator screen (%s)", path, f)
@@ -1023,13 +1052,23 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 				t.Errorf("%s links to the moderator screen (%s)", path, f)
 			}
 		}
-		if strings.HasSuffix(path, "account_header.html.tmpl") && strings.Contains(string(raw), "moderat") {
-			t.Errorf("%s names the moderator screen", path)
+		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "settings.html.tmpl") {
+			extraHolders++
+			body := p427StripTemplateComments(string(raw))
+			if strings.Contains(strings.ToLower(body), "moderat") {
+				t.Errorf("%s names the moderator screen outside its comments", path)
+			}
+			if n := strings.Count(body, "{{with .Chrome.MenuExtra}}"); n != 1 {
+				t.Errorf("%s draws .Chrome.MenuExtra %d times, want exactly 1", path, n)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("walking templates: %v", err)
+	}
+	if extraHolders != 2 {
+		t.Errorf("checked %d templates that draw .Chrome.MenuExtra, want 2 (the menu and Settings)", extraHolders)
 	}
 	if templates < 8 || scripts < 10 {
 		t.Errorf("scanned %d templates and %d scripts, want at least 8 and 10", templates, scripts)

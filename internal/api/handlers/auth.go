@@ -815,7 +815,7 @@ func Profile(svc *service.AuthService, updates *service.UpdatesService, tmpl *te
 			AssetVersion:      cfg.AssetVersion,
 			Parts:             activityShownParts(view.Parts, view.CurrentPart),
 			CurrentPart:       view.CurrentPart,
-			Chrome:            cfg.Chrome.withDefaults(),
+			Chrome:            cfg.Chrome.withDefaults().withMenuFor(acc),
 			PolicyPointerLead: policyLead,
 			PolicyPointerLink: policyLink,
 			PolicyPointerTail: policyTail,

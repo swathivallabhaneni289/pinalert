@@ -42,6 +42,15 @@
           </span>
           <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
         </a>
+        {{/* Quick 261124-m4l review fix (owner 2026-11-24, "yes build it"): the phone draws no person menu on the app bar pages (phone.css, the gear takes its place), so a listed moderator also gets the moderator screen here, one row under My activity, in the first section so it shows without scrolling. Drawn by the server only when the Settings handler set .Chrome.MenuExtra through withMenuFor, which it does for a listed moderator alone; its words and address come from the same Go constant as the menu item, so for everyone else the page holds no trace of it. The same row on the laptop. */}}
+        {{with .Chrome.MenuExtra}}
+        <a class="place-row" href="{{.Href}}">
+          <span class="place-row__text">
+            <span class="place-row__label">{{.Label}}</span>
+          </span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </a>
+        {{end}}
       </div>
     </section>
 

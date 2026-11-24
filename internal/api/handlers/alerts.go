@@ -58,7 +58,7 @@ func AlertsPage(tmpl *template.Template, cfg PageConfig) http.HandlerFunc {
 
 		vm := alertsViewModel{
 			AssetVersion: cfg.AssetVersion,
-			Chrome:       cfg.Chrome.withDefaults(),
+			Chrome:       cfg.Chrome.withDefaults().withMenuFor(acc),
 			AccountID:    acc.ID,
 			Nav:          navFor(NavAlerts),
 		}

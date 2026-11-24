@@ -172,7 +172,10 @@ sender is the first):
    to that header only when it did. A header the host passes through unchanged would let anyone
    choose their own address, and a wrong header makes the per address limits on place search and
    the sign in and code limits see one shared address for every visitor.
-6. Set `MODERATOR_EMAILS` to the verified emails of your moderators and bookmark `/moderate`.
+6. Set `MODERATOR_EMAILS` to the verified emails of your moderators. Amended 2026-11-24 (owner,
+   quick 261124-m4l): no bookmark is needed; a listed moderator lands on `/moderate` at sign in
+   and sees a Moderator screen item in the person menu and a Moderator screen row in Settings (the
+   phone's way there). Nobody else sees anything.
 7. Leave `OPENAI_API_KEY` unset to keep the built in word check (the owner's choice, 2026-11-23:
    free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
    service instead, set the key and first record the fixture scores once with the recorder (see

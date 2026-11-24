@@ -275,9 +275,15 @@ Moderators are the verified accounts whose emails are listed in `MODERATOR_EMAIL
 separated and normalised once at startup. A malformed entry stops startup and names its
 position, never the address. Unset means no moderator.
 
-The owner bookmarks `/moderate`. No link to it exists anywhere in the interface. Everyone who is
-not a listed moderator gets a 404 that is byte for byte the same as an unknown address, on every
-method.
+~~The owner bookmarks `/moderate`. No link to it exists anywhere in the interface.~~ Amended
+2026-11-24 (owner, quick 261124-m4l): a listed moderator lands on the screen at sign in and sees a
+Moderator screen item in the person menu; on the screen itself that item is Nearby, the way back
+to the map. Nobody else sees anything: the server draws the item only for a listed moderator, and
+the landing needs the first time flow finished and the current terms agreed. Settings shows the
+same item as a row under My activity, for a listed moderator only, because the phone draws no
+person menu on the pages with the app bar. One rule decides both and the gate,
+`service.IsModerator`. Everyone who is not a listed moderator gets a 404 that
+is byte for byte the same as an unknown address, on every method.
 
 The page loads its scripts in this order: `theme.js` in the head, then `app.js`, `trust.js`,
 `moderate.js` and `account-menu.js`, all deferred. Its stylesheets are `main.css`, `trust.css`,

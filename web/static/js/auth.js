@@ -40,7 +40,8 @@
   // provider is never shown as offline while the code goes out (review fix round
   // 2, SK-03).
   var SEND_TIMEOUT_MS = 80000;
-  var NEXT_PATHS = ['/', '/low'];
+  // Quick 261124-m4l: /moderate is the answer a listed moderator's sign in gets.
+  var NEXT_PATHS = ['/', '/low', '/moderate'];
 
   function byId(id) {
     return document.getElementById(id);

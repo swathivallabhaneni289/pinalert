@@ -27,6 +27,7 @@ package handlers
 // share of the reset reserve (review CR-S03).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -108,7 +109,9 @@ type CodeSentResponse struct {
 }
 
 // SignedInResponse answers a good sign in or a confirmed sign up code. Next is
-// the page to go to, chosen by the server and never taken from the request.
+// the page to go to, chosen by the server and never taken from the request:
+// "/", "/low", or, for a listed moderator's password sign in, "/moderate"
+// (quick 261124-m4l).
 type SignedInResponse struct {
 	Next string `json:"next" example:"/"`
 }
@@ -400,6 +403,13 @@ func ResendCode(creds *service.CredentialService, gate *AuthGate) http.HandlerFu
 // good sign in refunds the failure token, sets the cookie of the fresh session
 // id and answers the page to go to.
 //
+// Amended 2026-11-24 (owner, quick 261124-m4l): moderatorHome is asked about
+// the fresh session once the sign in has succeeded. When it says yes (a
+// moderator under the one rule who has finished the first time flow and agreed
+// to the current terms) the answer names ModeratePath, ahead of a remembered
+// Low data choice. Otherwise, and when it is nil, the answer is signedInNext's
+// as before. Only this handler asks: the sign up code confirm never does.
+//
 // @Summary      Sign in with an email and a password
 // @Description  Checks the email and the password. A wrong email, a wrong password and an account
 // @Description  without a password all get the same answer. A good sign in puts this browser on a
@@ -416,7 +426,7 @@ func ResendCode(creds *service.CredentialService, gate *AuthGate) http.HandlerFu
 // @Failure      429   {object}  RateLimitResponse
 // @Failure      503   {object}  ErrorResponse
 // @Router       /auth/sign-in [post]
-func SignIn(creds *service.CredentialService, gate *AuthGate, mgr *session.Manager) http.HandlerFunc {
+func SignIn(creds *service.CredentialService, gate *AuthGate, mgr *session.Manager, moderatorHome func(ctx context.Context, sessionID string) bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sessionID, ok := authReady(w, r, creds)
 		if !ok {
@@ -438,7 +448,11 @@ func SignIn(creds *service.CredentialService, gate *AuthGate, mgr *session.Manag
 		}
 		attempt.Cancel()
 		mgr.SetCookie(w, result.SessionID)
-		writeJSON(w, http.StatusOK, SignedInResponse{Next: signedInNext(r)})
+		next := signedInNext(r)
+		if moderatorHome != nil && moderatorHome(r.Context(), result.SessionID) {
+			next = ModeratePath
+		}
+		writeJSON(w, http.StatusOK, SignedInResponse{Next: next})
 	}
 }
 
