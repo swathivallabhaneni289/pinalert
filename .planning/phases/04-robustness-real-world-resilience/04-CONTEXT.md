@@ -124,6 +124,15 @@ separately reviewed by the owner.
   sees anything: the server draws the item for a listed moderator only, and everyone else still gets the plain 404.
   The same item is also a row under My activity in Settings, because the phone draws no person menu on the pages with
   the app bar (the gear takes its place); drawn the same way, for a listed moderator only.
+  Amended 2026-11-24 (owner, quick 261124-v8n: "this is going to strictly be an admin account to look at all the
+  flags", "i think it should just ask for name"): a moderator account (a password and an email in the list) is view
+  only and asks for a name only. Its first time flow is Welcome, Disclaimer and policy, and About you with the Name
+  only, ending on the moderator screen; the server refuses every write of the signed in group but consent, the name,
+  first run done, marking the bell read, the device status and unsubscribe, Log out and Delete account, with one 403
+  ("Moderator accounts can only view."), and the pages hide the controls it cannot use. Its person menu has no My
+  profile. With more than one moderator, a decision made from a screen drawn before another moderator's decision on the
+  same item is answered 409 (already handled), so the author is told once, and the Removed list and Find show "by
+  <name>" to moderators only. See docs/MODERATION.md.
 - **D-09:** A Report button: a quiet secondary control (not a fourth main button) on the map popup, the list row and
   the Low data view, and later the Phase 8 report page. Reasons: spam, abusive or hateful, false or a hoax (with a hint
   that Dispute is the control for disagreeing with the facts), dangerous or illegal, other. One report per account per
