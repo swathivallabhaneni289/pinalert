@@ -163,6 +163,57 @@ func (q *Queries) KeepComment(ctx context.Context, commentID int64) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const latestCommentModerationActionID = `-- name: LatestCommentModerationActionID :one
+SELECT COALESCE(max(id), 0)::bigint AS id
+FROM comment_moderation_actions
+WHERE comment_id = $1
+`
+
+// Quick 261124-v8n: the id of the newest moderator decision on one comment, 0
+// when it has none, read after the comment's row lock.
+func (q *Queries) LatestCommentModerationActionID(ctx context.Context, commentID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, latestCommentModerationActionID, commentID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const latestCommentModerationActionIDs = `-- name: LatestCommentModerationActionIDs :many
+SELECT comment_id, max(id)::bigint AS id
+FROM comment_moderation_actions
+WHERE comment_id = ANY($1::bigint[])
+GROUP BY comment_id
+`
+
+type LatestCommentModerationActionIDsRow struct {
+	CommentID int64
+	ID        int64
+}
+
+// Quick 261124-v8n (owner 2026-11-24, more than one moderator): the id of the
+// newest moderator decision on each of the given comments that has one, sent
+// back with the next comment Keep or Remove so a decision made meanwhile by
+// another moderator is answered as already handled.
+func (q *Queries) LatestCommentModerationActionIDs(ctx context.Context, commentIds []int64) ([]LatestCommentModerationActionIDsRow, error) {
+	rows, err := q.db.Query(ctx, latestCommentModerationActionIDs, commentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestCommentModerationActionIDsRow
+	for rows.Next() {
+		var i LatestCommentModerationActionIDsRow
+		if err := rows.Scan(&i.CommentID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCommentForModeration = `-- name: LockCommentForModeration :one
 SELECT c.id,
        c.moderation_state,

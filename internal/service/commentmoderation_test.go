@@ -293,8 +293,14 @@ func TestCommentKeepReleasesHeld(t *testing.T) {
 		deleted := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice, Deleted: true})
 		removed := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice, State: "removed"})
 		for name, id := range map[string]int64{"unknown": 987654, "deleted": deleted, "removed": removed} {
-			if err := m.svc.Keep(ctx, m.moderator, id); !errors.Is(err, service.ErrCommentGone) {
-				t.Errorf("Keep of %s = %v, want ErrCommentGone", name, err)
+			// Amended 2026-11-24 (owner, quick 261124-v8n, more than one moderator):
+			// a removed comment is already handled, not gone; it still changes nothing.
+			want := service.ErrCommentGone
+			if name == "removed" {
+				want = service.ErrAlreadyHandled
+			}
+			if err := m.svc.Keep(ctx, m.moderator, id); !errors.Is(err, want) {
+				t.Errorf("Keep of %s = %v, want %v", name, err, want)
 			}
 		}
 		if got := m.row(t, removed).state; got != "removed" {
@@ -365,11 +371,18 @@ func TestCommentRemove(t *testing.T) {
 		t.Errorf("Queue after Remove = %v, %v, want empty", items, err)
 	}
 
-	// A second Remove, and Remove of a deleted or unknown comment, are gone.
+	// A second Remove is already handled; Remove of a deleted or unknown comment is gone.
 	deleted := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice, Deleted: true})
 	for name, id := range map[string]int64{"again": root, "deleted": deleted, "unknown": 987654} {
-		if err := m.svc.Remove(ctx, m.moderator, id); !errors.Is(err, service.ErrCommentGone) {
-			t.Errorf("Remove of %s = %v, want ErrCommentGone", name, err)
+		// Amended 2026-11-24 (owner, quick 261124-v8n): a second Remove is
+		// already handled (another moderator got there first); deleted and
+		// unknown comments are still gone. None writes an audit row.
+		want := service.ErrCommentGone
+		if name == "again" {
+			want = service.ErrAlreadyHandled
+		}
+		if err := m.svc.Remove(ctx, m.moderator, id); !errors.Is(err, want) {
+			t.Errorf("Remove of %s = %v, want %v", name, err, want)
 		}
 	}
 	if got := m.actions(t, root); len(got) != 1 {

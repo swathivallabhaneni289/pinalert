@@ -411,7 +411,9 @@ test('a stale Restore shows the already handled line and keeps the row', async (
   env.answer(1, 409, { error: { field: 'id', message: 'x' } });
   await flush();
   assert.equal(rowsOf(env, 'removed').length, 3);
-  assert.match(row.textContent, /This report was already handled\. Refresh the lists\./);
+  // Amended 2026-11-24 (owner, quick 261124-v8n): the line is two words and the
+  // lists are read again at once (the read is not answered here).
+  assert.match(row.textContent, /Already handled\./);
   assert.equal(env.doc.activeElement, buttonOf(row, 'restore'));
 });
 
@@ -437,4 +439,61 @@ test('aria-busy lands on the section element while the lists load, not on a wrap
   const hint = empty.nextElementSibling;
   assert.ok(hint && hint.className === 'mod-hint', 'the hint follows the first empty line');
   assert.equal(hint.parentNode, env.sections.auto.body, 'the hint sits in the section body');
+});
+
+// Quick 261124-v8n (owner 2026-11-24, more than one moderator): a decision
+// sends back the newest decision id the row was drawn with, a 404 or 409 says
+// Already handled and reads the lists again, and a past decision names the
+// moderator on the Review asks and Removed lists only.
+const QUEUE_V8N = {
+  asks: [],
+  review: [],
+  flagged: [report(3, { last_action_id: 0, decided_action: 'keep', decided_by: 'Asha' })],
+  pending: [],
+  removed: [
+    report(7, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', last_action_id: 41, decided_action: 'remove', decided_by: 'Asha' }),
+    report(8, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', last_action_id: 42, decided_action: 'remove' })
+  ],
+  counts: { asks: 0, review: 0, flagged: 1, pending: 0, removed: 2 }
+};
+
+test('v8n: Remove and Restore send the decision id the row was drawn with as seen_action', async () => {
+  const env = await load(QUEUE_V8N);
+  buttonOf(rowsOf(env, 'people')[0], 'remove').click();
+  env.reasons[0].click();
+  env.go.click();
+  assert.deepEqual(JSON.parse(env.fetches[1].init.body), { reason: 'spam', seen_action: 0 });
+  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
+  assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 41 });
+});
+
+test('v8n: a row drawn without last_action_id sends no seen_action, as an older page did', async () => {
+  const env = await load(QUEUE);
+  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  assert.equal(env.fetches[1].init.body, undefined);
+});
+
+test('v8n: a 409 says Already handled on the row and in a toast, and reads the lists again', async () => {
+  const env = await load(QUEUE_V8N);
+  const row = rowsOf(env, 'removed')[0];
+  buttonOf(row, 'restore').click();
+  env.answer(1, 409, { error: { field: 'id', message: 'x' } });
+  await flush();
+  assert.match(row.textContent, /Already handled\./);
+  assert.ok(env.toasts.includes('Already handled.'));
+  assert.equal(env.fetches.length, 3);
+  assert.equal(env.fetches[2].url, '/api/moderation/queue', 'the lists are read again');
+  const after = Object.assign({}, QUEUE_V8N, { removed: [QUEUE_V8N.removed[1]], counts: Object.assign({}, QUEUE_V8N.counts, { removed: 1 }) });
+  env.answer(2, 200, after);
+  await flush();
+  assert.equal(rowsOf(env, 'removed').length, 1, 'the refreshed list replaces the stale row');
+});
+
+test('v8n: a Removed row names the moderator who decided; a queue row and a nameless decision do not', async () => {
+  const env = await load(QUEUE_V8N);
+  const [named, nameless] = rowsOf(env, 'removed');
+  assert.match(named.textContent, /Removed by Asha/);
+  assert.doesNotMatch(nameless.textContent, / by /);
+  assert.doesNotMatch(rowsOf(env, 'people')[0].textContent, /Kept by/);
 });

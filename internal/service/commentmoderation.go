@@ -50,6 +50,10 @@ type CommentModerationQuerier interface {
 	RemoveComment(ctx context.Context, commentID int64) (int64, error)
 	DismissCommentFlags(ctx context.Context, commentID int64) (int64, error)
 	InsertCommentModerationAction(ctx context.Context, arg sqlcgen.InsertCommentModerationActionParams) error
+	// Quick 261124-v8n: the newest decision id of each listed comment, and of
+	// one comment after its row lock (WithSeenModerationAction).
+	LatestCommentModerationActionIDs(ctx context.Context, commentIds []int64) ([]sqlcgen.LatestCommentModerationActionIDsRow, error)
+	LatestCommentModerationActionID(ctx context.Context, commentID int64) (int64, error)
 }
 
 var _ CommentModerationQuerier = (*sqlcgen.Queries)(nil)
@@ -91,6 +95,10 @@ type CommentModerationItem struct {
 	NeedsReview bool
 	// Flags is the number of open flags.
 	Flags int
+	// LastActionID is the id of the newest moderator decision on the comment,
+	// 0 when it has none (quick 261124-v8n). The screen sends it back with the
+	// next Keep or Remove.
+	LastActionID int64
 }
 
 // CommentModerationService is the moderator side of comments (D-12, D-14).
@@ -100,7 +108,9 @@ type CommentModerationItem struct {
 //
 // Steps of Keep and Remove, all inside one transaction (the tx func):
 //  1. LockCommentForModeration takes the comment row lock and reads its state.
-//     No row, a deleted comment or a removed one is ErrCommentGone. Keep of a
+//     No row or a deleted comment is ErrCommentGone; a removed one is
+//     ErrAlreadyHandled (amended 2026-11-24, quick 261124-v8n), and so is any
+//     comment decided since the screen saw it (WithSeenModerationAction). Keep of a
 //     comment that is clear, not marked and not flagged has nothing to keep and
 //     is ErrAlreadyHandled, so a double tap writes one audit row.
 //  2. The change: KeepComment clears the review mark and releases a held
@@ -165,6 +175,22 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 		return nil, err
 	}
 	out := make([]CommentModerationItem, 0, len(rows))
+	// Quick 261124-v8n: one batched read of the newest decision id of every
+	// row, none when the list is empty.
+	latest := map[int64]int64{}
+	if len(rows) > 0 {
+		ids := make([]int64, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		got, err := s.q.LatestCommentModerationActionIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range got {
+			latest[g.CommentID] = g.ID
+		}
+	}
 	for _, r := range rows {
 		out = append(out, CommentModerationItem{
 			ID:          r.ID,
@@ -177,6 +203,8 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			Held:        r.Pending,
 			NeedsReview: r.NeedsReview,
 			Flags:       int(r.OpenFlags),
+
+			LastActionID: latest[r.ID],
 		})
 	}
 	return out, nil
@@ -203,8 +231,18 @@ func (s *CommentModerationService) act(ctx context.Context, moderatorID, comment
 			}
 			return err
 		}
-		if st.Deleted || st.ModerationState == "removed" {
+		if st.Deleted {
 			return ErrCommentGone
+		}
+		// Quick 261124-v8n (more than one moderator): a comment another
+		// moderator already removed is already handled, a 409 and not a not
+		// found, and so is any comment decided since this moderator's screen
+		// was drawn. Nothing changes and the author is not told twice.
+		if st.ModerationState == "removed" {
+			return ErrAlreadyHandled
+		}
+		if err := checkSeenAction(ctx, func() (int64, error) { return q.LatestCommentModerationActionID(ctx, commentID) }); err != nil {
+			return err
 		}
 		if action == ModerationActionKeep && st.ModerationState == "clear" && !st.NeedsReview && st.OpenFlags == 0 {
 			return ErrAlreadyHandled

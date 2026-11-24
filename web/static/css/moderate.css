@@ -337,8 +337,10 @@
 }
 
 /* Quick 261118-rz6: the Why line of a removed report and the author's note on
-   an ask for review. The note keeps the line breaks its author typed. */
+   an ask for review. The note keeps the line breaks its author typed. Quick
+   261124-v8n: the "Removed by <name>" line of a past decision looks the same. */
 .mod-row__reason,
+.mod-row__by,
 .mod-row__ask-note {
   margin: 0;
   font-size: var(--font-size-body);
