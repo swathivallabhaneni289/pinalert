@@ -12,6 +12,7 @@ import (
 
 	"pinalert/internal/account"
 	"pinalert/internal/api/handlers"
+	"pinalert/internal/service"
 	"pinalert/internal/session"
 	sqlcgen "pinalert/internal/store/sqlc"
 )
@@ -54,6 +55,23 @@ var unverifiedErrorResponse = handlers.ErrorResponse{
 // loginLowDataTarget is where a logged out request for the Low data view goes.
 const loginLowDataTarget = "/login?low=1"
 
+// accountFromRow builds the context account from the session's account row:
+// the onboarding facts the one onboarding predicate reads (Phase 7.1 plan 10,
+// D-06, D-08) and, from quick 261124-m4l, whether the account is a moderator
+// under service.IsModerator. requireVerifiedAccount and moderatorSignInHome
+// both build their account here, so the two read the row the same way.
+func accountFromRow(row sqlcgen.GetAccountBySessionIDRow, moderators map[string]struct{}) account.Account {
+	acc := account.Account{
+		ID: row.ID, Email: row.Email, FirstRunDone: row.FirstRunDoneAt.Valid,
+		HasUsername: row.HasUsername, HasName: row.HasName, HasHomeArea: row.HasHomeArea,
+		ListedModerator: service.IsModerator(moderators, row.Email, row.HasPassword),
+	}
+	if row.TermsVersion != nil {
+		acc.TermsVersion = *row.TermsVersion
+	}
+	return acc
+}
+
 // requireVerifiedAccount enforces D-05 ("login is required to view
 // anything, not merely to act") for every route it wraps. It resolves the
 // caller's account per request from sessions.account_id via the signed
@@ -80,7 +98,13 @@ const loginLowDataTarget = "/login?low=1"
 // T-01-75). A logged out request for the Low data address goes to the login
 // page with low=1 so the remembered choice can be set there (D-17); every other
 // path still goes to exactly /login.
-func requireVerifiedAccount(q *sqlcgen.Queries) func(http.Handler) http.Handler {
+//
+// Amended 2026-11-24 (owner, quick 261124-m4l): moderators is the
+// MODERATOR_EMAILS set. The account the gate stores carries ListedModerator,
+// worked out by service.IsModerator from the same row, so a page can draw the
+// Moderator screen item in the person menu for a moderator only. The gate's
+// answers are unchanged.
+func requireVerifiedAccount(q *sqlcgen.Queries, moderators map[string]struct{}) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sessionID, ok := session.FromContext(r.Context())
@@ -97,16 +121,7 @@ func requireVerifiedAccount(q *sqlcgen.Queries) func(http.Handler) http.Handler 
 					// goes to Create account (or Forgot password) with a typed code
 					// and then through the one time fill in (IDENT-06, IDENT-07).
 				case err == nil:
-					acc := account.Account{
-						ID: row.ID, Email: row.Email, FirstRunDone: row.FirstRunDoneAt.Valid,
-						// Phase 7.1 plan 10 (D-06, D-08): the three presence facts the
-						// one onboarding predicate reads.
-						HasUsername: row.HasUsername, HasName: row.HasName, HasHomeArea: row.HasHomeArea,
-					}
-					if row.TermsVersion != nil {
-						acc.TermsVersion = *row.TermsVersion
-					}
-					ctx := account.WithAccount(r.Context(), acc)
+					ctx := account.WithAccount(r.Context(), accountFromRow(row, moderators))
 					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				case errors.Is(err, pgx.ErrNoRows):

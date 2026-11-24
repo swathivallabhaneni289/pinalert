@@ -19,6 +19,11 @@ import (
 	"pinalert/internal/service"
 )
 
+// ModeratePath is the address of the moderator screen. A listed moderator's
+// sign in answers it and the person menu links to it (quick 261124-m4l); the
+// router registers the page on it.
+const ModeratePath = "/moderate"
+
 // moderateTemplateName is the file executed by ModeratePage.
 const moderateTemplateName = "moderate.html.tmpl"
 
@@ -56,7 +61,9 @@ func ModeratePage(tmpl *template.Template, cfg PageConfig) http.HandlerFunc {
 		vm := moderatePageViewModel{
 			AssetVersion: cfg.AssetVersion,
 			Email:        acc.Email,
-			Chrome:       cfg.Chrome.withDefaults(),
+			// Quick 261124-m4l: on this screen the person menu's extra item is
+			// the way back to the map, Nearby, in place of Moderator screen.
+			Chrome: cfg.Chrome.withDefaults().withMenuBackToMap(),
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

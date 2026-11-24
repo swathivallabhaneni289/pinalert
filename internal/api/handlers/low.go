@@ -98,7 +98,7 @@ func LowPage(tmpl *template.Template, cfg PageConfig) http.HandlerFunc {
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
-		chrome := cfg.Chrome.withDefaults()
+		chrome := cfg.Chrome.withDefaults().withMenuFor(acc)
 		chrome.LowDataPage = true
 		// The Low data view has no map, so only the centre matters, not the zoom.
 		startLat, startLon, _ := startCentre(r.Context(), cfg, acc.ID)

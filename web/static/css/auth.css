@@ -479,6 +479,13 @@
   mask-image: url("/static/icons/log-out.svg");
 }
 
+/* Quick 261124-m4l: the Nearby item of the person menu on the moderator
+   screen. The Moderator screen item reuses .auth-icon--shield-check above. */
+.auth-icon--map-pin {
+  -webkit-mask-image: url("/static/icons/map-pin.svg");
+  mask-image: url("/static/icons/map-pin.svg");
+}
+
 .auth-icon--arrow-left {
   -webkit-mask-image: url("/static/icons/arrow-left.svg");
   mask-image: url("/static/icons/arrow-left.svg");

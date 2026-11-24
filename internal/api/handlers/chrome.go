@@ -8,6 +8,8 @@ package handlers
 import (
 	"html/template"
 	"strings"
+
+	"pinalert/internal/account"
 )
 
 // Environment variable names for the emergency numbers setting (D-22).
@@ -151,6 +153,14 @@ type Chrome struct {
 	// check does, so the Policy describes the check that really runs
 	// (quick 261123-k2n). main.go sets it from the screener it built.
 	OpenAITextCheck bool
+	// MenuExtra is the one item the person menu draws between Settings and
+	// Log out (quick 261124-m4l, owner 2026-11-24): Moderator screen for a
+	// listed moderator, and Nearby on the moderator screen itself. Nil, which
+	// is what every other account and every page that does not set it gets,
+	// draws nothing, so the page holds no trace of the moderator screen. It is
+	// set per request by withMenuFor or withMenuBackToMap, never from config:
+	// withDefaults clears it.
+	MenuExtra *NavItem
 }
 
 // withDefaults returns a copy whose Numbers is the default set when the
@@ -158,9 +168,45 @@ type Chrome struct {
 // call in a test) still renders the exact default sentence. It mirrors the
 // zero value defaults in router.go. LoadEmergencyNumbers
 // always sets Primary, so a cleared older list is never refilled here.
+//
+// Amended 2026-11-24 (quick 261124-m4l): it also clears MenuExtra, so only a
+// page handler that judged the request's own account can draw the item.
 func (c Chrome) withDefaults() Chrome {
 	if c.Numbers.Primary == "" {
 		c.Numbers = DefaultEmergencyNumbers()
+	}
+	c.MenuExtra = nil
+	return c
+}
+
+// moderatorMenuItem is the person menu's link to the moderator screen. Its
+// words and address are constants of this package, never request values.
+var moderatorMenuItem = NavItem{Key: "moderate", Label: "Moderator screen", Href: ModeratePath, Icon: "shield-check"}
+
+// withMenuFor returns a copy whose person menu draws Moderator screen when acc
+// is a listed moderator (account.Account.ListedModerator, which the gate set
+// from service.IsModerator), and nothing extra otherwise.
+func (c Chrome) withMenuFor(acc account.Account) Chrome {
+	c.MenuExtra = nil
+	if acc.ListedModerator {
+		item := moderatorMenuItem
+		c.MenuExtra = &item
+	}
+	return c
+}
+
+// withMenuBackToMap returns a copy whose person menu draws the main page's own
+// nav item, Nearby, read from mainNavItems so the label is never typed twice.
+// The moderator screen uses it: it is the first page after a moderator signs
+// in and has no app bar, so this is its way back to the map.
+func (c Chrome) withMenuBackToMap() Chrome {
+	c.MenuExtra = nil
+	for _, it := range mainNavItems {
+		if it.Key == NavNearby {
+			item := it
+			item.Current = false
+			c.MenuExtra = &item
+		}
 	}
 	return c
 }

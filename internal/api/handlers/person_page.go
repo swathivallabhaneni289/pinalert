@@ -226,7 +226,7 @@ func PersonPage(tmpl *template.Template, people *service.PeopleService, reports 
 			return
 		}
 
-		chrome := cfg.Chrome.withDefaults()
+		chrome := cfg.Chrome.withDefaults().withMenuFor(acc)
 		vm := personViewModel{
 			AssetVersion: cfg.AssetVersion,
 			Chrome:       chrome,

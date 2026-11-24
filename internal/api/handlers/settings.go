@@ -133,7 +133,7 @@ func SettingsPage(tmpl *template.Template, accounts *service.AccountService, mut
 			return
 		}
 
-		chrome := cfg.Chrome.withDefaults()
+		chrome := cfg.Chrome.withDefaults().withMenuFor(acc)
 		vm := settingsViewModel{
 			AlertRadiusKm:    alerts.AlertRadiusKm,
 			HasHomeArea:      alerts.HasHomeArea,

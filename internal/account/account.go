@@ -41,6 +41,15 @@ type Account struct {
 	HasUsername bool
 	HasName     bool
 	HasHomeArea bool
+
+	// ListedModerator is true when the account is a moderator under the one
+	// rule, service.IsModerator (quick 261124-m4l). The gate works it out from
+	// its own lookup of the account row and the MODERATOR_EMAILS set, never
+	// from the request. It only decides whether a page draws the Moderator
+	// screen item in the person menu; it is not the marker of WithModerator,
+	// which only the moderator group sets and which the moderator handlers
+	// check.
+	ListedModerator bool
 }
 
 // ctxKey is an unexported struct type (never a string) so a value stored by

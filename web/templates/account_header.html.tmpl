@@ -15,6 +15,13 @@
       <span class="auth-icon auth-icon--settings" aria-hidden="true"></span>
       Settings
     </a>
+    {{/* Quick 261124-m4l (owner 2026-11-24): one extra item, drawn by the server only when the page's Go code set .Chrome.MenuExtra. A listed moderator gets Moderator screen; the moderator screen itself gets Nearby, its way back to the map. Its words, address and icon come from Go constants (chrome.go, nav.go), so for everyone else the page holds no trace of the moderator screen. */}}
+    {{with .Chrome.MenuExtra}}
+    <a role="menuitem" class="account-menu__item" href="{{.Href}}">
+      <span class="auth-icon auth-icon--{{.Icon}}" aria-hidden="true"></span>
+      {{.Label}}
+    </a>
+    {{end}}
     <form method="post" action="/auth/logout">
       <button type="submit" role="menuitem" class="account-menu__item">
         <span class="auth-icon auth-icon--log-out" aria-hidden="true"></span>

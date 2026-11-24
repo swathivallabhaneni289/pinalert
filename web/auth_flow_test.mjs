@@ -764,6 +764,30 @@ test('Sign in posts the email and password; a wrong one shows the one sentence o
   assertClean(page);
 });
 
+// Quick 261124-m4l (owner 2026-11-24): a listed moderator's sign in answers
+// /moderate, and the page goes there. Any next outside the list still goes to /.
+test('Sign in goes to /moderate when the answer names it; an unknown next still goes to /', async () => {
+  const mod = load({ start: 'signin' });
+  byId(mod, 'signin-email').value = 'm4l-mod@example.com';
+  byId(mod, 'signin-password').value = 'wide river morning 47';
+  submit(mod, 'signin');
+  answer(mod.requests[0], 200, { next: '/moderate' });
+  await flush();
+  assert.deepEqual(mod.assigned, ['/moderate']);
+  assertClean(mod);
+
+  for (const odd of ['/moderate/../admin', '/moderator', 'https://evil.example/moderate', '']) {
+    const page = load({ start: 'signin' });
+    byId(page, 'signin-email').value = 'm4l-reader@example.com';
+    byId(page, 'signin-password').value = 'wide river morning 47';
+    submit(page, 'signin');
+    answer(page.requests[0], 200, { next: odd });
+    await flush();
+    assert.deepEqual(page.assigned, ['/'], `next ${JSON.stringify(odd)} goes to /`);
+    assertClean(page);
+  }
+});
+
 test('Forgot password: copies the email, sends it, confirms the code, then takes the new password, returns to Sign in', async () => {
   const page = load({ start: 'signin' });
   byId(page, 'signin-email').value = 'priya@example.com';

@@ -924,7 +924,7 @@ func NewRouter(deps Deps) *chi.Mux {
 	r.With(cop.Handler).Post("/api/auth/sign-up", handlers.SignUp(deps.Credentials, authGate))
 	r.With(cop.Handler).Post("/api/auth/sign-up/code", handlers.ConfirmSignUp(deps.Credentials, authGate, deps.Session))
 	r.With(cop.Handler).Post("/api/auth/code/resend", handlers.ResendCode(deps.Credentials, authGate))
-	r.With(cop.Handler).Post("/api/auth/sign-in", handlers.SignIn(deps.Credentials, authGate, deps.Session))
+	r.With(cop.Handler).Post("/api/auth/sign-in", handlers.SignIn(deps.Credentials, authGate, deps.Session, moderatorSignInHome(deps.Sessions, deps.ModeratorEmails)))
 	r.With(cop.Handler).Post("/api/auth/reset", handlers.RequestReset(deps.Credentials, authGate))
 	r.With(cop.Handler).Post("/api/auth/reset/code", handlers.ConfirmResetCode(deps.Credentials, authGate, deps.Session))
 	r.With(cop.Handler).Post("/api/auth/reset/password", handlers.SetResetPassword(deps.Credentials, authGate))
@@ -955,7 +955,9 @@ func NewRouter(deps Deps) *chi.Mux {
 	// --- Gated: requires a verified account (D-05). ---
 
 	r.Group(func(r chi.Router) {
-		r.Use(requireVerifiedAccount(deps.Sessions))
+		// Amended 2026-11-24 (quick 261124-m4l): the gate also marks a listed
+		// moderator, so the person menu can draw the Moderator screen item.
+		r.Use(requireVerifiedAccount(deps.Sessions, deps.ModeratorEmails))
 		// Off unless Deps.OnboardingGate is set; /api/ and /welcome always pass.
 		r.Use(requireOnboarded(deps.OnboardingGate))
 		r.Get("/", handlers.Page(deps.Template, page))
@@ -1235,7 +1237,7 @@ func NewRouter(deps Deps) *chi.Mux {
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireModerator(deps.Sessions, deps.ModeratorEmails))
-		r.Handle("/moderate", handlers.ModeratePage(deps.Template, page))
+		r.Handle(handlers.ModeratePath, handlers.ModeratePage(deps.Template, page))
 		r.Handle("/api/moderation/queue", handlers.ModerationQueue(moderation))
 		r.Handle("/api/moderation/reports/{id}", handlers.ModerationReport(moderation))
 		r.Handle("/api/moderation/reports/{id}/keep", handlers.ModerationKeep(moderation))

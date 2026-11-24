@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pinalert/internal/account"
+	"pinalert/internal/service"
 	"pinalert/internal/session"
 	sqlcgen "pinalert/internal/store/sqlc"
 )
@@ -48,21 +50,47 @@ func requireModerator(q *sqlcgen.Queries, allowed map[string]struct{}) func(http
 				http.NotFound(w, r)
 				return
 			}
-			// Phase 7.1 revision W1, D-14: a session of an account with no
-			// password is signed out (the deploy gap can leave one live), so it
-			// gets the same plain not found as any other refusal.
-			if !row.HasPassword {
-				http.NotFound(w, r)
-				return
-			}
-			if _, listed := allowed[row.Email]; !listed {
+			// The one moderator rule (quick 261124-m4l), which the sign in
+			// answer and the person menu also call. Phase 7.1 revision W1,
+			// D-14: a session of an account with no password is signed out
+			// (the deploy gap can leave one live), so it gets the same plain
+			// not found as an address that is not listed.
+			if !service.IsModerator(allowed, row.Email, row.HasPassword) {
 				http.NotFound(w, r)
 				return
 			}
 			// The marker is what the moderator handlers check (modGuard), so a
 			// handler mounted outside this group refuses every request.
-			ctx := account.WithModerator(account.WithAccount(r.Context(), account.Account{ID: row.ID, Email: row.Email}))
+			ctx := account.WithModerator(account.WithAccount(r.Context(), account.Account{ID: row.ID, Email: row.Email, ListedModerator: true}))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
+	}
+}
+
+// moderatorSignInHome answers whether the account a sign in just bound to
+// sessionID should land on the moderator screen (quick 261124-m4l, owner
+// 2026-11-24). It is true only when the account is a moderator under the one
+// rule, service.IsModerator, and is onboarded under the one predicate the
+// first time flow gate uses, so a moderator who has not agreed to the current
+// terms or not finished the flow still meets /welcome first: /moderate sits
+// outside requireOnboarded on purpose.
+//
+// It reads the fresh session's own account row, the same query both gates
+// read. Any miss or error answers false, so the sign in keeps today's answer
+// and never fails; the log line names no email, list or session id.
+func moderatorSignInHome(q *sqlcgen.Queries, allowed map[string]struct{}) func(ctx context.Context, sessionID string) bool {
+	return func(ctx context.Context, sessionID string) bool {
+		if q == nil || len(allowed) == 0 {
+			return false
+		}
+		row, err := q.GetAccountBySessionID(ctx, sessionID)
+		if err != nil {
+			if !errors.Is(err, pgx.ErrNoRows) {
+				log.Printf("api: moderatorSignInHome: looking up account for session: %v", err)
+			}
+			return false
+		}
+		acc := accountFromRow(row, allowed)
+		return acc.ListedModerator && onboarded(acc)
 	}
 }

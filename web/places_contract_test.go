@@ -19,12 +19,30 @@ import (
 // icon). The note in this test that waited for Phase 9 is met. href="/profile"
 // stays banned: that address is My activity, not the profile page. Every other
 // check is as it was.
+//
+// Amended 2026-11-24 (owner, quick 261124-m4l): the template holds four items.
+// Three are drawn for everyone as before; the fourth sits inside
+// {{with .Chrome.MenuExtra}}, between Settings and Log out, and is drawn only
+// when the server set it (Moderator screen for a listed moderator, Nearby on
+// the moderator screen). So everyone else still sees exactly three.
 func TestPersonMenuItems(t *testing.T) {
 	header := p421ReadTemplate(t, "account_header.html.tmpl")
-	if got := strings.Count(header, `role="menuitem"`); got != 3 {
-		t.Errorf("the person menu has %d items, want exactly 3 (My profile, Settings and Log out)", got)
+	if got := strings.Count(header, `role="menuitem"`); got != 4 {
+		t.Errorf("the person menu has %d items, want exactly 4 (My profile, Settings, the server drawn extra item and Log out)", got)
 	}
-	p421InOrder(t, "the person menu items", header, `href="/me"`, "My profile", `href="/settings"`, "Settings", `action="/auth/logout"`, "Log out")
+	extraStart := strings.Index(header, "{{with .Chrome.MenuExtra}}")
+	extraEnd := strings.Index(header, "{{end}}\n    <form")
+	if extraStart == -1 || extraEnd < extraStart {
+		t.Fatalf("the person menu has no {{with .Chrome.MenuExtra}} block right before Log out")
+	}
+	if got := strings.Count(header[extraStart:extraEnd], `role="menuitem"`); got != 1 {
+		t.Errorf("the extra item block holds %d items, want exactly 1", got)
+	}
+	unconditional := header[:extraStart] + header[extraEnd:]
+	if got := strings.Count(unconditional, `role="menuitem"`); got != 3 {
+		t.Errorf("the person menu draws %d items for everyone, want exactly 3 (My profile, Settings and Log out)", got)
+	}
+	p421InOrder(t, "the person menu items", header, `href="/me"`, "My profile", `href="/settings"`, "Settings", "{{with .Chrome.MenuExtra}}", `action="/auth/logout"`, "Log out")
 	for _, want := range []string{`href="/me"`, "My profile", `auth-icon--user`, `href="/settings"`, "Settings", `action="/auth/logout"`, "Log out", `auth-icon--settings`, `auth-icon--log-out`} {
 		if !strings.Contains(header, want) {
 			t.Errorf("the person menu lacks %q", want)

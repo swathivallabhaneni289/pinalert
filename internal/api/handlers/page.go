@@ -269,7 +269,7 @@ func Page(tmpl *template.Template, cfg PageConfig) http.HandlerFunc {
 				return
 			}
 		}
-		chrome := cfg.Chrome.withDefaults()
+		chrome := cfg.Chrome.withDefaults().withMenuFor(acc)
 		// Where the map starts when the device location is not available: the
 		// home area cell centre, else the configured fallback (plan 03.4-33).
 		startLat, startLon, startZoom := startCentre(r.Context(), cfg, acc.ID)
