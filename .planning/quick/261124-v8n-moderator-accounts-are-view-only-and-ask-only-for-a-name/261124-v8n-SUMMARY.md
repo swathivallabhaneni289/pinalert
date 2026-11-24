@@ -298,3 +298,22 @@ Nothing else in the Policy is untrue. "What moderators can do" still holds.
 - this SUMMARY
 
 ## Self-Check: PASSED
+
+## Review fixes
+
+- **Fixed: the phone progress bar of a moderator's flow stopped at 75% on Step 3 of 3.**
+  - Confirmed: welcome.css had only the four stops keyed on data-step.
+  - welcome.css now has three stops keyed on data-moderator (a third, two thirds, full). The step
+    rules name both attributes, so they outrank the four step stops.
+  - The welcome contract test pins the three new rules. Commit e9c80cac.
+- **Skipped: nothing.**
+- **Checks.**
+  - `go build ./...` and `go vet ./...` clean.
+  - `go test ./... -p 1 -count=1 -v` on the scratch database p9_v8n_fix under `env -i`: 22
+    packages ok, 2591 top level tests passed, 0 failed, the same 3 live checks skipped.
+  - `node --test web/*.mjs`: 1782 of 1782.
+  - Playwright WebKit on a scratch server at port 8808: 10 checks, 10 pass. A moderator at 390x844
+    touch, light and dark, measures 33.3%, 66.7% and 100% on Steps 1 to 3 of 3, and 100% after a
+    reload on step 3. A normal account still measures 25%, 50% and 75% on Steps 1 to 3 of 4. At
+    1280x800 the bar stays hidden for a moderator.
+  - The scratch database was dropped and the server stopped.
