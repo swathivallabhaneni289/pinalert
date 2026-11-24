@@ -3,7 +3,7 @@ quick_id: 261124-f3c
 slug: comments-for-30-days-moderator-phone-bar-and-forced-colours-icons
 date: 2026-11-24
 status: complete
-commits: 5
+commits: 7
 plan_head_before: 72db3bcedf73391f37cfc168955a905cdd978dd7
 ---
 
@@ -280,3 +280,44 @@ Every screenshot is in
      folder instead.
    - The third commit's message was amended once before anything was pushed, to fix a count in
      its body.
+
+## Review fixes
+
+One finding, confirmed and fixed in dc3dadd4.
+
+- **The finding.** For a report that ended 8 to 30 days ago, the profile's report window offered
+  Flag and Block on other people's comments. The server refused both every time:
+  - Flag and `BlockableAuthor` still go through `actOnComment` and `reportFor`, which keep the
+    7 day rule.
+  - The day 8 tests now show this: Flag answers `ErrReportNotFound` and `BlockableAuthor`
+    answers `ErrCommentGone`. Over the router, both POSTs answer 404.
+- **The fix.** This matches the plan, which says flagging stays refused there.
+  - `CommentList.ReadOnly` and a new `read_only` member on the list answer are true only when the
+    read is served past the 7 days by the profile rule.
+  - comments.js hides Flag and Block when it is true. More hides with them, unless the comment is
+    your own, which keeps Delete.
+  - Swagger was regenerated, and the list's member set test now includes `read_only`.
+  - A closed report inside the 7 days is unchanged: it still shows Flag and Block.
+- **Not built (owner call).** Block is a safety action. Letting a reader block an author or flag
+  a comment for the whole 30 days would mean routing Flag and `BlockableAuthor` through the
+  reading path, which changes the rule. It is left for the owner to decide.
+- **Tests.**
+  - TestProfileCommentsReadOnlyPastTheWindow: day 8 is read only and refuses both; day 4 is
+    closed, not read only, and Block and Flag work.
+  - The router test checks `read_only` at day 8, with flag and block-author answering 404.
+  - Two mjs tests: a read only list has no Flag, Block or empty More, and your own comment keeps
+    Delete; a poll that turns read only drops them at once.
+  - `go build ./...` and `go vet ./...` are clean.
+  - `go test ./... -p 1 -count=1` on the scratch database p9_f3c_fix: 2583 top level tests
+    passed, 0 failed, and the same 3 live checks were skipped.
+  - `node --test web/*.mjs`: 1774 of 1774 pass.
+- **Live check.** Server on port 8812 with p9_f3c_fix, seeded, signed in as anita.r, in WebKit at
+  390x844 touch and 1280x800, light and dark.
+  - ravi.k's report 5 ended 8 days ago: `read_only` true, the comment listed, no More, Flag or
+    Block, "Comments are closed".
+  - Report 6 ended 4 days ago: `read_only` false, and More opens with Flag and Block.
+  - Nothing scrolls sideways.
+  - Screenshots are in
+    /private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/f3c-fix/shots/.
+  - No colour changed, so forced colours was not run again.
+  - The database was dropped afterwards.
