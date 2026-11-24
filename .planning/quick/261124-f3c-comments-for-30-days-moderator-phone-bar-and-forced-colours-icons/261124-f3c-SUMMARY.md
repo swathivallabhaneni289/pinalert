@@ -3,7 +3,7 @@ quick_id: 261124-f3c
 slug: comments-for-30-days-moderator-phone-bar-and-forced-colours-icons
 date: 2026-11-24
 status: complete
-commits: 4
+commits: 5
 plan_head_before: 72db3bcedf73391f37cfc168955a905cdd978dd7
 ---
 
@@ -64,6 +64,9 @@ How each bullet of the plan was met:
     7 day limit was written) and D-20's amendment.
   - docs/TRUST-MODEL.md got a new dated bullet after the 2026-11-23 amendment in "Reporter
     profiles".
+  - The old sentence that said the comments read serves 7 days only is struck through, in both
+    the TRUST-MODEL 2026-11-23 bullet and the 09-CONTEXT D-07 amendment. Each now points at the
+    new note, and says Focus still serves 7 days.
   - The ListComments swagger text ("ended too long ago gets 404") is still true and was left
     alone, so the generated docs did not change.
 - **Tests.**
@@ -182,17 +185,26 @@ How each bullet of the plan was met:
 - **Playwright Chromium check** (forcedColors active, light and dark, 1280x800 and 390x844):
   - **Pages:** Nearby, the report page, /low, /moderate, Settings, Alerts, My activity, a
     profile, and /login signed out.
-  - **States opened:** the person menu (Nearby, /low, /moderate, profile), the report window on a
-    finished row, a reply on the report page, the Share window, and a picked removal reason on
-    /moderate.
-  - **Result:** 828 icon checks, 0 failing (242 failing before), across 55 different icons.
-    Each drawn mask icon paints a non transparent colour that differs from the colour behind it.
+  - **States opened:**
+    - the person menu (Nearby, /low, /moderate, profile);
+    - the report window on a finished row;
+    - a reply on the report page, and the Share window;
+    - a picked removal reason on /moderate;
+    - Post a report with a category tile picked, so the selected and unselected tile glyphs are
+      drawn.
+  - **Being checked.** Two of ravi.k's reports got the Being checked mark (`flag_check_at`), on
+    the scratch database only. That drew both flag glyphs: `.person-report__check-glyph` on the
+    profile and `.check-mark__glyph` on Nearby.
+  - **Result:** 952 icon checks, 0 failing, across 62 different icons. Before the fix, a smaller
+    run (without the tile and Being checked states) had 242 failing.
+  - Each drawn mask icon paints a non transparent colour that differs from the colour behind it.
   - The script is forced.cjs in the scratch folder. It is not committed: the repo has no
     Playwright dependency, and CI runs `node --test web/*.mjs`.
 
 ## Tests and checks
 
-All on HEAD d6b65e79, the last code commit:
+All on HEAD d6b65e79, the last code commit. After that, only two docs sentences were struck
+through, and `go test ./web/` was run again on them:
 - `go build ./...` and `go vet ./...` are clean.
 - `go test ./... -p 1 -count=1 -v` ran on the scratch database p9_f3c, under env -i with only
   PATH, HOME, the Go cache paths and DATABASE_URL. Every package was ok.
@@ -200,7 +212,7 @@ All on HEAD d6b65e79, the last code commit:
   - 3 were skipped. All three are live checks that run only when an environment variable is set:
     TestGeocodeLive, TestOfficialLive and TestScreeningFixture. None is a skipped database test.
 - `node --test web/*.mjs`: 1772 of 1772 pass.
-- The Chromium forced colours check: 828 icon checks, 0 failing (part 3).
+- The Chromium forced colours check: 952 icon checks, 0 failing (part 3).
 
 ## Live look
 
