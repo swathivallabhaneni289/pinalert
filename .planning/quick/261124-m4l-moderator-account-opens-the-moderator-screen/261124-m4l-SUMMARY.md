@@ -129,3 +129,47 @@ the person menu, with Nearby in its place on the moderator screen. Nobody else s
 - this SUMMARY
 
 ## Self-Check: PASSED
+
+## Review fixes
+
+One finding, confirmed real and fixed in 4badfe2c. The owner said "yes build it" to the suggested
+shape.
+
+- **Finding.** On the phone a moderator had no menu way to the moderator screen from the map,
+  Settings, a profile or Official alerts. phone.css hides the person menu on the app bar pages and
+  the gear takes its place. This closes Deviation 1.
+- **Fix.** Settings draws a Moderator screen row under My activity, from the same
+  `.Chrome.MenuExtra` the menu reads. The Settings handler already sets it through `withMenuFor`,
+  for a listed moderator only, so nobody else's page holds the row or the address. The row is in
+  the first section, so it shows on the phone without scrolling. The Account section was the
+  other choice, but it is last on the page and its line names only signing out and deleting. The
+  same row shows on the laptop. phone.css and the top bar are unchanged.
+- **Tests.**
+  - TestModeratorMenuOnEveryPage: a moderator's /settings has exactly one row, in the Activity box
+    under My activity. The other two subtests already scan every whole page for any trace.
+  - Amended with dated notes:
+    - TestModerateNotLinkedAnywhere. settings.html.tmpl follows the menu template's rule: no
+      moderator word outside comments, and `.Chrome.MenuExtra` drawn once. A count makes sure both
+      templates were checked.
+    - TestSettingsShowsOnlyExistingRows: 13 chevrons in the source.
+  - Docs: the dated notes in D-08, docs/MODERATION.md and README step 6 now name the row.
+- **Suites** (scratch database p9_m4l_fix, env -i):
+  - `go build ./...` and `go vet ./...` clean.
+  - `go test ./... -p 1 -count=1 -v`: every package ok, 2574 top level tests passed, 0 failed.
+    The same 3 live only skips as before.
+  - `node --test web/*.mjs`: 1771 of 1771 pass.
+- **Live look.**
+  - Setup: port 8804, the scratch database seeded with seedprofiles, MODERATOR_EMAILS set to the
+    made up fix-mod@example.com, the moderator made through the app's own API.
+  - Run: WebKit at 390x844 touch and 1280x800, light and dark. 94 of 94 checks pass.
+  - The moderator lands on /moderate. The row is 44px or taller, shows without scrolling, looks
+    like My activity and nothing covers it.
+  - On the phone: from /, /alerts, /u/ravi.k and /profile, the gear is drawn, opens Settings, and
+    the row opens /moderate. On the laptop the row opens it too.
+  - The seed account ravi.k: Settings holds no row and no /moderate, and /moderate is a 404.
+  - Nothing scrolls sideways.
+  - Screenshots in
+    /private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/m4l-fix/:
+    phone and laptop, light and dark, -1-settings and -2-seed-settings.
+- **Teardown.** The server was stopped, p9_m4l_fix was dropped, and the server log and cookie jar
+  were deleted.
