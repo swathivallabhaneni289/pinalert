@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"time"
@@ -132,6 +133,16 @@ type modRowJSON struct {
 	// BeingChecked is true while flags have the Being checked mark on this
 	// serious report, which is still showing (quick 261118-saj). Always present.
 	BeingChecked bool `json:"being_checked"`
+	// LastActionID is the id of the newest moderator decision on the report, 0
+	// when it has none (quick 261124-v8n). The screen sends it back as
+	// seen_action with its next decision. Always present.
+	LastActionID int64 `json:"last_action_id"`
+	// DecidedAction and DecidedBy are that decision's action and the deciding
+	// moderator's name, shown on the moderator screen only as "by <name>".
+	// Absent when there is no decision; DecidedBy is absent too when the
+	// moderator account was deleted.
+	DecidedAction string `json:"decided_action,omitempty"`
+	DecidedBy     string `json:"decided_by,omitempty"`
 }
 
 // modCountsJSON holds the heading counts, which come from the store's uncapped
@@ -194,6 +205,9 @@ func modRowToJSON(r service.ModerationRow) modRowJSON {
 		RemovedReason:  string(r.RemovedReason),
 		AskNote:        r.AskNote,
 		BeingChecked:   r.BeingChecked,
+		LastActionID:   r.LastActionID,
+		DecidedAction:  r.DecidedAction,
+		DecidedBy:      r.DecidedBy,
 	}
 }
 
@@ -272,34 +286,71 @@ const maxModRemoveBodyBytes = 1024
 
 // modRemoveRequest is the Remove body (quick 261118-rz6): one of the five
 // reasons a moderator picks, spam, abusive, false, dangerous or other.
+//
+// Amended 2026-11-24 (quick 261124-v8n): SeenAction is the last_action_id the
+// screen showed for the report, optional; see modSeenRequest.
 type modRemoveRequest struct {
-	Reason string `json:"reason"`
+	Reason     string `json:"reason"`
+	SeenAction *int64 `json:"seen_action"`
+}
+
+// modSeenRequest is the optional body of Keep, Restore and Keep removed and of
+// the comment Keep and Remove (quick 261124-v8n): the last_action_id the
+// screen showed for the item. With it, a decision another moderator recorded
+// since is answered 409 and nothing changes. No body, or an empty object, keeps
+// the behaviour of an older page.
+type modSeenRequest struct {
+	SeenAction *int64 `json:"seen_action"`
+}
+
+// modSeen reads the optional modSeenRequest body and answers 400 itself for a
+// body that is not one. It returns the context to act with.
+func modSeen(w http.ResponseWriter, r *http.Request) (context.Context, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxModRemoveBodyBytes)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	var req modSeenRequest
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeFieldError(w, http.StatusBadRequest, "body", "Request body is malformed.")
+		return nil, false
+	}
+	return withSeen(r.Context(), req.SeenAction), true
+}
+
+// withSeen puts a sent seen_action into ctx for the service.
+func withSeen(ctx context.Context, seen *int64) context.Context {
+	if seen == nil {
+		return ctx
+	}
+	return service.WithSeenModerationAction(ctx, *seen)
 }
 
 // modRemoveReason reads the Remove body and answers 400 itself for a body that
 // is missing or malformed, or a reason that is not one of the five.
-func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalReason, bool) {
+func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalReason, context.Context, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxModRemoveBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	var req modRemoveRequest
 	if err := dec.Decode(&req); err != nil {
 		writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
-		return "", false
+		return "", nil, false
 	}
 	reason := service.RemovalReason(req.Reason)
 	if !reason.ModeratorValid() {
 		writeFieldError(w, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
-		return "", false
+		return "", nil, false
 	}
-	return reason, true
+	return reason, withSeen(r.Context(), req.SeenAction), true
 }
 
 // modAct is the shared body of the report POST handlers. act is svc.Keep,
 // svc.Remove, svc.Restore or svc.KeepRemoved, logErr writes the one log line
 // of the calling handler for an error that is neither a 404 nor a 409, and
-// withReason reads the Remove body's reason first (quick 261118-rz6); the other
-// actions read no body.
+// withReason reads the Remove body's reason first (quick 261118-rz6). Amended
+// 2026-11-24 (quick 261124-v8n): the other actions read the optional
+// modSeenRequest body, and every action passes the seen_action it carries on to
+// the service, which answers 409 when another decision was recorded since.
 func modAct(logErr func(error), withReason bool, act func(ctx context.Context, id, moderatorID int64, reason service.RemovalReason) (service.ModerationRow, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := modGuard(w, r, http.MethodPost)
@@ -311,12 +362,15 @@ func modAct(logErr func(error), withReason bool, act func(ctx context.Context, i
 			return
 		}
 		var reason service.RemovalReason
+		var ctx context.Context
 		if withReason {
-			if reason, ok = modRemoveReason(w, r); !ok {
+			if reason, ctx, ok = modRemoveReason(w, r); !ok {
 				return
 			}
+		} else if ctx, ok = modSeen(w, r); !ok {
+			return
 		}
-		row, err := act(r.Context(), id, acc.ID, reason)
+		row, err := act(ctx, id, acc.ID, reason)
 		if err != nil {
 			switch {
 			case errors.Is(err, service.ErrRemovalReasonMissing):
@@ -410,6 +464,9 @@ type modCommentJSON struct {
 	Held        bool      `json:"held"`
 	NeedsReview bool      `json:"needs_review"`
 	Flags       int       `json:"flags"`
+	// LastActionID is the id of the newest moderator decision on the comment,
+	// 0 when it has none (quick 261124-v8n), sent back as seen_action.
+	LastActionID int64 `json:"last_action_id"`
 }
 
 // modCommentsJSON is the answer of GET /api/moderation/comments.
@@ -450,6 +507,8 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 				Held:        it.Held,
 				NeedsReview: it.NeedsReview,
 				Flags:       it.Flags,
+
+				LastActionID: it.LastActionID,
 			})
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -468,7 +527,11 @@ func modCommentAct(logErr func(error), action string, act func(ctx context.Conte
 		if !ok {
 			return
 		}
-		if err := act(r.Context(), acc.ID, id); err != nil {
+		ctx, ok := modSeen(w, r)
+		if !ok {
+			return
+		}
+		if err := act(ctx, acc.ID, id); err != nil {
 			switch {
 			case errors.Is(err, service.ErrCommentGone):
 				writeFieldError(w, http.StatusNotFound, "id", service.ModCommentNotFoundMessage)

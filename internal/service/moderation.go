@@ -167,6 +167,52 @@ type ModerationQuerier interface {
 	InsertOwnReportUpdate(ctx context.Context, arg sqlcgen.InsertOwnReportUpdateParams) (int64, error)
 	CurrentVotesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.CurrentVotesForReportsRow, error)
 	ReporterAccountsForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ReporterAccountsForReportsRow, error)
+	// Quick 261124-v8n: the newest decision on each report (the id a screen
+	// saw, the action and the deciding moderator's name) and the newest id of
+	// one report, read after the row locks.
+	LatestModerationActions(ctx context.Context, reportIds []int64) ([]sqlcgen.LatestModerationActionsRow, error)
+	LatestModerationActionID(ctx context.Context, reportID int64) (int64, error)
+}
+
+// seenActionKey is the context key of the decision id a moderator's screen saw
+// (quick 261124-v8n). It is a type of its own so it never collides.
+type seenActionKey struct{}
+
+// WithSeenModerationAction returns a copy of ctx carrying the id of the newest
+// decision the moderator's screen showed for the item being decided (a
+// report's or a comment's last_action_id, 0 when it had none). Keep, Remove,
+// Restore and Keep removed, and the comment Keep and Remove, read it after
+// their row locks: when another decision was recorded since, they answer
+// ErrAlreadyHandled and change nothing, so two moderators acting on one item
+// make one change and the author gets one notice. Without it (an older page,
+// a test) the check is skipped and the state checks alone decide, as before.
+func WithSeenModerationAction(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, seenActionKey{}, id)
+}
+
+// seenModerationAction reads what WithSeenModerationAction stored.
+func seenModerationAction(ctx context.Context) (int64, bool) {
+	id, ok := ctx.Value(seenActionKey{}).(int64)
+	return id, ok
+}
+
+// checkSeenAction answers ErrAlreadyHandled when the screen saw a decision id
+// and the newest recorded one differs. latest is read inside the transaction,
+// after the row locks, so a decision that committed while this one waited is
+// seen.
+func checkSeenAction(ctx context.Context, latest func() (int64, error)) error {
+	seen, ok := seenModerationAction(ctx)
+	if !ok {
+		return nil
+	}
+	now, err := latest()
+	if err != nil {
+		return err
+	}
+	if now != seen {
+		return ErrAlreadyHandled
+	}
+	return nil
 }
 
 var _ ModerationQuerier = (*sqlcgen.Queries)(nil)
@@ -276,6 +322,16 @@ type ModerationRow struct {
 	// Still showing. Read from the flagged list and the one report answer of
 	// Find, Keep and Remove; false on the other lists.
 	BeingChecked bool
+	// LastActionID is the id of the newest moderator decision on the report,
+	// 0 when it has none (quick 261124-v8n). The screen sends it back with the
+	// next decision (WithSeenModerationAction).
+	LastActionID int64
+	// DecidedAction and DecidedBy are that decision's action (keep, remove,
+	// restore, keep_removed) and the deciding moderator's name, both empty
+	// when there is no decision; DecidedBy is empty too for a moderator account
+	// that was deleted. Moderators only: no other page reads them.
+	DecidedAction string
+	DecidedBy     string
 }
 
 // ModerationQueues is the answer of Queues: the lists in their SQL order and
@@ -553,6 +609,15 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 		return nil, err
 	}
 	votesByReport := voteRowsByReport(voteRows)
+	// Quick 261124-v8n: one batched read of the newest decision of every row.
+	actionRows, err := s.q.LatestModerationActions(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	actionByReport := make(map[int64]sqlcgen.LatestModerationActionsRow, len(actionRows))
+	for _, ar := range actionRows {
+		actionByReport[ar.ReportID] = ar
+	}
 	now := s.now().UTC()
 
 	for _, rec := range recs {
@@ -584,6 +649,11 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 		}
 		if r := RemovalReason(rec.RemovedReason); RemovalReasonLabel(r) != "" {
 			row.RemovedReason = r
+		}
+		if ar, ok := actionByReport[rec.ID]; ok {
+			row.LastActionID = ar.ID
+			row.DecidedAction = ar.Action
+			row.DecidedBy = derefString(ar.DisplayName)
 		}
 		if meta.Withheld() {
 			row.View = ModViewNone
@@ -727,6 +797,13 @@ func (s *ModerationService) act(ctx context.Context, id, moderatorID int64, acti
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrReportNotFound
 			}
+			return err
+		}
+		// Quick 261124-v8n: a decision recorded since this moderator's screen
+		// was drawn (another moderator's Keep, say, before this Remove) means
+		// the item is already handled: nothing changes and the author is not
+		// told twice.
+		if err := checkSeenAction(ctx, func() (int64, error) { return q.LatestModerationActionID(ctx, id) }); err != nil {
 			return err
 		}
 		switch action {
@@ -879,6 +956,11 @@ func (s *ModerationService) answerRemoved(ctx context.Context, id, moderatorID i
 		}
 		if ModerationState(before.ModerationState) != ModerationRemoved {
 			return ErrAlreadyHandled
+		}
+		// Quick 261124-v8n: the same check as act (another moderator's Keep
+		// removed before this Restore, say).
+		if err := checkSeenAction(ctx, func() (int64, error) { return q.LatestModerationActionID(ctx, id) }); err != nil {
+			return err
 		}
 		var kind UpdateKind
 		switch action {

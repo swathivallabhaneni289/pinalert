@@ -499,3 +499,26 @@ SET answered_at = now(),
     answer = sqlc.arg(answer)::text,
     answered_by_account_id = sqlc.arg(moderator_account_id)::bigint
 WHERE report_id = sqlc.arg(report_id) AND answered_at IS NULL;
+
+-- name: LatestModerationActions :many
+-- Quick 261124-v8n (owner 2026-11-24, more than one moderator): the newest
+-- moderator decision on each of the given reports, one row per report that has
+-- one: its audit row id, its action and the deciding moderator's name. The id
+-- is what a moderator's screen last saw, sent back with the next decision so a
+-- decision made meanwhile by another moderator is answered as already handled.
+-- The name is shown to moderators only, as "by <name>"; it is NULL for a
+-- moderator account that was deleted.
+SELECT DISTINCT ON (a.report_id)
+       a.report_id, a.id, a.action, acc.display_name
+FROM moderation_actions a
+JOIN accounts acc ON acc.id = a.moderator_account_id
+WHERE a.report_id = ANY(sqlc.arg(report_ids)::bigint[])
+ORDER BY a.report_id, a.id DESC;
+
+-- name: LatestModerationActionID :one
+-- Quick 261124-v8n: the id of the newest moderator decision on one report, 0
+-- when it has none. Keep, Remove, Restore and Keep removed read it after their
+-- row locks and compare it with the id the moderator's screen saw.
+SELECT COALESCE(max(id), 0)::bigint AS id
+FROM moderation_actions
+WHERE report_id = sqlc.arg(report_id);

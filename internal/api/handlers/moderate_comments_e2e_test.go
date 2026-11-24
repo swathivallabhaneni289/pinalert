@@ -219,7 +219,9 @@ func TestModerateComments(t *testing.T) {
 		}
 		var keys []string
 		modWalkKeys(generic, &keys)
-		allowed := map[string]bool{"comments": true, "id": true, "report_id": true, "category": true, "words": true, "at": true,
+		// Amended 2026-11-24 (owner, quick 261124-v8n): last_action_id, the id of
+		// the newest moderator decision, names nobody and is allowed.
+		allowed := map[string]bool{"comments": true, "id": true, "report_id": true, "category": true, "words": true, "at": true, "last_action_id": true,
 			"reasons": true, "flag_reasons": true, "held": true, "needs_review": true, "flags": true}
 		for _, k := range keys {
 			if !allowed[k] {
@@ -296,9 +298,13 @@ func TestModerateComments(t *testing.T) {
 		if _, ok := e.shown(t, e.ann, doomed.ID); ok {
 			t.Error("a removed comment is still listed to its author")
 		}
+		// Amended 2026-11-24 (owner, quick 261124-v8n, more than one moderator): a
+		// comment that is already removed is already handled, so a second Remove
+		// (another moderator's, or a double tap) answers 409, not 404. It still
+		// changes nothing and writes no second audit row.
 		p20WantError(t, "remove again", e.send(t, e.moderator, http.MethodPost,
 			"/api/moderation/comments/"+strconv.FormatInt(doomed.ID, 10)+"/remove", ""),
-			http.StatusNotFound, "id", service.ModCommentNotFoundMessage)
+			http.StatusConflict, "id", service.ModCommentAlreadyHandledMessage)
 		if n := e.count(t, `SELECT count(*) FROM comment_moderation_actions WHERE comment_id = $1 AND action = 'remove'`, doomed.ID); n != 1 {
 			t.Errorf("remove audit rows = %d, want 1", n)
 		}

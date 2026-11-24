@@ -47,6 +47,10 @@ window.PinalertFlag = (function () {
   var current = null;
   var sending = false;
   var flagWait = null;
+  // A moderator account is view only (owner, 2026-11-24): true on a page drawn
+  // for one, whose root element is marked data-read-only.
+  var VIEW_ONLY = !!(document.documentElement && typeof document.documentElement.hasAttribute === 'function' &&
+    document.documentElement.hasAttribute('data-read-only'));
 
   function isFlagged(report) {
     return report.viewer_flagged === true || flaggedHere[String(report.id)] === true;
@@ -86,6 +90,11 @@ window.PinalertFlag = (function () {
   function updateFlagControl(control, report) {
     var el = control.el;
     el.hidden = report.is_own_report === true;
+    // A moderator account's page (owner, 2026-11-24; the root marked
+    // data-read-only) never shows Flag; the server refuses the flag for it.
+    if (VIEW_ONLY) {
+      el.hidden = true;
+    }
     if (el.hidden) {
       return;
     }

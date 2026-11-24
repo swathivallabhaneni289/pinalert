@@ -1224,7 +1224,7 @@ const docTemplate = `{
         },
         "/me/first-run-done": {
             "post": {
-                "description": "Records that the signed in account finished the first-time flow. It needs the current\nterms to be agreed first: without that it answers 409 with the field terms. It also\nneeds the username, the name and the home area to be saved (step 4 of the flow is\nrequired): without them it answers 409 with the field profile. Send no body or an\nempty object. A repeat call keeps the first time.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Records that the signed in account finished the first-time flow. It needs the current\nterms to be agreed first: without that it answers 409 with the field terms. It also\nneeds the username, the name and the home area to be saved (step 4 of the flow is\nrequired): without them it answers 409 with the field profile. Send no body or an\nempty object. A repeat call keeps the first time. A moderator account needs its name\nonly, and without it the 409 carries the sentence Add your name.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1442,7 +1442,7 @@ const docTemplate = `{
         },
         "/me/profile": {
             "patch": {
-                "description": "Updates the username, the name and the home area of the signed in account. A key left\nout changes nothing. The name and the home area can be changed but not emptied: an\nempty display_name and a null home_area are refused with 400. A home_area object saves\nthe picked place. The home area keeps only the place name and a cell about 5 km across;\nthe coordinates you send are used once to find the cell and are never stored. The answer\nis the profile as stored, with no coordinates.\nThe username is 3 to 20 letters, numbers, dots or underscores, unique, and can be changed\nonce every 7 days. Each refusal has one fixed status. 400 with the field username: the\nname is taken, has the wrong characters, is kept for official use, or is changed too\nsoon. 422 with the field username: the text screening refused the name; this is the only\n422. 429 with the field username and a Retry-After header: the account spent its save\nallowance (5, then one every 10 seconds).\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Updates the username, the name and the home area of the signed in account. A key left\nout changes nothing. The name and the home area can be changed but not emptied: an\nempty display_name and a null home_area are refused with 400. A home_area object saves\nthe picked place. The home area keeps only the place name and a cell about 5 km across;\nthe coordinates you send are used once to find the cell and are never stored. The answer\nis the profile as stored, with no coordinates.\nThe username is 3 to 20 letters, numbers, dots or underscores, unique, and can be changed\nonce every 7 days. Each refusal has one fixed status. 400 with the field username: the\nname is taken, has the wrong characters, is kept for official use, or is changed too\nsoon. 422 with the field username: the text screening refused the name; this is the only\n422. 429 with the field username and a Retry-After header: the account spent its save\nallowance (5, then one every 10 seconds).\nA moderator account has a name only: a body from one that names username or\nhome_area, even null, is refused whole with 403, the field account and the sentence\nModerator accounts can only view.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1479,6 +1479,12 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -6657,7 +6663,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api",
 	Schemes:          []string{},
 	Title:            "Pinalert API",
-	Description:      "Crowd-reported local emergency feed for floods, cyclones, and other disasters.\nReports are posted by nearby people and confirmed or disputed by other nearby\npeople; this API is the read/write surface for that data. Reading and writing\nreports both require a signed in session, an account signed in with an email\nand a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,\nunaffiliated project and is not a substitute for contacting emergency services.\nThis document is Swagger 2.0: swag (the generator behind this spec) does not\nemit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account\nfor that; OPS-01's \"OpenAPI/Swagger spec\" requirement is satisfied by either\nformat.",
+	Description:      "Crowd-reported local emergency feed for floods, cyclones, and other disasters.\nReports are posted by nearby people and confirmed or disputed by other nearby\npeople; this API is the read/write surface for that data. Reading and writing\nreports both require a signed in session, an account signed in with an email\nand a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,\nunaffiliated project and is not a substitute for contacting emergency services.\nA moderator account (an address the server lists as a moderator) is view only: every\nwrite below other than consent, the name, first-run-done, marking updates read,\nthe device status and unsubscribe, log out and account deletion is refused for it\nwith 403, the field account and the sentence Moderator accounts can only view.\nThis document is Swagger 2.0: swag (the generator behind this spec) does not\nemit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account\nfor that; OPS-01's \"OpenAPI/Swagger spec\" requirement is satisfied by either\nformat.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -18,9 +18,18 @@ var w10TemplateComment = regexp.MustCompile(`(?s)\{\{/\*.*?\*/\}\}`)
 
 // w10Template returns the welcome template without its template comments, so a
 // sentence quoted in a comment is never mistaken for copy.
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): the About you step's number and
+// the step count are drawn from the handler ({{.AboutStep}} and
+// {{.StepCount}}), because a moderator account's flow has three steps. For
+// every other account both are 4, so they are read as 4 here and every pin of
+// the four step flow below is unchanged. The moderator's three steps are
+// pinned on the rendered page in
+// internal/api/handlers/moderator_view_only_e2e_test.go.
 func w10Template(t *testing.T) string {
 	t.Helper()
-	return w10TemplateComment.ReplaceAllString(stripReadTemplate(t, "welcome.html.tmpl"), "")
+	page := w10TemplateComment.ReplaceAllString(stripReadTemplate(t, "welcome.html.tmpl"), "")
+	return strings.NewReplacer("{{.AboutStep}}", "4", "{{.StepCount}}", "4").Replace(page)
 }
 
 func w10Count(t *testing.T, label, text, needle string, want int) {
@@ -682,13 +691,18 @@ func TestWelcomeAlertsAsk(t *testing.T) {
 	}
 
 	// The progress bar has four even stops and none of the step 5 rules are left.
+	// A moderator account's three step flow (quick 261124-v8n review) has three
+	// even stops, so Step 3 of 3 fills the bar.
 	css := stripCSSComments(p421ReadStatic(t, "css/welcome.css"))
 	rules := parseCSSRules(css)
 	for sel, want := range map[string]string{
-		`.welcome__progress-fill`:                         "25%",
-		`.welcome[data-step="2"] .welcome__progress-fill`: "50%",
-		`.welcome[data-step="3"] .welcome__progress-fill`: "75%",
-		`.welcome[data-step="4"] .welcome__progress-fill`: "100%",
+		`.welcome__progress-fill`:                                                "25%",
+		`.welcome[data-step="2"] .welcome__progress-fill`:                        "50%",
+		`.welcome[data-step="3"] .welcome__progress-fill`:                        "75%",
+		`.welcome[data-step="4"] .welcome__progress-fill`:                        "100%",
+		`.welcome[data-moderator="true"] .welcome__progress-fill`:                "calc(100% / 3)",
+		`.welcome[data-moderator="true"][data-step="2"] .welcome__progress-fill`: "calc(200% / 3)",
+		`.welcome[data-moderator="true"][data-step="3"] .welcome__progress-fill`: "100%",
 	} {
 		r, ok := ruleBySelector(rules, sel)
 		if !ok {
@@ -973,7 +987,11 @@ func TestWelcomeStep4Required(t *testing.T) {
 		"root.getAttribute('data-after-terms-step')", "goTo(afterTermsStep);")
 	p13MustNotContain(t, "welcome.js", js, ".disabled = !", "continueButton.setAttribute('disabled'")
 	post := jsFunctionBody(t, js, "postDone()")
-	p13Ordered(t, post, "postDone", "doneFailed();", "answer.status === 409 && answer.body", "answer.body.error.field === 'profile'", "goTo(4);", "showLine(profileError", "goTo(2);")
+	// Amended 2026-11-24 (owner, quick 261124-v8n): the 409 sends the person
+	// back to the About you step, ABOUT_STEP, which the server names (4, or 3
+	// for a moderator account); the order of the branch is unchanged.
+	p13Ordered(t, post, "postDone", "doneFailed();", "answer.status === 409 && answer.body", "answer.body.error.field === 'profile'", "goTo(ABOUT_STEP);", "showLine(profileError", "goTo(2);")
+	p13MustContain(t, "welcome.js", js, "var ABOUT_STEP = parseInt(root.getAttribute('data-about-step'), 10);", "ABOUT_STEP = 4;")
 	body := jsFunctionBody(t, js, "profileBody()")
 	p13MustContain(t, "profileBody", body, "body.username = username;", "storedUsername")
 

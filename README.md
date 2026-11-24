@@ -175,7 +175,11 @@ sender is the first):
 6. Set `MODERATOR_EMAILS` to the verified emails of your moderators. Amended 2026-11-24 (owner,
    quick 261124-m4l): no bookmark is needed; a listed moderator lands on `/moderate` at sign in
    and sees a Moderator screen item in the person menu and a Moderator screen row in Settings (the
-   phone's way there). Nobody else sees anything.
+   phone's way there). Nobody else sees anything. Amended 2026-11-24 (owner, quick 261124-v8n): a
+   moderator account is view only. Its sign up asks for a name only (no username, no home area, no
+   location step), and the server refuses its posts, votes, flags, comments and follows. Make it
+   with an address used only for moderating, list that address before the account signs up, and
+   restart the server after changing the list. See docs/MODERATION.md.
 7. Leave `OPENAI_API_KEY` unset to keep the built in word check (the owner's choice, 2026-11-23:
    free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
    service instead, set the key and first record the fixture scores once with the recorder (see

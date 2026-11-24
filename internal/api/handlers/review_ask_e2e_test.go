@@ -199,8 +199,16 @@ func TestReviewAskFlow(t *testing.T) {
 			if status, raw := rzGet(t, c.client, srv.URL, c.id); status != http.StatusNotFound {
 				t.Errorf("%s: GET %d %s, want 404", c.name, status, raw)
 			}
-			if status, raw := rzAsk(t, c.client, srv.URL, c.id, `{}`); status != http.StatusNotFound {
-				t.Errorf("%s: POST %d %s, want 404", c.name, status, raw)
+			// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account
+			// is view only, so its POST is refused before the route with the
+			// one 403 of every refused write; it still learns nothing about the
+			// report. Everyone else's POST is 404 as before.
+			wantPost := http.StatusNotFound
+			if c.client == moderator {
+				wantPost = http.StatusForbidden
+			}
+			if status, raw := rzAsk(t, c.client, srv.URL, c.id, `{}`); status != wantPost {
+				t.Errorf("%s: POST %d %s, want %d", c.name, status, raw, wantPost)
 			}
 		}
 		status, raw := rzGet(t, author, srv.URL, review)

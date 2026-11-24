@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{if .Chrome.ViewOnly}} data-read-only{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -165,6 +165,24 @@
       </div>
     </section>
 
+    {{/* Quick 261124-v8n (owner 2026-11-24): a moderator account has no profile page, so its Name is changed here, in a row of its own that opens the Name window. Drawn for a moderator account only; its Notifications and People and reports sections and the My activity row are not shown (main.css), because the account cannot use them. */}}
+    {{if .Chrome.ViewOnly}}
+    <section class="place-section" id="settings-you-section" aria-labelledby="settings-you-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-you-title">About you</h2>
+      </div>
+      <div class="place-box">
+        <button type="button" class="place-row" id="settings-name-row" aria-haspopup="dialog">
+          <span class="place-row__text">
+            <span class="place-row__label">Name</span>
+          </span>
+          <span class="place-row__value" id="settings-name-value">{{.DisplayName}}</span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </button>
+      </div>
+    </section>
+    {{end}}
+
     <section class="place-section" aria-labelledby="settings-about-title">
       <div class="place-section__intro">
         <h2 class="place-section__title" id="settings-about-title">About Pinalert</h2>
@@ -274,6 +292,26 @@
   {{/* Phase 9 plan 12 (D-04): the shared list window, opened by settings-people.js from the Muted people and Blocked people rows (quick 261117-lq0: Following and Followers now open it from your profile only). It must sit at the body level. */}}
   {{template "people_list_window" .}}
 
+  {{if .Chrome.ViewOnly}}
+  {{/* Quick 261124-v8n: the Name window of a moderator account, the same look and ids as the Name window of the profile page (profile_edit_windows.html.tmpl), driven by settings-name.js. */}}
+  <div class="app-window app-window--edit" id="settings-name-window" hidden>
+    <div class="app-window__panel" role="dialog" aria-modal="true" aria-labelledby="settings-name-title">
+      <div class="app-window__head">
+        <h2 class="app-window__title" id="settings-name-title">Name</h2>
+        <button type="button" class="app-window__close" id="settings-name-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+      </div>
+      <form class="app-window__body" id="settings-name-form" novalidate>
+        <label class="app-window__label" for="settings-name-input">Name</label>
+        <input class="app-window__field" type="text" id="settings-name-input" name="display_name" maxlength="60" autocomplete="name">
+        <p class="inline-error" id="settings-name-error" role="alert" hidden></p>
+        <div class="app-window__actions">
+          <button type="submit" class="btn btn--primary" id="settings-name-save">Save name</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {{end}}
+
   <div class="app-window app-window--edit" id="settings-muted-window" hidden>
     <div class="app-window__panel" role="dialog" aria-modal="true" aria-labelledby="settings-muted-title">
       <div class="app-window__head">
@@ -365,5 +403,6 @@
   <script src="/static/js/people-list.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/settings-people.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/reader.js?v={{.AssetVersion}}" defer></script>
+  {{if .Chrome.ViewOnly}}<script src="/static/js/settings-name.js?v={{.AssetVersion}}" defer></script>{{end}}
 </body>
 </html>

@@ -454,7 +454,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		"The text check hasn't finished.",
 		"Held. It isn't shown to anyone until the check finishes or you keep it.",
 		"Serious report, already published while the check waits.", "Couldn't save that. Try again.",
-		"No signal. Nothing changed. Try again.", "This report was already handled. Refresh the lists.",
+		// Amended 2026-11-24 (owner, quick 261124-v8n): a 404 or 409 on a
+		// decision says Already handled. and the lists are read again.
+		"No signal. Nothing changed. Try again.", "Already handled.",
 		"Lists refreshed.",
 		"Keep report clears the flag. The report stays. Remove report hides it from everyone and tells the author.",
 		"Keep report clears the flags on it. The report stays. Remove report hides it from everyone and tells the author.",
@@ -942,7 +944,11 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "loadComments", load, "apiRequest('GET', '/api/moderation/comments', REQUEST_TIMEOUT_MS)",
 		"Array.isArray(res.body.comments)", "applyComments(")
 	send := jsFunctionBody(t, js, "sendCommentAction(entry, action)")
-	p426WantAll(t, "sendCommentAction", send, "apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0)",
+	// Amended 2026-11-24 (owner, quick 261124-v8n): the post carries the
+	// decision id the row was drawn with (seen_action), and a 404 or 409 reads
+	// the lists again.
+	p426WantAll(t, "sendCommentAction", send, "apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload)",
+		"seen_action: entry.lastAction", "refreshAfterHandled();",
 		"COMMENT_HANDLED_MESSAGE", "ACTION_FAILED_MESSAGE", "ACTION_OFFLINE_MESSAGE", "404", "409")
 	pick := jsFunctionBody(t, js, "onCommentButton(button)")
 	p426WantAll(t, "onCommentButton", pick, "action === 'keep' || action === 'remove'", "entry.busy")

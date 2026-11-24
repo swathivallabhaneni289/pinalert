@@ -481,7 +481,14 @@ func (s *AccountService) AcceptTerms(ctx context.Context, accountID int64) error
 	return nil
 }
 
-// MarkFirstRunDone records that the first-time flow was finished. It refuses
+// MarkFirstRunDone records that the first-time flow was finished, for an
+// account that is not a moderator. It is MarkFirstRunDoneAs with moderator
+// false.
+func (s *AccountService) MarkFirstRunDone(ctx context.Context, accountID int64) error {
+	return s.MarkFirstRunDoneAs(ctx, accountID, false)
+}
+
+// MarkFirstRunDoneAs records that the first-time flow was finished. It refuses
 // with ErrTermsNotAgreed unless the account agreed to the current version.
 //
 // Amended 2026-10-29 by Phase 7.1 plan 10 (D-06): after the terms check it also
@@ -489,7 +496,12 @@ func (s *AccountService) AcceptTerms(ctx context.Context, accountID int64) error
 // and a home area, because step 4 About you is required. The three facts are
 // read from the same row the gate reads (presence of each column), so this
 // refusal and the OnboardingDone predicate cannot disagree.
-func (s *AccountService) MarkFirstRunDone(ctx context.Context, accountID int64) error {
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): moderator says whether the
+// account is a moderator account, which the handler reads from the gate's own
+// account (account.Account.ListedModerator), never from the request. For a
+// moderator ProfileComplete asks for the name only.
+func (s *AccountService) MarkFirstRunDoneAs(ctx context.Context, accountID int64, moderator bool) error {
 	p, err := s.Profile(ctx, accountID)
 	if err != nil {
 		return err
@@ -501,6 +513,7 @@ func (s *AccountService) MarkFirstRunDone(ctx context.Context, accountID int64) 
 		HasUsername: p.Username != nil,
 		HasName:     p.DisplayName != nil,
 		HasHomeArea: p.HomeAreaName != nil,
+		Moderator:   moderator,
 	}) {
 		return ErrProfileIncomplete
 	}

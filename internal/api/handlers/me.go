@@ -117,6 +117,9 @@ func AcceptTerms(svc *service.AccountService) http.HandlerFunc {
 // @Description soon. 422 with the field username: the text screening refused the name; this is the only
 // @Description 422. 429 with the field username and a Retry-After header: the account spent its save
 // @Description allowance (5, then one every 10 seconds).
+// @Description A moderator account has a name only: a body from one that names username or
+// @Description home_area, even null, is refused whole with 403, the field account and the sentence
+// @Description Moderator accounts can only view.
 // @Description Requires a session verified by email; an unverified caller receives 401.
 // @Tags me
 // @Accept json
@@ -125,6 +128,7 @@ func AcceptTerms(svc *service.AccountService) http.HandlerFunc {
 // @Success 200 {object} ProfileResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
 // @Failure 422 {object} ErrorResponse
 // @Failure 429 {object} RateLimitResponse
 // @Failure 500 {object} ErrorResponse
@@ -150,6 +154,16 @@ func UpdateProfile(svc *service.AccountService, gate *AuthGate) http.HandlerFunc
 		}
 		if err := dec.Decode(&req); err != nil {
 			writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
+			return
+		}
+
+		// Quick 261124-v8n (owner 2026-11-24): a moderator account has a name
+		// only. A request from one that names a username or a home area, even
+		// null, is refused whole with the one view only answer, before the save
+		// allowance is spent and before anything is written; the name alone is
+		// saved as for anyone. The kind comes from the gate's own lookup.
+		if acc.ListedModerator && (req.Username != nil || req.HomeArea != nil) {
+			WriteViewOnly(w)
 			return
 		}
 
@@ -318,7 +332,8 @@ func UpdateAlertSettings(accounts *service.AccountService) http.HandlerFunc {
 // @Description terms to be agreed first: without that it answers 409 with the field terms. It also
 // @Description needs the username, the name and the home area to be saved (step 4 of the flow is
 // @Description required): without them it answers 409 with the field profile. Send no body or an
-// @Description empty object. A repeat call keeps the first time.
+// @Description empty object. A repeat call keeps the first time. A moderator account needs its name
+// @Description only, and without it the 409 carries the sentence Add your name.
 // @Description Requires a session verified by email; an unverified caller receives 401.
 // @Tags me
 // @Accept json
@@ -339,13 +354,15 @@ func FirstRunDone(svc *service.AccountService) http.HandlerFunc {
 		if !decodeEmptyBody(w, r) {
 			return
 		}
-		if err := svc.MarkFirstRunDone(r.Context(), acc.ID); err != nil {
+		// Quick 261124-v8n: a moderator account finishes with a name only. The
+		// kind comes from the gate's own lookup, never from the request.
+		if err := svc.MarkFirstRunDoneAs(r.Context(), acc.ID, acc.ListedModerator); err != nil {
 			if errors.Is(err, service.ErrTermsNotAgreed) {
 				writeFieldError(w, http.StatusConflict, "terms", service.TermsNotAgreedMessage)
 				return
 			}
 			if errors.Is(err, service.ErrProfileIncomplete) {
-				writeFieldError(w, http.StatusConflict, "profile", service.ProfileIncompleteMessage)
+				writeFieldError(w, http.StatusConflict, "profile", service.ProfileIncompleteMessageFor(acc.ListedModerator))
 				return
 			}
 			log.Printf("handlers: FirstRunDone: %v", err)

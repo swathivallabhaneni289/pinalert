@@ -141,10 +141,13 @@ function find(el, cls) { return findAll(el, cls)[0] || null; }
 
 const flush = async () => { for (let i = 0; i < 30; i += 1) { await Promise.resolve(); } };
 
-function load({ online = true, visible = true, ignoreAbort = false } = {}) {
+// Amended 2026-11-24 (quick 261124-v8n): readOnly marks the root element
+// data-read-only, as a moderator account's page is drawn.
+function load({ online = true, visible = true, ignoreAbort = false, readOnly = false } = {}) {
   const doc = {
     activeElement: null,
     visibilityState: visible ? 'visible' : 'hidden',
+    documentElement: { hasAttribute(n) { return readOnly && n === 'data-read-only'; } },
     createElement(tag) { return new FakeEl(doc, tag); },
     createTextNode(v) { return new FakeText(v); },
     // The section listens for the tab coming back (review fix IN-B06, 2026-10-29).
@@ -2276,4 +2279,37 @@ test('p5w: closing the section closes an open menu', async () => {
   moreButton(li).fire('click');
   page.view.close();
   assert.equal(menuOf(li).hidden, true);
+});
+
+// Quick 261124-v8n (owner 2026-11-24): on a moderator account's page (the root
+// marked data-read-only) the comments stay readable but there is no box, no
+// Reply, no Like (the count shows as text), and no Delete, Flag, Block or More.
+test('v8n: a read only page shows the comments with no controls', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, [cm(1, { likes: 3 }), cm(2), cm(3, { can_delete: true, is_own: true })]);
+  assert.equal(page.form.hidden, true, 'no comment box');
+  const [counted, none, own] = page.items();
+  assert.equal(wordsOf(counted).textContent, 'The road is open', 'the words stay readable');
+  for (const li of [counted, none, own]) {
+    assert.equal(replyButton(li).hidden, true, 'no Reply');
+    assert.equal(likeButton(li).hidden, true, 'no Like');
+    assert.equal(moreButton(li).hidden, true, 'no More');
+    assert.equal(flagButton(li).hidden, true, 'no Flag');
+    assert.equal(deleteButton(li).hidden, true, 'no Delete');
+  }
+  const text = find(counted, 'comment__likes');
+  assert.equal(text.hidden, false, 'the like count shows as text');
+  assert.equal(text.getAttribute('aria-label'), '3 likes');
+  assert.equal(find(none, 'comment__likes').hidden, true);
+  assert.equal(posts(env).length, 0);
+});
+
+test('v8n: a normal page keeps every control', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { likes: 3 })]);
+  assert.equal(page.form.hidden, false);
+  const [li] = page.items();
+  assert.equal(replyButton(li).hidden, false);
+  assert.equal(likeButton(li).hidden, false);
+  assert.equal(moreButton(li).hidden, false);
 });

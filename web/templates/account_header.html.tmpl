@@ -6,22 +6,24 @@
   </button>
 
   <div id="account-menu" role="menu" hidden>
-    {{/* Phase 9 plan 12 (D-04, UI-SPEC 7c): My profile is the first item, above Settings and Log out (03.4: "My profile (first item) is added by Phase 9"). /me goes on to the person's own profile page, or to Settings when no username is saved yet. */}}
+    {{/* Phase 9 plan 12 (D-04, UI-SPEC 7c): My profile is the first item, above Settings and Log out (03.4: "My profile (first item) is added by Phase 9"). /me goes on to the person's own profile page, or to Settings when no username is saved yet. Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no profile, so a view only page (.Chrome.ViewOnly) draws no My profile. */}}
+    {{if not .Chrome.ViewOnly}}
     <a role="menuitem" class="account-menu__item" href="/me">
       <span class="auth-icon auth-icon--user" aria-hidden="true"></span>
       My profile
     </a>
-    <a role="menuitem" class="account-menu__item" href="/settings">
-      <span class="auth-icon auth-icon--settings" aria-hidden="true"></span>
-      Settings
-    </a>
-    {{/* Quick 261124-m4l (owner 2026-11-24): one extra item, drawn by the server only when the page's Go code set .Chrome.MenuExtra. A listed moderator gets Moderator screen; the moderator screen itself gets Nearby, its way back to the map. Its words, address and icon come from Go constants (chrome.go, nav.go), so for everyone else the page holds no trace of the moderator screen. */}}
+    {{end}}
+    {{/* Quick 261124-m4l (owner 2026-11-24): one extra item, drawn by the server only when the page's Go code set .Chrome.MenuExtra. A listed moderator gets Moderator screen; the moderator screen itself gets Nearby, its way back to the map. Its words, address and icon come from Go constants (chrome.go, nav.go), so for everyone else the page holds no trace of the moderator screen. Amended 2026-11-24 (quick 261124-v8n): it is now the first item, so a moderator's menu reads Moderator screen (or Nearby), Settings, Log out. Only a moderator's page sets it, so every other menu is unchanged. */}}
     {{with .Chrome.MenuExtra}}
     <a role="menuitem" class="account-menu__item" href="{{.Href}}">
       <span class="auth-icon auth-icon--{{.Icon}}" aria-hidden="true"></span>
       {{.Label}}
     </a>
     {{end}}
+    <a role="menuitem" class="account-menu__item" href="/settings">
+      <span class="auth-icon auth-icon--settings" aria-hidden="true"></span>
+      Settings
+    </a>
     <form method="post" action="/auth/logout">
       <button type="submit" role="menuitem" class="account-menu__item">
         <span class="auth-icon auth-icon--log-out" aria-hidden="true"></span>

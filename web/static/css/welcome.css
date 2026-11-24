@@ -79,6 +79,22 @@
   width: 100%;
 }
 
+/* Quick 261124-v8n review: a moderator account's flow has three steps
+   (data-moderator on the flow root, from the server), so its bar has three
+   even stops and Step 3 of 3 fills the bar. The step rules name the attribute
+   too, so they outrank the four step stops above. */
+.welcome[data-moderator="true"] .welcome__progress-fill {
+  width: calc(100% / 3);
+}
+
+.welcome[data-moderator="true"][data-step="2"] .welcome__progress-fill {
+  width: calc(200% / 3);
+}
+
+.welcome[data-moderator="true"][data-step="3"] .welcome__progress-fill {
+  width: 100%;
+}
+
 /* The side panel is a laptop part. */
 .welcome__side {
   display: none;

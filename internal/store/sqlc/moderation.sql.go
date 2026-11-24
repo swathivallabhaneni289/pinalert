@@ -526,6 +526,70 @@ func (q *Queries) KeepReport(ctx context.Context, reportID int64) error {
 	return err
 }
 
+const latestModerationActionID = `-- name: LatestModerationActionID :one
+SELECT COALESCE(max(id), 0)::bigint AS id
+FROM moderation_actions
+WHERE report_id = $1
+`
+
+// Quick 261124-v8n: the id of the newest moderator decision on one report, 0
+// when it has none. Keep, Remove, Restore and Keep removed read it after their
+// row locks and compare it with the id the moderator's screen saw.
+func (q *Queries) LatestModerationActionID(ctx context.Context, reportID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, latestModerationActionID, reportID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const latestModerationActions = `-- name: LatestModerationActions :many
+SELECT DISTINCT ON (a.report_id)
+       a.report_id, a.id, a.action, acc.display_name
+FROM moderation_actions a
+JOIN accounts acc ON acc.id = a.moderator_account_id
+WHERE a.report_id = ANY($1::bigint[])
+ORDER BY a.report_id, a.id DESC
+`
+
+type LatestModerationActionsRow struct {
+	ReportID    int64
+	ID          int64
+	Action      string
+	DisplayName *string
+}
+
+// Quick 261124-v8n (owner 2026-11-24, more than one moderator): the newest
+// moderator decision on each of the given reports, one row per report that has
+// one: its audit row id, its action and the deciding moderator's name. The id
+// is what a moderator's screen last saw, sent back with the next decision so a
+// decision made meanwhile by another moderator is answered as already handled.
+// The name is shown to moderators only, as "by <name>"; it is NULL for a
+// moderator account that was deleted.
+func (q *Queries) LatestModerationActions(ctx context.Context, reportIds []int64) ([]LatestModerationActionsRow, error) {
+	rows, err := q.db.Query(ctx, latestModerationActions, reportIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestModerationActionsRow
+	for rows.Next() {
+		var i LatestModerationActionsRow
+		if err := rows.Scan(
+			&i.ReportID,
+			&i.ID,
+			&i.Action,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockModerationCheck = `-- name: LockModerationCheck :exec
 SELECT report_id FROM moderation_checks
 WHERE report_id = $1

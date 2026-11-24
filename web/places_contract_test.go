@@ -5,6 +5,7 @@ package web
 // never a copy, so they can only drift with the product.
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -25,24 +26,36 @@ import (
 // {{with .Chrome.MenuExtra}}, between Settings and Log out, and is drawn only
 // when the server set it (Moderator screen for a listed moderator, Nearby on
 // the moderator screen). So everyone else still sees exactly three.
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no
+// profile, so My profile sits inside {{if not .Chrome.ViewOnly}}, and the extra
+// item moved up to sit right before Settings, so a moderator's menu reads
+// Moderator screen (or Nearby), Settings, Log out. The extra item is set only
+// for a moderator account, so everyone else still sees My profile, Settings
+// and Log out, in that order, exactly as before.
 func TestPersonMenuItems(t *testing.T) {
 	header := p421ReadTemplate(t, "account_header.html.tmpl")
 	if got := strings.Count(header, `role="menuitem"`); got != 4 {
 		t.Errorf("the person menu has %d items, want exactly 4 (My profile, Settings, the server drawn extra item and Log out)", got)
 	}
 	extraStart := strings.Index(header, "{{with .Chrome.MenuExtra}}")
-	extraEnd := strings.Index(header, "{{end}}\n    <form")
+	extraEnd := strings.Index(header, "{{end}}\n    <a role=\"menuitem\" class=\"account-menu__item\" href=\"/settings\">")
 	if extraStart == -1 || extraEnd < extraStart {
-		t.Fatalf("the person menu has no {{with .Chrome.MenuExtra}} block right before Log out")
+		t.Fatalf("the person menu has no {{with .Chrome.MenuExtra}} block right before Settings")
 	}
 	if got := strings.Count(header[extraStart:extraEnd], `role="menuitem"`); got != 1 {
 		t.Errorf("the extra item block holds %d items, want exactly 1", got)
+	}
+	profileStart := strings.Index(header, "{{if not .Chrome.ViewOnly}}")
+	profileEnd := strings.Index(header, "{{end}}\n    {{/* Quick 261124-m4l")
+	if profileStart == -1 || profileEnd < profileStart || !strings.Contains(header[profileStart:profileEnd], `href="/me"`) {
+		t.Fatalf("My profile is not inside {{if not .Chrome.ViewOnly}} right before the extra item")
 	}
 	unconditional := header[:extraStart] + header[extraEnd:]
 	if got := strings.Count(unconditional, `role="menuitem"`); got != 3 {
 		t.Errorf("the person menu draws %d items for everyone, want exactly 3 (My profile, Settings and Log out)", got)
 	}
-	p421InOrder(t, "the person menu items", header, `href="/me"`, "My profile", `href="/settings"`, "Settings", "{{with .Chrome.MenuExtra}}", `action="/auth/logout"`, "Log out")
+	p421InOrder(t, "the person menu items", header, `href="/me"`, "My profile", "{{with .Chrome.MenuExtra}}", `href="/settings"`, "Settings", `action="/auth/logout"`, "Log out")
 	for _, want := range []string{`href="/me"`, "My profile", `auth-icon--user`, `href="/settings"`, "Settings", `action="/auth/logout"`, "Log out", `auth-icon--settings`, `auth-icon--log-out`} {
 		if !strings.Contains(header, want) {
 			t.Errorf("the person menu lacks %q", want)
@@ -233,11 +246,29 @@ func TestAlertsNeverSaysNoAlerts(t *testing.T) {
 // not waiting for a later phase, so the list stays empty and does not take them.
 var waitingSettingsLabels = []string{}
 
+// v8nViewOnlyBlock is one {{if .Chrome.ViewOnly}} block of a template (quick
+// 261124-v8n). None of them holds another action that ends with {{end}}.
+var v8nViewOnlyBlock = regexp.MustCompile(`(?s)\{\{if \.Chrome\.ViewOnly\}\}.*?\{\{end\}\}`)
+
+// v8nWithoutViewOnly is a template as an account that is not a moderator gets
+// it: every {{if .Chrome.ViewOnly}} block taken out.
+func v8nWithoutViewOnly(page string) string {
+	return v8nViewOnlyBlock.ReplaceAllString(page, "")
+}
+
 // TestSettingsShowsOnlyExistingRows pins D-25 and D-26: Settings holds the
 // About Pinalert rows and the phone Account row, and none of the labels that
 // wait for a later phase, in the page or in the person menu.
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no
+// profile page, so Settings draws it an About you section with a Name row and
+// the Name window, inside {{if .Chrome.ViewOnly}} blocks that the server opens
+// for a moderator account only. Those blocks are taken out of the page before
+// the checks below, so every account that is not a moderator is pinned as
+// before; the moderator's Settings is pinned on the rendered page in
+// internal/api/handlers/moderator_view_only_e2e_test.go.
 func TestSettingsShowsOnlyExistingRows(t *testing.T) {
-	page := p421ReadTemplate(t, "settings.html.tmpl")
+	page := v8nWithoutViewOnly(p421ReadTemplate(t, "settings.html.tmpl"))
 	// Amended 2026-10-22 (owner: "too much details under the heading for each
 	// section"): the lines under the section headings are gone, so only the
 	// headings and rows are pinned here.

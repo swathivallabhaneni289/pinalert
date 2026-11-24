@@ -285,6 +285,50 @@ person menu on the pages with the app bar. One rule decides both and the gate,
 `service.IsModerator`. Everyone who is not a listed moderator gets a 404 that
 is byte for byte the same as an unknown address, on every method.
 
+### Moderator accounts are view only (since 2026-11-24)
+
+Amended 2026-11-24 (owner, quick 261124-v8n: "this is going to strictly be an admin account to
+look at all the flags", "i think it should just ask for name"). A moderator account is an account
+that passes `service.IsModerator`: it has a password and its email is in `MODERATOR_EMAILS`.
+
+- **Sign up asks for a name only.** Its first time flow has three steps, Welcome, Disclaimer and
+  policy, and About you with the Name field only ("Step 3 of 3"). There is no Your location step, no
+  Username and no Home area, and no alerts or install pop-up. When it finishes, it lands on the
+  moderator screen. The one onboarding rule, `service.OnboardingDone`, asks a moderator account for
+  the current terms, a finished flow and a name; everyone else still needs all three fields. The
+  server decides from its own lookup, never from the request. The profile write refuses a username
+  or a home area from a moderator account with the view only answer below.
+- **It is view only.** One middleware on the signed in route group, `refuseViewOnlyWrites`,
+  answers every write of that group with 403, the field `account` and the sentence "Moderator
+  accounts can only view.", the same on every route, before any rate limit runs. That covers
+  posting a report, Mark resolved and its undo, confirm and dispute, Flag, Share, asking for review,
+  comments, replies, likes, comment flags and blocks, follow and every other people action, ratings,
+  the profile switch, the alert distance, push subscribe and mutes. Still open: every moderator
+  route, every read, consent, the name, first run done, marking the bell read, the device status and
+  unsubscribe, Log out, Log out of all devices and Delete account. Low data and the look are choices
+  kept in the browser. A route added later is refused by default until it is listed as open.
+- **The pages hide what it cannot use.** A page drawn for a moderator account marks its root element
+  `data-read-only`, and the Report button, Confirm and Dispute, Flag, Share, the comment box, Reply,
+  Like, the comment menu, Follow and Your rating are not shown. Reports and comments stay readable.
+  Its person menu reads Moderator screen, Settings, Log out (on the moderator screen: Nearby,
+  Settings, Log out), with no My profile, and its Settings shows the Name row, the Moderator screen
+  row, About Pinalert (with Low data view) and Account.
+- **More than one moderator.** Every listed email works the same way. Each list row and Find result
+  carries `last_action_id`, the newest decision on that item, and the screen sends it back as
+  `seen_action` with Keep, Remove, Restore, Keep removed and the comment Keep and Remove. Inside the
+  decision's transaction, after its row locks, a different newest decision means another moderator
+  got there first: the answer is 409, nothing changes and the author is not told twice. The screen
+  says "Already handled." and reads the lists again. A second Remove of a removed comment is a 409
+  too. Past decisions on the Review asks and Removed lists and in the Find result say who decided,
+  for example "Removed by Asha", from the deciding moderator account's name. The author's notices
+  and every page that is not the moderator screen never name a moderator.
+- **The list can change.** The list is read at startup. If an email is taken off it, that account is
+  a normal account from the next start: its next page sends it to `/welcome` for the username and
+  the home area (its name is kept), its writes are no longer refused, and `/moderate` is the plain
+  404 for it. If an existing normal account's email is added to the list, it becomes view only at
+  the next start, keeps its username and home area, and its person menu loses My profile; its own
+  reports, votes and comments stay as they are.
+
 The page loads its scripts in this order: `theme.js` in the head, then `app.js`, `trust.js`,
 `moderate.js` and `account-menu.js`, all deferred. Its stylesheets are `main.css`, `trust.css`,
 `auth.css`, `chrome.css` and `moderate.css`. It is not part of the Low data view.

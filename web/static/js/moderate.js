@@ -108,6 +108,14 @@
     'text_check': 'Text check'
   };
   var WHY_PREFIX = 'Why: ';
+  // The words of a past decision before the moderator's name (quick
+  // 261124-v8n), keyed by the action the server stores.
+  var DECIDED_WORDS = {
+    'keep': 'Kept by ',
+    'remove': 'Removed by ',
+    'restore': 'Restored by ',
+    'keep_removed': 'Kept removed by '
+  };
   var NOTE_PREFIX = 'Note: ';
   var RESTORE_LABEL = 'Restore';
   var KEEP_REMOVED_LABEL = 'Keep removed';
@@ -124,7 +132,11 @@
   var FIND_OFFLINE_MESSAGE = 'No signal. Try again when you have a signal.';
   var ACTION_FAILED_MESSAGE = "Couldn't save that. Try again.";
   var ACTION_OFFLINE_MESSAGE = 'No signal. Nothing changed. Try again.';
-  var ACTION_HANDLED_MESSAGE = 'This report was already handled. Refresh the lists.';
+  // Amended 2026-11-24 (owner, quick 261124-v8n, more than one moderator): a
+  // 404 or 409 on a decision means another moderator handled the item first.
+  // The row says so in two words and the lists are read again, so the stale row
+  // is replaced by what is true now.
+  var ACTION_HANDLED_MESSAGE = 'Already handled.';
   var REFRESHED_TOAST = 'Lists refreshed.';
   var HINT_TEXT = 'Nothing needs a decision here. Use Find a report to look up a post by id.';
   var KEEP_LABEL = 'Keep report';
@@ -155,7 +167,7 @@
   var COMMENT_KEEP_LABEL = 'Keep comment';
   var COMMENT_REMOVE_LABEL = 'Remove comment';
   var COMMENT_DOES = 'Keep comment clears the flags. The comment stays. Remove comment hides it from everyone.';
-  var COMMENT_HANDLED_MESSAGE = 'This comment was already handled. Refresh the lists.';
+  var COMMENT_HANDLED_MESSAGE = ACTION_HANDLED_MESSAGE;
   var REASON_JOINER = ' · ';
   // The Ratings section (Phase 9 plan 15, D-14, UI-SPEC P9-C30). Client copy
   // like every other sentence here; the server's words are never shown.
@@ -686,6 +698,18 @@
     return WHY_PREFIX + REASON_WORDS[slug];
   }
 
+  // decidedLine is "Removed by Asha" for the newest decision on a report when
+  // the server names the moderator, and empty otherwise (quick 261124-v8n). The
+  // name goes through setText only.
+  function decidedLine(report) {
+    var action = typeof report.decided_action === 'string' ? report.decided_action : '';
+    var name = typeof report.decided_by === 'string' ? report.decided_by.trim() : '';
+    if (name === '' || !Object.prototype.hasOwnProperty.call(DECIDED_WORDS, action)) {
+      return '';
+    }
+    return DECIDED_WORDS[action] + name;
+  }
+
   // buildAnswerParts adds the rows of the asks and removed lists: the Why line
   // when the reason is known, the author's note on an ask when they wrote one
   // (their own words, through setText only, naming nobody), then Restore, and
@@ -739,7 +763,10 @@
       restoreBtn: null,
       keepRemovedBtn: null,
       error: null,
-      busy: false
+      busy: false,
+      // Quick 261124-v8n: the newest decision id the server sent, sent back
+      // with the next decision; null from an older answer without it.
+      lastAction: typeof report.last_action_id === 'number' ? report.last_action_id : null
     };
     entries[key] = entry;
 
@@ -767,6 +794,16 @@
     buildWhy(listKey, report, entry.lists).forEach(function (block) {
       row.appendChild(block);
     });
+
+    // Quick 261124-v8n (owner 2026-11-24, more than one moderator): a past
+    // decision says who made it, on the Review asks and Removed lists and the
+    // Find a report result. Only this screen shows it.
+    var decided = decidedLine(report);
+    if (decided !== '' && (isFind || (list && list.answers))) {
+      var decidedEl = makeEl('p', 'mod-row__by');
+      Pinalert.setText(decidedEl, decided);
+      row.appendChild(decidedEl);
+    }
 
     if (list && list.answers) {
       buildAnswerParts(entry, report, list);
@@ -884,7 +921,7 @@
 
   function loadLists(manual) {
     if (refreshing) {
-      return;
+      return Promise.resolve();
     }
     refreshing = true;
     LISTS.forEach(function (list) {
@@ -895,7 +932,7 @@
     // right after the report queue, and the refresh line and toast speak for
     // both loads together.
     var queueOk = false;
-    apiRequest('GET', '/api/moderation/queue', REQUEST_TIMEOUT_MS).then(function (res) {
+    return apiRequest('GET', '/api/moderation/queue', REQUEST_TIMEOUT_MS).then(function (res) {
       if (res.ok && res.body) {
         applyQueue(res.body);
         queueOk = true;
@@ -1248,6 +1285,17 @@
   function actionDone(entry, action, body) {
     var report = body && body.report;
     var shownInFind = !!findState && String(findState.id) === String(entry.id);
+    // Quick v8n (owner, 2026-11-24): this decision is now the newest one on the
+    // report, so every row of it that stays (the Removed row after Keep removed
+    // on the asks row, say) sends the new id next, not a stale one.
+    if (report && typeof report.last_action_id === 'number') {
+      Object.keys(entries).forEach(function (key) {
+        var other = entries[key];
+        if (other && String(other.id) === String(entry.id)) {
+          other.lastAction = report.last_action_id;
+        }
+      });
+    }
     if (entry.slug === 'find') {
       dropReport(entry.id, entry.lists);
       if (report && isReportId(report.id)) {
@@ -1285,6 +1333,21 @@
     }
   }
 
+  // refreshAfterHandled is what a 404 or 409 on a decision does after the row
+  // says Already handled (quick 261124-v8n): the toast says it too, because the
+  // refresh may take the row away, and the lists are read again. When the
+  // refresh took away the control that had focus, focus goes to Refresh lists.
+  function refreshAfterHandled() {
+    Pinalert.showToast(ACTION_HANDLED_MESSAGE, null, TOAST_MS);
+    Promise.resolve(loadLists(false)).then(function () {
+      var active = document.activeElement;
+      var lost = !active || active === document.body || active.isConnected === false;
+      if (refreshBtn && lost) {
+        refreshBtn.focus();
+      }
+    });
+  }
+
   // sendAction posts Keep, Remove (with the picked reason), Restore or Keep
   // removed. It carries no client timer: a timeout after the server committed
   // would make "Nothing changed" false, and a lost answer is safe because a
@@ -1294,12 +1357,19 @@
       return;
     }
     setBusy(entry, true, action);
+    // Quick 261124-v8n: the decision id the row was drawn with goes back as
+    // seen_action, so a decision another moderator made since is answered 409.
     var payload = action === 'remove' ? { reason: reason } : undefined;
+    if (typeof entry.lastAction === 'number') {
+      payload = payload || {};
+      payload.seen_action = entry.lastAction;
+    }
     apiRequest('POST', '/api/moderation/reports/' + entry.id + ACTION_SUFFIX[action], 0, payload).then(function (res) {
       if (res.ok) {
         actionDone(entry, action, res.body);
       } else if (res.status === 404 || res.status === 409) {
         actionFailed(entry, action, ACTION_HANDLED_MESSAGE);
+        refreshAfterHandled();
       } else {
         actionFailed(entry, action, ACTION_FAILED_MESSAGE);
       }
@@ -1362,7 +1432,8 @@
     row.setAttribute('data-mod-comment-key', String(id));
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
-    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false };
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
+      lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
     var idLine = makeEl('p', 'mod-row__idline');
@@ -1523,11 +1594,14 @@
     }
     setCommentBusy(entry, true);
     // The caller passes only keep or remove, the two comment routes.
-    apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0).then(function (res) {
+    // Quick 261124-v8n: the decision id the row was drawn with, as for reports.
+    var payload = typeof entry.lastAction === 'number' ? { seen_action: entry.lastAction } : undefined;
+    apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload).then(function (res) {
       if (res.ok) {
         commentActionDone(entry, action);
       } else if (res.status === 404 || res.status === 409) {
         commentActionFailed(entry, COMMENT_HANDLED_MESSAGE);
+        refreshAfterHandled();
       } else {
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
       }

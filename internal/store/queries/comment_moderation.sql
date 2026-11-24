@@ -104,3 +104,20 @@ WHERE comment_id = sqlc.arg(comment_id)
 -- account id and the action, never the comment text.
 INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
 VALUES (sqlc.arg(comment_id), sqlc.arg(moderator_account_id), sqlc.arg(action));
+
+-- name: LatestCommentModerationActionIDs :many
+-- Quick 261124-v8n (owner 2026-11-24, more than one moderator): the id of the
+-- newest moderator decision on each of the given comments that has one, sent
+-- back with the next comment Keep or Remove so a decision made meanwhile by
+-- another moderator is answered as already handled.
+SELECT comment_id, max(id)::bigint AS id
+FROM comment_moderation_actions
+WHERE comment_id = ANY(sqlc.arg(comment_ids)::bigint[])
+GROUP BY comment_id;
+
+-- name: LatestCommentModerationActionID :one
+-- Quick 261124-v8n: the id of the newest moderator decision on one comment, 0
+-- when it has none, read after the comment's row lock.
+SELECT COALESCE(max(id), 0)::bigint AS id
+FROM comment_moderation_actions
+WHERE comment_id = sqlc.arg(comment_id);
