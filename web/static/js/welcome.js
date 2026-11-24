@@ -128,6 +128,18 @@
   var STEP4_SEARCH_URL = '/api/geocode/place?kind=area&q=';
   var FOCUS_SEARCH_KEY = 'pinalert.focusSearch';
   var LAND_ON = '/';
+  // Quick 261124-v8n (owner 2026-11-24): a moderator account's flow has three
+  // steps, Welcome, Disclaimer and policy, and About you with the Name only, and
+  // ends on the moderator screen. The server decides (data-moderator,
+  // data-about-step, data-land-on on the flow root, from the gate's own lookup).
+  // The landing address is a constant of the server; it is taken only when it
+  // is one slash and lower case letters, a path of this site, else LAND_ON. The
+  // moderator screen's address is not written in this file, which every
+  // account loads.
+  var LAND_ON_SHAPE = /^\/[a-z]*$/;
+  var MODERATOR = root.getAttribute('data-moderator') === 'true';
+  var landOnAttr = root.getAttribute('data-land-on') || '';
+  var landOn = LAND_ON_SHAPE.test(landOnAttr) ? landOnAttr : LAND_ON;
   var SAVE_TIMEOUT_MS = 10000;
   var SEARCH_TIMEOUT_MS = 10000;
   var LOCATION_TIMEOUT_MS = 8000;
@@ -153,6 +165,9 @@
   // Step 4: what Continue says when it is pressed while switched off, and the
   // server's own sentence for first-run-done with a field missing (the same words).
   var MESSAGE_ADD_ALL = 'Add your username, name and home area.';
+  // The same for a moderator account, whose About you has the Name only.
+  var MESSAGE_ADD_NAME = 'Add your name.';
+  var MESSAGE_MISSING = MODERATOR ? MESSAGE_ADD_NAME : MESSAGE_ADD_ALL;
   // The search wording is the same as Settings and the map search, so one
   // sentence means one thing across the app.
   var MESSAGE_SEARCHING = 'Searching…';
@@ -251,6 +266,13 @@
   var afterTermsStep = parseInt(root.getAttribute('data-after-terms-step'), 10);
   if (afterTermsStep !== 4) {
     afterTermsStep = 3;
+  }
+  // The About you step: the last step the page draws, 4, or 3 for a moderator
+  // account (quick 261124-v8n). A page without the attribute is the four step
+  // flow.
+  var ABOUT_STEP = parseInt(root.getAttribute('data-about-step'), 10);
+  if (ABOUT_STEP !== 3) {
+    ABOUT_STEP = 4;
   }
 
   var current = 0;
@@ -1059,6 +1081,10 @@
   // usernameGood says the Username is ready: it is the name the account already
   // has, or the shared check said it can be used.
   function usernameGood() {
+    if (MODERATOR) {
+      // A moderator account has no username (quick 261124-v8n).
+      return true;
+    }
     if (usernameInput === null) {
       return false;
     }
@@ -1078,6 +1104,13 @@
   // already stored and left as it was drawn. Typed text that was never picked is
   // not a home area.
   function homeGood() {
+    if (MODERATOR) {
+      // A moderator account has no home area (quick 261124-v8n).
+      return true;
+    }
+    if (homeInput === null) {
+      return false;
+    }
     return homePick !== null || (storedHome !== '' && homeInput.value.trim() === storedHome);
   }
 
@@ -1102,7 +1135,7 @@
     if (allGood()) {
       continueButton.removeAttribute('aria-disabled');
       swapClass(continueButton, 'btn--off', 'btn--primary');
-      if (!profileError.hidden && profileError.textContent === MESSAGE_ADD_ALL) {
+      if (!profileError.hidden && profileError.textContent === MESSAGE_MISSING) {
         hideLine(profileError);
       }
       return;
@@ -1125,7 +1158,7 @@
     } catch (err) {
       // The flow still ends; the search just is not focused.
     }
-    window.location.replace(LAND_ON);
+    window.location.replace(landOn);
   }
 
   // postDone is the only sender of first-run-done. On a 204 the page leaves (the
@@ -1141,9 +1174,9 @@
       if (answer.status === 409 && answer.body && answer.body.error && answer.body.error.field === 'profile') {
         // The server still misses the username, the name or the home area (the
         // pop-up is already closed): back to step 4 with the server's sentence.
-        goTo(4);
+        goTo(ABOUT_STEP);
         var missing = serverSentence(answer.body);
-        showLine(profileError, missing !== '' ? missing : MESSAGE_ADD_ALL);
+        showLine(profileError, missing !== '' ? missing : MESSAGE_MISSING);
         return;
       }
       if (answer.status === 409) {
@@ -1214,7 +1247,9 @@
   // Inside a Mac Dock app (notify.js isMacDockApp, plan 03.3-17) it is false too:
   // a second subscription on the same Mac would make every report notify twice.
   function canAsk() {
-    if (asked || !askDialog || typeof askDialog.showModal !== 'function' || pushKey === '') {
+    // A moderator account turns no alerts on (quick 261124-v8n), so the flow
+    // is recorded as done at once; the server sends it no push key either.
+    if (MODERATOR || asked || !askDialog || typeof askDialog.showModal !== 'function' || pushKey === '') {
       return false;
     }
     var notify = window.PinalertNotify;
@@ -1290,6 +1325,10 @@
   // setAskDisabled(true) freezes the whole pop-up while an answer is handled;
   // setAskDisabled(false) frees it, and Allow then follows the home area rule.
   function setAskDisabled(on) {
+    if (!askDialog || !askLater || !askAllow) {
+      // A page with no alerts pop-up (a moderator account's, quick 261124-v8n).
+      return;
+    }
     askLater.disabled = on;
     if (askInput) {
       askInput.disabled = on;
@@ -1413,7 +1452,8 @@
   // lets the box open, because this path is rare and the box is the only place the
   // steps are shown outside Settings (D-18). Any other throw answers false.
   function canInstallAsk() {
-    if (installShown || !installDialog || typeof installDialog.showModal !== 'function' || !installTitle || !installLater) {
+    // Nor the install pop-up, which is only about alerts (quick 261124-v8n).
+    if (MODERATOR || installShown || !installDialog || typeof installDialog.showModal !== 'function' || !installTitle || !installLater) {
       return false;
     }
     try {
@@ -1753,7 +1793,7 @@
       // line does not tell the person to add a username they have typed.
       var checkState = usernameCheck !== null ? usernameCheck.state() : '';
       if (nameGood() && homeGood() && (checkState === 'failed' || checkState === 'checking')) {
-        if (!profileError.hidden && profileError.textContent === MESSAGE_ADD_ALL) {
+        if (!profileError.hidden && profileError.textContent === MESSAGE_MISSING) {
           hideLine(profileError);
         }
         usernameInput.focus();
@@ -1763,7 +1803,7 @@
         return Promise.resolve();
       }
       focusFirstMissing();
-      showLine(profileError, MESSAGE_ADD_ALL);
+      showLine(profileError, MESSAGE_MISSING);
       return Promise.resolve();
     }
     setFinishing(true);
@@ -1888,8 +1928,10 @@
   el('welcome-disagree').addEventListener('click', disagree);
   el('welcome-reread').addEventListener('click', readAgain);
   agreeButton.addEventListener('click', function () { agree(); });
-  allowButton.addEventListener('click', allowLocation);
-  notNowButton.addEventListener('click', notNow);
+  if (allowButton && notNowButton) {
+    allowButton.addEventListener('click', allowLocation);
+    notNowButton.addEventListener('click', notNow);
+  }
   // The pressed button is remembered, so focus can go back to it if the flow
   // cannot be recorded (Safari never focuses a tapped button).
   continueButton.addEventListener('click', function () { askOpener = continueButton; finishStep4(); });
@@ -1904,7 +1946,9 @@
     });
   }
   nameInput.addEventListener('input', updateContinue);
-  homeInput.addEventListener('input', updateContinue);
+  if (homeInput !== null) {
+    homeInput.addEventListener('input', updateContinue);
+  }
   updateContinue();
   if (askDialog && askTitle && askAllow && askLater) {
     askAllow.addEventListener('click', onAskAllow);

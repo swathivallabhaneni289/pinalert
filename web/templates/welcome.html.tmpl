@@ -56,7 +56,7 @@
   /demo?from=welcome (the Demo's Exit returns to this flow); welcome.js does
   not handle them and no step is added.
 */}}
-  <div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-step-{{.StartStep}}-title" data-start-step="{{.StartStep}}" data-after-terms-step="{{.AfterTermsStep}}" data-step="{{.StartStep}}" data-account-id="{{.AccountID}}" data-push-key="{{.PushPublicKey}}">
+  <div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-step-{{.StartStep}}-title" data-start-step="{{.StartStep}}" data-after-terms-step="{{.AfterTermsStep}}" data-step="{{.StartStep}}" data-account-id="{{.AccountID}}" data-push-key="{{.PushPublicKey}}" data-about-step="{{.AboutStep}}" data-land-on="{{.LandOn}}"{{if .Moderator}} data-moderator="true"{{end}}>
     <div class="welcome__progress" aria-hidden="true"><div class="welcome__progress-fill"></div></div>
 
     <aside class="welcome__side">
@@ -71,7 +71,7 @@
     <div class="welcome__pane">
 
       <section class="welcome__step" id="welcome-step-1" aria-labelledby="welcome-step-1-title"{{if ne .StartStep 1}} hidden{{end}}>
-        <p class="welcome__label">Step 1 of 4</p>
+        <p class="welcome__label">Step 1 of {{.StepCount}}</p>
         <h1 class="welcome__title" id="welcome-step-1-title" tabindex="-1">Welcome to Pinalert</h1>
         <ul class="welcome__cards">
           <li class="welcome__card">
@@ -105,7 +105,7 @@
       <section class="welcome__step" id="welcome-step-2" aria-labelledby="welcome-step-2-title"{{if ne .StartStep 2}} hidden{{end}}>
         <div class="welcome__head">
           <button type="button" class="welcome__back" id="welcome-back-2"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span class="welcome__back-label">Back</span></button>
-          <p class="welcome__label">Step 2 of 4</p>
+          <p class="welcome__label">Step 2 of {{.StepCount}}</p>
         </div>
         <h1 class="welcome__title" id="welcome-step-2-title" tabindex="-1">Disclaimer and policy</h1>
         <p class="welcome__lead">Please read this to the end before you use Pinalert.</p>
@@ -131,6 +131,8 @@
         <p class="inline-error" id="welcome-error-2" role="alert" hidden></p>
       </section>
 
+      {{/* Quick 261124-v8n (owner 2026-11-24, "i think it should just ask for name"): a moderator account has no Your location step; its About you is step 3 and holds the Name only. The server decides from the gate's own lookup (.Moderator), never from the request. */}}
+      {{if not .Moderator}}
       <section class="welcome__step" id="welcome-step-3" aria-labelledby="welcome-step-3-title"{{if ne .StartStep 3}} hidden{{end}}>
         <div class="welcome__head">
           <button type="button" class="welcome__back" id="welcome-back-3"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span class="welcome__back-label">Back</span></button>
@@ -165,13 +167,16 @@
           <button type="button" class="btn" id="welcome-not-now">Not now</button>
         </div>
       </section>
+      {{end}}
 
-      <section class="welcome__step" id="welcome-step-4" aria-labelledby="welcome-step-4-title"{{if ne .StartStep 4}} hidden{{end}}>
+      {{/* Quick 261124-v8n: About you is the last step, 4, or 3 for a moderator account, which sees the Name only, with no lead line and no Username or Home area field. Continue and its error line keep their ids for both. */}}
+      <section class="welcome__step" id="welcome-step-{{.AboutStep}}" aria-labelledby="welcome-step-{{.AboutStep}}-title"{{if ne .StartStep .AboutStep}} hidden{{end}}>
         <div class="welcome__head">
-          <button type="button" class="welcome__back" id="welcome-back-4"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span class="welcome__back-label">Back</span></button>
-          <p class="welcome__label">Step 4 of 4</p>
+          <button type="button" class="welcome__back" id="welcome-back-{{.AboutStep}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span class="welcome__back-label">Back</span></button>
+          <p class="welcome__label">Step {{.AboutStep}} of {{.StepCount}}</p>
         </div>
-        <h1 class="welcome__title" id="welcome-step-4-title" tabindex="-1">About you</h1>
+        <h1 class="welcome__title" id="welcome-step-{{.AboutStep}}-title" tabindex="-1">About you</h1>
+        {{if not .Moderator}}
         <p class="welcome__lead">{{if .FillingIn}}Pinalert now asks everyone for a username, a name and a home area. Fill in what is missing.{{else}}All three are needed to finish signing up.{{end}}</p>
         <div class="welcome__field">
           <label class="app-window__label" for="welcome-username-input">Username</label>
@@ -182,11 +187,13 @@
           <p class="username-status" id="welcome-username-status" role="status" aria-live="polite"></p>
           <p class="app-window__help" id="welcome-username-help">Shown on your comments, to everyone.</p>
         </div>
+        {{end}}
         <div class="welcome__field">
           <label class="app-window__label" for="welcome-name-input">Name</label>
-          <input class="app-window__field" type="text" id="welcome-name-input" name="display_name" maxlength="60" autocomplete="name" enterkeyhint="next" value="{{.DisplayName}}" aria-describedby="welcome-name-help">
-          <p class="app-window__help" id="welcome-name-help">Shown only if your profile is public.</p>
+          <input class="app-window__field" type="text" id="welcome-name-input" name="display_name" maxlength="60" autocomplete="name" enterkeyhint="{{if .Moderator}}done{{else}}next{{end}}" value="{{.DisplayName}}" aria-describedby="welcome-name-help">
+          {{if .Moderator}}<p class="app-window__help" id="welcome-name-help">Shown only to other moderators.</p>{{else}}<p class="app-window__help" id="welcome-name-help">Shown only if your profile is public.</p>{{end}}
         </div>
+        {{if not .Moderator}}
         <div class="welcome__field">
           <form id="welcome-home-form" novalidate>
             <label class="app-window__label" for="welcome-home-input">Home area</label>
@@ -196,6 +203,7 @@
           <p class="app-window__status" id="welcome-home-status" role="status" aria-live="polite" hidden></p>
           <ul class="app-window__results" id="welcome-home-results" role="listbox" aria-label="Places found" hidden></ul>
         </div>
+        {{end}}
         <p class="inline-error" id="welcome-error-4" role="alert" hidden></p>
         <div class="welcome__actions">
           <button type="button" class="btn btn--off" id="welcome-continue-4" aria-disabled="true">Continue</button>

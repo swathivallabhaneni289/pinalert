@@ -28,6 +28,38 @@ const welcomeRedirectTarget = "/"
 // 13's fifth step). A later step adds a name here and a section to the template.
 var welcomeSteps = []string{"Welcome", "Disclaimer and policy", "Your location", "About you"}
 
+// moderatorWelcomeSteps are the steps of the first-time flow of a moderator
+// account (owner 2026-11-24, quick 261124-v8n): no Your location, and About you
+// asks for the Name only, so the count reads "of 3". The server picks this list
+// from account.Account.ListedModerator, never from the request.
+var moderatorWelcomeSteps = []string{"Welcome", "Disclaimer and policy", "About you"}
+
+// welcomeAboutStep is the number of the About you step: the last step.
+func welcomeAboutStep(acc account.Account) int {
+	if acc.ListedModerator {
+		return len(moderatorWelcomeSteps)
+	}
+	return len(welcomeSteps)
+}
+
+// welcomeStepsFor is the step list for the kind of account.
+func welcomeStepsFor(acc account.Account) []string {
+	if acc.ListedModerator {
+		return moderatorWelcomeSteps
+	}
+	return welcomeSteps
+}
+
+// welcomeLandOn is where the flow goes once it is recorded as done: the
+// moderator screen for a moderator account, "/" for everyone else. Both are
+// constants of this package, so no part of a request can build the target.
+func welcomeLandOn(acc account.Account) string {
+	if acc.ListedModerator {
+		return ModeratePath
+	}
+	return welcomeRedirectTarget
+}
+
 // welcomeStepView is one entry of the laptop step list.
 type welcomeStepView struct {
 	Number int
@@ -73,6 +105,17 @@ type welcomeViewModel struct {
 	// 261027-t5w). It is public by design and empty when push is off, which
 	// welcome.js reads as no pop-up.
 	PushPublicKey string
+	// Moderator is true for a moderator account (quick 261124-v8n): the page
+	// draws three steps, with no Your location step and a Name only About you,
+	// and no alerts or install pop-up, because a moderator account turns no
+	// alerts on. AboutStep is the number of the About you step (4, or 3 for a
+	// moderator), StepCount the number of steps, and LandOn where the flow goes
+	// once it is done ("/", or the moderator screen). All three are rendered as
+	// data attributes for welcome.js.
+	Moderator bool
+	AboutStep int
+	StepCount int
+	LandOn    string
 }
 
 // welcomeStartStep is the step a person lands on: the first missing step among
@@ -87,11 +130,17 @@ type welcomeViewModel struct {
 //   - older terms and the flow finished before: 2. The person agrees to the
 //     new text and then goes straight on to step 4 (AfterTermsStep).
 //   - anything else (older or no terms and the flow not finished): 1.
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no
+// Your location step, so both cases with the current terms start on its About
+// you, step 3; the other two cases are unchanged.
 func welcomeStartStep(acc account.Account) int {
 	current := acc.TermsVersion == service.CurrentTermsVersion
 	switch {
 	case current && acc.FirstRunDone:
-		return 4
+		return welcomeAboutStep(acc)
+	case current && acc.ListedModerator:
+		return welcomeAboutStep(acc)
 	case current:
 		return 3
 	case acc.FirstRunDone:
@@ -100,24 +149,36 @@ func welcomeStartStep(acc account.Account) int {
 	return 1
 }
 
-// welcomeAfterTermsStep is the step after Agree: 4 for an account that finished
-// the flow before, else 3.
+// welcomeAfterTermsStep is the step after Agree: About you (4) for an account
+// that finished the flow before, else 3. For a moderator account it is always
+// its About you, step 3 (quick 261124-v8n).
 func welcomeAfterTermsStep(acc account.Account) int {
-	if acc.FirstRunDone {
-		return 4
+	if acc.FirstRunDone || acc.ListedModerator {
+		return welcomeAboutStep(acc)
 	}
 	return 3
 }
 
 // welcomeOnboardingState reads the account the gate resolved into the one
-// predicate's input. It is the same mapping api.onboarded uses.
+// predicate's input. It is OnboardingStateOf, the same mapping api.onboarded
+// uses.
 func welcomeOnboardingState(acc account.Account) service.OnboardingState {
+	return OnboardingStateOf(acc)
+}
+
+// OnboardingStateOf is the one mapping from the account the gate resolved to
+// the input of service.OnboardingDone (quick 261124-v8n). api.onboarded, the
+// /welcome page and api.moderatorSignInHome all call it, so the moderator field
+// can never be read in one place and dropped in another, which would send a
+// moderator with only a name back and forth between / and /welcome.
+func OnboardingStateOf(acc account.Account) service.OnboardingState {
 	return service.OnboardingState{
 		TermsVersion: acc.TermsVersion,
 		FirstRunDone: acc.FirstRunDone,
 		HasUsername:  acc.HasUsername,
 		HasName:      acc.HasName,
 		HasHomeArea:  acc.HasHomeArea,
+		Moderator:    acc.ListedModerator,
 	}
 }
 
@@ -146,9 +207,12 @@ func WelcomePage(tmpl *template.Template, accounts *service.AccountService, cfg 
 		// first-run-done read the same function, so an account that is not done
 		// here is never let through there, and the two pages cannot send an
 		// account back and forth.
+		// Quick 261124-v8n: a finished moderator account goes on to the
+		// moderator screen, which sits outside requireOnboarded, so this cannot
+		// loop either.
 		if service.OnboardingDone(welcomeOnboardingState(acc)) {
 			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, welcomeRedirectTarget, http.StatusSeeOther)
+			http.Redirect(w, r, welcomeLandOn(acc), http.StatusSeeOther)
 			return
 		}
 
@@ -171,8 +235,18 @@ func WelcomePage(tmpl *template.Template, accounts *service.AccountService, cfg 
 			FillingIn:      acc.FirstRunDone,
 
 			PushPublicKey: cfg.PushPublicKey,
+
+			Moderator: acc.ListedModerator,
+			AboutStep: welcomeAboutStep(acc),
+			StepCount: len(welcomeStepsFor(acc)),
+			LandOn:    welcomeLandOn(acc),
 		}
-		for i, name := range welcomeSteps {
+		if acc.ListedModerator {
+			// No alerts pop-up and no install pop-up: a moderator account turns
+			// no alerts on (its push and alert writes are refused).
+			vm.PushPublicKey = ""
+		}
+		for i, name := range welcomeStepsFor(acc) {
 			vm.Steps = append(vm.Steps, welcomeStepView{Number: i + 1, Name: name})
 		}
 		if profile.DisplayName != nil {

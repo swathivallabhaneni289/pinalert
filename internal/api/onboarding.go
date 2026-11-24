@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"pinalert/internal/account"
+	"pinalert/internal/api/handlers"
 	"pinalert/internal/service"
 )
 
@@ -23,14 +24,13 @@ const WelcomePath = "/welcome"
 // OnboardingDone, the one predicate that the /welcome page and first-run-done
 // also use, so the three can never disagree and a legacy account cannot loop
 // between / and /welcome (research Pitfall 3).
+//
+// Amended 2026-11-24 (owner, quick 261124-v8n): the account is read into the
+// predicate by handlers.OnboardingStateOf, the one mapping the /welcome page
+// uses too, so a moderator account (which needs a name only) is judged the
+// same way on both sides and never loops.
 func onboarded(a account.Account) bool {
-	return service.OnboardingDone(service.OnboardingState{
-		TermsVersion: a.TermsVersion,
-		FirstRunDone: a.FirstRunDone,
-		HasUsername:  a.HasUsername,
-		HasName:      a.HasName,
-		HasHomeArea:  a.HasHomeArea,
-	})
+	return service.OnboardingDone(handlers.OnboardingStateOf(a))
 }
 
 // noAccountOnce makes the wiring-mistake log line appear once, not per request.

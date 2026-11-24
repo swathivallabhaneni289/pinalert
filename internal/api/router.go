@@ -510,6 +510,10 @@ var _ handlers.LoginState = (*service.CredentialService)(nil)
 // @description  reports both require a signed in session, an account signed in with an email
 // @description  and a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,
 // @description  unaffiliated project and is not a substitute for contacting emergency services.
+// @description  A moderator account (an address the server lists as a moderator) is view only: every
+// @description  write below other than consent, the name, first-run-done, marking updates read,
+// @description  the device status and unsubscribe, log out and account deletion is refused for it
+// @description  with 403, the field account and the sentence Moderator accounts can only view.
 // @description  This document is Swagger 2.0: swag (the generator behind this spec) does not
 // @description  emit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account
 // @description  for that; OPS-01's "OpenAPI/Swagger spec" requirement is satisfied by either
@@ -960,6 +964,10 @@ func NewRouter(deps Deps) *chi.Mux {
 		r.Use(requireVerifiedAccount(deps.Sessions, deps.ModeratorEmails))
 		// Off unless Deps.OnboardingGate is set; /api/ and /welcome always pass.
 		r.Use(requireOnboarded(deps.OnboardingGate))
+		// Quick 261124-v8n (owner 2026-11-24): a moderator account is view only.
+		// Every write of this group but the few in viewOnlyOpenWrites is refused
+		// here, in one place, before any per route rate limit runs.
+		r.Use(refuseViewOnlyWrites)
 		r.Get("/", handlers.Page(deps.Template, page))
 		// D-13, D-14: the Low data view, its own bookmarkable page behind the
 		// gate. It takes the same page copy so the bar numbers and the vote

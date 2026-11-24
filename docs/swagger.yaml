@@ -2086,6 +2086,10 @@ info:
     reports both require a signed in session, an account signed in with an email
     and a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,
     unaffiliated project and is not a substitute for contacting emergency services.
+    A moderator account (an address the server lists as a moderator) is view only: every
+    write below other than consent, the name, first-run-done, marking updates read,
+    the device status and unsubscribe, log out and account deletion is refused for it
+    with 403, the field account and the sentence Moderator accounts can only view.
     This document is Swagger 2.0: swag (the generator behind this spec) does not
     emit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account
     for that; OPS-01's "OpenAPI/Swagger spec" requirement is satisfied by either
@@ -3026,7 +3030,8 @@ paths:
         terms to be agreed first: without that it answers 409 with the field terms. It also
         needs the username, the name and the home area to be saved (step 4 of the flow is
         required): without them it answers 409 with the field profile. Send no body or an
-        empty object. A repeat call keeps the first time.
+        empty object. A repeat call keeps the first time. A moderator account needs its name
+        only, and without it the 409 carries the sentence Add your name.
         Requires a session verified by email; an unverified caller receives 401.
       produces:
       - application/json
@@ -3198,6 +3203,9 @@ paths:
         soon. 422 with the field username: the text screening refused the name; this is the only
         422. 429 with the field username and a Retry-After header: the account spent its save
         allowance (5, then one every 10 seconds).
+        A moderator account has a name only: a body from one that names username or
+        home_area, even null, is refused whole with 403, the field account and the sentence
+        Moderator accounts can only view.
         Requires a session verified by email; an unverified caller receives 401.
       parameters:
       - description: The rows to change
@@ -3219,6 +3227,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "422":
