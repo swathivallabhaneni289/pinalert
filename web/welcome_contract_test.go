@@ -691,13 +691,18 @@ func TestWelcomeAlertsAsk(t *testing.T) {
 	}
 
 	// The progress bar has four even stops and none of the step 5 rules are left.
+	// A moderator account's three step flow (quick 261124-v8n review) has three
+	// even stops, so Step 3 of 3 fills the bar.
 	css := stripCSSComments(p421ReadStatic(t, "css/welcome.css"))
 	rules := parseCSSRules(css)
 	for sel, want := range map[string]string{
-		`.welcome__progress-fill`:                         "25%",
-		`.welcome[data-step="2"] .welcome__progress-fill`: "50%",
-		`.welcome[data-step="3"] .welcome__progress-fill`: "75%",
-		`.welcome[data-step="4"] .welcome__progress-fill`: "100%",
+		`.welcome__progress-fill`:                                                "25%",
+		`.welcome[data-step="2"] .welcome__progress-fill`:                        "50%",
+		`.welcome[data-step="3"] .welcome__progress-fill`:                        "75%",
+		`.welcome[data-step="4"] .welcome__progress-fill`:                        "100%",
+		`.welcome[data-moderator="true"] .welcome__progress-fill`:                "calc(100% / 3)",
+		`.welcome[data-moderator="true"][data-step="2"] .welcome__progress-fill`: "calc(200% / 3)",
+		`.welcome[data-moderator="true"][data-step="3"] .welcome__progress-fill`: "100%",
 	} {
 		r, ok := ruleBySelector(rules, sel)
 		if !ok {
