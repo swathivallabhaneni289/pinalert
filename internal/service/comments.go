@@ -38,6 +38,17 @@ package service
 // first and then run the same report check on the comment's own report. Delete
 // skips the report check on purpose: you can delete your own words at any time
 // (D-14).
+//
+// Amended 2026-11-24 (owner, quick 261124-f3c: "yes for the comments"): List
+// and ListReplies alone, the reads, keep a finished report that ended more than
+// HistoryWindow ago readable, read only, while it still opens on its
+// reporter's profile for this viewer. That is decided by the profile reports
+// rule itself (ProfileOpener, ProfileReportGate in profilereports.go), never by
+// a copy of it, so the profile window and its comments cannot drift apart.
+// HistoryWindow itself is unchanged, Post, Like, Unlike and Flag keep the 7 day
+// rule and answer ErrReportNotFound there, and a withheld report stays not
+// found. BlockableAuthor keeps it too, so such a read answers ReadOnly and the
+// page offers neither Flag nor Block on it (review fix).
 
 import (
 	"context"
@@ -127,12 +138,20 @@ var _ CommentVisibleNotifier = (*CommentService)(nil)
 
 var _ CommentQuerier = (*sqlcgen.Queries)(nil)
 
+// ProfileOpener answers whether a report opens on its reporter's profile for a
+// viewer at now, by the profile reports rule (quick 261124-f3c).
+// *ProfileReportGate satisfies it.
+type ProfileOpener interface {
+	OpensOnProfile(ctx context.Context, reportID, reporterAccountID, viewerAccountID int64, now time.Time) (bool, error)
+}
+
 // CommentService applies the comment rules.
 type CommentService struct {
 	q        CommentQuerier
 	screener TextScreener
 	now      func() time.Time
 	notifier ReportChangeNotifier
+	profiles ProfileOpener
 }
 
 // CommentOption configures a CommentService.
@@ -159,6 +178,21 @@ func WithCommentClock(fn func() time.Time) CommentOption {
 // Unlike and Flag never reach it (D-16).
 func WithCommentChangeNotifier(n ReportChangeNotifier) CommentOption {
 	return func(cs *CommentService) { cs.notifier = n }
+}
+
+// WithCommentProfileOpener sets the profile rule List and ListReplies use for a
+// finished report that ended more than HistoryWindow ago (quick 261124-f3c).
+// Without one, such a report is ErrReportNotFound, as before.
+func WithCommentProfileOpener(p ProfileOpener) CommentOption {
+	return func(cs *CommentService) { cs.profiles = p }
+}
+
+// SetProfileOpener is WithCommentProfileOpener for the router, which builds
+// the comment service before the people service the opener needs (the people
+// service takes the comment service). It is called once while the routes are
+// built, before any request is served.
+func (s *CommentService) SetProfileOpener(p ProfileOpener) {
+	s.profiles = p
 }
 
 // NewCommentService stores the querier. It never dereferences it.
@@ -212,11 +246,16 @@ type CommentView struct {
 
 // CommentList is one page of a report's comments. Count is the real number of
 // comments everyone can see, not the page length. NextAfter is the id of the
-// last top level comment returned, for the next page.
+// last top level comment returned, for the next page. ReadOnly is true for a
+// finished report served past HistoryWindow only because its reporter's
+// profile still lists it (review fix, quick 261124-f3c): Flag and
+// BlockableAuthor keep the 7 day report check and refuse it, so the page
+// offers neither.
 type CommentList struct {
 	Comments   []CommentView
 	Count      int
 	Open, More bool
+	ReadOnly   bool
 	NextAfter  int64
 }
 
@@ -233,6 +272,9 @@ type commentReport struct {
 	// hidden is true for a finished Rescue report, whose comments are not shown
 	// at all because 03.1 D-23 removes its text.
 	hidden bool
+	// readOnly is true when a read is served past HistoryWindow by the profile
+	// opener (quick 261124-f3c). A write never gets this far.
+	readOnly bool
 }
 
 // reportFor runs the report check shared by Post, List, Like, Unlike and Flag:
@@ -241,6 +283,21 @@ type commentReport struct {
 // answers of Focus, which the timeline and Share follow (D-14, review W5). Every
 // failure is ErrReportNotFound.
 func (s *CommentService) reportFor(ctx context.Context, reportID int64, now time.Time) (commentReport, error) {
+	return s.reportCheck(ctx, reportID, 0, now, false)
+}
+
+// reportForReading is reportFor for List and ListReplies (quick 261124-f3c):
+// a finished report that ended more than HistoryWindow ago is still served,
+// closed, while it opens on its reporter's profile for this viewer.
+func (s *CommentService) reportForReading(ctx context.Context, reportID, viewerAccountID int64, now time.Time) (commentReport, error) {
+	return s.reportCheck(ctx, reportID, viewerAccountID, now, true)
+}
+
+// reportCheck is the one body of reportFor and reportForReading. A withheld
+// report is refused first, in both. Past the HistoryWindow a write is refused
+// at once, as before; a read asks the profile opener, and a report it opens is
+// answered closed, never open.
+func (s *CommentService) reportCheck(ctx context.Context, reportID, viewerAccountID int64, now time.Time, reading bool) (commentReport, error) {
 	rc, err := s.q.ReportVoteContext(ctx, reportID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -257,7 +314,8 @@ func (s *CommentService) reportFor(ctx context.Context, reportID int64, now time
 		return commentReport{}, ErrReportNotFound
 	}
 	windowStart := now.Add(-HistoryWindow)
-	if !rc.ExpiresAt.After(windowStart) {
+	pastWindow := !rc.ExpiresAt.After(windowStart)
+	if pastWindow && !reading {
 		return commentReport{}, ErrReportNotFound
 	}
 
@@ -274,12 +332,29 @@ func (s *CommentService) reportFor(ctx context.Context, reportID int64, now time
 	case FeedViewResolved:
 		closure := ClosureOf(rows, reportID, rc.ReporterAccountID)
 		if !closure.At.After(windowStart) {
-			return commentReport{}, ErrReportNotFound
+			pastWindow = true
 		}
 	}
 
 	finished := view == FeedViewResolved || view == FeedViewPast
 	_, blurred := CoarsenFinishedRescue(Report{Category: Category(rc.Category)}, finished, nil)
+
+	if pastWindow {
+		// Quick 261124-f3c: past the 7 days only a read goes on, and only for a
+		// finished report its reporter's profile still opens for this viewer.
+		if !reading || !finished || s.profiles == nil || rc.ReporterAccountID == nil {
+			return commentReport{}, ErrReportNotFound
+		}
+		opens, err := s.profiles.OpensOnProfile(ctx, reportID, *rc.ReporterAccountID, viewerAccountID, now)
+		if err != nil {
+			return commentReport{}, fmt.Errorf("service: comments: reading the profile of report %d: %w", reportID, err)
+		}
+		if !opens {
+			return commentReport{}, ErrReportNotFound
+		}
+		return commentReport{open: false, hidden: blurred, readOnly: true}, nil
+	}
+
 	return commentReport{
 		open:   CommentsOpen(vis, rc.ExpiresAt, now),
 		hidden: blurred,
@@ -478,12 +553,14 @@ func commentTargetGone(t sqlcgen.CommentTargetRow) bool {
 
 // List returns one page of the comments of a report for a viewer: top level
 // comments oldest first, each with its replies. The report check is the same as
-// Post's, so a withheld or too old report is ErrReportNotFound. A finished
-// Rescue report lists nothing (03.1 D-23). What each viewer may see of each
+// Post's, so a withheld or too old report is ErrReportNotFound, except that a
+// finished report its reporter's profile still opens for this viewer is listed
+// closed for as long as the profile lists it (reportForReading, quick
+// 261124-f3c). A finished Rescue report lists nothing (03.1 D-23). What each viewer may see of each
 // comment is decided once by CommentsForReport; this method only shapes it.
 func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, after int64) (CommentList, error) {
 	now := s.now().UTC()
-	rep, err := s.reportFor(ctx, reportID, now)
+	rep, err := s.reportForReading(ctx, reportID, viewerAccountID, now)
 	if err != nil {
 		return CommentList{}, err
 	}
@@ -503,7 +580,7 @@ func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, af
 	}
 
 	roots := commentThreadsFromRows(rows, viewerAccountID)
-	out := CommentList{Open: rep.open, Comments: roots}
+	out := CommentList{Open: rep.open, ReadOnly: rep.readOnly, Comments: roots}
 	if len(roots) > CommentPageSize {
 		out.Comments = roots[:CommentPageSize]
 		out.More = true
@@ -530,7 +607,7 @@ func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, af
 // visibility rule are List's own.
 func (s *CommentService) ListReplies(ctx context.Context, reportID, viewerAccountID, rootID, after int64) (CommentList, error) {
 	now := s.now().UTC()
-	rep, err := s.reportFor(ctx, reportID, now)
+	rep, err := s.reportForReading(ctx, reportID, viewerAccountID, now)
 	if err != nil {
 		return CommentList{}, err
 	}
@@ -539,7 +616,7 @@ func (s *CommentService) ListReplies(ctx context.Context, reportID, viewerAccoun
 	if rep.hidden {
 		return CommentList{Comments: []CommentView{}}, nil
 	}
-	out := CommentList{Open: rep.open, Comments: []CommentView{}}
+	out := CommentList{Open: rep.open, ReadOnly: rep.readOnly, Comments: []CommentView{}}
 	if rootID <= 0 {
 		return out, nil
 	}

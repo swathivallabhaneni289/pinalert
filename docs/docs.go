@@ -4372,6 +4372,10 @@ const docTemplate = `{
                 "next_after": {
                     "type": "integer",
                     "example": 0
+                },
+                "read_only": {
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },

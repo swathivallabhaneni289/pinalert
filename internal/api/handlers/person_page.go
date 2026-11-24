@@ -287,8 +287,7 @@ func PersonPage(tmpl *template.Template, people *service.PeopleService, reports 
 				if reports == nil {
 					vm.ReportsFailed = true
 				} else {
-					list, err := reports.ProfileReports(r.Context(), service.ProfileQuery{
-						AccountID:       profile.AccountID(),
+					list, err := reports.ReportsOnProfile(r.Context(), profile, service.ProfileQuery{
 						ViewerAccountID: acc.ID,
 					})
 					if err != nil {

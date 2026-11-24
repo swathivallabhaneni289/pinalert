@@ -1332,6 +1332,17 @@ button.person-report__body:focus-visible {
     border: 1px solid CanvasText;
   }
 
+  /* Quick 261124-f3c (Phase 9 check 4.2): the Being checked flag of a profile
+     row is a mask, so it takes a system colour like the bell and More. */
+  .person-report__check-glyph {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  button .person-report__check-glyph {
+    background-color: ButtonText;
+  }
+
   /* Quick 261113-k9t (owner decision 2026-11-13, the centred profile): the thin
      lines between the cells of the counts row and the edge of the empty and
      error state box stay visible in a forced colours theme. */

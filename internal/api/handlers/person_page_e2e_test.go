@@ -723,6 +723,13 @@ func TestPersonPageCentred(t *testing.T) {
 // answers 404, which the window (person-reports.js, gone_as_closed) shows as
 // "Comments are closed" instead of an empty column. A row that ended 4 days ago
 // reads its comments, closed.
+//
+// Amended 2026-11-24 (owner, quick 261124-f3c: "yes for the comments"): the
+// comments read now serves a finished report for as long as its reporter's
+// profile lists it for the viewer, so the row that ended 13 days ago reads its
+// comments too, closed (200 with comments_open false), like the 4 day one.
+// gone_as_closed stays in the window for a report that leaves the profile
+// while the window is open.
 func TestPersonPageFinishedRowOlderThanTheCommentsRead(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, _ := p907Person(t, srv, mailer, pool, "p5w-viewer@example.com", "p5w_viewer", false)
@@ -750,18 +757,19 @@ func TestPersonPageFinishedRowOlderThanTheCommentsRead(t *testing.T) {
 		}
 	}
 
-	status, raw, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(oldID, 10)+"/comments", "")
-	if status != http.StatusNotFound {
-		t.Errorf("comments of a report that ended 13 days ago: status = %d, want 404 (the window shows the closed line): %s", status, raw)
-	}
-	status, raw, _ = p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(recentID, 10)+"/comments", "")
-	if status != http.StatusOK {
-		t.Fatalf("comments of a report that ended 4 days ago: status = %d, want 200: %s", status, raw)
-	}
-	var list struct {
-		CommentsOpen *bool `json:"comments_open"`
-	}
-	if err := json.Unmarshal([]byte(raw), &list); err != nil || list.CommentsOpen == nil || *list.CommentsOpen {
-		t.Errorf("comments of a report that ended 4 days ago: comments_open = %v (err %v), want false", list.CommentsOpen, err)
+	for _, c := range []struct {
+		id    int64
+		label string
+	}{{oldID, "13 days ago"}, {recentID, "4 days ago"}} {
+		status, raw, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/api/reports/"+strconv.FormatInt(c.id, 10)+"/comments", "")
+		if status != http.StatusOK {
+			t.Fatalf("comments of a report that ended %s: status = %d, want 200: %s", c.label, status, raw)
+		}
+		var list struct {
+			CommentsOpen *bool `json:"comments_open"`
+		}
+		if err := json.Unmarshal([]byte(raw), &list); err != nil || list.CommentsOpen == nil || *list.CommentsOpen {
+			t.Errorf("comments of a report that ended %s: comments_open = %v (err %v), want false", c.label, list.CommentsOpen, err)
+		}
 	}
 }

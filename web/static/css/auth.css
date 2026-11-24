@@ -501,6 +501,28 @@
   mask-image: url("/static/icons/moon.svg");
 }
 
+/* Quick 261124-f3c (Phase 9 check 4.2, forced colours): an auth icon is a
+   coloured box behind a mask, and a forced colours theme replaces a background
+   colour with Canvas, so the person button, every person menu item (the
+   shield and the map pin included), the light and dark switch and the sign in
+   icons painted Canvas on Canvas and vanished. They opt out of the adjustment
+   and take a system colour, the pattern of .app-icon (app-bar.css): the text
+   colour, the link colour on a link and the button colour on a button. */
+@media (forced-colors: active) {
+  .auth-icon {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  a .auth-icon {
+    background-color: LinkText;
+  }
+
+  button .auth-icon {
+    background-color: ButtonText;
+  }
+}
+
 /* The :not([hidden]) guard is required for the same specificity reason
    documented at length in main.css's .modal-backdrop rule and
    modal.css's #shelter-fields/#discard-confirm rules: the browser's

@@ -70,11 +70,14 @@ type CommentResponse struct {
 
 // CommentListResponse is one page of a report's comments. CommentCount is the
 // number everyone can see, not the page length. NextAfter is the id to pass as
-// the after query value for the next page.
+// the after query value for the next page. ReadOnly is true for a finished
+// report served past the 7 days only because its reporter's profile still
+// lists it (quick 261124-f3c): Flag and Block are refused there.
 type CommentListResponse struct {
 	Comments     []CommentResponse `json:"comments"`
 	CommentCount int               `json:"comment_count" example:"12"`
 	CommentsOpen bool              `json:"comments_open" example:"true"`
+	ReadOnly     bool              `json:"read_only" example:"false"`
 	More         bool              `json:"more" example:"false"`
 	NextAfter    int64             `json:"next_after" example:"0"`
 }
@@ -279,6 +282,7 @@ func ListComments(svc *service.CommentService) http.HandlerFunc {
 			Comments:     make([]CommentResponse, 0, len(list.Comments)),
 			CommentCount: list.Count,
 			CommentsOpen: list.Open,
+			ReadOnly:     list.ReadOnly,
 			More:         list.More,
 			NextAfter:    list.NextAfter,
 		}

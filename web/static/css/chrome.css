@@ -28,6 +28,37 @@ html {
   }
 }
 
+/* Quick 261124-f3c (owner 2026-11-24: "do the second one also, the fixes that
+   you've mentioned at the top bar on the moderator screen"): the two pages
+   with no app bar, the Moderator screen and the Low data view, draw their
+   person button straight in .top-chrome (account_header.html.tmpl). Under
+   900px that wrapper was 0px tall, so the button floated over the page and the
+   page scrolled under it. Here the wrapper becomes a solid bar like the phone
+   title bar of Settings, Alerts and a profile (app-bar.css, phone.css): the
+   same 60px height token, the same page background token, no hairline and no
+   safe area inset, as that bar has none. The person button sits in it where
+   the phone bar keeps its last control, 8px in, centred. The wrapper is
+   already sticky, so the page starts under the bar and its content never shows
+   under it. A rule here, not in phone.css, because these two pages do not load
+   phone.css; the :has head matches only them, since every other page puts
+   .app-header inside .app-topbar. The laptop is untouched. */
+@media (max-width: 899.98px) {
+  html:has(body > .top-chrome > .app-header) {
+    scroll-padding-top: calc(var(--app-topbar-height) + var(--space-sm));
+  }
+
+  body > .top-chrome:has(> .app-header) {
+    box-sizing: border-box;
+    height: var(--app-topbar-height);
+    background: var(--color-bg);
+  }
+
+  body > .top-chrome > .app-header {
+    top: var(--space-sm);
+    right: var(--space-sm);
+  }
+}
+
 /* The laptop notice strip (Phase 3.4, D-29, UI-SPEC Surface 8a). A dark strip
    in normal flow above the top bar, drawn on the laptop Nearby page only (and
    so above the Post a report window, which opens over Nearby). The phone hides

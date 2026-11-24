@@ -319,3 +319,76 @@ func finishedProfileRow(in viewInput, areaName string) ProfileReportRow {
 	row.View = v
 	return row
 }
+
+// ReportsOnProfile is the profile reports rule after the profile gate (quick
+// 261124-f3c): profile is what PeopleService.Profile answered this viewer,
+// which already refuses an unknown, private, pending or deleted person and one
+// who blocked the viewer. A person the viewer blocked lists nothing and is
+// ErrPersonNotFound; anyone else gets ProfileReports of the profile's own
+// account, whatever q.AccountID holds. GET /api/people/{username}/reports, the
+// profile page and ProfileReportGate all read through it, so the list and the
+// comments it opens follow one rule.
+func (s *ReportService) ReportsOnProfile(ctx context.Context, profile PersonProfile, q ProfileQuery) (ProfileReportsPage, error) {
+	if profile.BlockedByYou {
+		return ProfileReportsPage{}, ErrPersonNotFound
+	}
+	q.AccountID = profile.AccountID()
+	return s.ProfileReports(ctx, q)
+}
+
+// ProfileReportGate is the whole profile reports rule for one person and one
+// viewer: PeopleService.Profile, then ReportsOnProfile (quick 261124-f3c). The
+// comment service asks it whether a finished report that ended more than
+// HistoryWindow ago still opens on its reporter's profile, so its comments stay
+// readable, read only, for as long as the profile lists it (owner 2026-11-24:
+// "yes for the comments").
+type ProfileReportGate struct {
+	people  *PeopleService
+	reports *ReportService
+}
+
+var _ ProfileOpener = (*ProfileReportGate)(nil)
+
+// NewProfileReportGate stores the two services. It never dereferences them.
+func NewProfileReportGate(people *PeopleService, reports *ReportService) *ProfileReportGate {
+	return &ProfileReportGate{people: people, reports: reports}
+}
+
+// OpensOnProfile reports whether the report is a row the viewer could open on
+// the profile of the account that filed it, at now: the reporter has a
+// username, the viewer may see that profile, the viewer did not block the
+// reporter, and the report is listed there as a row that opens (a finished
+// Rescue row never does, 03.1 D-23). Every refusal is false with no error. The
+// viewer's own profile always opens, as it does on the page.
+func (g *ProfileReportGate) OpensOnProfile(ctx context.Context, reportID, reporterAccountID, viewerAccountID int64, now time.Time) (bool, error) {
+	if g == nil || g.people == nil || g.reports == nil {
+		return false, nil
+	}
+	username, err := g.people.MyUsername(ctx, reporterAccountID)
+	if err != nil {
+		if errors.Is(err, ErrPersonNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	profile, err := g.people.Profile(ctx, viewerAccountID, username)
+	if err != nil {
+		if errors.Is(err, ErrPersonNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	page, err := g.reports.ReportsOnProfile(ctx, profile, ProfileQuery{ViewerAccountID: viewerAccountID, Now: now})
+	if err != nil {
+		if errors.Is(err, ErrPersonNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	for _, row := range page.Rows {
+		if row.Opens && row.View.Report.ID == reportID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
