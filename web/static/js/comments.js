@@ -292,6 +292,10 @@ window.PinalertComments = (function () {
     // none, skeleton, error or rows: what the list area shows.
     var mode = 'none';
     var commentsOpen = report.comments_open !== false;
+    // readOnly is the list answer's read_only (review fix, quick 261124-f3c):
+    // a finished report served past the 7 days only so its profile can show
+    // it. The server refuses Flag and Block there, so neither is offered.
+    var readOnly = false;
     var total = typeof report.comment_count === 'number' ? report.comment_count : 0;
     var lastFeedCount = total;
     var more = false;
@@ -807,7 +811,7 @@ window.PinalertComments = (function () {
       } else {
         rec.del.removeAttribute('aria-disabled');
       }
-      rec.flag.hidden = mine || held || data.is_own === true;
+      rec.flag.hidden = mine || held || data.is_own === true || readOnly;
       var sent = rec.flagSent || data.viewer_flagged === true;
       if (sent) {
         rec.flag.setAttribute('aria-disabled', 'true');
@@ -825,10 +829,11 @@ window.PinalertComments = (function () {
       // CR-01, 2026-10-30): never on a New member or a Deleted account
       // comment, whose blocks the server refuses (quick 261030-u78).
       // A placeholder never gets Block back, even when an answer that was out
-      // rewrites the actions (review WR-03).
+      // rewrites the actions (review WR-03). A read only list (readOnly) has
+      // neither Flag nor Block, as the server refuses both there.
       var named = blockName(data);
       var placeholder = data.deleted === true || data.removed === true || data.hidden === true;
-      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '';
+      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '' || readOnly;
       rec.block.setAttribute('aria-label', named === '' ? BLOCK_LABEL : BLOCK_LABEL + ' ' + named);
       if (rec.blockBusy) {
         rec.block.setAttribute('aria-disabled', 'true');
@@ -1659,6 +1664,18 @@ window.PinalertComments = (function () {
       syncParts();
     }
 
+    // applyReadOnly records the list answer's read_only and rewrites the
+    // comments already shown when it changed, so Flag and Block follow it.
+    function applyReadOnly(next) {
+      if (next === readOnly) {
+        return;
+      }
+      readOnly = next;
+      Object.keys(nodes).forEach(function (id) {
+        writeActions(nodes[id]);
+      });
+    }
+
     function render(body, sentStamp) {
       var comments = body && Array.isArray(body.comments) ? body.comments : null;
       if (comments === null) {
@@ -1671,6 +1688,7 @@ window.PinalertComments = (function () {
       if (typeof body.comment_count === 'number') {
         total = body.comment_count;
       }
+      applyReadOnly(body.read_only === true);
       applyOpenState(body.comments_open !== false);
       mergeRoots(comments, body.more === true ? 'range' : 'all', 0, sentStamp);
       rereadTails();

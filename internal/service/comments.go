@@ -47,7 +47,8 @@ package service
 // a copy of it, so the profile window and its comments cannot drift apart.
 // HistoryWindow itself is unchanged, Post, Like, Unlike and Flag keep the 7 day
 // rule and answer ErrReportNotFound there, and a withheld report stays not
-// found.
+// found. BlockableAuthor keeps it too, so such a read answers ReadOnly and the
+// page offers neither Flag nor Block on it (review fix).
 
 import (
 	"context"
@@ -245,11 +246,16 @@ type CommentView struct {
 
 // CommentList is one page of a report's comments. Count is the real number of
 // comments everyone can see, not the page length. NextAfter is the id of the
-// last top level comment returned, for the next page.
+// last top level comment returned, for the next page. ReadOnly is true for a
+// finished report served past HistoryWindow only because its reporter's
+// profile still lists it (review fix, quick 261124-f3c): Flag and
+// BlockableAuthor keep the 7 day report check and refuse it, so the page
+// offers neither.
 type CommentList struct {
 	Comments   []CommentView
 	Count      int
 	Open, More bool
+	ReadOnly   bool
 	NextAfter  int64
 }
 
@@ -266,6 +272,9 @@ type commentReport struct {
 	// hidden is true for a finished Rescue report, whose comments are not shown
 	// at all because 03.1 D-23 removes its text.
 	hidden bool
+	// readOnly is true when a read is served past HistoryWindow by the profile
+	// opener (quick 261124-f3c). A write never gets this far.
+	readOnly bool
 }
 
 // reportFor runs the report check shared by Post, List, Like, Unlike and Flag:
@@ -343,7 +352,7 @@ func (s *CommentService) reportCheck(ctx context.Context, reportID, viewerAccoun
 		if !opens {
 			return commentReport{}, ErrReportNotFound
 		}
-		return commentReport{open: false, hidden: blurred}, nil
+		return commentReport{open: false, hidden: blurred, readOnly: true}, nil
 	}
 
 	return commentReport{
@@ -571,7 +580,7 @@ func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, af
 	}
 
 	roots := commentThreadsFromRows(rows, viewerAccountID)
-	out := CommentList{Open: rep.open, Comments: roots}
+	out := CommentList{Open: rep.open, ReadOnly: rep.readOnly, Comments: roots}
 	if len(roots) > CommentPageSize {
 		out.Comments = roots[:CommentPageSize]
 		out.More = true
@@ -607,7 +616,7 @@ func (s *CommentService) ListReplies(ctx context.Context, reportID, viewerAccoun
 	if rep.hidden {
 		return CommentList{Comments: []CommentView{}}, nil
 	}
-	out := CommentList{Open: rep.open, Comments: []CommentView{}}
+	out := CommentList{Open: rep.open, ReadOnly: rep.readOnly, Comments: []CommentView{}}
 	if rootID <= 0 {
 		return out, nil
 	}

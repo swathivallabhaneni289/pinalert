@@ -114,6 +114,9 @@ definitions:
       next_after:
         example: 0
         type: integer
+      read_only:
+        example: false
+        type: boolean
     type: object
   handlers.CommentResponse:
     properties:

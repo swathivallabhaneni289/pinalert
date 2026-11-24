@@ -256,3 +256,54 @@ func TestProfileReportGateFollowsTheProfileList(t *testing.T) {
 		t.Errorf("profile list opens day 8: %v, day 31: %v; want true and false", listed[day8], listed[day31])
 	}
 }
+
+// TestProfileCommentsReadOnlyPastTheWindow pins the review fix of quick
+// 261124-f3c: at day 8 the list answers ReadOnly, and Flag and BlockableAuthor
+// are refused there, so the page offers neither. A closed report inside the 7
+// days is not read only, and Flag and Block still work on it (a safety action
+// follows Flag's rule, never the open one).
+func TestProfileCommentsReadOnlyPastTheWindow(t *testing.T) {
+	ctx := context.Background()
+	r := newF3cRig(t)
+	day8 := r.ended(t, "flood", "clear", 8*f3cDay, "words at day 8")
+	day4 := r.ended(t, "flood", "clear", 4*f3cDay, "words at day 4")
+	flag := service.FlagInput{AccountID: r.reporter, Reasons: []service.FlagReason{service.FlagSpam}}
+
+	t.Run("day 8 is read only and refuses Flag and Block", func(t *testing.T) {
+		list, err := r.comments.List(ctx, day8, r.reporter, 0)
+		if err != nil || len(list.Comments) != 1 {
+			t.Fatalf("List = %+v, %v, want the one comment", list, err)
+		}
+		if !list.ReadOnly || list.Open {
+			t.Errorf("List ReadOnly = %v, Open = %v, want true and false", list.ReadOnly, list.Open)
+		}
+		commentID := list.Comments[0].ID
+		replies, err := r.comments.ListReplies(ctx, day8, r.reporter, commentID, 0)
+		if err != nil || !replies.ReadOnly {
+			t.Errorf("ListReplies = %+v, %v, want ReadOnly", replies, err)
+		}
+		if err := r.comments.Flag(ctx, commentID, r.reporter, flag); !errors.Is(err, service.ErrReportNotFound) {
+			t.Errorf("Flag error = %v, want ErrReportNotFound", err)
+		}
+		if _, err := r.comments.BlockableAuthor(ctx, commentID, r.reporter); !errors.Is(err, service.ErrCommentGone) {
+			t.Errorf("BlockableAuthor error = %v, want ErrCommentGone", err)
+		}
+	})
+	t.Run("a closed report inside 7 days is not read only and keeps Flag and Block", func(t *testing.T) {
+		list, err := r.comments.List(ctx, day4, r.reporter, 0)
+		if err != nil || len(list.Comments) != 1 {
+			t.Fatalf("List = %+v, %v, want the one comment", list, err)
+		}
+		if list.ReadOnly || list.Open {
+			t.Errorf("List ReadOnly = %v, Open = %v, want false and false", list.ReadOnly, list.Open)
+		}
+		commentID := list.Comments[0].ID
+		author, err := r.comments.BlockableAuthor(ctx, commentID, r.reporter)
+		if err != nil || author != r.viewer {
+			t.Errorf("BlockableAuthor = %d, %v, want %d", author, err, r.viewer)
+		}
+		if err := r.comments.Flag(ctx, commentID, r.reporter, flag); err != nil {
+			t.Errorf("Flag error = %v, want nil", err)
+		}
+	})
+}

@@ -430,7 +430,8 @@ func TestCommentResponseOmitsIdentifiers(t *testing.T) {
 	if err := json.Unmarshal(listRaw, &l); err != nil {
 		t.Fatalf("decoding the list: %v", err)
 	}
-	wantList := []string{"comments", "comment_count", "comments_open", "more", "next_after"}
+	// read_only joined the list in the review fix of quick 261124-f3c.
+	wantList := []string{"comments", "comment_count", "comments_open", "read_only", "more", "next_after"}
 	if len(l) != len(wantList) {
 		t.Errorf("the list has %d members, want %v", len(l), wantList)
 	}

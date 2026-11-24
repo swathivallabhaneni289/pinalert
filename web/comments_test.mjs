@@ -823,6 +823,39 @@ test('a profile window report that ended days ago shows its comments, closed, wi
   assert.equal(find(page.view.el, 'comments__empty').hidden, true, 'no empty line');
 });
 
+// Review fix, quick 261124-f3c: past the 7 days the server serves the list for
+// reading only and still refuses Flag and Block (they keep the 7 day report
+// check), so the list answer says read_only and the section offers neither,
+// and More goes with them. Your own comment keeps Delete, which has no report
+// check (D-14).
+test('a read only list offers no Flag and no Block, and your own comment keeps Delete', async () => {
+  const env = load();
+  const rep = { id: '5', category: 'flood', severity: 'low', comments_open: false, gone_as_closed: true };
+  const page = await start(env, [
+    cm(1, { words: 'Water was knee deep here' }),
+    cm(2, { author: 'anita.r', is_own: true, can_delete: true, words: 'Cleared by noon' })
+  ], { comments_open: false, read_only: true }, rep);
+  const [other, own] = page.items();
+  assert.equal(flagButton(other).hidden, true, 'no Flag past the 7 days');
+  assert.equal(blockButton(other).hidden, true, 'no Block past the 7 days');
+  assert.equal(moreButton(other).hidden, true, 'no More with nothing in it');
+  assert.equal(deleteButton(own).hidden, false, 'your own comment keeps Delete');
+  assert.equal(moreButton(own).hidden, false, 'and the More that holds it');
+});
+
+test('a list that turns read only on a poll drops Flag and Block at once', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)], { comments_open: false });
+  assert.equal(flagButton(page.items()[0]).hidden, false, 'Flag on a closed report within the 7 days');
+  assert.equal(blockButton(page.items()[0]).hidden, false, 'Block on a closed report within the 7 days');
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1)], { comments_open: false, read_only: true }));
+  await flush();
+  assert.equal(flagButton(page.items()[0]).hidden, true, 'Flag goes once the list is read only');
+  assert.equal(blockButton(page.items()[0]).hidden, true, 'Block goes once the list is read only');
+  assert.equal(moreButton(page.items()[0]).hidden, true, 'and More with them');
+});
+
 test('held own comment', async () => {
   const env = load();
   const page = await start(env, [cm(1, { author: 'priya.vja', is_own: true, can_delete: true, held: true, words: 'Pending words' })], { comment_count: 0 });
