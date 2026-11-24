@@ -317,3 +317,14 @@ Nothing else in the Policy is untrue. "What moderators can do" still holds.
     reload on step 3. A normal account still measures 25%, 50% and 75% on Steps 1 to 3 of 4. At
     1280x800 the bar stays hidden for a moderator.
   - The scratch database was dropped and the server stopped.
+
+## After the merge (2026-11-25)
+
+Two review nits were left by the fix pass and are handled on main after the merge:
+
+- **post=1 on a view only page.** `openFromAddress` in modal.js still drops the parameter, then
+  returns on a `data-read-only` page before it opens the form. Pinned in
+  web/report_form_contract_test.go.
+- **Stale pointer.** The fake querier comment in internal/service/moderation_test.go now names
+  TestV8nTwoModeratorsOneReport and TestV8nTwoModeratorsOneComment in
+  internal/api/handlers/moderator_view_only_e2e_test.go.

@@ -556,6 +556,12 @@ func TestReportFormLocationInterface(t *testing.T) {
 		"openerFor(e.target)", "e.preventDefault()", "PinalertReportForm.open(", "opener: opener")
 	p410NeedAll(t, "post=1 on load", win(pin, "function openFromAddress(", "\n  openFromAddress();"),
 		"searchParams.has(POST_PARAM)", "searchParams.delete(POST_PARAM)", "history.replaceState(", "PinalertReportForm.open(")
+	// Amended 2026-11-25 (owner, quick 261124-v8n review): a view only page
+	// (a moderator account) drops post=1 and opens nothing.
+	fromAddress := win(pin, "function openFromAddress(", "\n  openFromAddress();")
+	if ro, open := strings.Index(fromAddress, "hasAttribute('data-read-only')"), strings.Index(fromAddress, "PinalertReportForm.open("); ro < 0 || open < 0 || ro > open {
+		t.Errorf("openFromAddress must return on a data-read-only page before it opens the form")
+	}
 	if strings.Contains(pin, "fab-report") || strings.Contains(pin, "fabButton") {
 		t.Errorf("modal.js still names the retired floating report button")
 	}

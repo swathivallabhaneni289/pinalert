@@ -408,7 +408,9 @@
   // openFromAddress opens the window once when the address carries post=1 (the
   // link from any other place), then removes the parameter with replaceState,
   // so no history entry is added and a reload does not open it again. Only the
-  // presence of the parameter is read (T-34-14); its value is never used.
+  // presence of the parameter is read (T-34-14); its value is never used. A
+  // view only page (data-read-only, a moderator account, quick 261124-v8n)
+  // drops the parameter and opens nothing, as the server refuses the post.
   function openFromAddress() {
     var url = new URL(window.location.href);
     if (!url.searchParams.has(POST_PARAM)) {
@@ -416,6 +418,9 @@
     }
     url.searchParams.delete(POST_PARAM);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    if (document.documentElement.hasAttribute('data-read-only')) {
+      return;
+    }
     window.PinalertReportForm.open({ opener: shownOpener() });
   }
 

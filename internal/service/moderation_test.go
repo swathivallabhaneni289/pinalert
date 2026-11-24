@@ -324,7 +324,8 @@ func (f *fakeModerationQuerier) ReporterAccountsForReports(_ context.Context, id
 // LatestModerationActions and LatestModerationActionID (quick 261124-v8n)
 // answer no decision and are not recorded in calls, so the call sequences the
 // tests below pin are unchanged. The race and seen checks run on a real
-// database (moderation_v8n_test.go).
+// database (TestV8nTwoModeratorsOneReport and TestV8nTwoModeratorsOneComment
+// in internal/api/handlers/moderator_view_only_e2e_test.go).
 func (f *fakeModerationQuerier) LatestModerationActions(context.Context, []int64) ([]sqlcgen.LatestModerationActionsRow, error) {
 	return nil, nil
 }

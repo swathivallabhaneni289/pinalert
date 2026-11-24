@@ -383,6 +383,13 @@
    so the text below uses the card's whole width. The body gives its children
    to the card grid (display contents; it carries no role). */
 @media (max-width: 899.98px) {
+  /* Quick 261124-f3c review: under 900px the person button sits in its own
+     top bar (chrome.css), so the row no longer clears it and Reload goes back
+     to the right edge. */
+  .low-topbar:not([hidden]) {
+    padding-right: var(--space-md);
+  }
+
   .report-row.report-row--low:not([hidden]) {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;

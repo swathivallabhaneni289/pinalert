@@ -116,7 +116,8 @@ How each bullet of the plan was met:
     var(--app-topbar-height)`, `background: var(--color-bg)`.
   - `body > .top-chrome > .app-header` is the button: top and right `var(--space-sm)`, so 8px in
     and centred.
-  - `html:has(...)` gets `scroll-padding-top`, so a focused field never lands under the bar.
+  - `html:has(...)` gets `scroll-padding-top`, so a focused button scrolls clear of the bar. A
+    text field focused while under the bar can stop about 4px short in WebKit (review nit, left).
   - The wrapper was already sticky, so the page starts at 60px and scrolls behind a solid bar.
   - The `:has` head matches only the two pages that draw the account header straight in
     `.top-chrome`. Every other page wraps it in `.app-topbar`.
@@ -321,3 +322,15 @@ One finding, confirmed and fixed in dc3dadd4.
     /private/tmp/claude-501/-Users-swathivallabhaneni-code-pinalert/2574caf2-6d41-4dbd-95b5-bd3c870af095/scratchpad/f3c-fix/shots/.
   - No colour changed, so forced colours was not run again.
   - The database was dropped afterwards.
+
+## After the merge (2026-11-25)
+
+Two review nits were left by the fix pass and are handled on main after the merge:
+
+- **Low data row on the phone.** `low.css` now sets the row's `padding-right` to `var(--space-md)`
+  under 900px, so Reload sits at the right edge again; the person button is in the bar above.
+  Pinned in TestF3cPhoneBarOnPagesWithNoAppBar.
+- **Focused text field.** Not changed. The SUMMARY line above and the contract test comment now
+  say a text field can stop about 4px short of the bar in WebKit.
+- **Merge.** comments.js keeps both builds' checks: Flag and Block hide for a view only account
+  (v8n) and for a read only list (this task).

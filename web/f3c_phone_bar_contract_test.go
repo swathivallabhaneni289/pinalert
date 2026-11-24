@@ -53,10 +53,18 @@ func TestF3cPhoneBarOnPagesWithNoAppBar(t *testing.T) {
 		t.Errorf("the phone title bar padding %q no longer puts its last control 8px in", title.Decls["padding"])
 	}
 
-	// A focused field never lands under the bar.
+	// A focused control scrolls clear of the bar. Amended 2026-11-25 (quick
+	// 261124-f3c review): WebKit honours this for buttons; a text field focused
+	// while it sits under the bar can stop about 4px short.
 	pad := p16Rule(t, chrome, f3cPhoneMedia, "html:has(body > .top-chrome > .app-header)")
 	if pad.Decls["scroll-padding-top"] != "calc(var(--app-topbar-height) + var(--space-sm))" {
 		t.Errorf("scroll-padding-top = %q", pad.Decls["scroll-padding-top"])
+	}
+
+	// Amended 2026-11-25 (quick 261124-f3c review): with the person button in
+	// the bar, the Low data row's Reload goes back to the right edge.
+	if row := p31mRule(t, "static/css/low.css", "@media "+f3cPhoneMedia, ".low-topbar:not([hidden])"); row.Decls["padding-right"] != "var(--space-md)" {
+		t.Errorf("the Low data row's phone padding-right = %q, want var(--space-md)", row.Decls["padding-right"])
 	}
 
 	// The laptop is untouched: every rule of the bar lives under 900px only,
