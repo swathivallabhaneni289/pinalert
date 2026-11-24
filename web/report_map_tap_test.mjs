@@ -45,7 +45,7 @@ function fakeEl(id) {
 // load runs modal.js once. geo is 'grant', 'deny', 'absent' or 'pending'
 // (the answer waits until the test calls answerGeo); setGeo changes it
 // between opens, as a person turning location on or off would.
-function load(geo, address = 'http://localhost/') {
+function load(geo, address = 'http://localhost/', readOnly = false) {
   const els = {};
   for (const id of ['report-modal', 'coord-readout', 'location-notice', 'modal-map', 'near-place']) {
     els[id] = fakeEl(id);
@@ -65,7 +65,8 @@ function load(geo, address = 'http://localhost/') {
     getElementById: (id) => els[id] || null,
     createElement: () => ({ getContext: () => null }),
     addEventListener(type, fn) { (documentHandlers[type] = documentHandlers[type] || []).push(fn); },
-    querySelectorAll: (selector) => (selector === '[data-open-report]' ? openers : [])
+    querySelectorAll: (selector) => (selector === '[data-open-report]' ? openers : []),
+    documentElement: { hasAttribute: (attr) => readOnly && attr === 'data-read-only' }
   };
   const replaced = [];
   const opened = [];
@@ -348,6 +349,15 @@ test('post=1 in the address opens the window once and removes the parameter with
   const plain = load('grant', 'http://localhost/?view=disputed');
   assert.equal(plain.opened.length, 0);
   assert.equal(plain.replaced.length, 0);
+});
+
+// Amended 2026-11-25 (owner, quick 261124-v8n review): a view only page (a
+// moderator account, data-read-only on the root) drops post=1 and opens nothing.
+test('post=1 on a view only page removes the parameter and opens no window', () => {
+  const s = load('grant', 'http://localhost/?post=1&view=disputed#top', true);
+  assert.equal(s.opened.length, 0, 'no window on a view only page');
+  assert.equal(s.replaced.length, 1, 'the parameter is still removed');
+  assert.equal(s.replaced[0][2], '/?view=disputed#top');
 });
 
 // Amended 2026-10-16 by Phase 3.4 (owner decision, 03.4-CONTEXT D-23): the Post

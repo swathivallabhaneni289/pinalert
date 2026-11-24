@@ -329,6 +329,8 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   the next start, keeps its username and home area, and its person menu loses My profile; its own
   reports, votes and comments stay as they are.
 
+### The screen
+
 The page loads its scripts in this order: `theme.js` in the head, then `app.js`, `trust.js`,
 `moderate.js` and `account-menu.js`, all deferred. Its stylesheets are `main.css`, `trust.css`,
 `auth.css`, `chrome.css` and `moderate.css`. It is not part of the Low data view.

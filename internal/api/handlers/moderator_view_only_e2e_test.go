@@ -322,6 +322,8 @@ func TestV8nFinishSubmitForBothKinds(t *testing.T) {
 		`{"display_name":"Asha","username":"v8n_mod"}`,
 		`{"home_area":{"name":"Indiranagar, Bengaluru","lat":12.9784,"lon":77.6408}}`,
 		`{"home_area":null}`,
+		`{"username":null}`,
+		`{"display_name":"Asha","username":null}`,
 	} {
 		status, raw := v8nDo(t, mod, base, http.MethodPatch, "/api/me/profile", body)
 		if !v8nIsViewOnly(status, raw) {

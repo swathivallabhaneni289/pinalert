@@ -418,7 +418,8 @@
     }
     url.searchParams.delete(POST_PARAM);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    if (document.documentElement.hasAttribute('data-read-only')) {
+    var root = document.documentElement;
+    if (root && typeof root.hasAttribute === 'function' && root.hasAttribute('data-read-only')) {
       return;
     }
     window.PinalertReportForm.open({ opener: shownOpener() });

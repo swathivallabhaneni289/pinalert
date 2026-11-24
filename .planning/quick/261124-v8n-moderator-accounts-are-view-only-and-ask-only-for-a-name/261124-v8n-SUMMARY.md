@@ -171,6 +171,10 @@ decided.
 - **ROADMAP.md was not edited or staged.** The owner should add a note at:
   - line 1153, Phase 8 scope note 5: "Sign up requires all three (owner, 2026-10-17)";
   - line 1159: "Step 4 requirement confirmed: Username, Name and Home area are all required".
+  - line 1069, Phase 7.1 success criterion 4: "Step 4 requires Username ..., Name and Home area
+    ..., with no Skip" (review nit, added 2026-11-25);
+  - and REQUIREMENTS.md line 48, IDENT-07, which says every account has a username, a name and a
+    home area (review nit, added 2026-11-25; not edited or staged either).
   - Suggested note: "Amended 2026-11-24 (owner, quick 261124-v8n): except a moderator account,
     which asks for the Name only and is view only."
 - The Policy and the terms version were not edited.
@@ -320,7 +324,7 @@ Nothing else in the Policy is untrue. "What moderators can do" still holds.
 
 ## After the merge (2026-11-25)
 
-Two review nits were left by the fix pass and are handled on main after the merge:
+The review nits the fix pass left are handled on main after the merge:
 
 - **post=1 on a view only page.** `openFromAddress` in modal.js still drops the parameter, then
   returns on a `data-read-only` page before it opens the form. Pinned in
@@ -328,3 +332,9 @@ Two review nits were left by the fix pass and are handled on main after the merg
 - **Stale pointer.** The fake querier comment in internal/service/moderation_test.go now names
   TestV8nTwoModeratorsOneReport and TestV8nTwoModeratorsOneComment in
   internal/api/handlers/moderator_view_only_e2e_test.go.
+- **A username null from a moderator.** The profile write now reads `username` raw, as it reads
+  `home_area`, so a moderator's `{"username": null}` gets the view only answer too, as the handler
+  comment and the swagger text say. For everyone else a null still means unchanged and spends no
+  save allowance. Pinned in moderator_view_only_e2e_test.go.
+- **docs/MODERATION.md.** A "### The screen" heading now sits above the paragraphs after the view
+  only part, so they no longer read as part of it.

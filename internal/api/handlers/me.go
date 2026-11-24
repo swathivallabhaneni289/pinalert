@@ -150,7 +150,7 @@ func UpdateProfile(svc *service.AccountService, gate *AuthGate) http.HandlerFunc
 		var req struct {
 			DisplayName *string         `json:"display_name"`
 			HomeArea    json.RawMessage `json:"home_area"`
-			Username    *string         `json:"username"`
+			Username    json.RawMessage `json:"username"`
 		}
 		if err := dec.Decode(&req); err != nil {
 			writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
@@ -166,12 +166,21 @@ func UpdateProfile(svc *service.AccountService, gate *AuthGate) http.HandlerFunc
 			WriteViewOnly(w)
 			return
 		}
+		// The username is read raw so the check above sees a null too (review
+		// nit, 2026-11-25); for everyone else a null still means unchanged.
+		var username *string
+		if req.Username != nil && !bytes.Equal(bytes.TrimSpace(req.Username), []byte("null")) {
+			if err := json.Unmarshal(req.Username, &username); err != nil {
+				writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
+				return
+			}
+		}
 
 		// A request that names a username spends one token of the per account
 		// save allowance before anything else (D-07). The token is not given
 		// back when the service refuses the name: a refused guess counts, which
 		// is what stops a script from walking the name space (W12).
-		if req.Username != nil {
+		if username != nil {
 			if save := gate.ReserveUsernameSave(acc.ID); !save.OK {
 				w.Header().Set("Cache-Control", "no-store")
 				writeRateLimited(w, "username", authRateLimitedMessage, save.RetryAfter, false, "")
@@ -179,7 +188,7 @@ func UpdateProfile(svc *service.AccountService, gate *AuthGate) http.HandlerFunc
 			}
 		}
 
-		update := service.ProfileUpdate{DisplayName: req.DisplayName, Username: req.Username}
+		update := service.ProfileUpdate{DisplayName: req.DisplayName, Username: username}
 		switch {
 		case req.HomeArea == nil:
 			// Key absent: unchanged.
