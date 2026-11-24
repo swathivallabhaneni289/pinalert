@@ -1196,3 +1196,39 @@ body {
   color: var(--color-text);
   margin: 0 0 var(--space-md) 0;
 }
+
+/* Quick 261124-v8n (owner 2026-11-24, "this is going to strictly be an admin
+   account to look at all the flags"): a page drawn for a moderator account
+   carries data-read-only on its root element. The account is view only and
+   the server refuses its writes, so the controls it cannot use are not shown:
+   Report on the laptop top bar, the phone bottom bar and the Low data view,
+   Confirm, Dispute, Mark resolved and its take back, Flag, Share, the comment
+   box, Reply, Like and the comment menu, and Follow, the bell, More and Your
+   rating on a profile, the Profile place of both bars (a moderator account has
+   no profile), and on Settings My activity, Notifications and People
+   and reports.
+   Reports and comments stay readable. Each rule keeps the :not([hidden]) guard
+   of the rules it overrides, and display none also takes the control out of
+   the Tab order and the accessibility tree. */
+html[data-read-only] [data-open-report]:not([hidden]),
+html[data-read-only] #low-report:not([hidden]),
+html[data-read-only] .vote-controls:not([hidden]),
+html[data-read-only] .vote-takeback:not([hidden]),
+html[data-read-only] .vote-note:not([hidden]),
+html[data-read-only] .vote-error:not([hidden]),
+html[data-read-only] .flag-control:not([hidden]),
+html[data-read-only] .report-page__share:not([hidden]),
+html[data-read-only] .composer:not([hidden]),
+html[data-read-only] .comment__reply:not([hidden]),
+html[data-read-only] .comment__dot:not([hidden]),
+html[data-read-only] .comment__like:not([hidden]),
+html[data-read-only] .comment__more-wrap:not([hidden]),
+html[data-read-only] #person-actions:not([hidden]),
+html[data-read-only] #person-rating:not([hidden]),
+html[data-read-only] .app-topbar__link[href="/me"]:not([hidden]),
+html[data-read-only] .app-bar__item[href="/me"]:not([hidden]),
+html[data-read-only] #settings-activity-box > a[href="/profile"]:not([hidden]),
+html[data-read-only] #settings-alerts-section:not([hidden]),
+html[data-read-only] section[aria-labelledby="settings-people-title"]:not([hidden]) {
+  display: none;
+}

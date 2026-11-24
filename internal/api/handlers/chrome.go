@@ -161,6 +161,14 @@ type Chrome struct {
 	// set per request by withMenuFor or withMenuBackToMap, never from config:
 	// withDefaults clears it.
 	MenuExtra *NavItem
+	// ViewOnly is true when the page is drawn for a moderator account (quick
+	// 261124-v8n, owner 2026-11-24): the account is view only, so the page
+	// carries data-read-only on its root element, and main.css hides the
+	// controls the server refuses for it (Report, Confirm and Dispute, Flag,
+	// the comment box, Reply, Like, the comment menu, Follow and Share), and the
+	// person menu has no My profile. Set per request by withMenuFor or withMenuBackToMap from the
+	// gate's own lookup, never from config: withDefaults clears it.
+	ViewOnly bool
 }
 
 // withDefaults returns a copy whose Numbers is the default set when the
@@ -176,6 +184,7 @@ func (c Chrome) withDefaults() Chrome {
 		c.Numbers = DefaultEmergencyNumbers()
 	}
 	c.MenuExtra = nil
+	c.ViewOnly = false
 	return c
 }
 
@@ -186,8 +195,12 @@ var moderatorMenuItem = NavItem{Key: "moderate", Label: "Moderator screen", Href
 // withMenuFor returns a copy whose person menu draws Moderator screen when acc
 // is a listed moderator (account.Account.ListedModerator, which the gate set
 // from service.IsModerator), and nothing extra otherwise.
+//
+// Amended 2026-11-24 (quick 261124-v8n): it also sets ViewOnly for a listed
+// moderator, so the page hides the write controls and the menu's My profile.
 func (c Chrome) withMenuFor(acc account.Account) Chrome {
 	c.MenuExtra = nil
+	c.ViewOnly = acc.ListedModerator
 	if acc.ListedModerator {
 		item := moderatorMenuItem
 		c.MenuExtra = &item
@@ -199,8 +212,13 @@ func (c Chrome) withMenuFor(acc account.Account) Chrome {
 // nav item, Nearby, read from mainNavItems so the label is never typed twice.
 // The moderator screen uses it: it is the first page after a moderator signs
 // in and has no app bar, so this is its way back to the map.
+//
+// Amended 2026-11-24 (quick 261124-v8n): only a moderator account reaches the
+// moderator screen, so it sets ViewOnly too: the menu reads Nearby, Settings,
+// Log out, with no My profile.
 func (c Chrome) withMenuBackToMap() Chrome {
 	c.MenuExtra = nil
+	c.ViewOnly = true
 	for _, it := range mainNavItems {
 		if it.Key == NavNearby {
 			item := it

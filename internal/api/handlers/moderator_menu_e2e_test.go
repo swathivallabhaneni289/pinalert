@@ -303,7 +303,9 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 	// /low is last because it makes the browser remember the Low data view,
 	// after which / would redirect there.
 	pages := []string{"/", "/alerts", "/settings", "/profile", "/profile?part=updates", "/u/m4lmod", "/u/m4lreader", "/low"}
-	const moderatorMenu = "My profile Settings Moderator screen Log out"
+	// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no
+	// profile, so its menu has no My profile and the extra item comes first.
+	const moderatorMenu = "Moderator screen Settings Log out"
 	const plainMenu = "My profile Settings Log out"
 
 	t.Run("moderator", func(t *testing.T) {
@@ -347,7 +349,7 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 			t.Fatalf("GET /moderate: status %d, want 200", status)
 		}
 		menu := m4lMenu(t, handlers.ModeratePath, body)
-		if got, want := m4lMenuText(menu), "My profile Settings Nearby Log out"; got != want {
+		if got, want := m4lMenuText(menu), "Nearby Settings Log out"; got != want {
 			t.Errorf("GET /moderate: menu %q, want %q", got, want)
 		}
 		if !strings.Contains(menu, `<a role="menuitem" class="account-menu__item" href="/">`) ||

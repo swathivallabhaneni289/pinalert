@@ -65,6 +65,10 @@ type settingsViewModel struct {
 	// for the Muted people row. It can exceed the list by the people whose new
 	// username is still pending, as the Blocked people count does.
 	MutedPeopleCount int
+	// DisplayName is the account's own name, read only for a moderator account
+	// (quick 261124-v8n): its Settings draws a Name row, because it has no
+	// profile page. html/template escapes it. Empty for every other account.
+	DisplayName string
 }
 
 // SettingsPage handles GET /settings: the one Settings page (Phase 3.4, D-25,
@@ -133,8 +137,24 @@ func SettingsPage(tmpl *template.Template, accounts *service.AccountService, mut
 			return
 		}
 
+		// Quick 261124-v8n: the Name row of a moderator account. A failed read
+		// is a logged 500 like the reads above.
+		displayName := ""
+		if acc.ListedModerator {
+			profile, err := accounts.Profile(r.Context(), acc.ID)
+			if err != nil {
+				log.Printf("handlers: SettingsPage: %v", err)
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+				return
+			}
+			if profile.DisplayName != nil {
+				displayName = *profile.DisplayName
+			}
+		}
+
 		chrome := cfg.Chrome.withDefaults().withMenuFor(acc)
 		vm := settingsViewModel{
+			DisplayName:      displayName,
 			AlertRadiusKm:    alerts.AlertRadiusKm,
 			HasHomeArea:      alerts.HasHomeArea,
 			AlertRadii:       service.AlertRadii,

@@ -98,6 +98,13 @@ window.PinalertComments = (function () {
   var OFFLINE_ACTION = "You're offline, so this wasn't saved. Try again when you have a signal.";
   var ACTION_ERROR = "Couldn't save that. Try again.";
   var STATUS_OK = 200;
+  // Quick 261124-v8n (owner 2026-11-24): a page drawn for a moderator account
+  // carries data-read-only on its root element. The account is view only, so the
+  // comments stay readable but there is no box, no Reply, no Like (the count
+  // shows as plain text, as on a closed report) and no Delete, Flag or Block
+  // menu. The server refuses those writes for it anyway.
+  var VIEW_ONLY = !!(document.documentElement && typeof document.documentElement.hasAttribute === 'function' &&
+    document.documentElement.hasAttribute('data-read-only'));
   var DELETE_QUESTION = 'Delete this comment?';
   var DELETE_BOX_ID = 'comment-delete-confirm';
   var DELETE_TITLE_ID = 'comment-delete-title';
@@ -771,7 +778,7 @@ window.PinalertComments = (function () {
       writeWords(rec, data);
       var held = data.held === true;
       rec.held.hidden = !held;
-      rec.reply.hidden = held || !commentsOpen;
+      rec.reply.hidden = held || !commentsOpen || VIEW_ONLY;
       rec.dot.hidden = rec.reply.hidden || when === '';
       writeActions(rec);
     }
@@ -784,7 +791,7 @@ window.PinalertComments = (function () {
       var held = data.held === true;
       var count = typeof data.likes === 'number' && data.likes > 0 ? data.likes : 0;
       var liked = data.viewer_liked === true;
-      rec.like.hidden = held || !commentsOpen;
+      rec.like.hidden = held || !commentsOpen || VIEW_ONLY;
       rec.like.setAttribute('aria-pressed', liked ? 'true' : 'false');
       rec.like.setAttribute('aria-label', likeName(count));
       writeClass(rec.like, liked ? 'comment__like comment__like--on' : 'comment__like');
@@ -795,19 +802,19 @@ window.PinalertComments = (function () {
       }
       rec.likeCount.hidden = count === 0;
       writeText(rec.likeCount, count > 0 ? String(count) : '');
-      rec.likes.hidden = held || commentsOpen || count === 0;
+      rec.likes.hidden = held || (commentsOpen && !VIEW_ONLY) || count === 0;
       rec.likes.setAttribute('aria-label', likesName(count));
       writeText(rec.likesCount, count > 0 ? String(count) : '');
       // Delete is the author's; Flag is everyone else's. A held comment is
       // only ever the author's own, so it keeps Delete and has no Flag.
       var mine = data.can_delete === true;
-      rec.del.hidden = !mine;
+      rec.del.hidden = !mine || VIEW_ONLY;
       if (rec.deleteBusy) {
         rec.del.setAttribute('aria-disabled', 'true');
       } else {
         rec.del.removeAttribute('aria-disabled');
       }
-      rec.flag.hidden = mine || held || data.is_own === true;
+      rec.flag.hidden = mine || held || data.is_own === true || VIEW_ONLY;
       var sent = rec.flagSent || data.viewer_flagged === true;
       if (sent) {
         rec.flag.setAttribute('aria-disabled', 'true');
@@ -828,7 +835,7 @@ window.PinalertComments = (function () {
       // rewrites the actions (review WR-03).
       var named = blockName(data);
       var placeholder = data.deleted === true || data.removed === true || data.hidden === true;
-      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '';
+      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '' || VIEW_ONLY;
       rec.block.setAttribute('aria-label', named === '' ? BLOCK_LABEL : BLOCK_LABEL + ' ' + named);
       if (rec.blockBusy) {
         rec.block.setAttribute('aria-disabled', 'true');
@@ -1584,7 +1591,7 @@ window.PinalertComments = (function () {
       list.hidden = !(rows && rootIds.length > 0) && mode !== 'skeleton';
       emptyLine.hidden = !(rows && rootIds.length === 0 && commentsOpen);
       closedLine.hidden = !(rows && !commentsOpen);
-      form.hidden = !(rows && commentsOpen);
+      form.hidden = !(rows && commentsOpen) || VIEW_ONLY;
       moreButton.hidden = !(rows && more);
       if (!(rows && more)) {
         moreError.hidden = true;
