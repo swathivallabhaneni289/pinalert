@@ -613,6 +613,13 @@
     border: 2px solid Highlight;
   }
 
+  /* Quick 261124-f3c: the check of the picked reason is a mask, so it takes
+     the button colour instead of vanishing into the button face. */
+  .mod-reason[aria-checked="true"]::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
   #mod-remove-go.btn--off[aria-disabled="true"] {
     border: 1px solid GrayText;
     color: GrayText;

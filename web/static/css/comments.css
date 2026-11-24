@@ -750,4 +750,19 @@
     forced-color-adjust: none;
     background-color: CanvasText;
   }
+
+  /* Quick 261124-f3c: the other comment glyphs, the user glyph on a disc and
+     More and the reply Cancel on their buttons, vanished the same way (seen in
+     the profile's report window). They take the system colour of what holds
+     them; the heads repeat the base heads so they win. */
+  .leaflet-container .report-page .comments .comment__disc--glyph::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  .leaflet-container .report-page .comments .comment__more-icon:not([hidden]),
+  .leaflet-container .report-page .comments .composer__cancel::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
 }

@@ -2023,3 +2023,17 @@
   top: auto;
   bottom: calc(100% + var(--space-sm));
 }
+
+/* Quick 261124-f3c (Phase 9 check 4.2, forced colours): the Being checked flag
+   is a mask, which a forced colours theme turns into Canvas on Canvas. It takes
+   the button colour on its button, as the other glyphs here do. */
+@media (forced-colors: active) {
+  .check-mark__glyph {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  button .check-mark__glyph {
+    background-color: ButtonText;
+  }
+}

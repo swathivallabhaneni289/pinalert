@@ -247,6 +247,13 @@
     background-color: CanvasText;
   }
 
+  /* Quick 261124-f3c: the Share glyph is a mask on a button, so it takes the
+     button colour; the head repeats the base head so it wins. */
+  .popup-card__actions .report-page__share:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
   .report-timeline__row:not(:last-child) .report-timeline__dot::after {
     forced-color-adjust: none;
     background-color: GrayText;

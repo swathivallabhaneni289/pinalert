@@ -540,6 +540,27 @@ body {
   mask-image: url("/static/icons/other.svg");
 }
 
+/* Quick 261124-f3c (Phase 9 check 4.2, forced colours): a category glyph is a
+   coloured box behind a mask, which a forced colours theme turns into Canvas
+   on Canvas, so the type icons of the feed, the profile rows and the report
+   window vanished. It opts out and takes a system colour, as .app-icon does
+   (app-bar.css): the text colour, the link colour on a link and the button
+   colour on a button. */
+@media (forced-colors: active) {
+  .icon-glyph {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  a .icon-glyph {
+    background-color: LinkText;
+  }
+
+  button .icon-glyph {
+    background-color: ButtonText;
+  }
+}
+
 .icon-badge--sm {
   width: 32px;
   height: 32px;
