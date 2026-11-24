@@ -323,7 +323,26 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 				t.Errorf("GET %s: the Moderator screen item is not a menu link to /moderate with the shield icon", path)
 			}
 		}
-		status, body := m4lGet(t, client, srv.URL, handlers.ModeratePath)
+		// Review fix (owner 2026-11-24, "yes build it"): the phone draws no
+		// person menu on the app bar pages, so Settings carries the same item
+		// as one row under My activity, outside the menu. The not listed and
+		// signed out subtests scan every whole page, Settings included, for any
+		// trace of it.
+		status, body := m4lGet(t, client, srv.URL, "/settings")
+		if status != http.StatusOK {
+			t.Fatalf("GET /settings: status %d, want 200", status)
+		}
+		const settingsRow = `<a class="place-row" href="/moderate">`
+		if n := strings.Count(body, settingsRow); n != 1 {
+			t.Errorf("GET /settings: %d Moderator screen rows, want 1", n)
+		}
+		activity := body[strings.Index(body, `id="settings-activity-box"`):]
+		activity = activity[:strings.Index(activity, "</section>")]
+		if !strings.Contains(activity, settingsRow) || strings.Index(activity, `href="/profile"`) > strings.Index(activity, settingsRow) ||
+			!strings.Contains(activity, `<span class="place-row__label">Moderator screen</span>`) {
+			t.Errorf("GET /settings: the Moderator screen row is not in the Activity box under My activity: %s", activity)
+		}
+		status, body = m4lGet(t, client, srv.URL, handlers.ModeratePath)
 		if status != http.StatusOK {
 			t.Fatalf("GET /moderate: status %d, want 200", status)
 		}

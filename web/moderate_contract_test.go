@@ -1001,9 +1001,15 @@ func TestModerateCommentsSection(t *testing.T) {
 //     from Go constants. The render tests in internal/api/handlers
 //     (moderator_menu_e2e_test.go) prove a non moderator's page holds neither.
 //
+// Amended 2026-11-24 (owner, quick 261124-m4l review fix, "yes build it"): the
+// phone draws no person menu on the app bar pages, so settings.html.tmpl draws
+// the same .Chrome.MenuExtra item once more, as a row under My activity. It is
+// held to the menu template's rule: no moderator address or word outside its
+// comments, and .Chrome.MenuExtra drawn exactly once.
+//
 // Every other check is as it was.
 func TestModerateNotLinkedAnywhere(t *testing.T) {
-	templates, scripts := 0, 0
+	templates, scripts, extraHolders := 0, 0, 0
 	forbidden := []string{`href="/moderate`, `"/moderate"`, `'/moderate'`}
 	const authNextPaths = `var NEXT_PATHS = ['/', '/low', '/moderate'];`
 	err := fs.WalkDir(StaticFS, "static/js", func(path string, d fs.DirEntry, err error) error {
@@ -1046,7 +1052,8 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 				t.Errorf("%s links to the moderator screen (%s)", path, f)
 			}
 		}
-		if strings.HasSuffix(path, "account_header.html.tmpl") {
+		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "settings.html.tmpl") {
+			extraHolders++
 			body := p427StripTemplateComments(string(raw))
 			if strings.Contains(strings.ToLower(body), "moderat") {
 				t.Errorf("%s names the moderator screen outside its comments", path)
@@ -1059,6 +1066,9 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walking templates: %v", err)
+	}
+	if extraHolders != 2 {
+		t.Errorf("checked %d templates that draw .Chrome.MenuExtra, want 2 (the menu and Settings)", extraHolders)
 	}
 	if templates < 8 || scripts < 10 {
 		t.Errorf("scanned %d templates and %d scripts, want at least 8 and 10", templates, scripts)

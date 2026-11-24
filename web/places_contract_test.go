@@ -328,9 +328,14 @@ func TestSettingsShowsOnlyExistingRows(t *testing.T) {
 	// Amended 2026-11-18 by quick 261118-srq (owner, 7.1 UAT test 8): the first
 	// About Pinalert row, Add to Dock, opens a window and draws a chevron; its
 	// Install app variant does not. Twelve in the source.
+	//
+	// Amended 2026-11-24 (owner, quick 261124-m4l review fix, "yes build it"):
+	// a Moderator screen row under My activity draws a chevron too. The server
+	// draws it only for a listed moderator (.Chrome.MenuExtra), so thirteen in
+	// the source, and everyone else's page is drawn as before.
 	p421InOrder(t, "section order", page, `id="settings-activity-title"`, `id="settings-phone-title"`, `id="settings-people-title"`)
-	if got := strings.Count(page, "app-icon--chevron-right"); got != 12 {
-		t.Errorf("settings.html.tmpl holds %d chevrons, want twelve (ten rows, the My activity row and the Add to Dock row)", got)
+	if got := strings.Count(page, "app-icon--chevron-right"); got != 13 {
+		t.Errorf("settings.html.tmpl holds %d chevrons, want thirteen (ten rows, the My activity row, the Add to Dock row and the moderator only row)", got)
 	}
 	header := p421ReadTemplate(t, "account_header.html.tmpl")
 	for _, label := range waitingSettingsLabels {

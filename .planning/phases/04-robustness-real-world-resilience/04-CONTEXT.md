@@ -122,6 +122,8 @@ separately reviewed by the owner.
   moderator lands on it at sign in (once the first time flow is finished and the current terms agreed) and sees a
   Moderator screen item in the person menu, which on the screen itself is Nearby, the way back to the map. Nobody else
   sees anything: the server draws the item for a listed moderator only, and everyone else still gets the plain 404.
+  The same item is also a row under My activity in Settings, because the phone draws no person menu on the pages with
+  the app bar (the gear takes its place); drawn the same way, for a listed moderator only.
 - **D-09:** A Report button: a quiet secondary control (not a fourth main button) on the map popup, the list row and
   the Low data view, and later the Phase 8 report page. Reasons: spam, abusive or hateful, false or a hoax (with a hint
   that Dispute is the control for disagreeing with the facts), dangerous or illegal, other. One report per account per
