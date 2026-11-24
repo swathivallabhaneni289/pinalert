@@ -253,9 +253,11 @@ window.PinalertPersonReports = (function () {
   // afresh for each opening and closed with the window, so its 30 second poll
   // stops. Whether people may still comment is the server's comments_open, as
   // on the report page: a finished report shows "Comments are closed" and no
-  // box. A finished report the comments read no longer serves (the profile
-  // lists 30 days, the read serves 7) shows that line too, never an empty
-  // column (review fix).
+  // box. Amended 2026-11-24 (owner, quick 261124-f3c: "yes for the comments"):
+  // the comments read serves a finished report for as long as this profile
+  // lists it, so its comments show, read only, for the full 30 days. A report
+  // the read no longer serves (it left the profile while the window was open)
+  // still shows that line, never an empty column (review fix).
   //
   // The window closes by its X and by Escape, as the windows that hold a typed
   // field do (window.css); a press on the dim area does nothing. Tab and
@@ -559,9 +561,9 @@ window.PinalertPersonReports = (function () {
       category: row.getAttribute('data-category') || '',
       severity: SEVERITIES.indexOf(severity) >= 0 ? severity : '',
       comments_open: row.getAttribute('data-comments-open') === 'true',
-      // A finished report the comments read no longer serves (it ended more
-      // than 7 days ago, the profile lists 30) shows the closed line, never an
-      // empty column (review fix, quick 261123-p5w).
+      // A finished report the comments read no longer serves (since quick
+      // 261124-f3c, one that left the profile while the window was open) shows
+      // the closed line, never an empty column (review fix, quick 261123-p5w).
       gone_as_closed: true
     }, winEls.comments);
     section.open();

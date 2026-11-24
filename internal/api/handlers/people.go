@@ -402,14 +402,12 @@ func PersonReports(people *service.PeopleService, reports *service.ReportService
 
 		// Profile first: it is the one place that decides whether this viewer may
 		// see this person, and it answers the same 404 for every refusal. A
-		// person the viewer blocked has no reports to show either.
+		// person the viewer blocked has no reports to show either: that refusal is
+		// ReportsOnProfile's, the one rule the comments of a finished report also
+		// follow (quick 261124-f3c).
 		p, err := people.Profile(r.Context(), acc.ID, chi.URLParam(r, "username"))
 		if err != nil {
 			peopleFailure(w, "PersonReports", err)
-			return
-		}
-		if p.BlockedByYou {
-			writePersonNotFound(w)
 			return
 		}
 		if reports == nil {
@@ -417,8 +415,7 @@ func PersonReports(people *service.PeopleService, reports *service.ReportService
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
-		page, err := reports.ProfileReports(r.Context(), service.ProfileQuery{
-			AccountID:       p.AccountID(),
+		page, err := reports.ReportsOnProfile(r.Context(), p, service.ProfileQuery{
 			ViewerAccountID: acc.ID,
 			Centre:          centre,
 		})

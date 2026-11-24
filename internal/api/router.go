@@ -797,6 +797,12 @@ func NewRouter(deps Deps) *chi.Mux {
 	// who wrote a comment, for the Block button beside Flag.
 	peopleOpts = append(peopleOpts, service.WithPeopleCommentAuthors(comments))
 	people := service.NewPeopleService(deps.Sessions, peopleOpts...)
+	// Quick 261124-f3c (owner 2026-11-24): a finished report's comments stay
+	// readable for as long as its reporter's profile lists it, by the profile
+	// reports rule itself. Set here because the people service needs comments.
+	if deps.Reports != nil {
+		comments.SetProfileOpener(service.NewProfileReportGate(people, deps.Reports))
+	}
 	// Delete my account (plan 03.2-09): built from the sessions store and the
 	// optional transaction seam.
 	// With a CredentialService, deleting an account also clears the sign in

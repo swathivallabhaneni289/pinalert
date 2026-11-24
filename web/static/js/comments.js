@@ -1630,7 +1630,10 @@ window.PinalertComments = (function () {
     // box. Review fix, quick 261123-p5w: a profile lists finished reports for
     // 30 days (ProfileReportsWindow) while the comments read serves them for 7
     // (HistoryWindow), so the profile's report window would otherwise show an
-    // empty column. The report page keeps hiding the section.
+    // empty column. The report page keeps hiding the section. Amended
+    // 2026-11-24 (owner, quick 261124-f3c): the read now serves a finished
+    // report for as long as its reporter's profile lists it, so this is only
+    // reached by a report that left the profile while the window was open.
     function showGoneAsClosed() {
       clearList();
       mode = 'rows';

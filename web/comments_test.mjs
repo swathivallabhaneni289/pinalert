@@ -796,6 +796,33 @@ test('a report the read no longer serves: hidden by default, closed when asked',
   check();
 });
 
+// Quick 261124-f3c (owner 2026-11-24: "yes for the comments"): the comments read
+// now serves a finished report for as long as its reporter's profile lists it,
+// so the profile's report window, which builds the section with exactly the
+// shape below (person_report_window_test.mjs pins it: the row's id, category and
+// severity, comments_open false, gone_as_closed true), gets 200 with the
+// comments and comments_open false for a report that ended 8 to 30 days ago. It
+// shows the comments, read only, under "Comments are closed", with no box.
+test('a profile window report that ended days ago shows its comments, closed, with no box', async () => {
+  const env = load();
+  const rep = { id: '5', category: 'flood', severity: 'low', comments_open: false, gone_as_closed: true };
+  const page = await start(env, [cm(1, { words: 'Water was knee deep here' }), cm(2, { author: 'anita.r', words: 'Cleared by noon' })], { comments_open: false }, rep);
+  assert.equal(page.view.el.hidden, false, 'the section shows');
+  assert.equal(String(env.fetches[0].address).indexOf('/api/reports/5/comments') >= 0, true, 'the row\'s own report is read');
+  const items = page.items();
+  assert.equal(items.length, 2, 'both comments are listed');
+  assert.equal(wordsOf(items[0]).textContent, 'Water was knee deep here');
+  assert.equal(wordsOf(items[1]).textContent, 'Cleared by noon');
+  const closed = find(page.view.el, 'comments__closed');
+  assert.equal(closed.hidden, false, 'the closed line shows');
+  assert.equal(closed.textContent, 'Comments are closed');
+  assert.equal(page.form.hidden, true, 'no box');
+  for (const li of items) {
+    assert.equal(replyButton(li).hidden, true, 'no Reply on a closed report');
+  }
+  assert.equal(find(page.view.el, 'comments__empty').hidden, true, 'no empty line');
+});
+
 test('held own comment', async () => {
   const env = load();
   const page = await start(env, [cm(1, { author: 'priya.vja', is_own: true, can_delete: true, held: true, words: 'Pending words' })], { comment_count: 0 });
