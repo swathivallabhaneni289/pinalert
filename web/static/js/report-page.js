@@ -38,6 +38,11 @@ window.PinalertReportPage = (function () {
   var OFFLINE_LINE = "You're offline, so the history can't load. Try again when you have a signal.";
   var RETRY_LABEL = 'Try again';
   var SHARE_LABEL = 'Share';
+  // A moderator account is view only (owner, 2026-11-24): its page, whose root
+  // element is marked data-read-only, never shows Share; the server refuses
+  // the share link for it.
+  var VIEW_ONLY = !!(document.documentElement && typeof document.documentElement.hasAttribute === 'function' &&
+    document.documentElement.hasAttribute('data-read-only'));
   var NOW_WORD = 'Now';
   var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var TONES = ['good', 'neutral', 'bad'];
@@ -178,7 +183,7 @@ window.PinalertReportPage = (function () {
     }
 
     function syncShare() {
-      share.hidden = !(hosted && window.PinalertShare && typeof window.PinalertShare.open === 'function');
+      share.hidden = VIEW_ONLY || !(hosted && window.PinalertShare && typeof window.PinalertShare.open === 'function');
     }
 
     function clearList() {

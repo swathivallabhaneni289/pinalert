@@ -490,6 +490,22 @@ test('v8n: a 409 says Already handled on the row and in a toast, and reads the l
   assert.equal(rowsOf(env, 'removed').length, 1, 'the refreshed list replaces the stale row');
 });
 
+test('v8n: after Keep removed on the asks row, Restore on the Removed row sends the new decision id', async () => {
+  const queue = Object.assign({}, QUEUE_V8N, {
+    asks: [report(7, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', last_action_id: 41 })],
+    counts: Object.assign({}, QUEUE_V8N.counts, { asks: 1 })
+  });
+  const env = await load(queue);
+  buttonOf(rowsOf(env, 'asks')[0], 'keep-removed').click();
+  assert.deepEqual(JSON.parse(env.fetches[1].init.body), { seen_action: 41 });
+  env.answer(1, 200, { report: report(7, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', last_action_id: 43 }) });
+  await flush();
+  assert.equal(rowsOf(env, 'asks').length, 0);
+  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
+  assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 43 }, 'the Removed row sends the id of the Keep removed just made');
+});
+
 test('v8n: a Removed row names the moderator who decided; a queue row and a nameless decision do not', async () => {
   const env = await load(QUEUE_V8N);
   const [named, nameless] = rowsOf(env, 'removed');

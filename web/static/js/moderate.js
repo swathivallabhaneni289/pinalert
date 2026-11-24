@@ -1285,6 +1285,17 @@
   function actionDone(entry, action, body) {
     var report = body && body.report;
     var shownInFind = !!findState && String(findState.id) === String(entry.id);
+    // Quick v8n (owner, 2026-11-24): this decision is now the newest one on the
+    // report, so every row of it that stays (the Removed row after Keep removed
+    // on the asks row, say) sends the new id next, not a stale one.
+    if (report && typeof report.last_action_id === 'number') {
+      Object.keys(entries).forEach(function (key) {
+        var other = entries[key];
+        if (other && String(other.id) === String(entry.id)) {
+          other.lastAction = report.last_action_id;
+        }
+      });
+    }
     if (entry.slug === 'find') {
       dropReport(entry.id, entry.lists);
       if (report && isReportId(report.id)) {
