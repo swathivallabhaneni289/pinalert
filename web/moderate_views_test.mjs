@@ -500,6 +500,43 @@ test('a 409 says Already handled, reads the lists again and moves on to the next
   assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name']);
 });
 
+test('an answer that comes after the moderator went Back leaves the view where it is', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.card('people', 0).click();
+  button(env.item(), 'keep').click();
+  env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
+  await flush();
+  assert.equal(env.location.search, '?part=people');
+  const entries = env.entries();
+  env.answer(2, 200, { report: report(3) });
+  await flush();
+  assert.equal(env.view(), 'part', 'the list stays');
+  assert.equal(env.location.search, '?part=people');
+  assert.deepEqual(env.entries(), entries, 'no address was written');
+  assert.equal(env.cards('people').length, 2, 'the list is drawn without the decided report');
+  assert.deepEqual(env.toasts, ['Report 3 kept.']);
+});
+
+test('an Already handled answer after the moderator opened another item does not move them', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.card('people', 0).click();
+  button(env.item(), 'keep').click();
+  env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
+  await flush();
+  env.card('people', 2).click();
+  assert.equal(env.location.search, '?part=people&item=5');
+  env.answer(2, 409, { error: { field: 'id', message: 'x' } });
+  await flush();
+  env.answer(3, 200, { ...QUEUE, flagged: [report(4), report(5)], counts: { ...QUEUE.counts, flagged: 2 } });
+  await flush();
+  env.answer(4, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(env.location.search, '?part=people&item=5', 'the item the moderator opened stays');
+  assert.match(env.item().textContent, /Report 5/);
+});
+
 test('a comment decision moves on to the next comment', async () => {
   const env = await load();
   env.rows.comments.click();

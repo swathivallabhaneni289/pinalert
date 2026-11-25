@@ -1551,19 +1551,28 @@
       });
     }
     Pinalert.showToast(actionToast(action, entry.id), null, TOAST_MS);
+    // The view moves only while the decided item is still the one on screen:
+    // a moderator who went Back or opened another item before the answer came
+    // stays where they are, and the redrawn lists stand.
     if (entry.slug === 'find') {
+      var stillFound = isShowing('find', entry.id);
       dropReport(entry.id, entry.lists);
       if (report && isReportId(report.id) && renderFindResult(report, [])) {
-        go('find', report.id, 'none', 'heading');
+        if (stillFound) {
+          go('find', report.id, 'none', 'heading');
+        }
       } else {
         clearChildren(findResult);
         findState = null;
-        go('find', null, 'replace', 'heading');
+        if (stillFound) {
+          go('find', null, 'replace', 'heading');
+        }
       }
       return;
     }
     var part = partOfList(entry.listKey);
     var index = itemIndex(part, entry.id);
+    var still = isShowing(part, entry.id);
     if (action === 'keep-removed') {
       // The report stays removed, so it stays on the Removed list.
       dropReport(entry.id, [], ['asks']);
@@ -1573,7 +1582,9 @@
     if (shownInFind && report && isReportId(report.id)) {
       renderFindResult(report, []);
     }
-    moveOn(part, index < 0 ? 0 : index);
+    if (still) {
+      moveOn(part, index < 0 ? 0 : index);
+    }
   }
 
   function actionFailed(entry, action, message) {
@@ -1593,10 +1604,13 @@
   // again.
   function refreshAfterHandled() {
     Pinalert.showToast(ACTION_HANDLED_MESSAGE, null, TOAST_MS);
-    if (current.item !== null) {
-      pendingMove = { part: current.part, id: current.item, index: Math.max(0, itemIndex(current.part, current.item)) };
-    }
     loadLists(false);
+  }
+
+  // noteHandled keeps the item another moderator handled first, so the view
+  // can move on from it once the lists are in, if it is still on screen.
+  function noteHandled(part, id) {
+    pendingMove = { part: part, id: id, index: Math.max(0, itemIndex(part, id)) };
   }
 
   // sendAction posts Keep, Remove (with the picked reason), Restore or Keep
@@ -1620,6 +1634,7 @@
         actionDone(entry, action, res.body);
       } else if (res.status === 404 || res.status === 409) {
         actionFailed(entry, action, ACTION_HANDLED_MESSAGE);
+        noteHandled(entry.slug === 'find' ? 'find' : partOfList(entry.listKey), entry.id);
         refreshAfterHandled();
       } else {
         actionFailed(entry, action, ACTION_FAILED_MESSAGE);
@@ -1834,6 +1849,7 @@
   // comment, as a report decision does (quick 261125-mds).
   function commentActionDone(entry, action) {
     var index = itemIndex('comments', entry.id);
+    var still = isShowing('comments', entry.id);
     if (entry.row.parentNode) {
       entry.row.parentNode.removeChild(entry.row);
     }
@@ -1845,7 +1861,9 @@
     renderCommentCards();
     renderCommentCount();
     Pinalert.showToast('Comment ' + entry.id + (action === 'remove' ? ' removed.' : ' kept.'), null, TOAST_MS);
-    moveOn('comments', index < 0 ? 0 : index);
+    if (still) {
+      moveOn('comments', index < 0 ? 0 : index);
+    }
   }
 
   function commentActionFailed(entry, message) {
@@ -1868,6 +1886,7 @@
         commentActionDone(entry, action);
       } else if (res.status === 404 || res.status === 409) {
         commentActionFailed(entry, COMMENT_HANDLED_MESSAGE);
+        noteHandled('comments', entry.id);
         refreshAfterHandled();
       } else {
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
@@ -2247,6 +2266,11 @@
     return list ? listData[list.key] : [];
   }
 
+  // isShowing is true while the one item view shows this item of this part.
+  function isShowing(part, id) {
+    return current.part === part && current.item !== null && String(current.item) === String(id);
+  }
+
   function itemIndex(part, id) {
     var items = itemsOf(part);
     for (var i = 0; i < items.length; i += 1) {
@@ -2556,7 +2580,7 @@
   function settleView() {
     var move = pendingMove;
     pendingMove = null;
-    if (move && move.part === current.part && current.item !== null) {
+    if (move && isShowing(move.part, move.id)) {
       if (move.part === 'find') {
         findReport(String(move.id), 'replace');
         return;
