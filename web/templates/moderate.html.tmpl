@@ -19,107 +19,163 @@
   </div>
   {{template "theme_toggle.html.tmpl" .}}
 
-  <main class="mod-page">
-    {{/* Quick 261123-q7r (owner 2026-11-23: "I want each section to be divided and given a proper space. I don't want everything to be stacked in the middle of the page. Use the whole screen."): the head, Find a report and every section are bands. Each section holds a head (the heading and its line) and a body (the form, the rows, the empty line and the hint), which the laptop sets side by side as Settings does. Ids, words and order are unchanged. */}}
-    <div class="mod-head">
-      <h1>Moderator screen</h1>
-      <p class="mod-page__line">Only moderators can open this page.</p>
-      <button type="button" class="btn" id="mod-refresh">Refresh lists</button>
-      <p class="inline-error" id="mod-refresh-error" role="alert" hidden>Couldn't refresh the lists. Try again.</p>
+  <main class="mod-page" data-mod-view="menu">
+    {{/* Quick 261125-mds (owner 2026-11-25: "we should only have like the reports on the page, and then we have to have like one menu kind of a section where we'll be able to select all these things. Then we'll be seeing them in a particular page"): one page with three views. The menu (a nav of rows built like the Settings rows) picks one part; a part shows only its list, one card per item; a card opens one item with its actions. The address carries the view (?part=<word>&item=<id>), so Back, Forward and a reload keep it. The laptop keeps the menu in a left column beside the open part; the phone shows the menu first and each part as its own view. The menu links are relative (?part=...), so the page writes no address of its own. Every list, count and empty line keeps its id, and moderate.js fills them with text nodes only. */}}
+    <div class="mod-side">
+      <div class="mod-head">
+        <h1>Moderator screen</h1>
+        <button type="button" class="btn" id="mod-refresh">Refresh lists</button>
+        <p class="inline-error" id="mod-refresh-error" role="alert" hidden>Couldn't refresh the lists. Try again.</p>
+      </div>
+      <nav class="mod-menu" id="mod-menu" aria-label="Moderator lists">
+        <ul class="mod-menu__rows" role="list">
+          <li><a class="mod-menu__row" href="?part=people" data-mod-part="people"><span class="mod-menu__label">Flagged by people</span><span class="mod-menu__count" id="mod-menu-count-people" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=check" data-mod-part="check"><span class="mod-menu__label">Flagged by the check</span><span class="mod-menu__count" id="mod-menu-count-check" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=comments" data-mod-part="comments"><span class="mod-menu__label">Comments</span><span class="mod-menu__count" id="mod-menu-count-comments" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=asks" data-mod-part="asks"><span class="mod-menu__label">Review asks</span><span class="mod-menu__count" id="mod-menu-count-asks" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=pending" data-mod-part="pending"><span class="mod-menu__label">Text check not finished</span><span class="mod-menu__count" id="mod-menu-count-pending" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=removed" data-mod-part="removed"><span class="mod-menu__label">Removed</span><span class="mod-menu__count" id="mod-menu-count-removed" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=find" data-mod-part="find"><span class="mod-menu__label">Find a report</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=ratings" data-mod-part="ratings"><span class="mod-menu__label">Ratings</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+        </ul>
+      </nav>
     </div>
 
-    <div class="mod-band">
-      <form class="mod-find" id="mod-find-form">
-        <label for="mod-find">Find a report</label>
-        <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mod-find-help">
-        <p class="mod-find__help" id="mod-find-help">Type the report id, or paste a link that includes report=</p>
-        <button type="submit" class="btn btn--primary">Find report</button>
-      </form>
-      <div id="mod-find-result" aria-live="polite"></div>
+    <div class="mod-views">
+      {{/* One view per part, in menu order. Each wraps the part's section; only the open one is shown. The phone Back button of a part goes to the menu, and the laptop hides it because the menu stays in view. */}}
+      <div class="mod-view" data-mod-view-part="people" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-people">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-people">Flagged by people <span class="mod-count" id="mod-count-people"></span></h2>
+            <p class="mod-section__line">Hidden by flags first, then most flags.</p>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-people" role="list" aria-labelledby="mod-h-people"></ol>
+            <p class="mod-empty" id="mod-empty-people" hidden>No reports flagged by people.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="mod-view" data-mod-view-part="check" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-auto">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-auto">Flagged by the check <span class="mod-count" id="mod-count-auto"></span></h2>
+            <p class="mod-section__line">Scored near the line, newest first.</p>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-auto" role="list" aria-labelledby="mod-h-auto"></ol>
+            <p class="mod-empty" id="mod-empty-auto" hidden>No reports flagged by the check.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Phase 8 plan 18: flagged, near the line and unchecked comments. */}}
+      <div class="mod-view" data-mod-view-part="comments" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-comments">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-comments">Comments <span class="mod-count" id="mod-count-comments"></span></h2>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-comments" role="list" aria-labelledby="mod-h-comments"></ol>
+            <p class="mod-empty" id="mod-empty-comments" hidden>No comments to review.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Quick 261118-rz6 (owner 2026-11-18): the open asks for review from the authors of removed reports, oldest first. Nothing names who asked. */}}
+      <div class="mod-view" data-mod-view-part="asks" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-asks">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-asks">Review asks <span class="mod-count" id="mod-count-asks"></span></h2>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-asks" role="list" aria-labelledby="mod-h-asks"></ol>
+            <p class="mod-empty" id="mod-empty-asks" hidden>No review asks.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="mod-view" data-mod-view-part="pending" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-pending">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-pending">Text check not finished <span class="mod-count" id="mod-count-pending"></span></h2>
+            <p class="mod-section__line">Waiting longest first.</p>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-pending" role="list" aria-labelledby="mod-h-pending"></ol>
+            <p class="mod-empty" id="mod-empty-pending" hidden>No unfinished checks.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Quick 261118-rz6: reports removed in the last 30 days, newest first. */}}
+      <div class="mod-view" data-mod-view-part="removed" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-removed">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-removed">Removed <span class="mod-count" id="mod-count-removed"></span></h2>
+          </div>
+          <div class="mod-section__body">
+            <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
+            <p class="mod-empty" id="mod-empty-removed" hidden>No removed reports.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Find a report: today's form. A found report opens in the one item view, and Back there returns here. */}}
+      <div class="mod-view" data-mod-view-part="find" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-find">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-find">Find a report</h2>
+          </div>
+          <div class="mod-section__body">
+            <form class="mod-find" id="mod-find-form">
+              <label for="mod-find">Report id or link</label>
+              <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mod-find-help">
+              <p class="mod-find__help" id="mod-find-help">Type the report id, or paste a link that includes report=</p>
+              <button type="submit" class="btn btn--primary">Find report</button>
+            </form>
+            <div id="mod-find-result" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+
+      {{/* Phase 9 plan 15 (D-14, UI-SPEC P9-C30): the tapped ratings tool, unchanged inside. A moderator types one reporter's username, reads who gave how many stars, removes one rating or every rating one person gave. The list is filled by script with text nodes only. A rater's username appears on this screen and nowhere else. */}}
+      <div class="mod-view" data-mod-view-part="ratings" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-ratings">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-ratings">Ratings</h2>
+            <p class="mod-section__line">Find one reporter's tapped ratings. Removed ratings stop counting at once.</p>
+          </div>
+          <div class="mod-section__body">
+            <form class="mod-find" id="mod-ratings-form">
+              <label for="mod-ratings-name">Reporter's username</label>
+              <input id="mod-ratings-name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button type="submit" class="btn btn--primary">Show ratings</button>
+            </form>
+            <p class="inline-error" id="mod-ratings-error" role="alert" hidden></p>
+            <div id="mod-ratings-status" aria-live="polite"></div>
+            <ol class="mod-list" id="mod-ratings-list" role="list" aria-labelledby="mod-h-ratings"></ol>
+          </div>
+        </section>
+      </div>
+
+      {{/* One item: Back to the list it came from, its place in that list, then the whole item with its actions at the end. moderate.js draws the item with text nodes only. */}}
+      <div class="mod-view mod-item-view" id="mod-item-view" hidden>
+        <div class="mod-item__top">
+          <button type="button" class="mod-back" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+          <p class="mod-item__place" id="mod-item-place"></p>
+        </div>
+        <div class="mod-item" id="mod-item"></div>
+      </div>
     </div>
-
-    {{/* Quick 261118-rz6 (owner 2026-11-18): the open asks for review from the authors of removed reports, oldest first, each with Why, the author's note, Restore and Keep removed. Filled by script with text nodes only; nothing names who asked. */}}
-    <section class="mod-section" aria-labelledby="mod-h-asks">
-      <div class="mod-section__head">
-        <h2 id="mod-h-asks">Review asks <span class="mod-count" id="mod-count-asks"></span></h2>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-asks" role="list" aria-labelledby="mod-h-asks"></ol>
-        <p class="mod-empty" id="mod-empty-asks" hidden>No review asks.</p>
-      </div>
-    </section>
-
-    <section class="mod-section" aria-labelledby="mod-h-auto">
-      <div class="mod-section__head">
-        <h2 id="mod-h-auto">Flagged by the automatic check <span class="mod-count" id="mod-count-auto"></span></h2>
-        <p class="mod-section__line">Posted normally, but the text scored near the line. Newest first.</p>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-auto" role="list" aria-labelledby="mod-h-auto"></ol>
-        <p class="mod-empty" id="mod-empty-auto" hidden>No reports flagged by the check.</p>
-      </div>
-    </section>
-
-    <section class="mod-section" aria-labelledby="mod-h-people">
-      <div class="mod-section__head">
-        <h2 id="mod-h-people">Flagged by people <span class="mod-count" id="mod-count-people"></span></h2>
-        <p class="mod-section__line">People used Flag this report. Hidden by flags and Still showing first, then most flags.</p>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-people" role="list" aria-labelledby="mod-h-people"></ol>
-        <p class="mod-empty" id="mod-empty-people" hidden>No reports flagged by people.</p>
-      </div>
-    </section>
-
-    <section class="mod-section" aria-labelledby="mod-h-pending">
-      <div class="mod-section__head">
-        <h2 id="mod-h-pending">Text check not finished <span class="mod-count" id="mod-count-pending"></span></h2>
-        <p class="mod-section__line">The check couldn't finish. Serious reports in this list are already published. Waiting longest first.</p>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-pending" role="list" aria-labelledby="mod-h-pending"></ol>
-        <p class="mod-empty" id="mod-empty-pending" hidden>No unfinished checks.</p>
-      </div>
-    </section>
-
-    {{/* Quick 261118-rz6: reports removed in the last 30 days, newest first, each with Why and Restore. */}}
-    <section class="mod-section" aria-labelledby="mod-h-removed">
-      <div class="mod-section__head">
-        <h2 id="mod-h-removed">Removed <span class="mod-count" id="mod-count-removed"></span></h2>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
-        <p class="mod-empty" id="mod-empty-removed" hidden>No removed reports.</p>
-      </div>
-    </section>
-
-    <section class="mod-section" aria-labelledby="mod-h-comments">
-      <div class="mod-section__head">
-        <h2 id="mod-h-comments">Comments <span class="mod-count" id="mod-count-comments"></span></h2>
-      </div>
-      <div class="mod-section__body">
-        <ol class="mod-list" id="mod-list-comments" role="list" aria-labelledby="mod-h-comments"></ol>
-        <p class="mod-empty" id="mod-empty-comments" hidden>No comments to review.</p>
-      </div>
-    </section>
-
-    {{/* Phase 9 plan 15 (D-14, UI-SPEC P9-C30): the tapped ratings tool. A moderator types one reporter's username, reads who gave how many stars, removes one rating or every rating one person gave. The list is filled by script with text nodes only. A rater's username appears on this screen and nowhere else. */}}
-    <section class="mod-section" aria-labelledby="mod-h-ratings">
-      <div class="mod-section__head">
-        <h2 id="mod-h-ratings">Ratings</h2>
-        <p class="mod-section__line">Find one reporter's tapped ratings. Removed ratings stop counting at once.</p>
-      </div>
-      <div class="mod-section__body">
-        <form class="mod-find" id="mod-ratings-form">
-          <label for="mod-ratings-name">Reporter's username</label>
-          <input id="mod-ratings-name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button type="submit" class="btn btn--primary">Show ratings</button>
-        </form>
-        <p class="inline-error" id="mod-ratings-error" role="alert" hidden></p>
-        <div id="mod-ratings-status" aria-live="polite"></div>
-        <ol class="mod-list" id="mod-ratings-list" role="list" aria-labelledby="mod-h-ratings"></ol>
-      </div>
-    </section>
 
     {{/* The box that asks before Remove all by one rater: a native dialog built like the Delete box of Settings (#settings-delete-confirm). The title takes the first focus, no button is outlined on open, there is no close X, and only Cancel and Remove all answer it. It sits inside main so the page script reaches its buttons. */}}
     <dialog id="mod-ratings-confirm" class="logout-confirm" aria-labelledby="mod-ratings-confirm-title" aria-describedby="mod-ratings-confirm-text">

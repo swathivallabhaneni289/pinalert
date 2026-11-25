@@ -8,6 +8,17 @@
 // it removed for an ask for review, and refreshes on demand.
 // There is no polling and nothing is saved for a later retry.
 //
+// Amended 2026-11-25 (owner, quick 261125-mds: "we should only have like the
+// reports on the page, and then we have to have like one menu kind of a
+// section where we'll be able to select all these things"): the screen has
+// three views. The menu picks one part; a part shows only its list, one card
+// per item with no buttons; a card opens one item, which holds every why
+// block and the actions. After a decision the next item of the same list
+// opens in place (replaceState), so Back from it lands on the list. The view
+// lives in the address (?part=<word>&item=<id>): only the closed part words
+// and a whole number are read from it, and nothing from it is written to the
+// page except through those two checks.
+//
 // SECURITY (T-04-01): every string reaches the DOM through Pinalert.setText,
 // a text node assignment. Report text, server words, flag reason labels and
 // score keys are never parsed as markup, so a link inside a report stays
@@ -65,36 +76,55 @@
   // last 30 days, with Restore); find never lists them. Those two carry no
   // does sentence: the owner's agreed rows are the report, Why, the note and
   // the buttons, nothing more (review fix, 2026-11-18).
+  //
+  // Amended 2026-11-25 (owner, quick 261125-mds, "I don't want to see like a
+  // lot of text"): each list names its part word in the address, and its does
+  // sentence is one short sentence. The Nothing needs a decision line left: a
+  // part with nothing in it shows its own empty line.
   var LISTS = [
     {
       key: 'asks',
       slug: 'asks',
+      part: 'asks',
       answers: true
     },
     {
       key: 'review',
       slug: 'auto',
-      hint: true,
-      does: 'Keep report clears the flag. The report stays. Remove report hides it from everyone and tells the author.'
+      part: 'check',
+      does: 'Keep clears the flag; Remove hides it and tells the author.'
     },
     {
       key: 'flagged',
       slug: 'people',
-      hint: true,
-      does: 'Keep report clears the flags on it. The report stays. Remove report hides it from everyone and tells the author.'
+      part: 'people',
+      does: 'Keep clears the flags; Remove hides it and tells the author.'
     },
     {
       key: 'pending',
       slug: 'pending',
-      hint: true,
-      does: 'Keep report accepts the text as it is and lets the report through the normal rules. Remove report hides it from everyone and tells the author.'
+      part: 'pending',
+      does: 'Keep lets the text through; Remove hides it and tells the author.'
     },
     {
       key: 'removed',
       slug: 'removed',
+      part: 'removed',
       answers: true
     }
   ];
+
+  // Quick 261125-mds: the parts of the menu in its order, the only words the
+  // address may name. The six lists come first, then Find a report and Ratings.
+  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'find', 'ratings'];
+  var LIST_PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed'];
+  // An item in the address: a whole number above 0 of at most 15 digits.
+  var ITEM_PATTERN = /^[1-9][0-9]{0,14}$/;
+  // The server sends at most this many rows of each report list, and of the
+  // comments (CommentModerationQueueLimit).
+  var REPORT_LIST_CAP = 100;
+  var COMMENT_LIST_CAP = 200;
+  var LAPTOP_QUERY = '(min-width: 900px)';
 
   // Quick 261118-rz6: the words of the five reasons a moderator picks, and of
   // the late text check's own reason, keyed by the closed slugs the server
@@ -138,7 +168,6 @@
   // is replaced by what is true now.
   var ACTION_HANDLED_MESSAGE = 'Already handled.';
   var REFRESHED_TOAST = 'Lists refreshed.';
-  var HINT_TEXT = 'Nothing needs a decision here. Use Find a report to look up a post by id.';
   var KEEP_LABEL = 'Keep report';
   var REMOVE_LABEL = 'Remove report';
   var SENDING_LABEL = 'Sending';
@@ -149,7 +178,7 @@
   // Quick 261117-vvb: a report that flags from three places hid until a
   // moderator acts. It comes first in the flagged list.
   var HIDDEN_BY_FLAGS_WORD = 'Hidden by flags';
-  var HIDDEN_BY_FLAGS_DOES = "Keep report shows it again, and flags can't hide it again. Remove report hides it from everyone and tells the author.";
+  var HIDDEN_BY_FLAGS_DOES = "Keep shows it again and flags can't hide it again; Remove hides it and tells the author.";
   // Quick 261118-saj: a Critical report flags marked Being checked instead of
   // hiding it. It comes first in the flagged list with the hidden ones.
   var STILL_SHOWING_WORD = 'Still showing';
@@ -160,13 +189,13 @@
   var NOTES_HEAD = 'What people wrote:';
   var HELD_LINE = "Held. It isn't shown to anyone until the check finishes or you keep it.";
   var SERIOUS_PENDING_LINE = 'Serious report, already published while the check waits.';
-  var NOT_LISTED_DOES = 'Remove report hides it from everyone and tells the author.';
+  var NOT_LISTED_DOES = 'Remove hides it and tells the author.';
   // The Comments section (Phase 8 plan 18, D-14). Flagged, near the line and
   // unchecked comments, each with Keep and Remove. The sentences are client
   // copy, like every other sentence on this screen.
   var COMMENT_KEEP_LABEL = 'Keep comment';
   var COMMENT_REMOVE_LABEL = 'Remove comment';
-  var COMMENT_DOES = 'Keep comment clears the flags. The comment stays. Remove comment hides it from everyone.';
+  var COMMENT_DOES = 'Keep clears the flags; Remove hides the comment from everyone.';
   var COMMENT_HANDLED_MESSAGE = ACTION_HANDLED_MESSAGE;
   var REASON_JOINER = ' · ';
   // The Ratings section (Phase 9 plan 15, D-14, UI-SPEC P9-C30). Client copy
@@ -182,6 +211,16 @@
   var RATING_REMOVE_LABEL = 'Remove';
   var RATING_BOX_GO_LABEL = 'Remove all';
   var RATING_BOX_GO_BUSY = 'Removing';
+  // Quick 261125-mds: the words of the cards and the one item view.
+  var CARD_JOINER = ' · ';
+  var HIDDEN_MARK = 'Hidden';
+  var ASKED_LINE = 'Asked for review';
+  var REMOVED_LINE = 'No reason given';
+  var MOSTLY_PREFIX = 'mostly ';
+  var WAITING_PREFIX = 'Waiting ';
+  var WAITING_SHORT = 'Waiting under a minute';
+  var COMMENT_WORD = 'Comment';
+  var GONE_LINE = 'That item is no longer in this list.';
 
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
@@ -293,7 +332,50 @@
   var findState = null;
   var refreshing = false;
   var finding = false;
-  var hintEl = null;
+
+  // Quick 261125-mds: the views. views maps a part word to its wrapper,
+  // menuRows a part word to its menu link, and menuCounts a list part to the
+  // count beside its label. The one item view holds a top row (Back and the
+  // place in the list) and the item itself.
+  var views = {};
+  var menuRows = {};
+  var menuCounts = {};
+  Array.prototype.forEach.call(root.querySelectorAll('[data-mod-view-part]'), function (el) {
+    views[el.getAttribute('data-mod-view-part')] = el;
+  });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-mod-part]'), function (el) {
+    var part = el.getAttribute('data-mod-part');
+    menuRows[part] = el;
+    var count = document.getElementById('mod-menu-count-' + part);
+    if (count) {
+      menuCounts[part] = count;
+    }
+  });
+  var itemView = document.getElementById('mod-item-view');
+  var itemBox = document.getElementById('mod-item');
+  var itemPlace = document.getElementById('mod-item-place');
+  var pageHeading = root.querySelector('h1');
+  if (!itemView || !itemBox || !itemPlace || !pageHeading) {
+    return;
+  }
+
+  // listData holds the reports of each list in the server's order, and
+  // commentData the comments; the cards and the item view are drawn from
+  // them. current is the view on screen: a part word ('' for the menu) and an
+  // item id (null for the list). listsLoaded turns true after the first load,
+  // and pendingMove holds where to go once a reload after Already handled
+  // ends. lastCard remembers the card each part was left from, so Back puts
+  // focus on it again.
+  var listData = { asks: [], review: [], flagged: [], pending: [], removed: [] };
+  var commentData = [];
+  var current = { part: '', item: null };
+  var listsLoaded = false;
+  var pendingMove = null;
+  var lastCard = {};
+  var laptopQuery = typeof window.matchMedia === 'function' ? window.matchMedia(LAPTOP_QUERY) : null;
+  if (window.history && 'scrollRestoration' in window.history) {
+    window.history.scrollRestoration = 'manual';
+  }
 
   // apiRequest sends one moderation request. A timeoutMs above 0 gives it the
   // shared time limit of app.js (Pinalert.requestTimeout): the page's own
@@ -506,9 +588,12 @@
     return button;
   }
 
+  // Amended 2026-11-25 (quick 261125-mds): the item stands alone in its view,
+  // so its name is the view's heading, which takes focus when the view opens.
   function buildIdLine(entry, report) {
-    var line = makeEl('p', 'mod-row__idline');
-    var name = makeEl('span', 'mod-row__id');
+    var line = makeEl('div', 'mod-row__idline');
+    var name = makeEl('h2', 'mod-row__id');
+    name.setAttribute('tabindex', '-1');
     name.id = 'mod-' + entry.slug + '-' + entry.id + '-name';
     Pinalert.setText(name, 'Report ' + entry.id);
     line.appendChild(name);
@@ -743,11 +828,11 @@
     var isFind = slug === 'find';
     var key = slug + ':' + report.id;
 
-    var row = document.createElement(isFind ? 'div' : 'li');
+    // Amended 2026-11-25 (quick 261125-mds): a row is drawn only in the one
+    // item view now, never in a list, so it is always a group.
+    var row = document.createElement('div');
     row.className = 'mod-row';
-    if (isFind) {
-      row.setAttribute('role', 'group');
-    }
+    row.setAttribute('role', 'group');
     row.setAttribute('data-mod-key', key);
     row.setAttribute('aria-labelledby', 'mod-' + slug + '-' + report.id + '-name');
 
@@ -852,49 +937,194 @@
     return entry;
   }
 
-  function renderList(list, reports) {
+  // ---- The cards of a list (quick 261125-mds) ------------------------------
+
+  // viewHref is the one place an address of this screen is built: a word of
+  // the closed PARTS list and, for one item, a whole number. It is relative
+  // (?part=...), so it keeps the page's own path, and anything else gives the
+  // bare page.
+  function viewHref(part, item) {
+    if (PARTS.indexOf(part) === -1) {
+      return window.location.pathname;
+    }
+    return '?part=' + part + (isReportId(item) ? '&item=' + item : '');
+  }
+
+  function severityWord(severity) {
+    if (Object.prototype.hasOwnProperty.call(Pinalert.SEVERITY_WORDS, severity)) {
+      return Pinalert.SEVERITY_WORDS[severity];
+    }
+    return '';
+  }
+
+  function plural(n, one, many) {
+    return n + (n === 1 ? one : many);
+  }
+
+  // topReason is the label of the reason flagged most often, the first one on
+  // a tie, or empty.
+  function topReason(reasons) {
+    var best = '';
+    var most = 0;
+    (Array.isArray(reasons) ? reasons : []).forEach(function (reason) {
+      var label = reason && typeof reason.label === 'string' ? reason.label : '';
+      var n = reason ? toCount(reason.count) : 0;
+      if (label !== '' && n > most) {
+        best = label;
+        most = n;
+      }
+    });
+    return best;
+  }
+
+  // waitingLine is how long a report has waited for the text check, from the
+  // shared relative time words without their ago.
+  function waitingLine(iso) {
+    var ago = Pinalert.relativeTime(iso);
+    var at = ago.lastIndexOf(' ago');
+    if (at <= 0) {
+      return WAITING_SHORT;
+    }
+    return WAITING_PREFIX + ago.slice(0, at);
+  }
+
+  // signalLine is the one fact that put a report in this list, the third line
+  // of its card. The moderator's name on a removed report shows on this
+  // screen only, as quick 261124-v8n built.
+  function signalLine(list, report) {
+    if (list.key === 'flagged') {
+      var flags = report.flags || {};
+      var line = plural(toCount(flags.total), ' flag', ' flags');
+      var top = topReason(flags.reasons);
+      return top === '' ? line : line + CARD_JOINER + MOSTLY_PREFIX + top;
+    }
+    if (list.key === 'review') {
+      var scores = sortedScores(report.scores);
+      return scores.length > 0 ? scoreLine(scores[0]) : '';
+    }
+    if (list.key === 'pending') {
+      return waitingLine(report.created_at);
+    }
+    if (list.key === 'asks') {
+      return ASKED_LINE;
+    }
+    var slug = typeof report.removed_reason === 'string' ? report.removed_reason : '';
+    var word = Object.prototype.hasOwnProperty.call(REASON_WORDS, slug) ? REASON_WORDS[slug] : REMOVED_LINE;
+    var by = typeof report.decided_by === 'string' ? report.decided_by.trim() : '';
+    if (by !== '' && report.decided_action === 'remove') {
+      return word + CARD_JOINER + 'by ' + by;
+    }
+    return word;
+  }
+
+  // hiddenFromPublic is true for a report flags hid until a moderator acts and
+  // for one held while the check waits.
+  function hiddenFromPublic(report) {
+    return report.moderation === 'review' || (report.moderation === 'pending' && report.serious !== true);
+  }
+
+  // buildCard draws one card: a link to the item with three lines (the type
+  // with its icon, the severity and the age; the text, cut to two lines by the
+  // stylesheet; the signal) and a chevron. A card holds no button. It answers
+  // the list item and the text line, which the caller fills.
+  function buildCard(part, id, category, metaWords, hidden, signal) {
+    var li = makeEl('li', 'mod-cards__item');
+    var link = makeEl('a', 'mod-card');
+    link.setAttribute('href', viewHref(part, id));
+    link.setAttribute('data-mod-item', String(id));
+    var body = makeEl('span', 'mod-card__body');
+    var top = makeEl('span', 'mod-card__top');
+    var icon = makeEl('span', Pinalert.iconClass(category) + ' mod-card__icon');
+    icon.setAttribute('aria-hidden', 'true');
+    top.appendChild(icon);
+    var meta = makeEl('span', 'mod-card__meta');
+    Pinalert.setText(meta, metaWords.join(CARD_JOINER));
+    top.appendChild(meta);
+    if (hidden) {
+      var mark = makeEl('span', 'mod-row__state mod-card__mark');
+      Pinalert.setText(mark, HIDDEN_MARK);
+      top.appendChild(mark);
+    }
+    body.appendChild(top);
+    var words = makeEl('span', 'mod-card__text');
+    body.appendChild(words);
+    if (signal !== '') {
+      var signalEl = makeEl('span', 'mod-card__signal');
+      Pinalert.setText(signalEl, signal);
+      body.appendChild(signalEl);
+    }
+    link.appendChild(body);
+    var chevron = makeEl('span', 'mod-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    link.appendChild(chevron);
+    li.appendChild(link);
+    return { item: li, text: words };
+  }
+
+  function buildReportCard(list, report) {
+    var meta = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      meta.push(severity);
+    }
+    meta.push(Pinalert.relativeTime(report.created_at));
+    var card = buildCard(list.part, report.id, report.category, meta, hiddenFromPublic(report), signalLine(list, report));
+    Pinalert.setText(card.text, report.description);
+    return card.item;
+  }
+
+  function renderList(list) {
     var listEl = sections[list.key].list;
     clearChildren(listEl);
-    Object.keys(entries).forEach(function (key) {
-      if (key.indexOf(list.slug + ':') === 0) {
-        delete entries[key];
-      }
+    listData[list.key].forEach(function (report) {
+      listEl.appendChild(buildReportCard(list, report));
     });
-    reports.forEach(function (report) {
-      if (!report || !isReportId(report.id)) {
-        return;
-      }
-      listEl.appendChild(buildRow(report, list.key, null).row);
-    });
+  }
+
+  // setMenuCount writes a count beside a menu label, shown only above 0. A
+  // comma for a screen reader sits before the number, so the row reads as
+  // "Flagged by people, 5".
+  function setMenuCount(part, n) {
+    var el = menuCounts[part];
+    if (!el) {
+      return;
+    }
+    if (!el.firstChild) {
+      var comma = makeEl('span', 'visually-hidden');
+      Pinalert.setText(comma, ', ');
+      el.appendChild(comma);
+      el.appendChild(makeEl('span', 'mod-menu__number'));
+    }
+    Pinalert.setText(el.children[1], n > 0 ? String(n) : '');
+    el.hidden = n < 1;
   }
 
   function renderCounts() {
     LISTS.forEach(function (list) {
       Pinalert.setText(sections[list.key].count, '(' + counts[list.key] + ')');
+      setMenuCount(list.part, counts[list.key]);
     });
   }
 
+  // capNote says when a list shows fewer items than there are: the server
+  // sends at most its cap. shown 0 hides the note.
+  function capNote(holder, after, shown) {
+    if (!holder.cap) {
+      holder.cap = makeEl('p', 'mod-cap');
+      after.parentNode.insertBefore(holder.cap, after.nextSibling);
+    }
+    Pinalert.setText(holder.cap, shown > 0 ? 'Showing the first ' + shown + '.' : '');
+    holder.cap.hidden = shown < 1;
+  }
+
   function renderEmpties() {
-    var firstShown = null;
     LISTS.forEach(function (list) {
       var section = sections[list.key];
-      var isEmpty = section.list.firstChild === null;
-      section.empty.hidden = !isEmpty;
-      if (isEmpty && list.hint && firstShown === null) {
-        firstShown = section.empty;
-      }
+      section.empty.hidden = section.list.firstChild !== null;
+      var shown = listData[list.key].length;
+      var total = counts[list.key];
+      capNote(section, section.empty, shown < total || shown >= REPORT_LIST_CAP ? shown : 0);
     });
-    if (!hintEl) {
-      hintEl = makeEl('p', 'mod-hint');
-      Pinalert.setText(hintEl, HINT_TEXT);
-      hintEl.hidden = true;
-    }
-    if (firstShown === null) {
-      hintEl.hidden = true;
-      return;
-    }
-    firstShown.parentNode.insertBefore(hintEl, firstShown.nextSibling);
-    hintEl.hidden = false;
   }
 
   function applyQueue(data) {
@@ -904,11 +1134,11 @@
     membership = {};
     LISTS.forEach(function (list) {
       var reports = Array.isArray(data[list.key]) ? data[list.key] : [];
-      renderList(list, reports);
-      reports.forEach(function (report) {
-        if (!report || !isReportId(report.id)) {
-          return;
-        }
+      listData[list.key] = reports.filter(function (report) {
+        return !!report && isReportId(report.id);
+      });
+      renderList(list);
+      listData[list.key].forEach(function (report) {
         if (!membership[report.id]) {
           membership[report.id] = {};
         }
@@ -930,7 +1160,8 @@
     refreshBtn.setAttribute('aria-disabled', 'true');
     // Amended 2026-10-29 by Phase 8 plan 18 (D-14): the Comments list loads
     // right after the report queue, and the refresh line and toast speak for
-    // both loads together.
+    // both loads together. Amended 2026-11-25 (quick 261125-mds): when both
+    // are in, the view on screen is drawn again from the new lists.
     var queueOk = false;
     return apiRequest('GET', '/api/moderation/queue', REQUEST_TIMEOUT_MS).then(function (res) {
       if (res.ok && res.body) {
@@ -953,6 +1184,8 @@
       });
       refreshBtn.removeAttribute('aria-disabled');
       refreshing = false;
+      listsLoaded = true;
+      settleView();
     });
   }
 
@@ -972,10 +1205,12 @@
     findResult.appendChild(message);
   }
 
+  // renderFindResult keeps the found report for the one item view and leaves
+  // "Found report N." in the Find view. It answers whether there was a report.
   function renderFindResult(report, lists) {
     if (!report || !isReportId(report.id)) {
       showFindMessage(FIND_FAILED_MESSAGE, 'error');
-      return;
+      return false;
     }
     var kept = [];
     (Array.isArray(lists) ? lists : []).forEach(function (key) {
@@ -983,17 +1218,12 @@
         kept.push(key);
       }
     });
-    Object.keys(entries).forEach(function (key) {
-      if (key.indexOf('find:') === 0) {
-        delete entries[key];
-      }
-    });
-    findState = { id: report.id, lists: kept };
+    findState = { id: report.id, lists: kept, report: report };
     clearChildren(findResult);
     var status = makeEl('p', 'mod-find__status');
     Pinalert.setText(status, foundMessage(report.id));
     findResult.appendChild(status);
-    findResult.appendChild(buildRow(report, 'find', kept).row);
+    return true;
   }
 
   function finishFind() {
@@ -1002,6 +1232,40 @@
     if (submit) {
       submit.removeAttribute('aria-disabled');
     }
+  }
+
+  // findReport looks one report up and opens it in the one item view: pushed
+  // from the form, replaced after Already handled, and drawn in place on a
+  // reload. A failure stays on the Find view with its line.
+  function findReport(id, how) {
+    finding = true;
+    var submit = findForm.querySelector('button[type="submit"]');
+    if (submit) {
+      submit.setAttribute('aria-disabled', 'true');
+    }
+    var leaveItem = function () {
+      if (readAddress().item !== null) {
+        go('find', null, 'replace', 'keep');
+      }
+    };
+    return apiRequest('GET', '/api/moderation/reports/' + id, REQUEST_TIMEOUT_MS).then(function (res) {
+      if (res.ok && res.body && res.body.report) {
+        if (renderFindResult(res.body.report, res.body.lists)) {
+          go('find', findState.id, how, 'heading');
+        } else {
+          leaveItem();
+        }
+      } else if (res.status === 404) {
+        showFindMessage(notFoundMessage(id), 'note');
+        leaveItem();
+      } else {
+        showFindMessage(FIND_FAILED_MESSAGE, 'error');
+        leaveItem();
+      }
+    }, function () {
+      showFindMessage(FIND_OFFLINE_MESSAGE, 'error');
+      leaveItem();
+    }).then(finishFind);
   }
 
   function onFindSubmit(evt) {
@@ -1014,22 +1278,7 @@
       showFindMessage(FIND_EMPTY_MESSAGE, 'note');
       return;
     }
-    finding = true;
-    var submit = findForm.querySelector('button[type="submit"]');
-    if (submit) {
-      submit.setAttribute('aria-disabled', 'true');
-    }
-    apiRequest('GET', '/api/moderation/reports/' + id, REQUEST_TIMEOUT_MS).then(function (res) {
-      if (res.ok && res.body && res.body.report) {
-        renderFindResult(res.body.report, res.body.lists);
-      } else if (res.status === 404) {
-        showFindMessage(notFoundMessage(id), 'note');
-      } else {
-        showFindMessage(FIND_FAILED_MESSAGE, 'error');
-      }
-    }, function () {
-      showFindMessage(FIND_OFFLINE_MESSAGE, 'error');
-    }).then(finishFind);
+    findReport(id, 'push');
   }
 
   // ---- The Why remove? box (quick 261118-rz6) ------------------------------
@@ -1208,33 +1457,12 @@
     entry.error.hidden = false;
   }
 
-  // firstRowButton is the first button of a row's shown actions, else
-  // nothing.
-  function firstRowButton(row) {
-    var scope = row.querySelector('.mod-row__actions:not([hidden])');
-    return scope ? scope.querySelector('button') : null;
-  }
-
-  // focusTargetAfter picks where focus goes when a list row leaves: the next
-  // row's first button, else the previous row's, else the section heading.
-  function focusTargetAfter(entry) {
-    var next = entry.row.nextElementSibling;
-    var prev = entry.row.previousElementSibling;
-    var target = next ? firstRowButton(next) : null;
-    if (!target && prev) {
-      target = firstRowButton(prev);
-    }
-    if (!target) {
-      target = sections[entry.listKey].heading;
-      target.setAttribute('tabindex', '-1');
-    }
-    return target;
-  }
-
   // dropReport lowers the count of each list that held the report, once per
-  // list, with a floor of 0, and takes the report's rows off the page. With
-  // onlyKeys (quick 261118-rz6, Keep removed) only those lists lose it; the
-  // report stays on the others.
+  // list, with a floor of 0, and takes the report off those lists and its row
+  // off the page. With onlyKeys (quick 261118-rz6, Keep removed) only those
+  // lists lose it; the report stays on the others. Amended 2026-11-25 (quick
+  // 261125-mds): the lists are cards drawn from listData, so the report leaves
+  // listData and its list is drawn again.
   function dropReport(id, extraKeys, onlyKeys) {
     var seen = {};
     Object.keys(membership[id] || {}).forEach(function (key) {
@@ -1252,6 +1480,14 @@
       }
       if (membership[id]) {
         delete membership[id][list.key];
+      }
+      var before = listData[list.key];
+      var kept = before.filter(function (report) {
+        return String(report.id) !== String(id);
+      });
+      if (kept.length !== before.length) {
+        listData[list.key] = kept;
+        renderList(list);
       }
       var rowKey = list.slug + ':' + id;
       var entry = entries[rowKey];
@@ -1282,12 +1518,18 @@
     return keptToast(id);
   }
 
+  // actionDone answers a decision the server made. Amended 2026-11-25 (owner,
+  // quick 261125-mds: "What if you have like 50 reports that are flagged"):
+  // the item leaves its list, every count is lowered, and the next item of the
+  // same list opens in its place (moveOn), so a moderator works through a list
+  // without going back. A found report has no list to move through, so it is
+  // drawn again from the answer, as the Find result was.
   function actionDone(entry, action, body) {
     var report = body && body.report;
     var shownInFind = !!findState && String(findState.id) === String(entry.id);
     // Quick v8n (owner, 2026-11-24): this decision is now the newest one on the
-    // report, so every row of it that stays (the Removed row after Keep removed
-    // on the asks row, say) sends the new id next, not a stale one.
+    // report, so every row of it that stays sends the new id next, not a stale
+    // one.
     if (report && typeof report.last_action_id === 'number') {
       Object.keys(entries).forEach(function (key) {
         var other = entries[key];
@@ -1295,33 +1537,43 @@
           other.lastAction = report.last_action_id;
         }
       });
+      // Quick 261125-mds: the other lists are drawn from listData when their
+      // item opens, so the report stays there with the new decision id (the
+      // Removed list after Keep removed on an ask, say) and its decided line.
+      LISTS.forEach(function (list) {
+        listData[list.key].forEach(function (stored) {
+          if (String(stored.id) === String(entry.id)) {
+            stored.last_action_id = report.last_action_id;
+            stored.decided_action = report.decided_action;
+            stored.decided_by = report.decided_by;
+          }
+        });
+      });
     }
+    Pinalert.showToast(actionToast(action, entry.id), null, TOAST_MS);
     if (entry.slug === 'find') {
       dropReport(entry.id, entry.lists);
-      if (report && isReportId(report.id)) {
-        renderFindResult(report, []);
-        var made = entries['find:' + report.id];
-        var first = made ? firstRowButton(made.row) : null;
-        (first || findInput).focus();
+      if (report && isReportId(report.id) && renderFindResult(report, [])) {
+        go('find', report.id, 'none', 'heading');
       } else {
         clearChildren(findResult);
         findState = null;
-        findInput.focus();
+        go('find', null, 'replace', 'heading');
       }
-    } else {
-      var target = focusTargetAfter(entry);
-      if (action === 'keep-removed') {
-        // The report stays removed, so it stays on the Removed list.
-        dropReport(entry.id, [], ['asks']);
-      } else {
-        dropReport(entry.id, shownInFind ? findState.lists : []);
-      }
-      if (shownInFind && report && isReportId(report.id)) {
-        renderFindResult(report, []);
-      }
-      target.focus();
+      return;
     }
-    Pinalert.showToast(actionToast(action, entry.id), null, TOAST_MS);
+    var part = partOfList(entry.listKey);
+    var index = itemIndex(part, entry.id);
+    if (action === 'keep-removed') {
+      // The report stays removed, so it stays on the Removed list.
+      dropReport(entry.id, [], ['asks']);
+    } else {
+      dropReport(entry.id, shownInFind ? findState.lists : []);
+    }
+    if (shownInFind && report && isReportId(report.id)) {
+      renderFindResult(report, []);
+    }
+    moveOn(part, index < 0 ? 0 : index);
   }
 
   function actionFailed(entry, action, message) {
@@ -1334,18 +1586,17 @@
   }
 
   // refreshAfterHandled is what a 404 or 409 on a decision does after the row
-  // says Already handled (quick 261124-v8n): the toast says it too, because the
-  // refresh may take the row away, and the lists are read again. When the
-  // refresh took away the control that had focus, focus goes to Refresh lists.
+  // says Already handled (quick 261124-v8n): the toast says it too, and the
+  // lists are read again. Amended 2026-11-25 (quick 261125-mds): when they are
+  // in, the view moves on from the item as a decision does (settleView), to
+  // the next item of the list or back to the list; a found report is looked up
+  // again.
   function refreshAfterHandled() {
     Pinalert.showToast(ACTION_HANDLED_MESSAGE, null, TOAST_MS);
-    Promise.resolve(loadLists(false)).then(function () {
-      var active = document.activeElement;
-      var lost = !active || active === document.body || active.isConnected === false;
-      if (refreshBtn && lost) {
-        refreshBtn.focus();
-      }
-    });
+    if (current.item !== null) {
+      pendingMove = { part: current.part, id: current.item, index: Math.max(0, itemIndex(current.part, current.item)) };
+    }
+    loadLists(false);
   }
 
   // sendAction posts Keep, Remove (with the picked reason), Restore or Keep
@@ -1425,10 +1676,13 @@
     return block;
   }
 
+  // Amended 2026-11-25 (quick 261125-mds): the row is drawn only in the one
+  // item view, as a group whose name is the view's heading.
   function buildCommentRow(item) {
     var id = item.id;
-    var row = document.createElement('li');
+    var row = document.createElement('div');
     row.className = 'mod-row';
+    row.setAttribute('role', 'group');
     row.setAttribute('data-mod-comment-key', String(id));
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
@@ -1436,8 +1690,9 @@
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
-    var idLine = makeEl('p', 'mod-row__idline');
-    var name = makeEl('span', 'mod-row__id');
+    var idLine = makeEl('div', 'mod-row__idline');
+    var name = makeEl('h2', 'mod-row__id');
+    name.setAttribute('tabindex', '-1');
     name.id = 'mod-comment-' + id + '-name';
     Pinalert.setText(name, 'Comment ' + id);
     idLine.appendChild(name);
@@ -1481,22 +1736,44 @@
     return entry;
   }
 
+  // buildCommentCard draws a comment's card (quick 261125-mds): the type of
+  // its report with its icon, the report and the age; the comment; its flag
+  // count, or the reason words when nobody flagged it.
+  function buildCommentCard(item) {
+    var words = [];
+    (Array.isArray(item.reasons) ? item.reasons : []).forEach(function (reason) {
+      if (typeof reason === 'string' && reason !== '') {
+        words.push(reason);
+      }
+    });
+    var flags = toCount(item.flags);
+    var signal = flags > 0 ? plural(flags, ' flag', ' flags') : words.join(REASON_JOINER);
+    var card = buildCard('comments', item.id, item.category, [COMMENT_WORD, commentMetaLine(item)], item.held === true, signal);
+    Pinalert.setText(card.text, typeof item.words === 'string' ? item.words : '');
+    return card.item;
+  }
+
+  function renderCommentCards() {
+    clearChildren(commentsUi.list);
+    commentData.forEach(function (item) {
+      commentsUi.list.appendChild(buildCommentCard(item));
+    });
+  }
+
   function renderCommentCount() {
     Pinalert.setText(commentsUi.total, '(' + commentTotal + ')');
+    setMenuCount('comments', commentTotal);
     commentsUi.empty.hidden = commentTotal > 0;
+    capNote(commentsUi, commentsUi.empty, commentTotal >= COMMENT_LIST_CAP ? commentTotal : 0);
   }
 
   function applyComments(items) {
-    clearChildren(commentsUi.list);
     commentEntries = {};
-    commentTotal = 0;
-    items.forEach(function (item) {
-      if (!item || !isReportId(item.id)) {
-        return;
-      }
-      commentsUi.list.appendChild(buildCommentRow(item).row);
-      commentTotal += 1;
+    commentData = items.filter(function (item) {
+      return !!item && isReportId(item.id);
     });
+    commentTotal = commentData.length;
+    renderCommentCards();
     renderCommentCount();
   }
 
@@ -1553,32 +1830,22 @@
     entry.error.hidden = false;
   }
 
-  // commentFocusTarget picks where focus goes when a comment row leaves: the
-  // next row's first button, else the previous row's, else the section heading.
-  function commentFocusTarget(entry) {
-    var next = entry.row.nextElementSibling;
-    var prev = entry.row.previousElementSibling;
-    var target = next ? firstRowButton(next) : null;
-    if (!target && prev) {
-      target = firstRowButton(prev);
-    }
-    if (!target) {
-      target = commentsUi.heading;
-      target.setAttribute('tabindex', '-1');
-    }
-    return target;
-  }
-
+  // commentActionDone takes the comment off its list and moves on to the next
+  // comment, as a report decision does (quick 261125-mds).
   function commentActionDone(entry, action) {
-    var target = commentFocusTarget(entry);
+    var index = itemIndex('comments', entry.id);
     if (entry.row.parentNode) {
       entry.row.parentNode.removeChild(entry.row);
     }
     delete commentEntries[String(entry.id)];
+    commentData = commentData.filter(function (item) {
+      return String(item.id) !== String(entry.id);
+    });
     commentTotal = Math.max(0, commentTotal - 1);
+    renderCommentCards();
     renderCommentCount();
-    target.focus();
     Pinalert.showToast('Comment ' + entry.id + (action === 'remove' ? ' removed.' : ' kept.'), null, TOAST_MS);
+    moveOn('comments', index < 0 ? 0 : index);
   }
 
   function commentActionFailed(entry, message) {
@@ -1949,6 +2216,399 @@
     }
   }
 
+  // ---- The views and the address (quick 261125-mds) ------------------------
+
+  function isLaptop() {
+    return !!(laptopQuery && laptopQuery.matches);
+  }
+
+  // partList is the report list of a part word, or null for comments, Find a
+  // report and Ratings.
+  function partList(part) {
+    for (var i = 0; i < LISTS.length; i += 1) {
+      if (LISTS[i].part === part) {
+        return LISTS[i];
+      }
+    }
+    return null;
+  }
+
+  function partOfList(listKey) {
+    var list = listByKey(listKey);
+    return list ? list.part : '';
+  }
+
+  // itemsOf is the loaded items of a list part, in the server's order.
+  function itemsOf(part) {
+    if (part === 'comments') {
+      return commentData;
+    }
+    var list = partList(part);
+    return list ? listData[list.key] : [];
+  }
+
+  function itemIndex(part, id) {
+    var items = itemsOf(part);
+    for (var i = 0; i < items.length; i += 1) {
+      if (String(items[i].id) === String(id)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function listElOf(part) {
+    if (part === 'comments') {
+      return commentsUi ? commentsUi.list : null;
+    }
+    var list = partList(part);
+    return list ? sections[list.key].list : null;
+  }
+
+  // readAddress reads the view from the address. Only a word of PARTS counts
+  // as a part, and only a whole number above 0 as an item; anything else is
+  // dropped. bad marks an address that named an unknown part or an item that
+  // is no number, so the address is put right.
+  function readAddress() {
+    var params = null;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch (err) {
+      params = null;
+    }
+    var part = params ? params.get('part') : null;
+    var item = params ? params.get('item') : null;
+    var good = item !== null && ITEM_PATTERN.test(item);
+    var known = PARTS.indexOf(part) !== -1;
+    return {
+      part: known ? part : '',
+      item: good ? Number(item) : null,
+      bad: (item !== null && !good) || (part !== null && !known)
+    };
+  }
+
+  // defaultPart is the part the laptop opens on a bare address: the first
+  // list in menu order that has items, else Flagged by people.
+  function defaultPart() {
+    for (var i = 0; i < LIST_PARTS.length; i += 1) {
+      if (itemsOf(LIST_PARTS[i]).length > 0) {
+        return LIST_PARTS[i];
+      }
+    }
+    return 'people';
+  }
+
+  // writeAddress puts a view in the address. A push from a card marks the new
+  // entry as one Back can return from to the list, and a push from the menu as
+  // one Back can return from to the menu; a replace keeps that mark while the
+  // view stays an item (the next item after a decision) or a part.
+  function writeAddress(part, item, how) {
+    var url = part === '' ? window.location.pathname : viewHref(part, item);
+    var old = window.history.state;
+    var state = { mod: true };
+    if (how === 'push') {
+      state.back = item !== null ? 'list' : 'menu';
+      window.history.pushState(state, '', url);
+    } else if (how === 'replace') {
+      if (old && old.mod === true && old.back === (item !== null ? 'list' : 'menu')) {
+        state.back = old.back;
+      }
+      window.history.replaceState(state, '', url);
+    }
+  }
+
+  // rememberList keeps the scroll position and the card a list is left from
+  // in its own history entry, so Back returns to the same place.
+  function rememberList(id) {
+    var old = window.history.state;
+    var state = { mod: true, scroll: window.scrollY || 0, card: id };
+    if (old && old.mod === true && old.back) {
+      state.back = old.back;
+    }
+    window.history.replaceState(state, '', viewHref(current.part, null));
+    lastCard[current.part] = id;
+  }
+
+  function focusOn(el, still) {
+    if (!el) {
+      return;
+    }
+    if (el.getAttribute('tabindex') === null && /^H[12]$/.test(el.tagName)) {
+      el.setAttribute('tabindex', '-1');
+    }
+    if (still) {
+      el.focus({ preventScroll: true });
+    } else {
+      el.focus();
+    }
+  }
+
+  function cardFor(part, id) {
+    var listEl = listElOf(part);
+    if (!listEl || !isReportId(Number(id))) {
+      return null;
+    }
+    return listEl.querySelector('a[data-mod-item="' + Number(id) + '"]');
+  }
+
+  // showGone shows "That item is no longer in this list." at the top of a
+  // part, or hides it.
+  function showGone(part, on) {
+    Object.keys(views).forEach(function (key) {
+      var view = views[key];
+      if (view.gone) {
+        view.gone.hidden = !(on && key === part);
+      }
+    });
+    var listEl = on ? listElOf(part) : null;
+    if (!listEl || !views[part] || views[part].gone) {
+      return;
+    }
+    var gone = makeEl('p', 'inline-note mod-gone');
+    Pinalert.setText(gone, GONE_LINE);
+    listEl.parentNode.insertBefore(gone, listEl);
+    views[part].gone = gone;
+  }
+
+  function placeLine(at, total) {
+    return (at + 1) + ' of ' + total;
+  }
+
+  // drawItem draws one item, with its place in its list, and answers its
+  // heading. Only one item is on the page at a time.
+  function drawItem(part, id) {
+    clearChildren(itemBox);
+    entries = {};
+    commentEntries = {};
+    var entry = null;
+    var place = '';
+    if (part === 'find') {
+      if (!findState || String(findState.id) !== String(id)) {
+        return null;
+      }
+      entry = buildRow(findState.report, 'find', findState.lists);
+      place = foundMessage(findState.id);
+    } else {
+      var items = itemsOf(part);
+      var at = itemIndex(part, id);
+      if (at === -1) {
+        return null;
+      }
+      entry = part === 'comments' ? buildCommentRow(items[at]) : buildRow(items[at], partList(part).key, null);
+      place = placeLine(at, items.length);
+    }
+    Pinalert.setText(itemPlace, place);
+    itemBox.appendChild(entry.row);
+    return document.getElementById(entry.row.getAttribute('aria-labelledby'));
+  }
+
+  // render shows one view. part is a word of PARTS, or '' for the menu, and
+  // item an id or null. opts.focus is 'heading' (a new view: the top of the
+  // page and its heading), 'back' (the card or menu row the moderator came
+  // from, at the scroll position kept in opts.scroll) or 'keep' (focus and
+  // scroll stay, as on a refresh). opts.gone shows the no longer line.
+  function render(part, item, opts) {
+    var before = current;
+    var mode = part === '' ? 'menu' : (item !== null ? 'item' : 'part');
+    current = { part: part, item: item };
+    root.setAttribute('data-mod-view', mode);
+    Object.keys(views).forEach(function (key) {
+      views[key].hidden = !(mode === 'part' && key === part);
+    });
+    itemView.hidden = mode !== 'item';
+    Object.keys(menuRows).forEach(function (key) {
+      if (key === part) {
+        menuRows[key].setAttribute('aria-current', 'page');
+      } else {
+        menuRows[key].removeAttribute('aria-current');
+      }
+    });
+    showGone(part, mode === 'part' && opts.gone === true);
+    var heading = pageHeading;
+    if (mode === 'item') {
+      heading = drawItem(part, item) || pageHeading;
+    } else if (mode === 'part' && views[part]) {
+      heading = views[part].querySelector('h2') || pageHeading;
+    }
+    if (opts.focus === 'heading') {
+      window.scrollTo(0, 0);
+      focusOn(heading, true);
+    } else if (opts.focus === 'back') {
+      var target = null;
+      if (mode === 'menu') {
+        target = menuRows[before.part] || null;
+      } else if (mode === 'part' && before.part === part) {
+        target = cardFor(part, before.item !== null ? before.item : lastCard[part]);
+      }
+      if (typeof opts.scroll === 'number') {
+        window.scrollTo(0, opts.scroll);
+        focusOn(target || heading, true);
+      } else if (target) {
+        focusOn(target, false);
+      } else {
+        window.scrollTo(0, 0);
+        focusOn(heading, true);
+      }
+    }
+  }
+
+  // go opens a view from inside the page: it writes the address (push or
+  // replace; 'none' leaves it) and draws the view.
+  function go(part, item, how, focus) {
+    if (how === 'push' && item !== null && current.item === null && current.part === part) {
+      rememberList(item);
+    }
+    writeAddress(part, item, how);
+    render(part, item, { focus: focus });
+  }
+
+  // moveOn opens the item now at index in a list, after the one there was
+  // decided or handled elsewhere, and replaces the address, so Back still
+  // lands on the list. With no item left there, it goes back to the list: by
+  // the browser's own Back when the list is the entry before, so no extra
+  // entry is left behind.
+  function moveOn(part, index) {
+    var items = itemsOf(part);
+    if (index < items.length) {
+      go(part, items[index].id, 'replace', 'heading');
+      return;
+    }
+    var state = window.history.state;
+    if (state && state.mod === true && state.back === 'list') {
+      window.history.back();
+      return;
+    }
+    go(part, null, 'replace', 'heading');
+  }
+
+  // goBack is the Back button of a part (to the menu, phone only) and of an
+  // item (to its list, or to Find a report).
+  function goBack() {
+    var state = window.history.state;
+    if (current.item !== null) {
+      if (state && state.mod === true && state.back === 'list') {
+        window.history.back();
+        return;
+      }
+      go(current.part, null, 'replace', 'back');
+      return;
+    }
+    if (current.part !== '') {
+      if (state && state.mod === true && state.back === 'menu') {
+        window.history.back();
+        return;
+      }
+      go('', null, 'replace', 'back');
+    }
+  }
+
+  // route draws the view the address names. mode is 'load' (the first draw,
+  // before the lists are in), 'settle' (the lists are in) or 'pop' (the
+  // browser's Back or Forward). An address that names no known view, or an
+  // item not in its list, is replaced by the view shown.
+  function route(mode) {
+    var addr = readAddress();
+    var part = addr.part;
+    var item = addr.item;
+    var fix = addr.bad;
+    var gone = false;
+    var state = window.history.state;
+    if (part === '' && isLaptop() && listsLoaded) {
+      part = defaultPart();
+      fix = true;
+    }
+    if (item !== null && LIST_PARTS.indexOf(part) === -1 && part !== 'find') {
+      item = null;
+      fix = true;
+    }
+    if (item !== null && LIST_PARTS.indexOf(part) !== -1) {
+      if (!listsLoaded) {
+        render(part, null, { focus: 'keep' });
+        return;
+      }
+      if (itemIndex(part, item) === -1) {
+        item = null;
+        gone = true;
+        fix = true;
+      }
+    }
+    if (part === 'find' && item !== null && !(findState && String(findState.id) === String(item))) {
+      render('find', null, { focus: 'keep' });
+      if (!finding) {
+        findInput.value = String(item);
+        findReport(String(item), 'none');
+      }
+      return;
+    }
+    if (fix) {
+      writeAddress(part, item, 'replace');
+    }
+    var opts = { focus: mode === 'pop' ? 'back' : 'keep', gone: gone };
+    if (mode === 'pop' && state && typeof state.scroll === 'number' && item === null) {
+      opts.scroll = state.scroll;
+    }
+    render(part, item, opts);
+  }
+
+  // settleView runs after every load of the lists: it moves on from an item
+  // another moderator handled first, or draws the view on screen again from
+  // the new lists.
+  function settleView() {
+    var move = pendingMove;
+    pendingMove = null;
+    if (move && move.part === current.part && current.item !== null) {
+      if (move.part === 'find') {
+        findReport(String(move.id), 'replace');
+        return;
+      }
+      var at = itemIndex(move.part, move.id);
+      moveOn(move.part, at === -1 ? move.index : at + 1);
+      return;
+    }
+    route('settle');
+  }
+
+  function onPopState() {
+    route('pop');
+  }
+
+  function onWidthChange() {
+    if (current.part === '' && isLaptop() && listsLoaded) {
+      go(defaultPart(), null, 'replace', 'keep');
+    }
+  }
+
+  // plainClick is a click with no key held and the main button, the only one
+  // the page takes over; any other keeps the link's own meaning (a new tab).
+  function plainClick(evt) {
+    return !(evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey);
+  }
+
+  // onCard opens the item of a card in the part the card belongs to.
+  function onCard(card, evt) {
+    var id = Number(card.getAttribute('data-mod-item'));
+    var view = card.closest('[data-mod-view-part]');
+    var part = view ? view.getAttribute('data-mod-view-part') : current.part;
+    if (!plainClick(evt) || !isReportId(id) || itemIndex(part, id) === -1) {
+      return;
+    }
+    evt.preventDefault();
+    go(part, id, 'push', 'heading');
+  }
+
+  function onMenuRow(row, evt) {
+    var part = row.getAttribute('data-mod-part');
+    if (!plainClick(evt) || PARTS.indexOf(part) === -1) {
+      return;
+    }
+    evt.preventDefault();
+    if (part === current.part && current.item === null) {
+      render(part, null, { focus: 'heading' });
+      return;
+    }
+    go(part, null, 'push', 'heading');
+  }
+
   function entryOf(el) {
     var rowEl = el.closest('[data-mod-key]');
     return rowEl ? entries[rowEl.getAttribute('data-mod-key')] : null;
@@ -1961,6 +2621,22 @@
     }
     if (target.closest('#mod-refresh')) {
       loadLists(true);
+      return;
+    }
+    // Quick 261125-mds: a card opens its item, a menu row its part, and Back
+    // goes up one view.
+    var card = target.closest('a[data-mod-item]');
+    if (card) {
+      onCard(card, evt);
+      return;
+    }
+    var menuRow = target.closest('a[data-mod-part]');
+    if (menuRow) {
+      onMenuRow(menuRow, evt);
+      return;
+    }
+    if (target.closest('button[data-mod-back]')) {
+      goBack();
       return;
     }
     var commentButton = target.closest('button[data-mod-comment-action]');
@@ -2014,5 +2690,13 @@
   if (removeBox) {
     removeBox.box.addEventListener('cancel', onRemoveBoxCancel);
   }
+  // Quick 261125-mds: the browser's Back and Forward redraw the view the
+  // address names, and a window that grows to laptop width while the phone
+  // menu is shown opens the first part beside it.
+  window.addEventListener('popstate', onPopState);
+  if (laptopQuery && typeof laptopQuery.addEventListener === 'function') {
+    laptopQuery.addEventListener('change', onWidthChange);
+  }
+  route('load');
   loadLists(false);
 }());

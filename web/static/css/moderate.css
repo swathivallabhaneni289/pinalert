@@ -1,35 +1,47 @@
 /* moderate.css: the moderator screen (04-26, D-08, P4-A22), phone first.
 
-   Amended 2026-11-23 (quick 261123-q7r, owner on the moderator screen: "I
-   want each section to be divided and given a proper space. I don't want
-   everything to be stacked in the middle of the page. Use the whole screen."
-   and "i dont want anything stacked or placed anything too closely. use good
-   font and size."): the page is no longer one centred column of 640px on
-   every screen. Below 900px it stays one column of at most 640px, and each
-   part (Find a report and every section) starts with a full width hairline
-   and even room above and below it. From 900px the page takes the full width
-   of the window: the head band holds the title and its line with Refresh
-   lists at the right end, and Find a report and every section are bands with
-   a hairline on top, the title and its line in a 260px left column and the
-   form and rows on the right, 40px apart, as in the laptop Settings page
-   (places.css). The rows there sit in a grid of cards of at least 380px, and
-   a field is held near 480px with its button beside it. Every band keeps a
-   right inset as wide as the person button and the light and dark button, so
-   no title, button, field or row sits under them.
+   Amended 2026-11-25 (quick 261125-mds, owner on the moderator screen: "the
+   reports are like kind of stacked beside each other ... it's like given a
+   particular space to each and every other report", "we should only have
+   like the reports on the page, and then we have to have like one menu kind
+   of a section where we'll be able to select all these things" and "What if
+   you have like 50 reports that are flagged"): the page has three views, set
+   on main as data-mod-view (menu, part or item).
 
-   Every length is a token except the named values 640px, 8px, 2px and 1px,
-   the 260px, 40px, 380px and 480px of the laptop bands, the one radius
-   restated from the built visibility chip and the 16px check. Colour comes
-   from the neutral tokens only: a moderation row never takes a severity tint.
+   - The menu: rows built like the Settings rows of places.css (.place-row):
+     a label, the count on the right, a chevron, at least 52px tall, a
+     hairline between rows, in one box with a 12px corner. The open part is
+     marked with aria-current and the soft surface fill, never a pill.
+   - A part: its heading, at most one line, then one card per item in a
+     single column, --space-sm apart. A card is a link with its own padding,
+     a hairline and the 8px corner, three short lines and a chevron, and its
+     text is cut to two lines. A card holds no button.
+   - One item: Back and the place in the list, then the whole row (the rules
+     of .mod-row below) with its actions at the end.
 
-   Classes owned here: mod-page, mod-page__line, mod-head, mod-band, mod-find,
-   mod-find__help, mod-find__status, mod-section, mod-section__head,
-   mod-section__body, mod-section__line, mod-count, mod-list, mod-empty,
-   mod-hint, mod-row and its parts, mod-scores, and since quick 261118-rz6
-   mod-reasons and mod-reason (the inline mod-confirm left then). The hidden
-   attribute rule of this repo applies: every rule that sets a display on a
-   mod class carries :not([hidden]), so a hidden element stays hidden. A
-   summary keeps its native display so the browser marker stays. */
+   Below 900px the menu is the first view and each part or item is its own
+   view, with a Back button built like the app top bar's (44px, the arrow,
+   8px corners, no border). From 900px the menu is a 300px column on the
+   left that stays in view, and the open part or item takes the rest of the
+   screen, with a right inset as wide as the person button and the light and
+   dark button so neither covers a heading, a card or a button.
+
+   Every length is a token except the named values 640px, 52px, 8px, 12px,
+   2px, 1px, the 20px and 16px glyphs, the 300px menu column (the plan asked
+   about 280px; 300px keeps every label on one line), the 40px gap after it,
+   the 480px field, the 240px laptop action buttons, 100vh for the menu
+   column and the one radius restated from the built visibility chip.
+   Colour comes from the neutral tokens only: a moderation row never takes a
+   severity tint.
+
+   Classes owned here: mod-page, mod-side, mod-head, mod-menu and its parts,
+   mod-chevron, mod-views, mod-view, mod-back, mod-section and its parts,
+   mod-count, mod-list, mod-card and its parts, mod-cap, mod-gone, mod-empty,
+   mod-find and its parts, mod-item and its parts, mod-row and its parts,
+   mod-scores, mod-reasons and mod-reason. The hidden attribute rule of this
+   repo applies: every rule that sets a display other than none on a mod
+   class carries :not([hidden]), so a hidden element stays hidden. A summary
+   keeps its native display so the browser marker stays. */
 
 .mod-page {
   max-width: 640px;
@@ -38,25 +50,20 @@
   padding-bottom: calc(var(--space-lg) + var(--touch-target-min) + var(--space-md));
 }
 
-/* The account trigger sits at the right edge just under the bar, so the page
-   head keeps clear of it. */
 .mod-page h1 {
   margin: 0;
-  padding-right: calc(var(--touch-target-min) + var(--space-md));
   font-size: var(--font-size-display);
   line-height: var(--line-height-display);
   font-weight: var(--font-weight-semibold);
 }
 
-/* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
-   or placed anything too closely"): a heading and its line are at least
-   --space-sm apart, here and in every section. */
-.mod-page__line {
-  margin: var(--space-sm) 0 0;
-  padding-right: calc(var(--touch-target-min) + var(--space-md));
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  color: var(--color-text-muted);
+/* A view's heading takes focus when the view opens, from script only (it is
+   never in the tab order), so it draws no ring, as the titles of the windows
+   do (auth.css .logout-confirm__title). */
+.mod-page h1:focus,
+.mod-section h2:focus,
+.mod-row__id:focus {
+  outline: none;
 }
 
 #mod-refresh {
@@ -67,8 +74,285 @@
   margin-top: var(--space-sm);
 }
 
-/* Amended 2026-11-23 (quick 261123-q7r): the form is the first part of its
-   band or section body, so the room above it comes from the band. */
+/* ---- The menu ------------------------------------------------------------ */
+
+.mod-menu {
+  margin-top: var(--space-lg);
+}
+
+.mod-menu__rows:not([hidden]) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.mod-menu__rows > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.mod-menu__row:not([hidden]) {
+  display: flex;
+}
+
+.mod-menu__row {
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  text-decoration: none;
+}
+
+.mod-menu__row:hover {
+  background: var(--color-surface);
+}
+
+/* The rows fill a box that clips, so the focus ring is drawn inside. */
+.mod-menu__row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The open part: the soft surface fill and weight 600, so the mark does not
+   rest on colour alone. */
+.mod-menu__row[aria-current="page"] {
+  background: var(--color-surface);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-menu__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mod-menu__count {
+  flex: none;
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The chevron of a menu row and of a card: a mask of chevron-right.svg in
+   the muted colour, a glyph and not text. */
+.mod-chevron {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  color: var(--color-text-muted);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-image: url("/static/icons/chevron-right.svg"); mask-image: url("/static/icons/chevron-right.svg");
+}
+
+/* ---- Back ---------------------------------------------------------------- */
+
+/* The app top bar's Back (phone.css .app-topbar__back): a 44px target, the
+   arrow, 8px corners and no border. */
+.mod-back:not([hidden]) {
+  display: flex;
+}
+
+.mod-back {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.mod-back:hover {
+  background: var(--color-surface);
+}
+
+.mod-back .auth-icon {
+  width: var(--space-lg);
+  height: var(--space-lg);
+  color: var(--color-text);
+}
+
+/* ---- A part -------------------------------------------------------------- */
+
+.mod-view:not([hidden]) {
+  display: block;
+}
+
+.mod-section {
+  margin: 0;
+  padding: 0;
+}
+
+/* The head: Back on the left of the heading, the line under the heading. */
+.mod-section__head:not([hidden]) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  align-items: center;
+}
+
+.mod-section__head {
+  margin-bottom: var(--space-md);
+}
+
+.mod-section__head > :not(.mod-back) {
+  grid-column: 2;
+}
+
+.mod-section__head > .mod-back {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.mod-section h2 {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-count {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-section__line {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  color: var(--color-text);
+}
+
+.mod-list:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A card: one link with its own room, a hairline and the 8px corner. */
+.mod-card:not([hidden]) {
+  display: flex;
+}
+
+.mod-card {
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.mod-card:hover {
+  background: var(--color-surface);
+}
+
+.mod-card__body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.mod-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The icon, the words and the Hidden mark stay on one row; the words wrap
+   inside their own box on a narrow phone. */
+.mod-card__top:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.mod-card__top > .mod-row__state {
+  flex: none;
+}
+
+.mod-card__icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--color-text);
+}
+
+.mod-card__meta {
+  min-width: 0;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The report or comment text, cut to two lines with an ellipsis. */
+.mod-card__text:not([hidden]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.mod-card__text {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.mod-card__signal {
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  color: var(--color-text);
+}
+
+.mod-empty {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.mod-cap,
+.mod-gone {
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.mod-cap {
+  margin: var(--space-md) 0 0;
+}
+
+.mod-gone {
+  margin: 0 0 var(--space-md);
+}
+
+/* ---- Find a report and Ratings ------------------------------------------- */
+
 .mod-find:not([hidden]) {
   display: grid;
   gap: var(--space-sm);
@@ -110,56 +394,8 @@
   line-height: var(--line-height-label);
 }
 
-/* Amended 2026-11-23 (quick 261123-q7r, owner on the moderator screen: "I
-   want each section to be divided and given a proper space"): on the phone
-   Find a report and every section start with a hairline across the full width
-   of the column (the negative side margins undo the page padding), with
-   --space-xl above it and below it. */
-.mod-band,
-.mod-section {
-  margin-top: var(--space-xl);
-  margin-right: calc(-1 * var(--space-md));
-  margin-left: calc(-1 * var(--space-md));
-  padding: var(--space-xl) var(--space-md) 0;
-  border-top: 1px solid var(--color-border);
-}
-
-/* The head of a section (the heading and its line) sits --space-md above its
-   body: the form, the rows, the empty line and the hint. */
-.mod-section__head {
-  margin-bottom: var(--space-md);
-}
-
-.mod-section h2 {
-  margin: 0;
-  font-size: var(--font-size-heading);
-  line-height: var(--line-height-heading);
-  font-weight: var(--font-weight-semibold);
-}
-
-.mod-count {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-}
-
-.mod-section__line {
-  margin: var(--space-sm) 0 0;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  color: var(--color-text);
-}
-
-.mod-list:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 /* Phase 9 plan 15: the Ratings section reuses the find form, the rows and the
-   state chip above. These three only space its parts: the error line under the
+   state chip. These three only space its parts: the error line under the
    form, the polite note region and the list of rows. */
 #mod-ratings-error {
   margin-top: var(--space-sm);
@@ -173,16 +409,23 @@
   margin-top: var(--space-md);
 }
 
-.mod-empty {
-  margin: 0;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
+/* ---- One item ------------------------------------------------------------ */
+
+.mod-item__top:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
-.mod-hint {
-  margin: var(--space-sm) 0 0;
+.mod-item__top {
+  margin-bottom: var(--space-md);
+}
+
+.mod-item__place {
+  margin: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
+  color: var(--color-text);
 }
 
 .mod-row {
@@ -194,9 +437,7 @@
 }
 
 /* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
-   or placed anything too closely"): the parts of a card (the id line, the
-   meta line, the text, the flag counts, the buttons, the line under them and
-   View on the main page) are --space-12 apart. */
+   or placed anything too closely"): the parts of a row are --space-12 apart. */
 .mod-row:not([hidden]) {
   display: flex;
   flex-direction: column;
@@ -214,16 +455,24 @@
   gap: var(--space-sm);
 }
 
+/* Quick 261125-mds: the item's name is the heading of its view. */
 .mod-row__id {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The ratings rows keep their name at label size. */
+#mod-ratings-list .mod-row__id {
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
-  font-weight: var(--font-weight-semibold);
 }
 
 /* The visibility and moderation words read like the shared read only labels
    beside them, so this restates the built .visibility-tag chip: same border,
    padding, radius and type. Its min-height of 24px is left out because the
-   stylesheet keeps lengths to tokens. */
+   stylesheet keeps lengths to tokens. A card's Hidden mark uses it too. */
 .mod-row__state:not([hidden]) {
   display: inline-flex;
   align-items: center;
@@ -266,11 +515,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Amended 2026-11-23 (quick 261123-q7r, owner: "i dont want anything stacked
-   or placed anything too closely"): the notes sit --space-12 below the flag
-   counts, and the What people wrote line --space-sm above the first note. The
-   .mod-row p rule zeroed the margins of the line above, so these two restate
-   them inside a row. */
 .mod-flag-notes-block {
   margin-top: var(--space-12);
 }
@@ -424,102 +668,121 @@
   background: var(--color-border);
 }
 
+/* The link sits on its own line, as wide as its words. */
+.mod-row__link {
+  align-self: flex-start;
+}
+
 @media (min-width: 360px) {
   .mod-row__actions:not([hidden]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* The laptop (quick 261123-q7r, owner 2026-11-23 on the moderator screen:
-   "I want each section to be divided and given a proper space. I don't want
-   everything to be stacked in the middle of the page. Use the whole screen.
-   And do the needful."). The look of the laptop Settings page (places.css,
-   owner 2026-10-22: "i need this display for settings for laptop"): bands
-   across the full width, each with a hairline on top, the title and its line
-   in a 260px left column and the content on the right, 40px apart.
+/* The phone: one view at a time. The menu is the first view; a part or an
+   item hides the menu column, and the menu hides the views. */
+@media (max-width: 899.98px) {
+  .mod-page[data-mod-view="menu"] .mod-views {
+    display: none;
+  }
 
-   The right inset of every band is the light and dark button's width plus
-   its --space-lg from the edge plus --space-md of air (the inset of low.css),
-   so the person button at the top right and the light and dark button fixed
-   at the bottom right never cover a title, a button, a field or a row. */
+  .mod-page:not([data-mod-view="menu"]) .mod-side {
+    display: none;
+  }
+}
+
+/* The laptop (quick 261125-mds; quick 261123-q7r, owner: "Use the whole
+   screen."): the menu is a 300px column on the left that stays in view, with
+   a hairline on its right, and the open part or item takes the rest. The
+   right inset of the views is the light and dark button's width plus its
+   --space-lg from the edge plus --space-md of air (the inset of low.css), so
+   the person button at the top right and the light and dark button fixed at
+   the bottom right never cover a heading, a card or a button. */
 @media (min-width: 900px) {
   .mod-page {
     max-width: none;
     margin: 0;
-    padding: 0 0 calc(var(--space-lg) + var(--touch-target-min) + var(--space-md));
+    padding: 0;
   }
 
-  /* The head band: the title and its line on the left, Refresh lists at the
-     right end of the same band, the refresh error line under it. */
-  .mod-head:not([hidden]) {
+  .mod-page:not([hidden]) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    grid-template-areas:
-      "title refresh"
-      "line refresh"
-      "error error";
-    column-gap: 40px;
-    align-items: center;
-    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) var(--space-lg) var(--space-lg);
-  }
-
-  .mod-page h1 {
-    grid-area: title;
-    padding-right: 0;
-  }
-
-  .mod-page__line {
-    grid-area: line;
-    padding-right: 0;
-  }
-
-  #mod-refresh {
-    grid-area: refresh;
-    margin-top: 0;
-  }
-
-  #mod-refresh-error {
-    grid-area: error;
-    justify-self: end;
-  }
-
-  /* Find a report and the seven sections: the Settings laptop band. */
-  .mod-band:not([hidden]),
-  .mod-section:not([hidden]) {
-    display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    column-gap: 40px;
+    grid-template-columns: 300px minmax(0, 1fr);
     align-items: start;
-    margin: 0;
-    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) 40px var(--space-lg);
-    border-top: 1px solid var(--color-border);
+  }
+
+  .mod-side {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    min-height: 100vh;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: var(--space-lg) var(--space-md);
+    border-right: 1px solid var(--color-border);
+  }
+
+  .mod-views {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) calc(var(--space-lg) + var(--touch-target-min) + var(--space-md)) 40px;
+  }
+
+  /* The menu stays in view, so a part needs no Back; an item keeps its own. */
+  .mod-section__head > .mod-back--part:not([hidden]) {
+    display: none;
+  }
+
+  /* The rows keep each label on one line in the column. */
+  .mod-menu__row {
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-12);
+  }
+
+  .mod-section__head:not([hidden]) {
+    display: block;
   }
 
   .mod-section__head {
-    margin-bottom: 0;
+    margin-bottom: var(--space-lg);
   }
 
-  /* Find a report: its label is the left column title, and on the right the
-     field (held near 480px) has Find report beside it on one line, with the
-     help line under the field. The two narrow tracks are the 40px column gap
-     of the band and the --space-sm between the field and its button, so the
-     field lines up with the rows of every section below. */
+  .mod-section h2 {
+    font-size: var(--font-size-display);
+    line-height: var(--line-height-display);
+  }
+
+  /* The heading of one item matches the heading of a part. */
+  .mod-item .mod-row__id {
+    font-size: var(--font-size-display);
+    line-height: var(--line-height-display);
+  }
+
+  .mod-row {
+    padding: var(--space-lg);
+  }
+
+  /* Keep and Remove stay two buttons of a usable width, side by side. */
+  .mod-row__actions:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 240px));
+  }
+
+  /* Find a report and Ratings: the field (held near 480px) with its button
+     beside it on one line, the label above the field and the help line
+     under it. */
   #mod-find-form:not([hidden]) {
-    grid-column: 1 / -1;
-    grid-template-columns: 260px 40px minmax(0, 480px) var(--space-sm) max-content;
+    grid-template-columns: minmax(0, 480px) max-content;
     grid-template-areas:
-      "label . input . button"
-      ". . help . .";
-    column-gap: 0;
+      "label ."
+      "input button"
+      "help .";
+    column-gap: var(--space-sm);
     row-gap: var(--space-sm);
     align-items: center;
   }
 
   #mod-find-form label {
     grid-area: label;
-    font-size: var(--font-size-heading);
-    line-height: var(--line-height-heading);
-    font-weight: var(--font-weight-semibold);
   }
 
   #mod-find-form input {
@@ -534,28 +797,6 @@
     grid-area: button;
   }
 
-  /* A found report shows in the right column, drawn as a card like the rows
-     of the lists; the note above it takes the whole row of the grid. */
-  #mod-find-result:not([hidden]) {
-    grid-column: 2;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-    align-items: start;
-    gap: var(--space-lg);
-    margin-top: 0;
-  }
-
-  #mod-find-result:not(:empty) {
-    margin-top: var(--space-lg);
-  }
-
-  #mod-find-result > :not(.mod-row) {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-
-  /* Ratings: the username field with Show ratings beside it on one line, the
-     label above the field, as in Find a report. */
   #mod-ratings-form:not([hidden]) {
     grid-template-columns: minmax(0, 480px) max-content;
     grid-template-areas:
@@ -581,34 +822,38 @@
   #mod-ratings-list:not([hidden]) {
     margin-top: var(--space-lg);
   }
-
-  /* The rows of a list are cards side by side, aligned at the top. A card is
-     never narrower than 380px (or the column) and never stretches across the
-     whole right column while there is room for another, so Keep and Remove
-     stay two buttons of a usable width on one line. */
-  .mod-list:not([hidden]) {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-    align-items: start;
-    gap: var(--space-lg);
-  }
-
-  .mod-row {
-    padding: var(--space-lg);
-  }
 }
 
 @media (forced-colors: active) {
   .mod-row,
   .mod-row__state:not([hidden]),
-  .mod-find input {
+  .mod-find input,
+  .mod-card,
+  .mod-menu__rows:not([hidden]) {
     border: 1px solid CanvasText;
   }
 
-  /* Quick 261123-q7r: the hairline on top of each band stays visible. */
-  .mod-band:not([hidden]),
-  .mod-section:not([hidden]) {
+  .mod-menu__rows > li + li {
     border-top: 1px solid CanvasText;
+  }
+
+  .mod-side {
+    border-right: 1px solid CanvasText;
+  }
+
+  /* The open part keeps a mark when the fill is dropped. */
+  .mod-menu__row[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Quick 261125-mds: a chevron is a mask, so it opts out and takes the link
+     colour of its row or card instead of vanishing into the page. The arrow
+     of Back is an .auth-icon in a button (auth.css), and a card's type icon
+     an .icon-glyph in a link (main.css); both have their rules there. */
+  .mod-chevron {
+    forced-color-adjust: none;
+    background-color: LinkText;
   }
 
   .mod-reason[aria-checked="true"] {
