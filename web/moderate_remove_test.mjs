@@ -14,6 +14,12 @@
 //   - Restore drops the report from both lists and Keep removed from the asks
 //     list only, each lowering the heading counts.
 //
+// Amended 2026-11-25 (owner, quick 261125-mds): a list now holds cards with no
+// buttons, and a card opens the whole item with its actions in the one item
+// view, so every test opens the item first (openItem) and reads the row there.
+// What each test checks is unchanged; moderate_views_test.mjs checks the
+// views themselves.
+//
 // Run it with: node --test web/moderate_remove_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
 // The fakes cover only what moderate.js calls.
@@ -167,9 +173,17 @@ async function load(queue, opts = {}) {
   make('form', 'mod-find-form', root);
   make('input', 'mod-find', root);
   make('div', 'mod-find-result', root);
+  // Amended 2026-11-25 (owner, quick 261125-mds): each section sits in a view
+  // wrapper named by its part word, the page has its heading and the one item
+  // view, and the script reads the address and writes the history.
+  make('h1', '', root);
+  const PART_OF = { asks: 'asks', auto: 'check', people: 'people', pending: 'pending', removed: 'removed' };
   const sections = {};
   ['asks', 'auto', 'people', 'pending', 'removed'].forEach((slug) => {
-    const section = make('section', '', root);
+    const view = make('div', '', root);
+    view.setAttribute('data-mod-view-part', PART_OF[slug]);
+    view.hidden = true;
+    const section = make('section', '', view);
     section.className = 'mod-section';
     const head = make('div', '', section);
     head.className = 'mod-section__head';
@@ -179,8 +193,14 @@ async function load(queue, opts = {}) {
     body.className = 'mod-section__body';
     make('ol', 'mod-list-' + slug, body);
     make('p', 'mod-empty-' + slug, body);
-    sections[slug] = { section, head, body };
+    sections[slug] = { section, head, body, view };
   });
+  const itemView = make('div', 'mod-item-view', root);
+  itemView.hidden = true;
+  const back = make('button', '', itemView);
+  back.setAttribute('data-mod-back', '');
+  make('p', 'mod-item-place', itemView);
+  make('div', 'mod-item', itemView);
   const box = make('dialog', 'mod-remove-confirm', root);
   make('h2', 'mod-remove-title', box);
   const group = make('div', 'mod-remove-reasons', box);
@@ -209,6 +229,11 @@ async function load(queue, opts = {}) {
     writtenLine() { return ''; },
     showToast(t) { toasts.push(t); },
     CATEGORY_LABELS: { flood: 'Flood' },
+    // Amended 2026-11-25 (quick 261125-mds): the cards name the type with its
+    // icon and the severity word.
+    SEVERITY_WORDS: { low: 'Low', medium: 'Medium', critical: 'Critical' },
+    categoryLabel(c) { return c === 'flood' ? 'Flood' : 'Other'; },
+    iconClass(c) { return 'icon-glyph icon-glyph--' + (c === 'flood' ? 'flood' : 'other'); },
   };
   const PinalertTrust = {
     createSeverityLabel() { return new FakeEl(doc, 'span'); },
@@ -220,17 +245,37 @@ async function load(queue, opts = {}) {
     JSON, Promise, Array, Object, String, Number, Math, Date, isFinite, encodeURIComponent,
   };
   sandbox.window = sandbox;
+  // The address and the history: pushState and replaceState keep the query
+  // string, back moves one entry and fires popstate.
+  const entries = [{ state: null, search: '' }];
+  let at = 0;
+  const popHandlers = [];
+  sandbox.URLSearchParams = URLSearchParams;
+  sandbox.location = { pathname: '/moderate', search: '' };
+  const setUrl = (u) => { const q = String(u).indexOf('?'); sandbox.location.search = q >= 0 ? String(u).slice(q) : ''; };
+  sandbox.history = {
+    get state() { return entries[at].state; },
+    pushState(s, _t, u) { entries.splice(at + 1); setUrl(u); entries.push({ state: s, search: sandbox.location.search }); at += 1; },
+    replaceState(s, _t, u) { setUrl(u); entries[at] = { state: s, search: sandbox.location.search }; },
+    back() { if (at > 0) { at -= 1; sandbox.location.search = entries[at].search; Promise.resolve().then(() => popHandlers.forEach((fn) => fn({}))); } },
+  };
+  sandbox.scrollTo = () => {};
+  sandbox.scrollY = 0;
+  sandbox.addEventListener = (type, fn) => { if (type === 'popstate') { popHandlers.push(fn); } };
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
 
-  const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => body });
+  // Each answer is parsed afresh, as a real response is, so the page never
+  // shares an object with the fixtures of another test.
+  const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
   assert.equal(fetches[0].url, '/api/moderation/queue');
+  const env = { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections, sandbox };
   if (opts.hold) {
-    return { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections };
+    return env;
   }
   answer(0, 200, queue);
   await flush();
-  return { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections };
+  return env;
 }
 
 const QUEUE = {
@@ -246,13 +291,22 @@ const QUEUE = {
   counts: { asks: 1, review: 0, flagged: 1, pending: 0, removed: 3 }
 };
 
+// Amended 2026-11-25 (owner, quick 261125-mds): a list holds cards with no
+// buttons, and a card opens the whole item, with its actions, in the one item
+// view. rowsOf gives the cards of a list; openItem taps one, as a moderator
+// does, and answers the row the item view then shows.
 const rowsOf = (env, slug) => env.doc.byId['mod-list-' + slug].children;
+const openItem = (env, slug, i = 0) => {
+  rowsOf(env, slug)[i].querySelector('a[data-mod-item]').click();
+  return env.doc.byId['mod-item'].children[0];
+};
+const cardIds = (env, slug) => rowsOf(env, slug).map((li) => li.querySelector('a[data-mod-item]').getAttribute('data-mod-item'));
 const buttonOf = (row, action) => row.querySelector('button[data-mod-action="' + action + '"]');
 const checked = (env) => env.reasons.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.getAttribute('data-mod-reason'));
 
 test('Remove report opens the Why remove? box with nothing picked and Remove off, and sends nothing', async () => {
   const env = await load(QUEUE);
-  const removeBtn = buttonOf(rowsOf(env, 'people')[0], 'remove');
+  const removeBtn = buttonOf(openItem(env, 'people'), 'remove');
   assert.equal(removeBtn.getAttribute('aria-haspopup'), 'dialog');
   removeBtn.click();
   assert.equal(env.box.open, true);
@@ -268,7 +322,7 @@ test('Remove report opens the Why remove? box with nothing picked and Remove off
 
 test('the reasons are one radio group: a press picks one and the arrow keys move the pick', async () => {
   const env = await load(QUEUE);
-  buttonOf(rowsOf(env, 'people')[0], 'remove').click();
+  buttonOf(openItem(env, 'people'), 'remove').click();
   env.reasons[2].click();
   assert.deepEqual(checked(env), ['false']);
   assert.equal(env.go.getAttribute('aria-disabled'), null, 'Remove is on once a reason is picked');
@@ -287,7 +341,7 @@ test('the reasons are one radio group: a press picks one and the arrow keys move
 
 test('Remove sends one remove with the picked reason and closes the box', async () => {
   const env = await load(QUEUE);
-  const row = rowsOf(env, 'people')[0];
+  const row = openItem(env, 'people');
   buttonOf(row, 'remove').click();
   env.reasons[1].click();
   env.go.click();
@@ -306,7 +360,7 @@ test('Remove sends one remove with the picked reason and closes the box', async 
 
 test('Cancel and Escape close the box, send nothing and put focus back on Remove report', async () => {
   const env = await load(QUEUE);
-  const removeBtn = buttonOf(rowsOf(env, 'people')[0], 'remove');
+  const removeBtn = buttonOf(openItem(env, 'people'), 'remove');
   removeBtn.click();
   env.reasons[0].click();
   env.cancel.click();
@@ -323,7 +377,7 @@ test('Cancel and Escape close the box, send nothing and put focus back on Remove
 
 test('Review asks rows show Why and the note as text with Restore and Keep removed; Removed rows show Why and Restore', async () => {
   const env = await load(QUEUE);
-  const ask = rowsOf(env, 'asks')[0];
+  const ask = openItem(env, 'asks');
   assert.match(ask.textContent, /Why: False/);
   assert.match(ask.textContent, /Note: I took the photo myself\./);
   assert.ok(buttonOf(ask, 'restore'));
@@ -331,8 +385,8 @@ test('Review asks rows show Why and the note as text with Restore and Keep remov
   assert.equal(buttonOf(ask, 'remove'), null);
   assert.equal(buttonOf(ask, 'keep'), null);
   assert.doesNotMatch(ask.textContent, /Restore shows|tells the author/, 'no does sentence on an ask row (review fix 2026-11-18)');
-  const removed = rowsOf(env, 'removed');
-  assert.equal(removed.length, 3);
+  assert.equal(rowsOf(env, 'removed').length, 3);
+  const removed = [0, 1, 2].map((i) => openItem(env, 'removed', i));
   assert.match(removed[0].textContent, /Why: False/);
   assert.match(removed[1].textContent, /Why: Text check/);
   assert.doesNotMatch(removed[2].textContent, /Why:/, 'no Why line without a recorded reason');
@@ -348,7 +402,7 @@ test('Review asks rows show Why and the note as text with Restore and Keep remov
 
 test('Keep removed drops the report from the asks list only; Restore drops it from both', async () => {
   const env = await load(QUEUE);
-  buttonOf(rowsOf(env, 'asks')[0], 'keep-removed').click();
+  buttonOf(openItem(env, 'asks'), 'keep-removed').click();
   assert.equal(env.fetches[1].url, '/api/moderation/reports/7/keep-removed');
   assert.equal(env.fetches[1].init.body, undefined);
   env.answer(1, 200, { report: report(7, { moderation: 'removed' }) });
@@ -359,7 +413,7 @@ test('Keep removed drops the report from the asks list only; Restore drops it fr
   assert.equal(env.doc.byId['mod-count-removed'].textContent, '(3)');
   assert.deepEqual(env.toasts, ['Report 7 stays removed.']);
 
-  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click();
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   env.answer(2, 200, { report: report(7) });
   await flush();
@@ -370,11 +424,11 @@ test('Keep removed drops the report from the asks list only; Restore drops it fr
 
 test('Restore from the asks list drops the report from the Removed list too', async () => {
   const env = await load(QUEUE);
-  buttonOf(rowsOf(env, 'asks')[0], 'restore').click();
+  buttonOf(openItem(env, 'asks'), 'restore').click();
   env.answer(1, 200, { report: report(7) });
   await flush();
   assert.equal(rowsOf(env, 'asks').length, 0);
-  assert.deepEqual(rowsOf(env, 'removed').map((r) => r.getAttribute('data-mod-key')), ['removed:8', 'removed:9']);
+  assert.deepEqual(cardIds(env, 'removed'), ['8', '9']);
   assert.equal(env.doc.byId['mod-count-asks'].textContent, '(0)');
   assert.equal(env.doc.byId['mod-count-removed'].textContent, '(2)');
 });
@@ -392,21 +446,23 @@ test('a marked report is tagged Still showing with Keep, Remove and its link; a 
     ],
     counts: { ...QUEUE.counts, flagged: 3 }
   });
-  const [marked, hidden, plain] = rowsOf(env, 'people');
+  const marked = openItem(env, 'people', 0);
   assert.match(marked.textContent, /Still showing/);
   assert.doesNotMatch(marked.textContent, /Showing to everyone/);
   assert.ok(buttonOf(marked, 'keep'));
   assert.ok(buttonOf(marked, 'remove'));
   assert.ok(marked.querySelector('a'), 'a marked report is shown, so it keeps its main page link');
+  const hidden = openItem(env, 'people', 1);
   assert.match(hidden.textContent, /Hidden by flags/);
   assert.doesNotMatch(hidden.textContent, /Still showing/);
+  const plain = openItem(env, 'people', 2);
   assert.doesNotMatch(plain.textContent, /Still showing/);
   assert.match(plain.textContent, /Showing to everyone/);
 });
 
 test('a stale Restore shows the already handled line and keeps the row', async () => {
   const env = await load(QUEUE);
-  const row = rowsOf(env, 'removed')[1];
+  const row = openItem(env, 'removed', 1);
   buttonOf(row, 'restore').click();
   env.answer(1, 409, { error: { field: 'id', message: 'x' } });
   await flush();
@@ -419,8 +475,10 @@ test('a stale Restore shows the already handled line and keeps the row', async (
 
 // Quick 261123-q7r (owner 2026-11-23 on the moderator screen: "Use the whole
 // screen"): the heading sits in a head wrapper, so the busy state must still
-// land on the section element, and the hint inside the section body.
-test('aria-busy lands on the section element while the lists load, not on a wrapper, and the hint sits in the body', async () => {
+// land on the section element. Amended 2026-11-25 (owner, quick 261125-mds:
+// "I don't want to see like a lot of text"): the Nothing needs a decision hint
+// left; an empty part shows its own empty line only.
+test('aria-busy lands on the section element while the lists load, not on a wrapper, and no hint follows an empty line', async () => {
   const env = await load(QUEUE, { hold: true });
   const slugs = ['asks', 'auto', 'people', 'pending', 'removed'];
   slugs.forEach((slug) => {
@@ -436,9 +494,8 @@ test('aria-busy lands on the section element while the lists load, not on a wrap
   });
   const empty = env.doc.byId['mod-empty-auto'];
   assert.equal(empty.hidden, false);
-  const hint = empty.nextElementSibling;
-  assert.ok(hint && hint.className === 'mod-hint', 'the hint follows the first empty line');
-  assert.equal(hint.parentNode, env.sections.auto.body, 'the hint sits in the section body');
+  assert.equal(env.root.querySelectorAll('.mod-hint').length, 0, 'no Nothing needs a decision hint');
+  assert.equal(empty.parentNode, env.sections.auto.body, 'the empty line sits in the section body');
 });
 
 // Quick 261124-v8n (owner 2026-11-24, more than one moderator): a decision
@@ -459,24 +516,26 @@ const QUEUE_V8N = {
 
 test('v8n: Remove and Restore send the decision id the row was drawn with as seen_action', async () => {
   const env = await load(QUEUE_V8N);
-  buttonOf(rowsOf(env, 'people')[0], 'remove').click();
+  buttonOf(openItem(env, 'people'), 'remove').click();
   env.reasons[0].click();
   env.go.click();
   assert.deepEqual(JSON.parse(env.fetches[1].init.body), { reason: 'spam', seen_action: 0 });
-  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click();
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 41 });
 });
 
 test('v8n: a row drawn without last_action_id sends no seen_action, as an older page did', async () => {
   const env = await load(QUEUE);
-  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click();
   assert.equal(env.fetches[1].init.body, undefined);
 });
 
-test('v8n: a 409 says Already handled on the row and in a toast, and reads the lists again', async () => {
+// Amended 2026-11-25 (owner, quick 261125-mds): when the lists are in again,
+// the view moves on from the handled item to the next one of its list.
+test('v8n: a 409 says Already handled on the row and in a toast, reads the lists again and moves on', async () => {
   const env = await load(QUEUE_V8N);
-  const row = rowsOf(env, 'removed')[0];
+  const row = openItem(env, 'removed', 0);
   buttonOf(row, 'restore').click();
   env.answer(1, 409, { error: { field: 'id', message: 'x' } });
   await flush();
@@ -488,6 +547,8 @@ test('v8n: a 409 says Already handled on the row and in a toast, and reads the l
   env.answer(2, 200, after);
   await flush();
   assert.equal(rowsOf(env, 'removed').length, 1, 'the refreshed list replaces the stale row');
+  assert.equal(env.sandbox.location.search, '?part=removed&item=8', 'the next item opens');
+  assert.match(env.doc.byId['mod-item'].textContent, /Report 8/);
 });
 
 test('v8n: after Keep removed on the asks row, Restore on the Removed row sends the new decision id', async () => {
@@ -496,20 +557,19 @@ test('v8n: after Keep removed on the asks row, Restore on the Removed row sends 
     counts: Object.assign({}, QUEUE_V8N.counts, { asks: 1 })
   });
   const env = await load(queue);
-  buttonOf(rowsOf(env, 'asks')[0], 'keep-removed').click();
+  buttonOf(openItem(env, 'asks'), 'keep-removed').click();
   assert.deepEqual(JSON.parse(env.fetches[1].init.body), { seen_action: 41 });
   env.answer(1, 200, { report: report(7, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', last_action_id: 43 }) });
   await flush();
   assert.equal(rowsOf(env, 'asks').length, 0);
-  buttonOf(rowsOf(env, 'removed')[0], 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click();
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 43 }, 'the Removed row sends the id of the Keep removed just made');
 });
 
 test('v8n: a Removed row names the moderator who decided; a queue row and a nameless decision do not', async () => {
   const env = await load(QUEUE_V8N);
-  const [named, nameless] = rowsOf(env, 'removed');
-  assert.match(named.textContent, /Removed by Asha/);
-  assert.doesNotMatch(nameless.textContent, / by /);
-  assert.doesNotMatch(rowsOf(env, 'people')[0].textContent, /Kept by/);
+  assert.match(openItem(env, 'removed', 0).textContent, /Removed by Asha/);
+  assert.doesNotMatch(openItem(env, 'removed', 1).textContent, / by /);
+  assert.doesNotMatch(openItem(env, 'people', 0).textContent, /Kept by/);
 });

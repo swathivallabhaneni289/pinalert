@@ -146,16 +146,23 @@ func TestModeratorPageRenders(t *testing.T) {
 	} {
 		once("element", id)
 	}
+	// Amended 2026-11-25 (owner, quick 261125-mds: "I don't want to see like a
+	// lot of text"): each part has at most one short line, and Flagged by the
+	// automatic check is called Flagged by the check. Every part's name is both
+	// a menu row and its heading, so it is drawn twice.
 	for _, text := range []string{
-		"Flagged by the automatic check", "Flagged by people", "Text check not finished",
-		"Posted normally, but the text scored near the line. Newest first.",
-		// Amended 2026-11-18 (quick 261117-vvb review): hidden reports come first.
-		// Amended 2026-11-18 (quick 261118-saj): marked Critical reports too.
-		"People used Flag this report. Hidden by flags and Still showing first, then most flags.",
-		"The check couldn't finish. Serious reports in this list are already published. Waiting longest first.",
+		"Scored near the line, newest first.",
+		"Hidden by flags first, then most flags.",
+		"Waiting longest first.",
 	} {
-		once("heading or line", text)
+		once("line", text)
 	}
+	for _, name := range []string{"Flagged by the check", "Flagged by people", "Text check not finished"} {
+		if got := strings.Count(body, ">"+name+"<") + strings.Count(body, ">"+name+" <"); got != 2 {
+			t.Errorf("%q is drawn %d times, want 2 (its menu row and its heading)", name, got)
+		}
+	}
+	once("menu", `<nav class="mod-menu" id="mod-menu" aria-label="Moderator lists">`)
 	// Amended 2026-10-16 by Phase 3.4 (owner decision, 03.4-CONTEXT D-11 and
 	// D-26): the account menu no longer shows the signed in email, so the
 	// moderator screen must not render it either (T-34-18). The Phase 3.1 and
@@ -303,6 +310,67 @@ func TestModeratorRoutesIndistinguishableFrom404(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestModeratorPageQueryStringChangesNothing pins quick 261125-mds (owner
+// 2026-11-25): the moderator screen keeps its view in the query string
+// (?part=<word>&item=<id>), which only the page script reads. The server
+// answers /moderate with any query string exactly as it answers the bare
+// address: the same page and headers for a listed moderator, and the same plain
+// 404 as an unknown page for everyone else, so a query string neither reveals
+// the screen nor changes its cache rules.
+func TestModeratorPageQueryStringChangesNothing(t *testing.T) {
+	srv, mailer, _ := newE2EServerWith(t, func(d *api.Deps, _ *sqlcgen.Queries) {
+		d.ModeratorEmails = modAllowList(t, "mod@example.com")
+	})
+	moderator := newVerifiedClient(t, srv, mailer, "mod@example.com")
+	moderator.CheckRedirect = modNoFollow
+	reader := newVerifiedClient(t, srv, mailer, "reader@example.com")
+	reader.CheckRedirect = modNoFollow
+	anonymous := &http.Client{CheckRedirect: modNoFollow}
+
+	queries := []string{
+		"?part=people", "?part=people&item=123", "?part=find&item=42", "?part=ratings",
+		"?part=%3Cscript%3Ealert(1)%3C%2Fscript%3E&item=-1", "?item=abc", "?part=",
+	}
+	read := func(client *http.Client, p string) (int, []byte, http.Header) {
+		t.Helper()
+		resp := modDo(t, client, http.MethodGet, srv.URL+p)
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("reading GET %s: %v", p, err)
+		}
+		h := resp.Header.Clone()
+		h.Del("Date")
+		h.Del("Set-Cookie")
+		return resp.StatusCode, b, h
+	}
+	bareStatus, bareBody, bareHeader := read(moderator, "/moderate")
+	if bareStatus != http.StatusOK || bareHeader.Get("Cache-Control") != "no-store" {
+		t.Fatalf("GET /moderate: status %d, Cache-Control %q", bareStatus, bareHeader.Get("Cache-Control"))
+	}
+	for _, q := range queries {
+		status, body, header := read(moderator, "/moderate"+q)
+		if status != http.StatusOK {
+			t.Errorf("moderator GET /moderate%s: status %d, want 200", q, status)
+		}
+		if !bytes.Equal(body, bareBody) {
+			t.Errorf("moderator GET /moderate%s: the page differs from the bare address", q)
+		}
+		if !reflect.DeepEqual(header, bareHeader) {
+			t.Errorf("moderator GET /moderate%s: headers %v, bare address %v", q, header, bareHeader)
+		}
+		if bytes.Contains(body, []byte("script%3E")) || bytes.Contains(body, []byte("<script>alert")) {
+			t.Errorf("moderator GET /moderate%s: the query string is written into the page", q)
+		}
+		for _, v := range []struct {
+			name   string
+			client *http.Client
+		}{{"anonymous", anonymous}, {"verified_not_listed", reader}} {
+			modSameAsUnknown(t, v.client, srv.URL, http.MethodGet, "/moderate"+q, "/no-such-page")
+		}
+	}
 }
 
 // --- Task 2: the fixture, the queues and Find ---

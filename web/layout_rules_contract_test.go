@@ -679,6 +679,14 @@ var sizeOnlyNamed = map[string]string{
 	// Recent reports is for the aligned laptop rows; the phone cards carry the
 	// same words inside each card, as My activity does.
 	".person-report-cols": "phone profile: the column head row is for the aligned laptop rows; phone cards carry the same facts inside each card (UI-SPEC 5b, 5c).",
+	// Amended 2026-11-25 (owner, quick 261125-mds: "one menu kind of a section
+	// where we'll be able to select all these things. Then we'll be seeing them
+	// in a particular page"): the moderator screen shows one view at a time on
+	// the phone, the menu first and then the part or item it opens; the laptop
+	// keeps the menu column beside the open part. Every part, item and action is
+	// on both sizes; only the placement differs.
+	`.mod-page[data-mod-view="menu"] .mod-views`:      "phone moderator screen: the menu is its own first view, so the part and item views wait until a row is tapped; the laptop shows the open part beside the menu (owner, quick 261125-mds).",
+	`.mod-page:not([data-mod-view="menu"]) .mod-side`: "phone moderator screen: a part or an item is its own view with a Back button to the menu; the laptop keeps the menu column in view (owner, quick 261125-mds).",
 	// Added 2026-10-30 by the Phase 9 review fix IN-T02: the profile shows its
 	// username once at each size. Under 900px the top bar title is the page's h1
 	// and the username is a plain line; from 900px the top bar title is not drawn

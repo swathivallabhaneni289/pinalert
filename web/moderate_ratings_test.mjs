@@ -171,6 +171,12 @@ async function load() {
   make('p', 'mod-ratings-error', ratings).hidden = true;
   make('div', 'mod-ratings-status', ratings);
   make('ol', 'mod-ratings-list', ratings);
+  // Amended 2026-11-25 (owner, quick 261125-mds): the page has a heading, an
+  // item view and a menu now; the script needs the heading and the item view.
+  make('h1', '', root);
+  const itemView = make('div', 'mod-item-view', root);
+  make('p', 'mod-item-place', itemView);
+  make('div', 'mod-item', itemView);
   const box = make('dialog', 'mod-ratings-confirm', root);
   make('h2', 'mod-ratings-confirm-title', box);
   make('p', 'mod-ratings-confirm-error', box).hidden = true;
@@ -198,6 +204,15 @@ async function load() {
   };
   sandbox.window = sandbox;
   sandbox.confirm = (q) => { confirms.push(q); return false; };
+  // Amended 2026-11-25 (quick 261125-mds): the view lives in the address, so
+  // the script reads the location and writes the history; this page stays on
+  // the bare address.
+  sandbox.URLSearchParams = URLSearchParams;
+  sandbox.location = { pathname: '/moderate', search: '' };
+  sandbox.history = { state: null, pushState() {}, replaceState() {}, back() {} };
+  sandbox.scrollTo = () => {};
+  sandbox.scrollY = 0;
+  sandbox.addEventListener = () => {};
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
 

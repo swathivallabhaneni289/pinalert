@@ -1,0 +1,615 @@
+// moderate_views_test.mjs - runs the real web/static/js/moderate.js in a Node
+// sandbox against a fake page and checks quick 261125-mds (owner 2026-11-25:
+// "we should only have like the reports on the page, and then we have to have
+// like one menu kind of a section where we'll be able to select all these
+// things. Then we'll be seeing them in a particular page"), which the Go
+// source tests cannot:
+//
+//   - the menu shows a count beside a list only when it is above 0;
+//   - a part shows only its list, as cards that hold no button, and says
+//     "Showing the first 100." at the server's cap;
+//   - a card opens the whole item with its actions; Back returns to the list
+//     and to the card;
+//   - after Keep or Remove the next item opens in place (replaceState), so
+//     after two decisions Back lands on the list; after the last one the list
+//     shows its empty line; a 409 reads the lists again and moves on;
+//   - the address: an unknown part, an unknown item, a non number item, a
+//     reload on an item, and nothing from it written as markup;
+//   - the laptop opens the first part with items and writes it in the
+//     address; Find a report opens the found report as an item; the Ratings
+//     view shows its section.
+//
+// Run it with: node --test web/moderate_views_test.mjs
+// CI runs it with the other web/*.mjs files. It is not embedded in the server.
+// The fakes cover only what moderate.js calls.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import url from 'node:url';
+import vm from 'node:vm';
+
+const here = path.dirname(url.fileURLToPath(import.meta.url));
+const source = fs.readFileSync(path.join(here, 'static', 'js', 'moderate.js'), 'utf8');
+
+// One selector of the forms moderate.js uses: tag, #id, .class, [attr],
+// [attr="v"] and the :not([hidden]) suffix.
+const SELECTOR = /^([a-z0-9]*)(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?(:not\(\[hidden\]\))?$/i;
+
+class FakeEl {
+  constructor(doc, tag, id) {
+    this.doc = doc;
+    this.tagName = tag.toUpperCase();
+    this.id = id || '';
+    this.children = [];
+    this.parentNode = null;
+    this.own = '';
+    this.attrs = {};
+    this.handlers = {};
+    this.className = '';
+    this.hidden = false;
+    this.open = false;
+    this.value = '';
+    const classes = new Set();
+    this.classList = {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    };
+  }
+  // Only a getter: text must go through Pinalert.setText.
+  get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
+  get firstChild() { return this.children[0] || null; }
+  get nextElementSibling() {
+    if (!this.parentNode) { return null; }
+    const s = this.parentNode.children;
+    return s[s.indexOf(this) + 1] || null;
+  }
+  get nextSibling() { return this.nextElementSibling; }
+  setAttribute(n, v) { this.attrs[n] = String(v); if (n === 'id') { this.id = String(v); } }
+  getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
+  removeAttribute(n) { delete this.attrs[n]; }
+  appendChild(node) {
+    if (node.parentNode) { node.parentNode.removeChild(node); }
+    this.children.push(node);
+    node.parentNode = this;
+    const reg = (el) => { if (el.id) { this.doc.byId[el.id] = el; } el.children.forEach(reg); };
+    reg(node);
+    return node;
+  }
+  insertBefore(node, ref) {
+    if (node.parentNode) { node.parentNode.removeChild(node); }
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) { this.children.push(node); } else { this.children.splice(at, 0, node); }
+    node.parentNode = this;
+    return node;
+  }
+  removeChild(node) {
+    const at = this.children.indexOf(node);
+    if (at >= 0) { this.children.splice(at, 1); }
+    node.parentNode = null;
+    return node;
+  }
+  addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
+  focus() { this.doc.activeElement = this; }
+  matches(sel) {
+    const m = SELECTOR.exec(sel);
+    if (!m) { return false; }
+    const [, tag, id, cls, attr, val, notHidden] = m;
+    if (tag && this.tagName !== tag.toUpperCase()) { return false; }
+    if (id && this.id !== id) { return false; }
+    if (cls && !this.className.split(' ').includes(cls)) { return false; }
+    if (attr) {
+      const have = this.getAttribute(attr);
+      if (have === null || (val !== undefined && have !== val)) { return false; }
+    }
+    if (notHidden && this.hidden) { return false; }
+    return true;
+  }
+  closest(sel) {
+    for (let el = this; el; el = el.parentNode) { if (el.matches && el.matches(sel)) { return el; } }
+    return null;
+  }
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (el) => { el.children.forEach((c) => { if (c.matches(sel)) { out.push(c); } walk(c); }); };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  fire(type, extra = {}) {
+    const evt = { type, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra };
+    for (let el = this; el; el = el.parentNode) { (el.handlers[type] || []).slice().forEach((fn) => fn(evt)); }
+    return evt;
+  }
+  click(extra) { return this.fire('click', extra); }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  // shown is true when neither this element nor a parent is hidden.
+  get shown() {
+    for (let el = this; el; el = el.parentNode) { if (el.hidden) { return false; } }
+    return true;
+  }
+}
+
+const flush = async () => { for (let i = 0; i < 40; i += 1) { await Promise.resolve(); } };
+
+function report(id, over = {}) {
+  return {
+    id, category: 'flood', severity: 'critical', description: 'Water on the road ' + id,
+    created_at: '2026-11-25T10:00:00Z', expires_at: '2026-11-25T18:00:00Z', serious: true,
+    moderation: 'clear', view: 'active', visibility_word: 'Showing to everyone',
+    flags: { total: 5, reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 1 }, { reason: 'false', label: 'False or a hoax', count: 4 }], notes: [] },
+    ...over
+  };
+}
+
+const PARTS = [
+  ['people', 'people', 'Flagged by people'], ['check', 'auto', 'Flagged by the check'], ['comments', 'comments', 'Comments'],
+  ['asks', 'asks', 'Review asks'], ['pending', 'pending', 'Text check not finished'], ['removed', 'removed', 'Removed'],
+  ['find', 'find', 'Find a report'], ['ratings', 'ratings', 'Ratings'],
+];
+
+const QUEUE = {
+  asks: [],
+  review: [report(21, { scores: { harassment: 0.41, violence: 0.2 } })],
+  flagged: [report(3), report(4, { moderation: 'review', view: 'none', visibility_word: undefined }), report(5)],
+  pending: [],
+  removed: [report(9, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', decided_action: 'remove', decided_by: 'Asha' })],
+  counts: { asks: 0, review: 1, flagged: 3, pending: 0, removed: 1 }
+};
+const COMMENTS = [
+  { id: 31, report_id: 3, category: 'flood', words: 'Not true any more', at: '2026-11-25T10:00:00Z', reasons: ['Flagged by people'], flag_reasons: ['Spam or gibberish'], flags: 2, held: false },
+  { id: 32, report_id: 3, category: 'flood', words: 'Second comment', at: '2026-11-25T10:00:00Z', reasons: ['Near the line'], flag_reasons: [], flags: 0, held: true },
+];
+
+// load builds the whole page (the menu, a view per part, the item view and
+// the Why remove? box), sets the address to search, evaluates moderate.js and
+// answers the queue and the comments reads. laptop makes the width query
+// match.
+async function load(opts = {}) {
+  const doc = {
+    activeElement: null,
+    byId: {},
+    createElement(tag) { return new FakeEl(doc, tag); },
+    getElementById(id) { return doc.byId[id] || null; },
+    querySelector(sel) { return sel === '.mod-page' ? doc.root : null; },
+  };
+  const make = (tag, id, parent) => {
+    const el = new FakeEl(doc, tag, id);
+    if (id) { doc.byId[id] = el; }
+    if (parent) { parent.appendChild(el); }
+    return el;
+  };
+  const root = make('main', '', null);
+  root.className = 'mod-page';
+  root.setAttribute('data-mod-view', 'menu');
+  doc.root = root;
+  const h1 = make('h1', '', root);
+  make('button', 'mod-refresh', root);
+  make('p', 'mod-refresh-error', root).hidden = true;
+  const menu = make('nav', 'mod-menu', root);
+  const rows = {};
+  PARTS.forEach(([part, , label], i) => {
+    const row = make('a', '', menu);
+    row.className = 'mod-menu__row';
+    row.setAttribute('href', '?part=' + part);
+    row.setAttribute('data-mod-part', part);
+    const name = make('span', '', row);
+    name.className = 'mod-menu__label';
+    name.own = label;
+    if (i < 6) { make('span', 'mod-menu-count-' + part, row).hidden = true; }
+    rows[part] = row;
+  });
+  const views = {};
+  PARTS.forEach(([part, slug]) => {
+    const view = make('div', '', root);
+    view.setAttribute('data-mod-view-part', part);
+    view.hidden = true;
+    const section = make('section', '', view);
+    section.className = 'mod-section';
+    const head = make('div', '', section);
+    const backBtn = make('button', '', head);
+    backBtn.setAttribute('data-mod-back', '');
+    make('h2', 'mod-h-' + slug, head);
+    const body = make('div', '', section);
+    if (part === 'find') {
+      make('form', 'mod-find-form', body);
+      make('input', 'mod-find', body);
+      make('div', 'mod-find-result', body);
+    } else if (part === 'ratings') {
+      make('form', 'mod-ratings-form', body);
+      make('input', 'mod-ratings-name', body);
+      make('p', 'mod-ratings-error', body).hidden = true;
+      make('div', 'mod-ratings-status', body);
+      make('ol', 'mod-ratings-list', body);
+    } else {
+      make('span', 'mod-count-' + slug, doc.byId['mod-h-' + slug]);
+      make('ol', 'mod-list-' + slug, body);
+      make('p', 'mod-empty-' + slug, body).hidden = true;
+    }
+    views[part] = { view, back: backBtn, heading: doc.byId['mod-h-' + slug] };
+  });
+  const itemView = make('div', 'mod-item-view', root);
+  itemView.hidden = true;
+  const itemBack = make('button', '', itemView);
+  itemBack.setAttribute('data-mod-back', '');
+  make('p', 'mod-item-place', itemView);
+  make('div', 'mod-item', itemView);
+  const ratingsBox = make('dialog', 'mod-ratings-confirm', root);
+  make('h2', 'mod-ratings-confirm-title', ratingsBox);
+  make('p', 'mod-ratings-confirm-error', ratingsBox);
+  make('button', 'mod-ratings-confirm-cancel', ratingsBox);
+  make('button', 'mod-ratings-confirm-go', ratingsBox);
+  const box = make('dialog', 'mod-remove-confirm', root);
+  make('h2', 'mod-remove-title', box);
+  const group = make('div', 'mod-remove-reasons', box);
+  const reasons = ['spam', 'abusive', 'false', 'dangerous', 'other'].map((slug) => {
+    const b = make('button', '', group);
+    b.setAttribute('data-mod-reason', slug);
+    return b;
+  });
+  make('button', 'mod-remove-cancel', box).setAttribute('data-mod-remove-box', 'cancel');
+  const go = make('button', 'mod-remove-go', box);
+  go.setAttribute('data-mod-remove-box', 'go');
+
+  const fetches = [];
+  const toasts = [];
+  const Pinalert = {
+    setText(el, text) { el.own = String(text); },
+    requestTimeout() { return { signal: undefined, expired: new Promise(() => {}), clear() {} }; },
+    relativeTime() { return '2 hours ago'; },
+    writtenLine() { return ''; },
+    showToast(t) { toasts.push(t); },
+    CATEGORY_LABELS: { flood: 'Flood' },
+    SEVERITY_WORDS: { low: 'Low', medium: 'Medium', critical: 'Critical' },
+    categoryLabel(c) { return c === 'flood' ? 'Flood' : 'Other'; },
+    iconClass(c) { return 'icon-glyph icon-glyph--' + (c === 'flood' ? 'flood' : 'other'); },
+  };
+  const PinalertTrust = {
+    createSeverityLabel() { return new FakeEl(doc, 'span'); },
+    updateSeverityLabel() {},
+  };
+  const sandbox = {
+    document: doc, Pinalert, PinalertTrust,
+    fetch: (target, init) => new Promise((resolve) => { fetches.push({ url: target, init, resolve }); }),
+    JSON, Promise, Array, Object, String, Number, Math, Date, isFinite, encodeURIComponent, URLSearchParams,
+  };
+  sandbox.window = sandbox;
+  // The address and the history, as a browser keeps them: push and replace
+  // write the query string, back and forward move one entry and fire popstate.
+  const start = opts.search || '';
+  const entries = [{ state: null, search: start }];
+  let at = 0;
+  const popHandlers = [];
+  const location = { pathname: '/moderate', search: start };
+  const setUrl = (u) => { const q = String(u).indexOf('?'); location.search = q >= 0 ? String(u).slice(q) : ''; };
+  const pop = () => { location.search = entries[at].search; Promise.resolve().then(() => popHandlers.forEach((fn) => fn({}))); };
+  const history = {
+    scrollRestoration: 'auto',
+    get state() { return entries[at].state; },
+    get length() { return entries.length; },
+    pushState(s, _t, u) { entries.splice(at + 1); setUrl(u); entries.push({ state: structuredClone(s), search: location.search }); at += 1; },
+    replaceState(s, _t, u) { setUrl(u); entries[at] = { state: structuredClone(s), search: location.search }; },
+    back() { if (at > 0) { at -= 1; pop(); } else { history.left = true; } },
+    forward() { if (at < entries.length - 1) { at += 1; pop(); } },
+  };
+  sandbox.location = location;
+  sandbox.history = history;
+  sandbox.scrollY = 0;
+  const scrolls = [];
+  sandbox.scrollTo = (x, y) => { scrolls.push(y); sandbox.scrollY = y; };
+  sandbox.addEventListener = (type, fn) => { if (type === 'popstate') { popHandlers.push(fn); } };
+  sandbox.matchMedia = () => ({ matches: !!opts.laptop, addEventListener() {} });
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+
+  const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
+  const env = { doc, root, h1, rows, views, itemView, box, reasons, go, fetches, answer, toasts, history, location, scrolls, sandbox };
+  env.view = () => root.getAttribute('data-mod-view');
+  env.item = () => doc.byId['mod-item'].children[0];
+  env.cards = (slug) => doc.byId['mod-list-' + slug].children;
+  env.card = (slug, i = 0) => env.cards(slug)[i].querySelector('a[data-mod-item]');
+  env.entries = () => entries.map((e) => e.search);
+  // A reload on a found report looks it up before the lists are read, so the
+  // two reads of the lists are found by their address.
+  const queueAt = fetches.findIndex((f) => f.url === '/api/moderation/queue');
+  assert.ok(queueAt >= 0, 'the lists are read on load');
+  if (opts.hold) {
+    return env;
+  }
+  answer(queueAt, 200, opts.queue || QUEUE);
+  await flush();
+  const commentsAt = fetches.findIndex((f) => f.url === '/api/moderation/comments');
+  assert.ok(commentsAt >= 0, 'the comments are read after the queue');
+  answer(commentsAt, 200, { comments: opts.comments || COMMENTS });
+  await flush();
+  return env;
+}
+
+const button = (row, action) => row.querySelector('button[data-mod-action="' + action + '"]');
+
+test('the menu shows a count beside a list only when it is above 0, read with its label', async () => {
+  const env = await load();
+  const count = (part) => env.doc.byId['mod-menu-count-' + part];
+  assert.equal(count('people').hidden, false);
+  assert.equal(count('people').textContent, ', 3', 'a hidden comma, then the number, so the row reads "Flagged by people, 3"');
+  assert.equal(count('people').children[0].className, 'visually-hidden');
+  assert.equal(count('check').textContent, ', 1');
+  assert.equal(count('comments').textContent, ', 2');
+  for (const part of ['asks', 'pending']) {
+    assert.equal(count(part).hidden, true, part + ' has 0, so no count shows');
+  }
+  assert.equal(env.view(), 'menu', 'the phone opens on the menu');
+  assert.equal(env.location.search, '');
+});
+
+test('a part shows only its list as cards with no buttons, three lines each, and a part with 0 still opens', async () => {
+  const env = await load();
+  env.rows.people.click();
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=people');
+  PARTS.forEach(([part]) => {
+    assert.equal(env.views[part].view.hidden, part !== 'people', part + ' view');
+  });
+  assert.equal(env.itemView.hidden, true);
+  assert.equal(env.rows.people.getAttribute('aria-current'), 'page');
+  assert.equal(env.rows.check.getAttribute('aria-current'), null);
+  assert.equal(env.doc.activeElement, env.views.people.heading, 'focus goes to the part heading');
+  assert.equal(env.views.people.heading.getAttribute('tabindex'), '-1');
+  const cards = env.cards('people');
+  assert.equal(cards.length, 3);
+  cards.forEach((li) => assert.equal(li.querySelectorAll('button').length, 0, 'a card holds no button'));
+  const first = env.card('people', 0);
+  assert.equal(first.getAttribute('href'), '?part=people&item=3');
+  assert.equal(first.querySelector('.mod-card__meta').textContent, 'Flood · Critical · 2 hours ago');
+  assert.equal(first.querySelector('.mod-card__text').textContent, 'Water on the road 3');
+  assert.equal(first.querySelector('.mod-card__signal').textContent, '5 flags · mostly False or a hoax');
+  assert.ok(first.querySelector('.icon-glyph'), 'the type icon the feed uses');
+  assert.equal(first.querySelector('.mod-card__mark'), null, 'a public report has no Hidden mark');
+  assert.equal(env.card('people', 1).querySelector('.mod-card__mark').textContent, 'Hidden');
+  assert.match(env.card('auto', 0).querySelector('.mod-card__signal').textContent, /^Harassment 0\.41$/);
+  assert.equal(env.card('removed', 0).querySelector('.mod-card__signal').textContent, 'Spam · by Asha');
+  assert.equal(env.card('comments', 0).querySelector('.mod-card__signal').textContent, '2 flags');
+  assert.equal(env.card('comments', 1).querySelector('.mod-card__signal').textContent, 'Near the line');
+  assert.equal(env.card('comments', 1).querySelector('.mod-card__mark').textContent, 'Hidden');
+
+  env.rows.asks.click();
+  assert.equal(env.location.search, '?part=asks');
+  assert.equal(env.views.asks.view.hidden, false);
+  assert.equal(env.doc.byId['mod-empty-asks'].hidden, false, 'an empty part shows its empty line');
+});
+
+test('a card opens the whole item with its actions, and Back returns to the list and to the card', async () => {
+  const env = await load();
+  env.rows.people.click();
+  const evt = env.card('people', 1).click();
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(env.view(), 'item');
+  assert.equal(env.location.search, '?part=people&item=4');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '2 of 3');
+  const row = env.item();
+  assert.match(row.textContent, /Report 4/);
+  assert.match(row.textContent, /Hidden by flags/);
+  assert.match(row.textContent, /Water on the road 4/);
+  assert.match(row.textContent, /5 people flagged this\./);
+  assert.ok(button(row, 'keep'));
+  assert.ok(button(row, 'remove'));
+  assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name'], 'focus goes to the item heading');
+
+  env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
+  await flush();
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.doc.activeElement, env.card('people', 1), 'focus goes back to the card');
+  // Back from a part on the phone goes to the menu and to its row.
+  env.views.people.back.click();
+  await flush();
+  assert.equal(env.view(), 'menu');
+  assert.equal(env.doc.activeElement, env.rows.people);
+});
+
+test('a modified click on a card keeps the link (a new tab) and changes nothing', async () => {
+  const env = await load();
+  env.rows.people.click();
+  const evt = env.card('people', 0).click({ metaKey: true });
+  assert.equal(evt.defaultPrevented, false);
+  assert.equal(env.view(), 'part');
+});
+
+test('Back keeps the scroll position of the list', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.sandbox.scrollY = 640;
+  env.card('people', 2).click();
+  assert.equal(env.history.state.back, 'list');
+  env.history.back();
+  await flush();
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.scrolls[env.scrolls.length - 1], 640, 'the list returns at the same place');
+  assert.equal(env.doc.activeElement, env.card('people', 2));
+});
+
+test('Keep and Remove move to the next item in place; after two decisions Back lands on the list', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.card('people', 0).click();
+  const before = env.entries().length;
+  button(env.item(), 'keep').click();
+  assert.equal(env.fetches[2].url, '/api/moderation/reports/3/keep');
+  env.answer(2, 200, { report: report(3) });
+  await flush();
+  assert.deepEqual(env.toasts, ['Report 3 kept.']);
+  assert.equal(env.location.search, '?part=people&item=4', 'the next item opens');
+  assert.equal(env.entries().length, before, 'the move replaced the address');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '1 of 2');
+  assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name']);
+  assert.equal(env.doc.byId['mod-count-people'].textContent, '(2)');
+  assert.equal(env.doc.byId['mod-menu-count-people'].textContent, ', 2');
+  assert.equal(env.cards('people').length, 2);
+
+  button(env.item(), 'remove').click();
+  assert.equal(env.box.open, true, 'Remove still opens the Why remove? box');
+  env.reasons[0].click();
+  env.go.click();
+  assert.deepEqual(JSON.parse(env.fetches[3].init.body), { reason: 'spam' });
+  env.answer(3, 200, { report: report(4, { moderation: 'removed' }) });
+  await flush();
+  assert.equal(env.location.search, '?part=people&item=5');
+  assert.equal(env.entries().length, before);
+
+  env.history.back();
+  await flush();
+  assert.equal(env.location.search, '?part=people', 'Back lands on the list, not on a handled item');
+  assert.equal(env.view(), 'part');
+});
+
+test('after the last item the list shows its empty line, with no extra history entry', async () => {
+  const env = await load({ queue: { ...QUEUE, flagged: [report(3)], counts: { ...QUEUE.counts, flagged: 1 } } });
+  env.rows.people.click();
+  env.card('people', 0).click();
+  const entries = env.entries();
+  button(env.item(), 'keep').click();
+  env.answer(2, 200, { report: report(3) });
+  await flush();
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.doc.byId['mod-empty-people'].hidden, false);
+  assert.equal(env.doc.byId['mod-menu-count-people'].hidden, true, 'the count left the menu at 0');
+  assert.equal(env.doc.activeElement, env.views.people.heading);
+  assert.deepEqual(env.entries(), entries, 'the list entry was returned to, not added');
+});
+
+test('a 409 says Already handled, reads the lists again and moves on to the next item', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.card('people', 0).click();
+  button(env.item(), 'keep').click();
+  env.answer(2, 409, { error: { field: 'id', message: 'x' } });
+  await flush();
+  assert.match(env.item().textContent, /Already handled\./);
+  assert.ok(env.toasts.includes('Already handled.'));
+  assert.equal(env.fetches[3].url, '/api/moderation/queue');
+  env.answer(3, 200, { ...QUEUE, flagged: [report(4), report(5)], counts: { ...QUEUE.counts, flagged: 2 } });
+  await flush();
+  env.answer(4, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(env.location.search, '?part=people&item=4');
+  assert.match(env.item().textContent, /Report 4/);
+  assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name']);
+});
+
+test('a comment decision moves on to the next comment', async () => {
+  const env = await load();
+  env.rows.comments.click();
+  env.card('comments', 0).click();
+  assert.match(env.item().textContent, /Comment 31/);
+  assert.match(env.item().textContent, /Flood report 3/);
+  env.item().querySelector('button[data-mod-comment-action="keep"]').click();
+  assert.equal(env.fetches[2].url, '/api/moderation/comments/31/keep');
+  env.answer(2, 200, {});
+  await flush();
+  assert.equal(env.location.search, '?part=comments&item=32');
+  assert.equal(env.doc.byId['mod-count-comments'].textContent, '(1)');
+});
+
+test('the address: an unknown part, an unknown item and a non number item', async () => {
+  let env = await load({ search: '?part=nope' });
+  assert.equal(env.view(), 'menu');
+  assert.equal(env.location.search, '', 'an unknown part is put right');
+
+  env = await load({ search: '?part=people&item=999' });
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=people');
+  const gone = env.root.querySelectorAll('.mod-gone').filter((el) => el.shown);
+  assert.equal(gone.length, 1);
+  assert.equal(gone[0].textContent, 'That item is no longer in this list.');
+
+  env = await load({ search: '?part=people&item=4abc' });
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.root.querySelectorAll('.mod-gone').filter((el) => el.shown).length, 0);
+
+  env = await load({ search: '?part=%3Cimg%20src%3Dx%3E&item=-1' });
+  assert.equal(env.view(), 'menu');
+  const all = (el) => [el, ...el.children.flatMap(all)];
+  assert.ok(all(env.root).every((el) => !/img/.test(el.own)), 'nothing from the address is written to the page');
+});
+
+test('a reload on an item opens it once the lists are in', async () => {
+  const env = await load({ search: '?part=people&item=5', hold: true });
+  assert.equal(env.view(), 'part', 'the list shows while the lists load');
+  env.answer(0, 200, QUEUE);
+  await flush();
+  env.answer(1, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(env.view(), 'item');
+  assert.equal(env.location.search, '?part=people&item=5');
+  assert.match(env.item().textContent, /Report 5/);
+  // Back from a reloaded item has no list entry behind it, so it replaces.
+  env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
+  await flush();
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.history.left, undefined, 'Back never leaves the page');
+  assert.equal(env.doc.activeElement, env.card('people', 2), 'focus goes to the card of the item');
+});
+
+test('the laptop opens the first part with items and writes it in the address', async () => {
+  const env = await load({ laptop: true, queue: { ...QUEUE, flagged: [], counts: { ...QUEUE.counts, flagged: 0 } } });
+  assert.equal(env.view(), 'part');
+  assert.equal(env.location.search, '?part=check', 'Flagged by people is empty, so the next part in menu order');
+  assert.equal(env.entries().length, 1, 'replaced, not pushed');
+  const empty = await load({ laptop: true, queue: { asks: [], review: [], flagged: [], pending: [], removed: [], counts: {} }, comments: [] });
+  assert.equal(empty.location.search, '?part=people', 'with every list empty, Flagged by people');
+});
+
+test('Find a report opens the found report as an item, and Back returns to the Find view', async () => {
+  const env = await load();
+  env.rows.find.click();
+  env.doc.byId['mod-find'].value = '/?report=0042';
+  env.doc.byId['mod-find-form'].fire('submit');
+  assert.equal(env.fetches[2].url, '/api/moderation/reports/42');
+  env.answer(2, 200, { report: report(42), lists: ['flagged'] });
+  await flush();
+  assert.equal(env.view(), 'item');
+  assert.equal(env.location.search, '?part=find&item=42');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, 'Found report 42.');
+  assert.ok(button(env.item(), 'keep'), 'a report on a list keeps Keep, as the Find result did');
+  assert.ok(button(env.item(), 'remove'));
+  env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
+  await flush();
+  assert.equal(env.location.search, '?part=find');
+  assert.equal(env.views.find.view.hidden, false);
+});
+
+test('a reload on a found report looks it up again', async () => {
+  const env = await load({ search: '?part=find&item=42' });
+  const look = env.fetches.find((f) => f.url === '/api/moderation/reports/42');
+  assert.ok(look, 'the report is looked up again');
+  look.resolve({ ok: true, status: 200, json: async () => ({ report: report(42), lists: [] }) });
+  await flush();
+  assert.equal(env.view(), 'item');
+  assert.match(env.item().textContent, /Report 42/);
+});
+
+test('the Ratings view shows its section and its form', async () => {
+  const env = await load();
+  env.rows.ratings.click();
+  assert.equal(env.location.search, '?part=ratings');
+  assert.equal(env.views.ratings.view.hidden, false);
+  assert.equal(env.doc.byId['mod-ratings-form'].shown, true);
+  env.doc.byId['mod-ratings-name'].value = 'ravi.k';
+  env.doc.byId['mod-ratings-form'].fire('submit');
+  assert.equal(env.fetches[2].url, '/api/moderation/people/ravi.k/ratings');
+});
+
+test('a list at the server cap says Showing the first 100.', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => report(100 + i));
+  const env = await load({ queue: { ...QUEUE, flagged: many, counts: { ...QUEUE.counts, flagged: 140 } } });
+  assert.equal(env.cards('people').length, 100);
+  const cap = env.root.querySelectorAll('.mod-cap').filter((el) => !el.hidden);
+  assert.equal(cap.length, 1);
+  assert.equal(cap[0].textContent, 'Showing the first 100.');
+  assert.equal(env.doc.byId['mod-count-people'].textContent, '(140)', 'the heading keeps the server count');
+});

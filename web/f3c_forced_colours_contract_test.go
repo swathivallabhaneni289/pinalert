@@ -90,6 +90,9 @@ var f3cMaskCovers = map[string]f3cCover{
 	`modal.css|.post-window .severity-box[aria-checked="true"]::after`:       {"modal.css", `.post-window .severity-box[aria-checked="true"]::after`},
 	"modal.css|.app-icon--phone":                                             f3cAppIcon,
 	`moderate.css|.mod-reason[aria-checked="true"]::before`:                  {"moderate.css", `.mod-reason[aria-checked="true"]::before`},
+	// Amended 2026-11-25 (owner, quick 261125-mds): the chevron of a moderator
+	// menu row and of a moderator card takes the link colour.
+	"moderate.css|.mod-chevron": {"moderate.css", ".mod-chevron"},
 	// The official pin opts out and paints itself CanvasText with Canvas as its
 	// colour; forced-color-adjust is inherited, so the glyph inside it paints
 	// Canvas on the pin.

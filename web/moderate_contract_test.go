@@ -131,11 +131,25 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 
 	p426WantNone(t, "builder owned classes", js, "severity-label", "visibility-tag")
 
-	if n := strings.Count(js, "'href'"); n != 1 {
-		t.Errorf("'href' occurs %d times, want exactly 1", n)
+	// Amended 2026-11-25 (owner, quick 261125-mds): a card is a link to its
+	// item, so 'href' is written twice: the main page link of buildRow from the
+	// closed view words, and the card's address from viewHref, which takes only
+	// a word of the closed PARTS list and a whole number. Nothing read from the
+	// address reaches an href any other way.
+	if n := strings.Count(js, "'href'"); n != 2 {
+		t.Errorf("'href' occurs %d times, want exactly 2", n)
 	}
 	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
 	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report)")
+	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, hidden, signal)"),
+		"link.setAttribute('href', viewHref(part, id))")
+	p426WantAll(t, "viewHref", jsFunctionBody(t, js, "viewHref(part, item)"), "PARTS.indexOf(part) === -1",
+		"isReportId(item)", "'?part=' + part", "window.location.pathname")
+	p426WantAll(t, "readAddress", jsFunctionBody(t, js, "readAddress()"), "new URLSearchParams(window.location.search)",
+		"ITEM_PATTERN.test(item)", "PARTS.indexOf(part) !== -1", "Number(item)")
+	if n := strings.Count(js, "var ITEM_PATTERN = /^[1-9][0-9]{0,14}$/;"); n != 1 {
+		t.Errorf("ITEM_PATTERN occurs %d times, want exactly 1", n)
+	}
 	href := jsFunctionBody(t, js, "mainPageHref(report)")
 	// Amended 2026-10-16 by Phase 3.4 (owner decision, 03.4-CONTEXT D-13, D-14,
 	// D-18): the Past tab left Nearby, so the link of a report that is active or
@@ -305,11 +319,15 @@ func TestModerateFindParsesReportParam(t *testing.T) {
 		t.Error("the id pattern must match 128 and reject 12a")
 	}
 
+	// Amended 2026-11-25 (owner, quick 261125-mds): the lookup moved into
+	// findReport, which the form and a reload on ?part=find&item=N both use;
+	// the form still parses first and sends only digits.
 	f := jsFunctionBody(t, js, "onFindSubmit(evt)")
-	p426WantAll(t, "onFindSubmit", f, "evt.preventDefault()", "parseReportId(", "FIND_EMPTY_MESSAGE",
-		"'/api/moderation/reports/' + id", "notFoundMessage(id)", "status === 404", "FIND_FAILED_MESSAGE",
-		"FIND_OFFLINE_MESSAGE", "REQUEST_TIMEOUT_MS")
-	p426InOrder(t, "onFindSubmit", f, "parseReportId(", "apiRequest(")
+	p426WantAll(t, "onFindSubmit", f, "evt.preventDefault()", "parseReportId(", "FIND_EMPTY_MESSAGE", "findReport(id, 'push')")
+	p426InOrder(t, "onFindSubmit", f, "parseReportId(", "findReport(")
+	look := jsFunctionBody(t, js, "findReport(id, how)")
+	p426WantAll(t, "findReport", look, "'/api/moderation/reports/' + id", "notFoundMessage(id)", "status === 404",
+		"FIND_FAILED_MESSAGE", "FIND_OFFLINE_MESSAGE", "REQUEST_TIMEOUT_MS", "apiRequest(")
 }
 
 // TestModerateHeadingCountsFromServer (D-08, open item 12): the numbers in the
@@ -408,13 +426,20 @@ func TestModerateTransportAndNoPolling(t *testing.T) {
 		"Pinalert.requestTimeout(timeoutMs, ", "Promise.race([promise, limit.expired])",
 		"withinLimit(fetch(path, options))", "withinLimit(res.json())", "res.ok", "noAnswer: true")
 	p426WantNone(t, "whole file", js, "setInterval", "indexedDB", "localStorage", "sessionStorage",
-		"document.addEventListener", "window.addEventListener")
+		"document.addEventListener")
 	// Amended 2026-10-29 by Phase 9 plan 15: the Ratings form and its box add two
 	// listeners (the form's submit and the box's cancel), so the count is 5.
 	// Amended 2026-11-18 (quick 261118-rz6): the Why remove? box adds its cancel
 	// listener, so the count is 6, and sendAction sends the reason as the body.
-	if n := strings.Count(js, "addEventListener("); n != 6 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 6", n)
+	// Amended 2026-11-25 (owner, quick 261125-mds): the view lives in the
+	// address, so the window's popstate (Back and Forward) and the laptop width
+	// query's change are listened to as well: 8. Neither sends a request on its
+	// own or repeats; the one window listener is popstate.
+	if n := strings.Count(js, "addEventListener("); n != 8 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 8", n)
+	}
+	if n := strings.Count(js, "window.addEventListener("); n != 1 || !strings.Contains(js, "window.addEventListener('popstate', onPopState)") {
+		t.Errorf("window.addEventListener( occurs %d times, want exactly the one popstate listener", n)
 	}
 	send := jsFunctionBody(t, js, "sendAction(entry, action, reason)")
 	p426WantAll(t, "sendAction", send, "apiRequest('POST', ", ", 0, payload)")
@@ -431,20 +456,22 @@ func TestModerateScreenCopy(t *testing.T) {
 	tmpl := p426ReadTemplate(t)
 	js := p426ReadJS(t)
 
+	// Amended 2026-11-25 (owner, quick 261125-mds: "I don't want to see like a
+	// lot of text and lot of options"): the line "Only moderators can open this
+	// page." and the Nothing needs a decision hint left; each part keeps at most
+	// one short line; Flagged by the automatic check is now Flagged by the check;
+	// the does sentences are one short sentence each. The menu repeats the name
+	// of every part once, so those names are counted below, twice each.
 	once := []string{
-		"Moderator screen", "Only moderators can open this page.", "Refresh lists",
-		"Couldn't refresh the lists. Try again.", "Find a report",
+		"Moderator screen", "Refresh lists",
+		"Couldn't refresh the lists. Try again.", "Report id or link",
 		"Type the report id, or paste a link that includes report=", "Find report",
-		"Flagged by the automatic check", "Flagged by people", "Text check not finished",
-		"Posted normally, but the text scored near the line. Newest first.",
-		// Amended 2026-11-18 (quick 261117-vvb review): hidden reports come first.
-		// Amended 2026-11-18 (quick 261118-saj): Critical reports marked Being
-		// checked come first with them, tagged Still showing.
-		"People used Flag this report. Hidden by flags and Still showing first, then most flags.",
+		"Scored near the line, newest first.",
+		"Hidden by flags first, then most flags.",
 		"Still showing",
-		"The check couldn't finish. Serious reports in this list are already published. Waiting longest first.",
+		"Waiting longest first.",
 		"No reports flagged by the check.", "No reports flagged by people.", "No unfinished checks.",
-		"Nothing needs a decision here. Use Find a report to look up a post by id.",
+		"That item is no longer in this list.",
 		"Enter a report id or a link that includes report=.", "Couldn't look that up. Try again.",
 		"No signal. Try again when you have a signal.", "Keep report", "Remove report",
 		// Amended 2026-11-18 (quick 261118-rz6): Go back, Yes, remove report and
@@ -458,24 +485,39 @@ func TestModerateScreenCopy(t *testing.T) {
 		// decision says Already handled. and the lists are read again.
 		"No signal. Nothing changed. Try again.", "Already handled.",
 		"Lists refreshed.",
-		"Keep report clears the flag. The report stays. Remove report hides it from everyone and tells the author.",
-		"Keep report clears the flags on it. The report stays. Remove report hides it from everyone and tells the author.",
-		"Keep report accepts the text as it is and lets the report through the normal rules. Remove report hides it from everyone and tells the author.",
-		"Remove report hides it from everyone and tells the author.",
+		"Keep clears the flag; Remove hides it and tells the author.",
+		"Keep clears the flags; Remove hides it and tells the author.",
+		"Keep lets the text through; Remove hides it and tells the author.",
+		"Remove hides it and tells the author.",
 		// Amended 2026-11-17 (quick 261117-vvb): a report flags from three places
 		// hid until a moderator acts is marked and explained in its own words.
 		"Hidden by flags",
-		"Keep report shows it again, and flags can't hide it again. Remove report hides it from everyone and tells the author.",
+		"Keep shows it again and flags can't hide it again; Remove hides it and tells the author.",
 		// Amended 2026-11-18 (quick 261118-rz6): the Review asks and Removed
 		// sections, their row words and the Why remove? box.
 		// Review fix 2026-11-18: the two new lists carry no does sentence.
-		"Review asks", "No review asks.", "No removed reports.", "Why remove?",
+		"No review asks.", "No removed reports.", "Why remove?",
 		"Keep removed", "Restore",
 		"Why: ", "Note: ",
+		// Quick 261125-mds: the words of the cards.
+		"Hidden", "Asked for review", "Waiting under a minute",
 	}
 	for _, s := range once {
 		if n := p426CountTemplateText(tmpl, s) + p426CountQuoted(js, s); n != 1 {
 			t.Errorf("%q appears %d times across the template and the script, want exactly 1", s, n)
+		}
+	}
+	// Quick 261125-mds: each part's name is a menu row and its heading.
+	for _, s := range []string{"Flagged by people", "Flagged by the check", "Comments", "Review asks",
+		"Text check not finished", "Removed", "Find a report", "Ratings"} {
+		if n := p426CountTemplateText(tmpl, s); n != 2 {
+			t.Errorf("%q appears %d times in the template, want 2 (its menu row and its heading)", s, n)
+		}
+	}
+	for _, gone := range []string{"Only moderators can open this page.", "Flagged by the automatic check",
+		"Nothing needs a decision here.", "The report stays.", "Posted normally, but the text"} {
+		if strings.Contains(js, gone) || strings.Contains(tmpl, gone) {
+			t.Errorf("the moderator screen still says %q", gone)
 		}
 	}
 	// Review fix 2026-11-18: the rows of Review asks and Removed hold only the
@@ -608,7 +650,9 @@ func TestModeratePageAssets(t *testing.T) {
 		empty := findTagWindow(t, tmpl, `id="mod-empty-`+slug+`"`)
 		p426WantAll(t, "empty "+slug, empty, `class="mod-empty"`, "hidden")
 	}
-	p426InOrder(t, "headings", tmpl, `id="mod-h-auto"`, `id="mod-h-people"`, `id="mod-h-pending"`)
+	// Amended 2026-11-25 (owner, quick 261125-mds): the parts follow the menu
+	// order, Flagged by people first.
+	p426InOrder(t, "headings", tmpl, `id="mod-h-people"`, `id="mod-h-auto"`, `id="mod-h-pending"`)
 	if n := strings.Count(tmpl, "<h1"); n != 1 {
 		t.Errorf("<h1 occurs %d times, want 1", n)
 	}
@@ -623,16 +667,71 @@ func TestModeratePageAssets(t *testing.T) {
 	// and the Removed section after Text check not finished, two more headings
 	// and sections with no mod-section__line, and the Why remove? box title is a
 	// ninth heading.
-	if n := strings.Count(tmpl, "<h2"); n != 9 {
-		t.Errorf("<h2 occurs %d times, want 9", n)
+	// Amended 2026-11-25 (owner, quick 261125-mds): Find a report is a view
+	// with its own heading and section, so there are ten headings and eight
+	// sections, in the menu order. The lines are those of Flagged by people,
+	// Flagged by the check, Text check not finished and Ratings.
+	if n := strings.Count(tmpl, "<h2"); n != 10 {
+		t.Errorf("<h2 occurs %d times, want 10", n)
 	}
-	if n := strings.Count(tmpl, `class="mod-section"`); n != 7 {
-		t.Errorf(`class="mod-section" occurs %d times, want 7`, n)
+	if n := strings.Count(tmpl, `class="mod-section"`); n != 8 {
+		t.Errorf(`class="mod-section" occurs %d times, want 8`, n)
 	}
-	p426InOrder(t, "the new sections", tmpl, `id="mod-h-asks"`, `id="mod-h-auto"`, `id="mod-h-pending"`, `id="mod-h-removed"`, `id="mod-h-comments"`)
+	p426InOrder(t, "the sections", tmpl, `id="mod-h-people"`, `id="mod-h-auto"`, `id="mod-h-comments"`, `id="mod-h-asks"`,
+		`id="mod-h-pending"`, `id="mod-h-removed"`, `id="mod-h-find"`, `id="mod-h-ratings"`, `id="mod-item-view"`)
 	if n := strings.Count(tmpl, `class="mod-section__line"`); n != 4 {
 		t.Errorf(`class="mod-section__line" occurs %d times, want 4`, n)
 	}
+}
+
+// TestModerateViewsMarkup pins quick 261125-mds (owner 2026-11-25: "we should
+// only have like the reports on the page, and then we have to have like one
+// menu kind of a section where we'll be able to select all these things"):
+// the menu is a nav with a label holding one row per part in the agreed order,
+// each a relative link to its part with a count beside the six lists and a
+// chevron; every part is a view wrapper the script shows one at a time; and
+// the one item view holds Back, the place in the list and the item.
+//
+// Honest limit of this test's claim: it reads the template; the node test
+// moderate_views_test.mjs runs the views, and the live look shows them.
+func TestModerateViewsMarkup(t *testing.T) {
+	tmpl := p426ReadTemplate(t)
+
+	p426WantAll(t, "main", tmpl, `<main class="mod-page" data-mod-view="menu">`)
+	nav := findTagWindow(t, tmpl, `id="mod-menu"`)
+	p426WantAll(t, "menu", nav, "<nav", `aria-label="Moderator lists"`)
+	order := []struct{ part, label string }{
+		{"people", "Flagged by people"}, {"check", "Flagged by the check"}, {"comments", "Comments"},
+		{"asks", "Review asks"}, {"pending", "Text check not finished"}, {"removed", "Removed"},
+		{"find", "Find a report"}, {"ratings", "Ratings"},
+	}
+	var anchors []string
+	for i, o := range order {
+		row := `<a class="mod-menu__row" href="?part=` + o.part + `" data-mod-part="` + o.part + `"><span class="mod-menu__label">` + o.label + `</span>`
+		if n := strings.Count(tmpl, row); n != 1 {
+			t.Errorf("menu row %q occurs %d times, want 1", o.part, n)
+		}
+		anchors = append(anchors, row)
+		count := `<span class="mod-menu__count" id="mod-menu-count-` + o.part + `" hidden></span>`
+		if i < 6 && !strings.Contains(tmpl, row+count+`<span class="mod-chevron" aria-hidden="true"></span></a>`) {
+			t.Errorf("menu row %q lacks its hidden count and its chevron", o.part)
+		}
+		if i >= 6 && !strings.Contains(tmpl, row+`<span class="mod-chevron" aria-hidden="true"></span></a>`) {
+			t.Errorf("menu row %q lacks its chevron", o.part)
+		}
+		view := `<div class="mod-view" data-mod-view-part="` + o.part + `" hidden>`
+		if n := strings.Count(tmpl, view); n != 1 {
+			t.Errorf("view %q occurs %d times, want 1", o.part, n)
+		}
+	}
+	p426InOrder(t, "menu order", tmpl, anchors...)
+	if n := strings.Count(tmpl, `<button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>`); n != 8 {
+		t.Errorf("the part Back buttons occur %d times, want 8, one per part", n)
+	}
+	p426InOrder(t, "item view", tmpl, `<div class="mod-view mod-item-view" id="mod-item-view" hidden>`,
+		`<button type="button" class="mod-back" data-mod-back aria-label="Back">`, `id="mod-item-place"`, `<div class="mod-item" id="mod-item"></div>`)
+	// The page writes no address of its own (TestModerateNotLinkedAnywhere).
+	p426WantNone(t, "template", tmpl, `href="/moderate`)
 }
 
 // p426MediaBlock returns the text inside the braces of the at-rule that starts
@@ -801,13 +900,26 @@ func TestModerateStylesheet(t *testing.T) {
 			t.Errorf(".mod-page padding-bottom %q lacks %s", page["padding-bottom"], token)
 		}
 	}
-	// Amended 2026-11-23 (owner on the moderator screen: "I want each section to
-	// be divided and given a proper space"): on the phone every section, and the
-	// Find a report band, starts with a hairline with --space-xl above and below.
-	want(".mod-section", "margin-top", "var(--space-xl)", "border-top", "1px solid var(--color-border)",
-		"padding", "var(--space-xl) var(--space-md) 0")
-	want(".mod-band", "margin-top", "var(--space-xl)", "border-top", "1px solid var(--color-border)")
+	// Amended 2026-11-25 (owner, quick 261125-mds: "it should have like a
+	// perfect space for everything"): one part shows at a time, so the bands of
+	// quick 261123-q7r left. Each item of a list is its own card: a link with
+	// --space-md of padding, a hairline, the 8px corner and a 44px minimum, the
+	// cards --space-sm apart in one column at every width; its text is cut to
+	// two lines. The menu rows are the Settings rows: 52px, a hairline between,
+	// one box with a 12px corner, and the open part takes the surface fill.
+	want(".mod-section", "margin", "0", "padding", "0")
 	need(".mod-section__line")
+	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-sm)")
+	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-border)", "border-radius", "8px",
+		"min-height", "var(--touch-target-min)", "text-decoration", "none", "background", "var(--color-bg)")
+	want(".mod-card:not([hidden])", "display", "flex")
+	want(".mod-card__text:not([hidden])", "-webkit-line-clamp", "2", "overflow", "hidden")
+	want(".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-border)", "border-radius", "12px")
+	want(".mod-menu__rows > li + li", "border-top", "1px solid var(--color-border)")
+	want(".mod-menu__row", "min-height", "52px", "text-decoration", "none")
+	want(`.mod-menu__row[aria-current="page"]`, "background", "var(--color-surface)", "font-weight", "var(--font-weight-semibold)")
+	want(".mod-back", "width", "var(--touch-target-min)", "height", "var(--touch-target-min)", "border-radius", "8px", "border", "0")
+	want(".mod-chevron", "background-color", "currentColor")
 	want(".mod-row", "background", "var(--color-bg)", "border", "1px solid var(--color-border)",
 		"border-radius", "8px", "padding", "var(--space-md)")
 	// Amended 2026-11-23 (owner on the moderator screen: "i dont want anything
@@ -833,26 +945,25 @@ func TestModerateStylesheet(t *testing.T) {
 			}
 		}
 	}
+	// Amended 2026-11-25 (owner, quick 261125-mds): the laptop keeps the menu in
+	// a column on the left that stays in view (sticky), and the open part or
+	// item takes the rest of the screen. The cards stay one column: the grid of
+	// cards side by side was what the owner called "stacked beside each other".
 	wantLaptop(".mod-page", "max-width", "none", "margin", "0")
-	for _, sel := range []string{".mod-section:not([hidden])", ".mod-band:not([hidden])"} {
-		wantLaptop(sel, "display", "grid", "grid-template-columns", "260px minmax(0, 1fr)", "column-gap", "40px",
-			"border-top", "1px solid var(--color-border)", "margin", "0")
-	}
-	const cards = "repeat(auto-fill, minmax(min(100%, 380px), 1fr))"
-	wantLaptop(".mod-list:not([hidden])", "display", "grid", "grid-template-columns", cards, "align-items", "start",
-		"gap", "var(--space-lg)")
-	wantLaptop("#mod-find-result:not([hidden])", "display", "grid", "grid-template-columns", cards)
+	wantLaptop(".mod-page:not([hidden])", "display", "grid", "grid-template-columns", "300px minmax(0, 1fr)")
+	wantLaptop(".mod-side", "position", "sticky", "top", "0", "border-right", "1px solid var(--color-border)")
 	wantLaptop(".mod-row", "padding", "var(--space-lg)")
-	// The right inset keeps every band clear of the person button and the
+	for _, r := range laptopRules {
+		if d := declsOf(r.declBody); strings.Contains(r.selectorHead, ".mod-list") && d["grid-template-columns"] != "" {
+			t.Errorf("%s at 900px sets grid columns %q; the cards stay one column", r.selectorHead, d["grid-template-columns"])
+		}
+	}
+	// The right inset keeps the open part clear of the person button and the
 	// light and dark button.
-	for _, sel := range []string{".mod-section:not([hidden])", ".mod-head:not([hidden])"} {
-		r, ok := p426RuleWithSelector(laptopRules, sel)
-		if !ok {
-			continue
-		}
-		if pad := declsOf(r.declBody)["padding"]; !strings.Contains(pad, "calc(var(--touch-target-min) + var(--space-lg) + var(--space-md))") {
-			t.Errorf("%s at 900px: padding %q keeps no right inset for the floating buttons", sel, pad)
-		}
+	if r, ok := p426RuleWithSelector(laptopRules, ".mod-views"); !ok {
+		t.Error("the 900px block has no rule for .mod-views")
+	} else if pad := declsOf(r.declBody)["padding"]; !strings.Contains(pad, "calc(var(--touch-target-min) + var(--space-lg) + var(--space-md))") {
+		t.Errorf(".mod-views at 900px: padding %q keeps no right inset for the floating buttons", pad)
 	}
 	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-body)")
 	for _, banned := range []string{"max-height", "overflow", "-webkit-line-clamp", "line-clamp"} {
@@ -890,7 +1001,9 @@ func TestModerateStylesheet(t *testing.T) {
 	want(".mod-row__state:not([hidden])", "border-radius", declsOf(tag.declBody)["border-radius"])
 
 	forced := parseCSSRules(forcedBlock)
-	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])"} {
+	// Amended 2026-11-25 (quick 261125-mds): a card and the menu box keep their
+	// hairline in forced colours too.
+	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])"} {
 		r, ok := p426RuleWithSelector(forced, sel)
 		if !ok {
 			t.Errorf("the forced colors block has no rule for %q", sel)
@@ -934,7 +1047,9 @@ func TestModerateCommentsSection(t *testing.T) {
 	if !strings.HasPrefix(empty, "<p") {
 		t.Errorf("the empty line must be a p, got %q", empty)
 	}
-	p426InOrder(t, "sections", tmpl, `id="mod-h-pending"`, `id="mod-h-comments"`, "</main>")
+	// Amended 2026-11-25 (owner, quick 261125-mds): Comments is the third part
+	// of the menu, after the two flagged lists.
+	p426InOrder(t, "sections", tmpl, `id="mod-h-auto"`, `id="mod-h-comments"`, `id="mod-h-pending"`, "</main>")
 	p426WantAll(t, "heading", findTagWindow(t, tmpl, `id="mod-h-comments"`), "<h2")
 	p426WantAll(t, "template", tmpl, ">Comments <span")
 
@@ -968,16 +1083,20 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "setCommentBusy", jsFunctionBody(t, js, "setCommentBusy(entry, busy)"), "'aria-disabled'", "'btn--off'")
 	p426WantAll(t, "showCommentError", jsFunctionBody(t, js, "showCommentError(entry, message)"),
 		"'inline-error mod-row__error'", "setAttribute('role', 'alert')")
+	// Amended 2026-11-25 (owner, quick 261125-mds): after Keep or Remove the
+	// next comment opens in place (moveOn), which puts focus on its heading.
 	p426WantAll(t, "commentActionDone", jsFunctionBody(t, js, "commentActionDone(entry, action)"),
-		"removeChild(entry.row)", "renderCommentCount()", "target.focus()", "Pinalert.showToast(")
+		"removeChild(entry.row)", "renderCommentCount()", "moveOn('comments'", "Pinalert.showToast(")
 
 	// The shared guards of the file still hold with the new section in it.
 	if n := strings.Count(js, "fetch("); n != 1 {
 		t.Errorf("fetch( occurs %d times, want exactly 1", n)
 	}
 	// Amended 2026-11-18 (quick 261118-rz6): 6, with the Why remove? box.
-	if n := strings.Count(js, "addEventListener("); n != 6 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 6", n)
+	// Amended 2026-11-25 (quick 261125-mds): 8, with popstate and the laptop
+	// width query (TestModerateTransportAndNoPolling).
+	if n := strings.Count(js, "addEventListener("); n != 8 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 8", n)
 	}
 	p426WantNone(t, "moderate.js", js, "innerHTML", "setInterval")
 

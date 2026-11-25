@@ -55,8 +55,14 @@ func TestModeratorRatingsSection(t *testing.T) {
 	p426WantNone(t, "status region", findTagWindow(t, tmpl, `id="mod-ratings-status"`), "role=")
 
 	// Every string the plan names appears once across the template and the script.
+	// Amended 2026-11-25 (owner, quick 261125-mds): Ratings is a row of the
+	// moderator menu as well as its view's heading, so the word is the text of
+	// two elements; the view inside is unchanged.
+	if n := p426CountTemplateText(tmpl, "Ratings"); n != 2 {
+		t.Errorf(`"Ratings" occurs %d times in the template as the text of an element, want 2 (the menu row and the heading)`, n)
+	}
 	for _, s := range []string{
-		"Ratings", "Find one reporter's tapped ratings. Removed ratings stop counting at once.",
+		"Find one reporter's tapped ratings. Removed ratings stop counting at once.",
 		"Reporter's username", "Show ratings",
 		"Their ratings stop counting for every reporter, and they cannot rate again.", "Remove all",
 	} {
