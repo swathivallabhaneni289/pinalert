@@ -566,6 +566,8 @@ func TestOfficialStateBoxesAreCalm(t *testing.T) {
 	})
 
 	p16MustDecl(t, "phone section", officialRule(t, phone, ".official-section"), map[string]string{"padding-bottom": "0"})
+	p16MustDecl(t, "phone As of line over no list", officialRule(t, phone, ".official-section__head:has(+ .official-list[hidden]) .place-section__line"),
+		map[string]string{"margin-bottom": "0"})
 	p16MustDecl(t, ".official-gdacs", officialRule(t, "", ".official-gdacs"), map[string]string{
 		"margin": "0", "padding": "var(--space-sm) var(--space-lg)", "color": "var(--color-text-muted)",
 		"font-size": "var(--font-size-label)", "line-height": "var(--line-height-label)",

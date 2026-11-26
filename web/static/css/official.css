@@ -468,6 +468,14 @@
     padding-bottom: 0;
   }
 
+  /* A stale answer with no rows ends at its "As of" line. With no bottom
+     padding on the section, the line's 12px margin would fall through it and
+     add to the credit's own 16px, so the line drops it when the list under it
+     is hidden. */
+  .official-section__head:has(+ .official-list[hidden]) .place-section__line {
+    margin-bottom: 0;
+  }
+
   /* Under the last card, 12px, as the cards sit apart from each other. */
   .official-gdacs {
     margin: var(--space-12) 0 0;
