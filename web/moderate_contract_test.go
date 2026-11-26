@@ -1320,3 +1320,71 @@ func TestModBackOnlyForModerators(t *testing.T) {
 		t.Error("no rule in app-bar.css or phone.css names .app-topbar__mod-back")
 	}
 }
+
+// TestModBackLeavesTheSearchItsWords (quick 261126-vx7 review fix, owner
+// 2026-11-26, "dont add too much text"): on a phone the Nearby row takes the
+// room for Back to list from its own gaps and side padding, and only while the
+// button shows, so the search field keeps "Search a place" whole at 390px and
+// a word at 320px, and the row is unchanged for everyone else. At 380px and
+// under the button takes the label size, which also leaves the ended view its
+// whole title. Measured live in WebKit and Chromium; this test pins the rules.
+func TestModBackLeavesTheSearchItsWords(t *testing.T) {
+	raw, err := StaticFS.ReadFile("static/css/phone.css")
+	if err != nil {
+		t.Fatalf("reading phone.css: %v", err)
+	}
+	const shown = ":has(> .app-topbar__mod-back:not([hidden]))"
+	const row = "body.has-app-bar:has(> .app-shell) > .top-chrome > .app-topbar" + shown
+	var rowRule, phone, narrow bool
+	for _, r := range p16ParseCSS("phone.css", string(raw)) {
+		for _, sel := range strings.Split(r.Head, ",") {
+			sel = strings.TrimSpace(sel)
+			// Every :has() that asks about the button must ask whether it shows.
+			for rest := sel; strings.Contains(rest, ":has("); {
+				rest = rest[strings.Index(rest, ":has(")+len(":has("):]
+				depth, end := 1, 0
+				for end < len(rest) && depth > 0 {
+					switch rest[end] {
+					case '(':
+						depth++
+					case ')':
+						depth--
+					}
+					end++
+				}
+				if inner := rest[:end-1]; strings.Contains(inner, "app-topbar__mod-back") && ":has("+inner+")" != shown {
+					t.Errorf("phone.css %q asks about Back to list with :has(%s), want %s so it never fires while the button is hidden", sel, inner, shown)
+				}
+			}
+		}
+		head := strings.TrimSpace(r.Head)
+		switch {
+		case head == row:
+			rowRule = true
+			if r.Media != phoneBlockMedia {
+				t.Errorf("%q lives in %q, want %q", head, r.Media, phoneBlockMedia)
+			}
+			for prop, want := range map[string]string{"gap": "var(--space-xs)", "padding-right": "var(--space-sm)", "padding-left": "var(--space-sm)"} {
+				if got := r.Decls[prop]; got != want {
+					t.Errorf("%q %s is %q, want %q", head, prop, got, want)
+				}
+			}
+		case head == ".app-topbar > .app-topbar__mod-back" && r.Media == phoneBlockMedia:
+			phone = true
+			if got := r.Decls["padding"]; got != "0 var(--space-sm)" {
+				t.Errorf("phone Back to list padding is %q, want 0 var(--space-sm)", got)
+			}
+		case head == ".app-topbar > .app-topbar__mod-back" && strings.Contains(r.Media, "(max-width: 380px)"):
+			narrow = true
+			if got := r.Decls["font-size"]; got != "min(var(--font-size-label), 20px)" {
+				t.Errorf("Back to list at 380px and under has font-size %q, want min(var(--font-size-label), 20px)", got)
+			}
+		}
+	}
+	if !rowRule {
+		t.Errorf("phone.css has no %q rule giving the Nearby row its tighter gaps while Back to list shows", row)
+	}
+	if !phone || !narrow {
+		t.Errorf("phone.css is missing a Back to list rule: phone block %v, 380px and under %v", phone, narrow)
+	}
+}

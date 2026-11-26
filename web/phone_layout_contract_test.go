@@ -186,8 +186,11 @@ func TestPhoneRulesLiveInTheNarrowBlock(t *testing.T) {
 				// exception, the moderator's Back to list at 380px and under,
 				// whose body token is capped at 20px so it stays clear of the
 				// report's Back at 200 percent text on a 320px screen.
+				// Amended 2026-11-26 (owner, quick 261126-vx7, review fix): the
+				// token is the label size, so at normal text the search field
+				// keeps a word and the ended view its whole title at 320px.
 				if r.Head == ".app-topbar > .app-topbar__mod-back" && strings.Contains(r.Media, "(max-width: 380px)") &&
-					value == "min(var(--font-size-body), 20px)" {
+					value == "min(var(--font-size-label), 20px)" {
 					break
 				}
 				if !strings.HasPrefix(value, "var(--font-size-") {
