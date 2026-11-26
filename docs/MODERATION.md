@@ -346,8 +346,18 @@ comes after the three (see Removal reasons, asks for review and Restore below).
 
 The heading counts come from one count query and never from the length of a list. Find a report
 by id opens any report, including a held or removed one. Keep and a confirmed Remove each write
-one `moderation_actions` row, which holds no report text. No flagger identity is ever shown.
+one `moderation_actions` row, which holds no report text. ~~No flagger identity is ever shown.~~
 Since 2026-11-18 Remove is confirmed in a "Why remove?" box with a reason, not in the row.
+
+Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): the one item view of a report or a
+comment says "Posted by" and "Flagged by" (up to 3 names, then "and N more"), right after its meta
+line. The server sends the poster and the newest 20 open flaggers, newest first, as `posted_by`
+and `flagged_by` on the moderator routes only; the count is the open flag total the answer
+already carries. Every name follows one rule: a deleted account reads Deleted account, a username
+whose screen is clear reads as the username, anything else reads New member. It is never a real
+name, an email or an account id, and the username is shown whether or not the profile is public.
+A report with no bound account behind it has no Posted by line. The cards show no names, the
+flag notes and reasons stay unattributed, and the person who posted is never told who flagged.
 
 Since 2026-11-17 (quick 261117-vvb) a report hidden for review comes first in the flagged list,
 marked "Hidden by flags", with the usual reasons, notes and counts. Keep shows it again, dismisses
@@ -375,7 +385,9 @@ is just wrong, and has an optional "Tell the moderators more" box of up to 300 c
   provider outage must not stop a flag.
 - The moderator screen counts each reason once per flag it appears in and lists each open
   flag's note with its reasons, newest first, at most 20 per report, as text. The note is never
-  shown to the author or any reader, and nothing names who wrote it.
+  shown to the author or any reader, and nothing names who wrote it. Amended 2026-11-26 (owner,
+  quick 261126-w3y: "yeah do both"): the names of the flaggers are listed apart from the notes,
+  on the Flagged by line, and never paired with one.
 - ~~A flag never hides or changes a report. Only a moderator's Remove does.~~ Amended
   2026-11-17 (quick 261117-vvb, owner, 7.1 UAT test 7): one flag still never hides a report, but
   flags from three places do, until a moderator looks. The rule follows below. A flag on a comment
@@ -586,8 +598,10 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   the report routes and left out of the public API reference on purpose. It lists, newest first and
   capped at 200, each comment that is not deleted or removed and has an open flag, is marked for
   review, or is held. A row shows the words, the category, the reasons (Flagged by people, Near the
-  line, Check not finished), the flag reasons and the count. It carries no account, email or
-  username. Keep and Remove run in one transaction: change the comment, dismiss its open flags and
+  line, Check not finished), the flag reasons and the count. ~~It carries no account, email or
+  username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
+  `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
+  account, an email or a real name. Keep and Remove run in one transaction: change the comment, dismiss its open flags and
   write one `comment_moderation_actions` row (comment, moderator, keep or remove, time) that holds
   no comment text. Keep of a comment that needs nothing answers 409 and a repeat Remove answers
   404 (`TestCommentModerationAuditInTx`, `TestCommentRemove`, `TestModerateComments`).
