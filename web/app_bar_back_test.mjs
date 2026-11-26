@@ -80,6 +80,15 @@ test('WR-05: after the redirect to a finished report the arrow follows its addre
   assert.deepEqual(m.backCalls, []);
 });
 
+// Quick 261126-vx7: a moderator's redirect carries list=<part> before the
+// mark, and it still counts as the redirect.
+test('WR-05: the redirect that keeps a moderator list still follows its address', () => {
+  const m = load({ search: '?part=ended&report=9&list=people&from=link', referrer: 'https://pinalert.example/?report=9&list=people', length: 2 });
+  const event = m.press();
+  assert.equal(event.prevented, false);
+  assert.deepEqual(m.backCalls, []);
+});
+
 test('WR-05: only the exact marker counts, any other value of from changes nothing', () => {
   for (const search of ['?part=ended&from=elsewhere', '?part=ended&from=', '?part=ended&xfrom=link', '?part=ended']) {
     const m = load({ search });

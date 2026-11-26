@@ -976,6 +976,18 @@
     handleFocus(state);
   }
 
+  // modBackList keeps a moderator's Back to list across that redirect (quick
+  // 261126-vx7): &list=<word> when mod-back.js showed the button for a word of
+  // the moderator screen's closed list, and '' otherwise, so everyone else's
+  // address is as it was. The ended view checks the word again.
+  function modBackList() {
+    var mod = window.PinalertModBack;
+    if (mod && typeof mod === 'object' && typeof mod.word === 'string' && /^[a-z]{1,10}$/.test(mod.word)) {
+      return '&list=' + mod.word;
+    }
+    return '';
+  }
+
   // handleFocus acts on the server's answer to a ?report=ID link (D-04, D-11)
   // once per link: a report too old or not readable gets one plain message,
   // and a report that has finished (resolved or faded out) leaves Nearby for
@@ -1003,9 +1015,9 @@
         (focus.report.view === 'resolved' || focus.report.view === 'past')) {
       var finishedId = String(focus.report.id);
       if (REPORT_ID_PATTERN.test(finishedId)) {
-        window.location.replace(ENDED_NEARBY_PATH + '&report=' + finishedId + REDIRECT_MARK);
+        window.location.replace(ENDED_NEARBY_PATH + '&report=' + finishedId + modBackList() + REDIRECT_MARK);
       } else {
-        window.location.replace(ENDED_NEARBY_PATH + REDIRECT_MARK);
+        window.location.replace(ENDED_NEARBY_PATH + modBackList() + REDIRECT_MARK);
       }
     }
   }

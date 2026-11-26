@@ -356,6 +356,9 @@ reach this list. Remove works as for any report. The place cells of the flags ar
 Since 2026-11-18 (quick 261118-saj) a Critical report with the Being checked mark comes first
 with them, tagged "Still showing"; Keep takes the mark off for good and it alerts again.
 
+Amended 2026-11-26 (owner, quick 261126-vx7): View on the main page carries its list, and the map
+page and the ended view show a moderator Back to list.
+
 ## Flag this report
 
 A signed in person can flag a report they did not write, ticking one or more of five reasons:

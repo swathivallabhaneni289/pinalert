@@ -575,6 +575,15 @@
     background: none;
   }
 
+  /* Back to list (quick 261126-vx7, owner 2026-11-26): just left of the bell,
+     with .btn's 1px border, 12px at each side and the 8px corner. On the map
+     page the search field gives up the width; on the ended view the title
+     shortens with its ellipsis. It sets no display (see app-bar.css). */
+  .app-topbar > .app-topbar__mod-back {
+    padding: 0 var(--space-12);
+    border-radius: 8px;
+  }
+
   /* ---- Nearby: the top controls float over the map (plan 40) ----
      Owner, 2026-10-21, iPhone 17 Pro simulator: "there's huge white spaces on
      the top ... redesign it better". On Nearby the top chrome leaves the page
@@ -611,6 +620,15 @@
   body.has-app-bar:has(> .app-shell) > .top-chrome .map-search__field,
   body.has-app-bar:has(> .app-shell) > .top-chrome .app-topbar__bell,
   body.has-app-bar:has(> .app-shell) > .top-chrome .app-topbar__gear {
+    background: var(--color-bg);
+    box-shadow: var(--shadow-menu);
+  }
+
+  /* Back to list floats on Nearby like the bell and the gear: it takes its
+     own presses through the see through bar, on the page colour with the soft
+     menu shadow (quick 261126-vx7). */
+  body.has-app-bar:has(> .app-shell) > .top-chrome .app-topbar__mod-back {
+    pointer-events: auto;
     background: var(--color-bg);
     box-shadow: var(--shadow-menu);
   }
@@ -1287,6 +1305,14 @@
     pointer-events: auto;
   }
 
+  /* With the report or the not available view open, Back to list takes its
+     own presses like the bell and the gear, beside the report's Back
+     (quick 261126-vx7). */
+  body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open="true"]) > .top-chrome .app-topbar__mod-back,
+  html[data-report-gone] body > .top-chrome .app-topbar__mod-back {
+    pointer-events: auto;
+  }
+
   /* ---- The not available view (plan 39) ----
      A report the server cannot show gets the same page with its own Back and
      the heading Report in the top row and one short line, over the map and
@@ -1447,6 +1473,15 @@
     min-width: min-content;
     padding: 0 var(--space-xs);
     font-size: min(var(--font-size-caption), 20px);
+  }
+
+  /* Back to list (quick 261126-vx7) stops at 20px with 8px at each side, so
+     at 200 percent text on a 320px screen it stays clear of the report's Back
+     and the ended view does not scroll sideways (at 24px it covered Back and
+     the page was 348px wide). The search field gives way first. */
+  .app-topbar > .app-topbar__mod-back {
+    padding: 0 var(--space-sm);
+    font-size: min(var(--font-size-body), 20px);
   }
 }
 

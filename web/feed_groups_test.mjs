@@ -117,8 +117,9 @@ const PAGE_IDS = [
 ];
 
 // load evaluates the scripts against a Nearby page. replaced keeps the
-// addresses the page was sent to with location.replace.
-function load({ search = '' } = {}) {
+// addresses the page was sent to with location.replace. modBack, when given,
+// is what mod-back.js would have set (quick 261126-vx7).
+function load({ search = '', modBack } = {}) {
   const doc = {
     activeElement: null,
     byId: {},
@@ -149,6 +150,7 @@ function load({ search = '' } = {}) {
     location: { search, replace: (to) => replaced.push(to) },
     matchMedia: () => ({ matches: false, addEventListener() {} })
   };
+  if (modBack !== undefined) { window.PinalertModBack = modBack; }
   const sandbox = {
     window,
     document: doc,
@@ -352,6 +354,21 @@ test('a faded report and a hostile id also leave, with no id carried when it is 
   const hostile = load();
   show(hostile, SAMPLE, { focus: { status: 'ok', report: report('7&next=https://evil.example', 'resolved') } });
   assert.deepEqual(hostile.replaced, ['/profile?part=ended&from=link']);
+});
+
+// Quick 261126-vx7 (owner 2026-11-26): a moderator's Back to list survives a
+// report that ended between the moderator screen loading and the press.
+test('for a moderator the redirect keeps the list, and for anyone else the address is as it was', () => {
+  const mod = load({ modBack: Object.freeze({ word: 'people' }) });
+  show(mod, SAMPLE, { focus: { status: 'ok', report: report(55, 'resolved') } });
+  assert.deepEqual(mod.replaced, ['/profile?part=ended&report=55&list=people&from=link']);
+
+  for (const modBack of [undefined, null, 'people', { word: 'People' }, { word: 'people&x=1' }, { word: '' },
+    { word: 'abcdefghijk' }, { word: 7 }, {}]) {
+    const m = load({ modBack });
+    show(m, SAMPLE, { focus: { status: 'ok', report: report(55, 'resolved') } });
+    assert.deepEqual(m.replaced, ['/profile?part=ended&report=55&from=link'], JSON.stringify(modBack));
+  }
 });
 
 test('a link to an active or disputed report stays on Nearby', () => {

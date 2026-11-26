@@ -182,6 +182,14 @@ func TestPhoneRulesLiveInTheNarrowBlock(t *testing.T) {
 					value == "min(var(--font-size-caption), 20px)" {
 					break
 				}
+				// Amended 2026-11-26 (owner, quick 261126-vx7): a second exact
+				// exception, the moderator's Back to list at 380px and under,
+				// whose body token is capped at 20px so it stays clear of the
+				// report's Back at 200 percent text on a 320px screen.
+				if r.Head == ".app-topbar > .app-topbar__mod-back" && strings.Contains(r.Media, "(max-width: 380px)") &&
+					value == "min(var(--font-size-body), 20px)" {
+					break
+				}
 				if !strings.HasPrefix(value, "var(--font-size-") {
 					t.Errorf("%q font-size %q is not a type size token", r.Head, value)
 				}
