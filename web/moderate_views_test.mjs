@@ -650,3 +650,87 @@ test('a list at the server cap says Showing the first 100.', async () => {
   assert.equal(cap[0].textContent, 'Showing the first 100.');
   assert.equal(env.doc.byId['mod-count-people'].textContent, '(140)', 'the heading keeps the server count');
 });
+
+// Review fixes, 2026-11-25 (review of quick 261125-mds).
+
+test('a card keeps its age in one piece and puts the Hidden mark on line 3', async () => {
+  const env = await load();
+  const first = env.card('people', 0);
+  assert.equal(first.querySelector('.mod-card__age').textContent, '2 hours ago');
+  const mark = env.card('people', 1).querySelector('.mod-card__mark');
+  assert.ok(mark.closest('.mod-card__foot'), 'the Hidden mark sits on the signal line');
+  assert.equal(mark.closest('.mod-card__top'), null, 'line 1 holds no Hidden mark');
+  assert.equal(env.card('comments', 0).querySelector('.mod-card__age').textContent, '2 hours ago');
+});
+
+test('Forward from the menu into a list puts focus on the card it was left from', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.sandbox.scrollY = 640;
+  env.card('people', 2).click();
+  env.history.back();
+  await flush();
+  env.views.people.back.click();
+  await flush();
+  assert.equal(env.view(), 'menu');
+  env.history.forward();
+  await flush();
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.scrolls[env.scrolls.length - 1], 640);
+  assert.equal(env.doc.activeElement, env.card('people', 2), 'focus is on the card, not an off screen heading');
+});
+
+test('Back after the last card was decided opens the list at its top on its heading', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.sandbox.scrollY = 640;
+  env.card('people', 2).click();
+  button(env.item(), 'keep').click();
+  env.answer(2, 200, { report: report(5) });
+  await flush();
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.scrolls[env.scrolls.length - 1], 0);
+  assert.equal(env.doc.activeElement, env.views.people.heading);
+});
+
+test('after the last loaded item of a list over the cap, the lists are read again and the next item opens', async () => {
+  const env = await load({ queue: { ...QUEUE, flagged: [report(3)], counts: { ...QUEUE.counts, flagged: 5 } } });
+  env.rows.people.click();
+  env.card('people', 0).click();
+  const entries = env.entries().length;
+  button(env.item(), 'keep').click();
+  env.answer(2, 200, { report: report(3) });
+  await flush();
+  assert.equal(env.fetches[3].url, '/api/moderation/queue', 'the lists are read again');
+  env.answer(3, 200, { ...QUEUE, flagged: [report(6), report(7)], counts: { ...QUEUE.counts, flagged: 4 } });
+  await flush();
+  env.answer(4, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(env.location.search, '?part=people&item=6');
+  assert.equal(env.entries().length, entries, 'the move replaced the address');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '1 of 2');
+  assert.equal(env.doc.activeElement, env.doc.byId['mod-people-6-name']);
+  env.history.back();
+  await flush();
+  assert.equal(env.location.search, '?part=people', 'Back lands on the list');
+});
+
+test('a list whose count disagrees with what it sends reads again once, then says how many are left', async () => {
+  const env = await load({ queue: { ...QUEUE, flagged: [report(3)], counts: { ...QUEUE.counts, flagged: 5 } } });
+  env.rows.people.click();
+  env.card('people', 0).click();
+  button(env.item(), 'keep').click();
+  env.answer(2, 200, { report: report(3) });
+  await flush();
+  env.answer(3, 200, { ...QUEUE, flagged: [], counts: { ...QUEUE.counts, flagged: 4 } });
+  await flush();
+  env.answer(4, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(env.fetches.length, 5, 'no second read of the lists');
+  assert.equal(env.location.search, '?part=people');
+  assert.equal(env.view(), 'part');
+  assert.equal(env.doc.byId['mod-empty-people'].hidden, true, 'no empty line while the server counts more');
+  const cap = env.root.querySelectorAll('.mod-cap').filter((el) => el.shown);
+  assert.equal(cap.length, 1);
+  assert.equal(cap[0].textContent, '4 more. Refresh lists to see them.');
+});

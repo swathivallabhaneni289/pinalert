@@ -28,9 +28,9 @@
 
    Every length is a token except the named values 640px, 52px, 8px, 12px,
    2px, 1px, the 20px and 16px glyphs, the 300px menu column (the plan asked
-   about 280px; 300px keeps every label on one line), the 40px gap after it,
-   the 480px field, the 240px laptop action buttons, 100vh for the menu
-   column and the one radius restated from the built visibility chip.
+   about 280px; 300px keeps every label on one line), the 480px field, the
+   240px laptop action buttons, 100vh for the menu column and the one radius
+   restated from the built visibility chip.
    Colour comes from the neutral tokens only: a moderation row never takes a
    severity tint.
 
@@ -284,16 +284,35 @@
   min-width: 0;
 }
 
-/* The icon, the words and the Hidden mark stay on one row; the words wrap
-   inside their own box on a narrow phone. */
+/* The icon and the words stay on one row; on a narrow phone the words wrap
+   between their parts, never inside the age. Amended 2026-11-25 (review of
+   quick 261125-mds): the Hidden mark moved to line 3, so it no longer
+   squeezes these words. */
 .mod-card__top:not([hidden]) {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
 }
 
-.mod-card__top > .mod-row__state {
+.mod-card__age {
+  white-space: nowrap;
+}
+
+/* Line 3: the signal and, for an item hidden from the public, the Hidden
+   mark, which drops under the signal when both do not fit. */
+.mod-card__foot:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.mod-card__foot > .mod-row__state {
   flex: none;
+}
+
+.mod-card__foot > .mod-card__signal {
+  min-width: 0;
 }
 
 .mod-card__icon {
@@ -347,7 +366,10 @@
   margin: var(--space-md) 0 0;
 }
 
-.mod-gone {
+/* The gone line is also an .inline-note, whose own margin rule (chrome.css)
+   is (0,2,0); this one is (0,3,0), so the line sits --space-md above the
+   first card. */
+.inline-note.mod-gone:not([hidden]) {
   margin: 0 0 var(--space-md);
 }
 
@@ -725,7 +747,7 @@
   .mod-views {
     box-sizing: border-box;
     min-width: 0;
-    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) calc(var(--space-lg) + var(--touch-target-min) + var(--space-md)) 40px;
+    padding: var(--space-lg) calc(var(--touch-target-min) + var(--space-lg) + var(--space-md)) calc(var(--space-lg) + var(--touch-target-min) + var(--space-md)) var(--space-xl);
   }
 
   /* The menu stays in view, so a part needs no Back; an item keeps its own. */

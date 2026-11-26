@@ -1026,8 +1026,12 @@
   // buildCard draws one card: a link to the item with three lines (the type
   // with its icon, the severity and the age; the text, cut to two lines by the
   // stylesheet; the signal) and a chevron. A card holds no button. It answers
-  // the list item and the text line, which the caller fills.
-  function buildCard(part, id, category, metaWords, hidden, signal) {
+  // the list item and the text line, which the caller fills. Amended
+  // 2026-11-25 (review of quick 261125-mds): the age is its own span that
+  // never breaks inside, so line 1 wraps only between its parts, and the
+  // Hidden mark sits on line 3 beside the signal, where the plan places it,
+  // so it no longer squeezes line 1 on a phone.
+  function buildCard(part, id, category, metaWords, age, hidden, signal) {
     var li = makeEl('li', 'mod-cards__item');
     var link = makeEl('a', 'mod-card');
     link.setAttribute('href', viewHref(part, id));
@@ -1038,20 +1042,29 @@
     icon.setAttribute('aria-hidden', 'true');
     top.appendChild(icon);
     var meta = makeEl('span', 'mod-card__meta');
-    Pinalert.setText(meta, metaWords.join(CARD_JOINER));
-    top.appendChild(meta);
-    if (hidden) {
-      var mark = makeEl('span', 'mod-row__state mod-card__mark');
-      Pinalert.setText(mark, HIDDEN_MARK);
-      top.appendChild(mark);
+    Pinalert.setText(meta, metaWords.join(CARD_JOINER) + (age !== '' ? CARD_JOINER : ''));
+    if (age !== '') {
+      var ageEl = makeEl('span', 'mod-card__age');
+      Pinalert.setText(ageEl, age);
+      meta.appendChild(ageEl);
     }
+    top.appendChild(meta);
     body.appendChild(top);
     var words = makeEl('span', 'mod-card__text');
     body.appendChild(words);
-    if (signal !== '') {
-      var signalEl = makeEl('span', 'mod-card__signal');
-      Pinalert.setText(signalEl, signal);
-      body.appendChild(signalEl);
+    if (signal !== '' || hidden) {
+      var foot = makeEl('span', 'mod-card__foot');
+      if (signal !== '') {
+        var signalEl = makeEl('span', 'mod-card__signal');
+        Pinalert.setText(signalEl, signal);
+        foot.appendChild(signalEl);
+      }
+      if (hidden) {
+        var mark = makeEl('span', 'mod-row__state mod-card__mark');
+        Pinalert.setText(mark, HIDDEN_MARK);
+        foot.appendChild(mark);
+      }
+      body.appendChild(foot);
     }
     link.appendChild(body);
     var chevron = makeEl('span', 'mod-chevron');
@@ -1067,8 +1080,8 @@
     if (severity !== '') {
       meta.push(severity);
     }
-    meta.push(Pinalert.relativeTime(report.created_at));
-    var card = buildCard(list.part, report.id, report.category, meta, hiddenFromPublic(report), signalLine(list, report));
+    var age = Pinalert.relativeTime(report.created_at);
+    var card = buildCard(list.part, report.id, report.category, meta, age, hiddenFromPublic(report), signalLine(list, report));
     Pinalert.setText(card.text, report.description);
     return card.item;
   }
@@ -1107,23 +1120,44 @@
   }
 
   // capNote says when a list shows fewer items than there are: the server
-  // sends at most its cap. shown 0 hides the note.
-  function capNote(holder, after, shown) {
+  // sends at most its cap. shown 0 hides the note. Amended 2026-11-25 (review
+  // of quick 261125-mds): a list whose loaded items were all decided while
+  // the server still counts more says how many are left to load (more above
+  // 0), in place of its empty line.
+  function capNote(holder, after, shown, more) {
     if (!holder.cap) {
       holder.cap = makeEl('p', 'mod-cap');
       after.parentNode.insertBefore(holder.cap, after.nextSibling);
     }
-    Pinalert.setText(holder.cap, shown > 0 ? 'Showing the first ' + shown + '.' : '');
-    holder.cap.hidden = shown < 1;
+    var text = '';
+    if (shown > 0) {
+      text = 'Showing the first ' + shown + '.';
+    } else if (more > 0) {
+      text = more + ' more. Refresh lists to see them.';
+    }
+    Pinalert.setText(holder.cap, text);
+    holder.cap.hidden = text === '';
+  }
+
+  // moreOnServer is true when the server counts more items in a list part
+  // than are loaded. The comments queue sends no count of its own, so it
+  // answers false there.
+  function moreOnServer(part) {
+    var list = partList(part);
+    if (!list) {
+      return false;
+    }
+    var loaded = listData[list.key].length;
+    return counts[list.key] > loaded;
   }
 
   function renderEmpties() {
     LISTS.forEach(function (list) {
       var section = sections[list.key];
-      section.empty.hidden = section.list.firstChild !== null;
       var shown = listData[list.key].length;
       var total = counts[list.key];
-      capNote(section, section.empty, shown < total || shown >= REPORT_LIST_CAP ? shown : 0);
+      section.empty.hidden = section.list.firstChild !== null || total > 0;
+      capNote(section, section.empty, shown < total || shown >= REPORT_LIST_CAP ? shown : 0, shown === 0 ? total : 0);
     });
   }
 
@@ -1658,12 +1692,18 @@
     return button;
   }
 
-  function commentMetaLine(item) {
+  // commentReportWords names the report a comment belongs to, for example
+  // "Flood report 3"; commentMetaLine adds the age, as the item view shows it.
+  function commentReportWords(item) {
     var category = String(item.category || '');
     if (Object.prototype.hasOwnProperty.call(Pinalert.CATEGORY_LABELS, category)) {
       category = Pinalert.CATEGORY_LABELS[category];
     }
-    return category + ' report ' + item.report_id + REASON_JOINER + Pinalert.relativeTime(item.at);
+    return category + ' report ' + item.report_id;
+  }
+
+  function commentMetaLine(item) {
+    return commentReportWords(item) + REASON_JOINER + Pinalert.relativeTime(item.at);
   }
 
   function buildCommentFlags(item) {
@@ -1763,7 +1803,7 @@
     });
     var flags = toCount(item.flags);
     var signal = flags > 0 ? plural(flags, ' flag', ' flags') : words.join(REASON_JOINER);
-    var card = buildCard('comments', item.id, item.category, [COMMENT_WORD, commentMetaLine(item)], item.held === true, signal);
+    var card = buildCard('comments', item.id, item.category, [COMMENT_WORD, commentReportWords(item)], Pinalert.relativeTime(item.at), item.held === true, signal);
     Pinalert.setText(card.text, typeof item.words === 'string' ? item.words : '');
     return card.item;
   }
@@ -2464,9 +2504,16 @@
       } else if (mode === 'part' && before.part === part) {
         target = cardFor(part, before.item !== null ? before.item : lastCard[part]);
       }
-      if (typeof opts.scroll === 'number') {
+      // A list reached by Forward from the menu, or Back after its last card
+      // was decided, takes the card its history entry kept, if it is still
+      // there. With no card, the list opens at its top on its heading, so focus
+      // never lands on a heading scrolled out of view.
+      if (!target && mode === 'part' && opts.card !== undefined) {
+        target = cardFor(part, opts.card);
+      }
+      if (typeof opts.scroll === 'number' && target) {
         window.scrollTo(0, opts.scroll);
-        focusOn(target || heading, true);
+        focusOn(target, true);
       } else if (target) {
         focusOn(target, false);
       } else {
@@ -2490,11 +2537,21 @@
   // decided or handled elsewhere, and replaces the address, so Back still
   // lands on the list. With no item left there, it goes back to the list: by
   // the browser's own Back when the list is the entry before, so no extra
-  // entry is left behind.
-  function moveOn(part, index) {
+  // entry is left behind. Amended 2026-11-25 (review of quick 261125-mds):
+  // when every loaded item of a list over the server's cap is used up and the
+  // server still counts more, the lists are read once again first and the
+  // first new item opens in place (settleView calls moveOn again with
+  // reloaded true, so a count that disagrees with its list never reloads in a
+  // loop).
+  function moveOn(part, index, reloaded) {
     var items = itemsOf(part);
     if (index < items.length) {
       go(part, items[index].id, 'replace', 'heading');
+      return;
+    }
+    if (reloaded !== true && current.item !== null && moreOnServer(part)) {
+      pendingMove = { part: part, id: current.item, index: 0 };
+      loadLists(false);
       return;
     }
     var state = window.history.state;
@@ -2570,6 +2627,9 @@
     var opts = { focus: mode === 'pop' ? 'back' : 'keep', gone: gone };
     if (mode === 'pop' && state && typeof state.scroll === 'number' && item === null) {
       opts.scroll = state.scroll;
+      if (isReportId(Number(state.card))) {
+        opts.card = Number(state.card);
+      }
     }
     render(part, item, opts);
   }
@@ -2586,7 +2646,7 @@
         return;
       }
       var at = itemIndex(move.part, move.id);
-      moveOn(move.part, at === -1 ? move.index : at + 1);
+      moveOn(move.part, at === -1 ? move.index : at + 1, true);
       return;
     }
     route('settle');

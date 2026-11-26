@@ -141,7 +141,9 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	}
 	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
 	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report)")
-	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, hidden, signal)"),
+	// Amended 2026-11-25 (review of quick 261125-mds): buildCard takes the age on
+	// its own, so line 1 of a card never breaks inside it.
+	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, age, hidden, signal)"),
 		"link.setAttribute('href', viewHref(part, id))")
 	p426WantAll(t, "viewHref", jsFunctionBody(t, js, "viewHref(part, item)"), "PARTS.indexOf(part) === -1",
 		"isReportId(item)", "'?part=' + part", "window.location.pathname")
@@ -1076,8 +1078,12 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "buildCommentRow", row, "Pinalert.setText(text, typeof item.words === 'string' ? item.words : '')",
 		"words.join(REASON_JOINER)", "commentMetaLine(item)", "COMMENT_KEEP_LABEL", "COMMENT_REMOVE_LABEL",
 		"'mod-row__text mod-row__text--comment'", "'mod-row__actions'", "'mod-row__does'")
-	p426WantAll(t, "commentMetaLine", jsFunctionBody(t, js, "commentMetaLine(item)"), "Pinalert.CATEGORY_LABELS",
-		"' report '", "item.report_id", "Pinalert.relativeTime(item.at)")
+	// Amended 2026-11-25 (review of quick 261125-mds): the report words moved to
+	// commentReportWords, which the comment card uses with the age on its own.
+	p426WantAll(t, "commentReportWords", jsFunctionBody(t, js, "commentReportWords(item)"), "Pinalert.CATEGORY_LABELS",
+		"' report '", "item.report_id")
+	p426WantAll(t, "commentMetaLine", jsFunctionBody(t, js, "commentMetaLine(item)"), "commentReportWords(item)",
+		"Pinalert.relativeTime(item.at)")
 	p426WantNone(t, "comment code", row+jsFunctionBody(t, js, "buildCommentFlags(item)"), "innerHTML", "textContent",
 		"createTextNode", "author", "username", "email", "account", "'href'")
 	p426WantAll(t, "setCommentBusy", jsFunctionBody(t, js, "setCommentBusy(entry, busy)"), "'aria-disabled'", "'btn--off'")
