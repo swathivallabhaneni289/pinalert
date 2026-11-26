@@ -16,6 +16,7 @@ import (
 
 	"pinalert/internal/account"
 	"pinalert/internal/api/handlers"
+	"pinalert/internal/demo"
 )
 
 var (
@@ -136,6 +137,91 @@ func TestDemoStepsHiddenOnlyForALivingVisit(t *testing.T) {
 		}
 		if got := demoStepsVisitOf(t, page); got == visit {
 			t.Errorf("%s reused the visit %s, want a new world", path, visit)
+		}
+	}
+}
+
+// TestDemoStepsSignalsOverHTTP pins the three feed fields the step line reads,
+// over the real router on a real database: a fresh visit has no report of the
+// visitor's own and no vote; a practice post is the visitor's own and climbs to
+// confirmed_by_people as the pretend neighbours vote; a confirm and a dispute on
+// near reports come back as your_vote; and a vote from too far is refused and
+// saves nothing, so it never moves the line.
+func TestDemoStepsSignalsOverHTTP(t *testing.T) {
+	d := newDemoE2E(t)
+
+	items, _ := d.feed()
+	if len(items) == 0 {
+		t.Fatal("the Demo feed is empty: the checks below would prove nothing")
+	}
+	for _, it := range items {
+		if own, _ := it["is_own_report"].(bool); own {
+			t.Fatalf("a fresh visit has a report of its own: %v", it["id"])
+		}
+		if it["your_vote"] != nil {
+			t.Fatalf("a fresh visit has a vote on report %v: %v", it["id"], it["your_vote"])
+		}
+	}
+
+	// The far report is chosen as TestDemoRulesAreReal chooses it.
+	var far map[string]any
+	for _, it := range items {
+		dist, ok := it["distance_km"].(float64)
+		if ok && dist > 1.1 && dist < 4 {
+			far = it
+			break
+		}
+	}
+	if far == nil {
+		t.Fatal("no seed report 1.1 to 4 km from the pretend position")
+	}
+	near := nearSeedReports(items)
+	if len(near) < 2 {
+		t.Fatalf("%d seed reports within 900 m, want 2 to confirm one and dispute another", len(near))
+	}
+
+	id, _ := d.postPractice()
+	items, _ = d.feed()
+	mine := itemByID(items, id)
+	if mine == nil {
+		t.Fatalf("the practice report %d is not in the Demo feed", id)
+	}
+	if own, _ := mine["is_own_report"].(bool); !own {
+		t.Fatalf("the practice report reads is_own_report %v, want true", mine["is_own_report"])
+	}
+	if confirmed, _ := mine["confirmed_by_people"].(bool); confirmed {
+		t.Fatalf("the practice report reads confirmed before any neighbour voted")
+	}
+	d.clock.Advance(demo.NeighbourInterval + time.Second)
+	d.clock.Advance(demo.NeighbourInterval)
+	items, _ = d.feed()
+	mine = itemByID(items, id)
+	if confirmed, _ := mine["confirmed_by_people"].(bool); !confirmed {
+		t.Fatalf("the practice report does not read confirmed_by_people after the neighbours voted")
+	}
+
+	confirmID, disputeID := reportIDOf(near[0]), reportIDOf(near[1])
+	if status, raw := d.vote(confirmID, "confirm"); status != http.StatusOK {
+		t.Fatalf("confirm on a near report = %d, want 200: %s", status, raw)
+	}
+	if status, raw := d.vote(disputeID, "dispute"); status != http.StatusOK {
+		t.Fatalf("dispute on a near report = %d, want 200: %s", status, raw)
+	}
+	if status, raw := d.vote(reportIDOf(far), "confirm"); status != http.StatusForbidden {
+		t.Fatalf("confirm from beyond 1 km = %d, want 403: %s", status, raw)
+	}
+
+	items, _ = d.feed()
+	for _, c := range []struct {
+		id   int64
+		want any
+	}{{confirmID, "confirm"}, {disputeID, "dispute"}, {reportIDOf(far), nil}} {
+		it := itemByID(items, c.id)
+		if it == nil {
+			t.Fatalf("report %d left the Demo feed", c.id)
+		}
+		if it["your_vote"] != c.want {
+			t.Errorf("report %d reads your_vote %v, want %v", c.id, it["your_vote"], c.want)
 		}
 	}
 }
