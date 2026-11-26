@@ -9,8 +9,12 @@
 //     that are not a vote (a Too far refusal, Mark resolved) do not count;
 //   - the text is written only through setText, only when the step changes, on
 //     the next tick (after the practice announcement), and never moves focus;
-//   - the strip token counts the line; and
-//   - a page without the line, and a page that is not the Demo, do nothing.
+//   - the strip token counts the line;
+//   - a page without the line, and a page that is not the Demo, do nothing;
+//   - Hide steps hides the line for the rest of the visit: the token shrinks,
+//     focus moves on only when it was in the line and never falls to the page,
+//     and the Demo links that carry the visit carry steps=off; and
+//   - a reload starts fresh: the address loses steps and v, and Step 1 shows.
 //
 // Run it with: node --test web/demo_steps_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -146,7 +150,7 @@ function load({
   };
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox, { filename: 'demo.js' });
-  return {
+  const m0 = {
     win, doc, log, state, subscribers, listeners, rootProps, box, text, hide, status, chipAll, popupClose, exit, body,
     notify() { subscribers.slice().forEach((fn) => fn(state)); },
     flush() { while (timeouts.length) { timeouts.shift()(); } },
@@ -155,8 +159,24 @@ function load({
       listeners.filter((l) => l.type === 'pinalert:report-posted')
         .forEach((l) => l.fn({ type: 'pinalert:report-posted', detail: { report: rep } }));
     },
-    stepWrites() { return log.writes.filter((w) => w[0] === 'demo-steps-text').map((w) => w[1]); }
+    stepWrites() { return log.writes.filter((w) => w[0] === 'demo-steps-text').map((w) => w[1]); },
+    // link is an <a> with this href holding a span, as the bar links hold an
+    // icon; clickLink clicks the span through the document's capture listeners.
+    link(href) {
+      const a = el('link');
+      a.attrs.href = href;
+      const span = el('span');
+      span.parent = a;
+      a.span = span;
+      return a;
+    },
+    clickLink(a) {
+      listeners.filter((l) => l.type === 'click').forEach((l) => l.fn({ type: 'click', target: a.span }));
+      return a.getAttribute('href');
+    },
+    pressHide() { m0.hide.click(); }
   };
+  return m0;
 }
 
 // ---- The step order ---------------------------------------------------------
@@ -348,4 +368,135 @@ test('steps: a page that is not the Demo does nothing, even with a stray line', 
 test('steps: the four lines are word for word', () => {
   const m = load();
   assert.deepEqual(Array.from(m.win.PinalertDemoSteps.STEP_LINES), LINES);
+});
+
+// ---- Hide steps --------------------------------------------------------------
+
+test('hide: the X hides the line and the token goes back to the strip alone', () => {
+  const m = load();
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  m.pressHide();
+  assert.equal(m.box.hidden, true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px');
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+});
+
+test('hide: a later step change writes nothing while the line is hidden', () => {
+  const m = load();
+  m.pressHide();
+  m.post(own(7));
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+});
+
+test('hide: focus moves to All when the X had focus, and stays put when it did not', () => {
+  const m = load();
+  m.doc.activeElement = m.hide;
+  m.pressHide();
+  assert.equal(m.doc.activeElement, m.chipAll);
+  assert.deepEqual(m.log.focus, ['chip-all']);
+
+  const n = load();
+  const elsewhere = n.exit;
+  n.doc.activeElement = elsewhere;
+  n.pressHide();
+  assert.equal(n.doc.activeElement, elsewhere);
+  assert.deepEqual(n.log.focus, []);
+});
+
+test('hide: with a report open and All not shown, focus goes to the report\'s close, else to Exit demo', () => {
+  const m = load({ chipShown: false, popupOpen: true });
+  m.doc.activeElement = m.hide;
+  m.pressHide();
+  assert.equal(m.doc.activeElement, m.popupClose);
+  assert.notEqual(m.doc.activeElement, m.body);
+
+  const n = load({ chipShown: false, popupOpen: false });
+  n.doc.activeElement = n.hide;
+  n.pressHide();
+  assert.equal(n.doc.activeElement, n.exit);
+  assert.notEqual(n.doc.activeElement, n.body);
+});
+
+// ---- Carrying the choice on the visit's links -------------------------------
+
+test('carry: after the X, the Demo links that carry the visit get steps=off before any #', () => {
+  const m = load();
+  m.pressHide();
+  assert.equal(m.clickLink(m.link('/demo?v=' + VISIT)), '/demo?v=' + VISIT + '&steps=off');
+  assert.equal(m.clickLink(m.link('/demo/activity?v=' + VISIT + '&from=welcome')),
+    '/demo/activity?v=' + VISIT + '&from=welcome&steps=off');
+  assert.equal(m.clickLink(m.link('/demo?post=1&v=' + VISIT)), '/demo?post=1&v=' + VISIT + '&steps=off');
+  assert.equal(m.clickLink(m.link('/demo/alerts?v=' + VISIT + '#official-list')),
+    '/demo/alerts?v=' + VISIT + '&steps=off#official-list');
+});
+
+test('carry: links that already say steps, carry no visit, or leave the Demo are left alone', () => {
+  const m = load();
+  m.pressHide();
+  for (const href of ['/demo?v=' + VISIT + '&steps=off', '/demo?v=' + VISIT + '&steps=on', '/demo', '/demo?from=welcome',
+    '/login', '/welcome', 'https://example.com/demo?v=' + VISIT, '/demonstration?v=' + VISIT]) {
+    assert.equal(m.clickLink(m.link(href)), href);
+  }
+});
+
+test('carry: before the X no link changes', () => {
+  const m = load();
+  const href = '/demo/activity?v=' + VISIT;
+  assert.equal(m.clickLink(m.link(href)), href);
+});
+
+test('carry: a Nearby page whose line arrived hidden carries on clicks at once', () => {
+  const m = load({ stepsHidden: true, search: '?v=' + VISIT + '&steps=off' });
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px', 'a hidden line is not counted');
+  assert.equal(m.clickLink(m.link('/demo/activity?v=' + VISIT)), '/demo/activity?v=' + VISIT + '&steps=off');
+  m.state.reports = [own(7)];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+});
+
+test('carry: My activity arriving with steps=off for its own visit carries, read before dropVisit', () => {
+  const m = load({ withSteps: false, search: '?v=' + VISIT + '&steps=off' });
+  // dropVisit already took both off the address, so the choice was read first.
+  assert.deepEqual(m.log.history, ['/demo']);
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+  assert.equal(m.clickLink(m.link('/demo?v=' + VISIT)), '/demo?v=' + VISIT + '&steps=off');
+});
+
+test('carry: a different visit, or a steps value other than exactly off, does not carry', () => {
+  const searches = [
+    '?v=' + 'zzzDEF123_-xyzABCDEF12' + '&steps=off',
+    '?v=' + VISIT + '&steps=on',
+    '?v=' + VISIT + '&steps=OFF',
+    '?v=' + VISIT + '&steps=off2',
+    '?steps=off'
+  ];
+  for (const search of searches) {
+    const m = load({ withSteps: false, search });
+    assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false, search);
+    const href = '/demo?v=' + VISIT;
+    assert.equal(m.clickLink(m.link(href)), href, search);
+  }
+});
+
+// ---- A reload starts fresh ---------------------------------------------------
+
+test('reload: dropVisit takes steps and v off and keeps from and post', () => {
+  const m = load({ search: '?from=welcome&v=' + VISIT + '&steps=off&post=1' });
+  assert.deepEqual(m.log.history, ['/demo?from=welcome&post=1']);
+});
+
+test('reload: a fresh load with no steps and an empty state shows Step 1', () => {
+  const m = load({ search: '?from=welcome' });
+  m.notify();
+  m.flush();
+  assert.equal(m.box.hidden, false);
+  assert.equal(m.text.textContent, LINES[0]);
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  assert.deepEqual(m.log.history, [], 'an address without v or steps is left as it is');
 });

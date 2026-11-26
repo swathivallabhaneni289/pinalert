@@ -62,7 +62,7 @@
 </head>
 <body class="has-app-bar">
   {{template "demo_strip" .}}
-  <div class="demo-steps" id="demo-steps">
+  <div class="demo-steps" id="demo-steps"{{if .StepsHidden}} hidden{{end}}>
     <p class="demo-steps__text" id="demo-steps-text" role="status" aria-live="polite">Step 1 of 3: Post a practice report</p>
     <button type="button" class="demo-steps__hide" id="demo-steps-hide" aria-label="Hide steps"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
   </div>

@@ -17,6 +17,11 @@
 (function () {
   'use strict';
 
+  // ARRIVED_SEARCH is the address's query as the page arrived, read before
+  // dropVisit takes the visit off it (quick 261126-x3r): the step line's Hide
+  // steps choice is carried on the address and read from here.
+  var ARRIVED_SEARCH = window.location && typeof window.location.search === 'string' ? window.location.search : '';
+
   var PROPERTY = '--disclaimer-bar-height';
   var strip = null;
   var frame = 0;
@@ -283,6 +288,9 @@
   // shape than the ids the server hands out is never written into a link.
   var VISIT_PATTERN = /^[A-Za-z0-9_-]{22}$/;
   var VISIT_PARAM = 'v';
+  // STEPS_PARAM carries the step line's Hide steps choice to the next Demo page
+  // of the visit (quick 261126-x3r). It is a hand over like v, so it goes too.
+  var STEPS_PARAM = 'steps';
 
   function searchOf() {
     var loc = window.location;
@@ -290,7 +298,9 @@
   }
 
   // dropVisit rewrites the address without the v parameter. An address without
-  // it, and a page without history, are left as they are.
+  // it, and a page without history, are left as they are. Amended by quick
+  // 261126-x3r: the steps parameter goes with it, so a reload starts a new
+  // visit with the step line shown from Step 1.
   function dropVisit() {
     var loc = window.location;
     var hist = window.history;
@@ -302,7 +312,8 @@
       return pair !== '';
     });
     var kept = pairs.filter(function (pair) {
-      return pair.split('=')[0] !== VISIT_PARAM;
+      var name = pair.split('=')[0];
+      return name !== VISIT_PARAM && name !== STEPS_PARAM;
     });
     if (kept.length === pairs.length) {
       return;
@@ -356,7 +367,14 @@
   // practice announcement of the same moment, through setText, and it never
   // moves focus. Only a page that draws #demo-steps takes part: anywhere else
   // this section subscribes to nothing and writes nothing.
+  //
+  // Its X, Hide steps, hides it for the rest of the visit. The browser keeps
+  // nothing: the choice travels as the visit does, as steps=off on the next
+  // Demo link that carries the visit, and the server draws the line hidden for
+  // it. dropVisit takes steps off the address, so a reload starts at Step 1.
   var STEPS_TEXT_ID = 'demo-steps-text';
+  var STEPS_HIDE_ID = 'demo-steps-hide';
+  var STEPS_HIDDEN = 'off';
   var STEP_LINES = [
     'Step 1 of 3: Post a practice report',
     'Step 2 of 3: Watch people nearby confirm it',
@@ -366,6 +384,12 @@
 
   // steps is the running line, or null where there is none.
   var steps = null;
+
+  // hiddenForVisit is true once the visitor pressed Hide steps in this visit:
+  // on Nearby after the X, or when the server drew the line hidden; on the
+  // Demo's other pages when the page arrived with steps=off for its own visit.
+  // While it is true, the Demo links that carry the visit carry steps=off too.
+  var hiddenForVisit = false;
 
   // stepIndex is the first step not done: 0 to 2, or 3 when all are done.
   function stepIndex() {
@@ -444,13 +468,120 @@
     scheduleStep();
   }
 
-  // initSteps starts the line where the page draws one and the app can tell
-  // about the feed.
-  function initSteps() {
+  // arrivedParam is the raw value of the first name=value pair of the address
+  // the page arrived with, or null when there is none.
+  function arrivedParam(name) {
+    var pairs = ARRIVED_SEARCH.replace(/^\?/, '').split('&');
+    for (var i = 0; i < pairs.length; i += 1) {
+      var eq = pairs[i].indexOf('=');
+      var key = eq === -1 ? pairs[i] : pairs[i].slice(0, eq);
+      if (key === name) {
+        return eq === -1 ? '' : pairs[i].slice(eq + 1);
+      }
+    }
+    return null;
+  }
+
+  // pageVisit is the visit the page itself names, or null.
+  function pageVisit() {
+    if (typeof document.querySelector !== 'function') {
+      return null;
+    }
+    var holder = document.querySelector('[data-visit]');
+    var visit = holder ? holder.getAttribute('data-visit') : null;
+    return typeof visit === 'string' && VISIT_PATTERN.test(visit) ? visit : null;
+  }
+
+  // isShown says whether an element takes part in layout, so focus can land.
+  function isShown(el) {
+    return !!el && typeof el.getClientRects === 'function' && el.getClientRects().length > 0;
+  }
+
+  // focusAfterHide moves focus off the line that just went away, to the first
+  // control shown of: the map chip All (the first control of the page on both
+  // sizes, and pressing it again changes nothing), the open report's close
+  // button (the phone hides the map chips while a report is open), and Exit
+  // demo, which is always shown. Focus never falls to the page.
+  function focusAfterHide() {
+    var targets = [
+      '.map-chip[data-category=""]',
+      '.leaflet-popup a.leaflet-popup-close-button',
+      '.demo-strip__exit'
+    ];
+    for (var i = 0; i < targets.length; i += 1) {
+      var el = document.querySelector(targets[i]);
+      if (!isShown(el) || typeof el.focus !== 'function') {
+        continue;
+      }
+      el.focus();
+      if (document.activeElement === el) {
+        return;
+      }
+    }
+  }
+
+  // onHide is the X: the line goes for the rest of the visit, the token shrinks
+  // back to the strip at once, and focus moves on only when it was in the line.
+  function onHide() {
     var box = stepsLine();
+    if (!box) {
+      return;
+    }
+    var active = document.activeElement;
+    var hadFocus = !!active && typeof box.contains === 'function' && box.contains(active);
+    box.hidden = true;
+    hiddenForVisit = true;
+    measureStrip();
+    if (hadFocus) {
+      focusAfterHide();
+    }
+  }
+
+  // carryHidden adds steps=off to a clicked Demo link that carries the visit,
+  // before any #, once the line is hidden for this visit. A link with no visit
+  // starts a new world, which shows the line again, and Exit demo leaves the
+  // Demo, so both are left alone, as is a link that already says steps.
+  function carryHidden(e) {
+    if (!hiddenForVisit || !e || !e.target || typeof e.target.closest !== 'function') {
+      return;
+    }
+    var link = e.target.closest('a[href]');
+    var href = link ? link.getAttribute('href') : null;
+    if (typeof href !== 'string' || !/^\/demo(?:[/?#]|$)/.test(href)) {
+      return;
+    }
+    var hashAt = href.indexOf('#');
+    var base = hashAt === -1 ? href : href.slice(0, hashAt);
+    var hash = hashAt === -1 ? '' : href.slice(hashAt);
+    if (!/[?&]v=/.test(base) || /[?&]steps=/.test(base)) {
+      return;
+    }
+    link.setAttribute('href', base + (base.indexOf('?') === -1 ? '?' : '&') + STEPS_PARAM + '=' + STEPS_HIDDEN + hash);
+  }
+
+  // initSteps starts the line where the page draws one and the app can tell
+  // about the feed, and on every Demo page carries a Hide steps choice on.
+  function initSteps() {
+    if (!isDemoPage()) {
+      return;
+    }
+    var box = stepsLine();
+    if (box) {
+      hiddenForVisit = box.hidden === true;
+      var hide = typeof document.getElementById === 'function' ? document.getElementById(STEPS_HIDE_ID) : null;
+      if (hide && typeof hide.addEventListener === 'function') {
+        hide.addEventListener('click', onHide);
+      }
+    } else {
+      var visit = pageVisit();
+      hiddenForVisit = visit !== null && arrivedParam(STEPS_PARAM) === STEPS_HIDDEN && arrivedParam(VISIT_PARAM) === visit;
+    }
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('click', carryHidden, true);
+    }
     var text = typeof document.getElementById === 'function' ? document.getElementById(STEPS_TEXT_ID) : null;
     var pinalert = app();
-    if (!box || !text || !isDemoPage() || !pinalert || typeof pinalert.subscribe !== 'function') {
+    if (!box || !text || !pinalert || typeof pinalert.subscribe !== 'function') {
       return;
     }
     steps = { box: box, text: text, posted: false, confirmed: false, voted: false, shown: 0, waiting: false };
@@ -460,7 +591,12 @@
 
   initSteps();
 
-  window.PinalertDemoSteps = { STEP_LINES: STEP_LINES, stepIndex: function () { return steps ? stepIndex() : null; } };
+  window.PinalertDemoSteps = {
+    STEP_LINES: STEP_LINES,
+    stepIndex: function () { return steps ? stepIndex() : null; },
+    hiddenForVisit: function () { return hiddenForVisit; },
+    onHide: onHide
+  };
 
   window.PinalertDemoPractice = {
     PRACTICE_POLL_MS: PRACTICE_POLL_MS,

@@ -56,6 +56,15 @@ const demoWordmark = "Pinalert"
 // the sign in page.
 const demoFromWelcome = "welcome"
 
+// demoStepsParam and demoStepsHidden carry the step line's Hide steps choice to
+// the next Demo page of the same visit (quick 261126-x3r): demo.js adds
+// steps=off to the Demo links it follows after the X. The value is only
+// compared with demoStepsHidden; nothing from the address reaches the page.
+const (
+	demoStepsParam  = "steps"
+	demoStepsHidden = "off"
+)
+
 // demoViewModel is exactly what demo.html.tmpl and demo_strip.html.tmpl read.
 type demoViewModel struct {
 	AssetVersion string
@@ -89,6 +98,11 @@ type demoViewModel struct {
 	// the real numbers.
 	DefaultRadiusKm float64
 	VoteRadiusKm    float64
+	// StepsHidden draws the Nearby step line already hidden (quick
+	// 261126-x3r): the visitor pressed Hide steps earlier in this same visit.
+	// Only DemoPage sets it, and only for a living visit, so a new world (a
+	// reload) always shows the line from Step 1.
+	StepsHidden bool
 }
 
 // demoExitHref answers where Exit demo goes. from is the page's from query
@@ -200,10 +214,12 @@ func serveDemoPlace(w http.ResponseWriter, tmpl *template.Template, name string,
 // reached through DemoRoutes, behind the per IP visit limit.
 func DemoPage(tmpl *template.Template, store *demo.Store, cfg PageConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		vm, _, ok := newDemoPlaceModel(w, r, store, cfg, NavNearby, navTitle(demoWordmark))
+		vm, world, ok := newDemoPlaceModel(w, r, store, cfg, NavNearby, navTitle(demoWordmark))
 		if !ok {
 			return
 		}
+		q := r.URL.Query()
+		vm.StepsHidden = q.Get(demoStepsParam) == demoStepsHidden && world.ID == q.Get(demoVisitParam)
 		serveDemoPlace(w, tmpl, demoPageTemplate, vm)
 	}
 }
