@@ -173,9 +173,14 @@ func TestLoginFieldAttributes(t *testing.T) {
 			}
 		}
 	}
+	// Amended 2026-11-26 (owner): the email boxes are left empty, with no
+	// you@example.com placeholder; the label above each box names the field.
 	for _, id := range []string{"create-email", "signin-email", "forgot-email"} {
 		want(id, `type="email"`, `name="email"`, `autocomplete="username"`, `inputmode="email"`, `autocapitalize="none"`,
-			`autocorrect="off"`, `spellcheck="false"`, ` required`, `placeholder="you@example.com"`)
+			`autocorrect="off"`, `spellcheck="false"`, ` required`)
+		if strings.Contains(p711Tag(t, page, id), "placeholder") {
+			t.Errorf("#%s has a placeholder; the owner wants the email box left empty", id)
+		}
 	}
 	want("create-password", `type="password"`, `name="new-password"`, `autocomplete="new-password"`, `minlength="8"`, `maxlength="128"`,
 		` required`, `autocapitalize="none"`, `autocorrect="off"`, `spellcheck="false"`)
