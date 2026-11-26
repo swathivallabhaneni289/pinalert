@@ -103,6 +103,11 @@ type demoViewModel struct {
 	// Only DemoPage sets it, and only for a living visit, so a new world (a
 	// reload) always shows the line from Step 1.
 	StepsHidden bool
+	// Steps is how far this visit got through the three steps, drawn as
+	// data-posted, data-confirmed and data-voted on the step line, so a page
+	// loaded again within the visit never shows a done step as to do (quick
+	// 261126-x3r review). Only DemoPage sets it; a new world has none done.
+	Steps demo.StepProgress
 }
 
 // demoExitHref answers where Exit demo goes. from is the page's from query
@@ -220,6 +225,13 @@ func DemoPage(tmpl *template.Template, store *demo.Store, cfg PageConfig) http.H
 		}
 		q := r.URL.Query()
 		vm.StepsHidden = q.Get(demoStepsParam) == demoStepsHidden && world.ID == q.Get(demoVisitParam)
+		// The neighbour votes due by now are cast first, as the feed does, so a
+		// practice report confirmed while the visitor was on another place of
+		// the visit counts at once.
+		if err := world.ApplyDue(r.Context()); err != nil {
+			log.Printf("handlers: Demo page: %v", err)
+		}
+		vm.Steps = world.Steps()
 		serveDemoPlace(w, tmpl, demoPageTemplate, vm)
 	}
 }

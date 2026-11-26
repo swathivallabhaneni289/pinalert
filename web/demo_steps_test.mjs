@@ -49,10 +49,11 @@ const other = (id, { vote = null, resolution = null } = {}) => ({
 
 // load builds a page around demo.js. withSteps draws the line (only the Demo's
 // Nearby page does); demoPage marks the page as the Demo; stepsHidden is the
-// line arriving hidden from the server; search is the address's query.
+// line arriving hidden from the server; search is the address's query; marks
+// are the data-posted, data-confirmed and data-voted the server drew on the line.
 function load({
   demoPage = true, withSteps = true, stepsHidden = false, reports = [], search = '', visit = VISIT,
-  stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true
+  stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true, marks = {}
 } = {}) {
   const log = { writes: [], focus: [], history: [], timeouts: 0 };
   const timeouts = [];
@@ -93,6 +94,7 @@ function load({
   box.children = [text, hide];
   box.height = lineHeight;
   box.hidden = stepsHidden;
+  Object.assign(box.attrs, marks);
   text.textContent = LINES[0];
   const chipAll = el('chip-all');
   chipAll.shown = chipShown;
@@ -129,7 +131,7 @@ function load({
     },
     fetchReports() { return Promise.resolve(); },
     setText(node, value) { log.writes.push([node.id, value]); node.textContent = value; },
-    showToast() {},
+    showToast(message) { log.writes.push(['toast', message]); },
     openReport() {}
   };
   const win = {
@@ -499,4 +501,88 @@ test('reload: a fresh load with no steps and an empty state shows Step 1', () =>
   assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false);
   assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
   assert.deepEqual(m.log.history, [], 'an address without v or steps is left as it is');
+});
+
+// ---- The visit's own progress (quick 261126-x3r review) -----------------------
+
+test('visit: the page\'s marks start the flags, so a return to Nearby keeps done steps done', () => {
+  // Posted, Mark resolved before Confirmed, the neighbours voted, My activity,
+  // then back: the own report is not in the list at all.
+  const m = load({ marks: { 'data-posted': '1', 'data-confirmed': '1' } });
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+  assert.deepEqual(m.stepWrites(), [LINES[2]]);
+
+  const all = load({ marks: { 'data-posted': '1', 'data-confirmed': '1', 'data-voted': '1' } });
+  all.flush();
+  assert.equal(all.text.textContent, LINES[3]);
+
+  const voted = load({ marks: { 'data-voted': '1' } });
+  voted.flush();
+  assert.equal(voted.text.textContent, LINES[0], 'a vote alone still asks for the post first');
+
+  const odd = load({ marks: { 'data-posted': 'yes', 'data-confirmed': '' } });
+  odd.flush();
+  assert.equal(odd.text.textContent, LINES[0], 'only exactly 1 counts');
+});
+
+test('visit: the Demo-Steps answer moves Step 2 on when the own report is no longer listed', () => {
+  const m = load();
+  m.post(own(7));
+  m.state.reports = [own(7)];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+
+  // Mark resolved: the report leaves the list, the answer still says posted.
+  m.state.reports = [other(1)];
+  m.state.demoSteps = 'posted';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+
+  // The neighbours confirm it while it is resolved.
+  m.state.demoSteps = 'posted,confirmed';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+
+  // An answer that says less never takes a step back; unknown words count for nothing.
+  m.state.demoSteps = '';
+  m.notify();
+  m.state.demoSteps = undefined;
+  m.notify();
+  m.state.demoSteps = 'voted-ish, resolved';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+
+  m.state.demoSteps = 'posted, confirmed, voted';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.stepWrites(), [LINES[1], LINES[2], LINES[3]]);
+});
+
+test('visit: a Demo-Steps answer on a page without the line writes nothing', () => {
+  const m = load({ withSteps: false });
+  m.state.demoSteps = 'posted,confirmed,voted';
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+  assert.equal(m.subscribers.length, 0);
+});
+
+test('steps: at the post moment the step line is written just before the practice toast', () => {
+  const m = load();
+  // app.js: the after write refetch is applied and notified, then the post
+  // event is sent; demo.js waits a tick before the toast.
+  m.state.reports = [own(7)];
+  m.notify();
+  m.post(own(7));
+  m.flush();
+  const order = m.log.writes.map((w) => w[0]);
+  assert.deepEqual(order, ['demo-steps-text', 'toast'], `writes in order ${order}`);
+  assert.equal(m.text.textContent, LINES[1]);
 });

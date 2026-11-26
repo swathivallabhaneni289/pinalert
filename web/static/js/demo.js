@@ -362,11 +362,24 @@
   //     or dispute). A Too far refusal saves no vote, and Mark resolved changes
   //     another field, so neither counts.
   //
+  // The server also keeps these three for the visit, each set once and never
+  // cleared (quick 261126-x3r review), and the line starts from them and adds
+  // them in: the page draws them as data-posted, data-confirmed and data-voted
+  // on #demo-steps, so coming back from My activity or Official alerts never
+  // shows a done step as to do; and every Demo feed answer sends them as its
+  // Demo-Steps header (state.demoSteps, kept by app.js on a Demo page only),
+  // so the line moves on even when the practice report is no longer listed:
+  // Mark resolved, a chip or Show: Disputed.
+  //
   // The line shows the first step not done, so a step done out of order counts.
-  // It is a polite live region: a change is written on the next tick, after the
-  // practice announcement of the same moment, through setText, and it never
-  // moves focus. Only a page that draws #demo-steps takes part: anywhere else
-  // this section subscribes to nothing and writes nothing.
+  // It is a polite live region: a change is written on the next tick, through
+  // setText, and it never moves focus. At the confirmed moment the practice
+  // announcement is written first and the step line after it. At the post
+  // moment the step line comes first: the feed answer that holds the new
+  // report is read before the post event, and the practice toast waits a tick
+  // of its own after that event, so "Step 2 of 3" is spoken just before the
+  // toast. Only a page that draws #demo-steps takes part: anywhere else this
+  // section subscribes to nothing and writes nothing.
   //
   // Its X, Hide steps, hides it for the rest of the visit. The browser keeps
   // nothing: the choice travels as the visit does, as steps=off on the next
@@ -443,11 +456,32 @@
     scheduleStep();
   }
 
+  // readDone sets the flags a comma separated list of done steps names
+  // (posted, confirmed, voted): the Demo feed answer's Demo-Steps header.
+  // Other words are ignored, and a flag is only ever set, never cleared.
+  function readDone(list) {
+    if (typeof list !== 'string' || list === '') {
+      return;
+    }
+    var words = list.split(',');
+    for (var i = 0; i < words.length; i += 1) {
+      var word = words[i].trim();
+      if (word === 'posted') {
+        steps.posted = true;
+      } else if (word === 'confirmed') {
+        steps.confirmed = true;
+      } else if (word === 'voted') {
+        steps.voted = true;
+      }
+    }
+  }
+
   // readSteps sets the flags from the feed state the app holds.
   function readSteps(state) {
     if (!steps) {
       return;
     }
+    readDone(state && state.demoSteps);
     var list = state && state.reports;
     if (Array.isArray(list)) {
       for (var i = 0; i < list.length; i += 1) {
@@ -584,7 +618,17 @@
     if (!box || !text || !pinalert || typeof pinalert.subscribe !== 'function') {
       return;
     }
-    steps = { box: box, text: text, posted: false, confirmed: false, voted: false, shown: 0, waiting: false };
+    // The flags start from the visit's own marks, drawn by the server (quick
+    // 261126-x3r review), so a page loaded again within the visit keeps them.
+    steps = {
+      box: box,
+      text: text,
+      posted: box.getAttribute('data-posted') === '1',
+      confirmed: box.getAttribute('data-confirmed') === '1',
+      voted: box.getAttribute('data-voted') === '1',
+      shown: 0,
+      waiting: false
+    };
     readSteps(pinalert.state);
     pinalert.subscribe(readSteps);
   }

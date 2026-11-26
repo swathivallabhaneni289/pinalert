@@ -10,8 +10,8 @@
  *
  * Tokens only: no new hue. The strip's 52px floor, 4px by 16px padding and 12px
  * gap and the 24px tag height are the named literals of the UI-SPEC table; the
- * steps line repeats the strip's 16px start and the house close button's 8px
- * corner and 20px icon (quick 261126-x3r). This
+ * steps line repeats the strip's 4px by 16px padding and the house close
+ * button's 8px corner and 20px icon (quick 261126-x3r). This
  * file loads last, after phone.css. Every display rule on an element that can
  * carry hidden says :not([hidden]).
  */
@@ -78,7 +78,7 @@
   gap: var(--space-sm);
   box-sizing: border-box;
   min-height: var(--touch-target-min);
-  padding-block: 0;
+  padding-block: 4px;
   padding-inline-start: 16px;
   padding-inline-end: var(--space-xs);
   background: var(--color-bg);
@@ -105,6 +105,9 @@
   width: var(--touch-target-min);
   height: var(--touch-target-min);
   padding: 0;
+  /* The 44px X reaches into the line's 4px padding above and below, so a
+     one line row keeps its height and only wrapped words make it taller. */
+  margin-block: -4px;
   border: 0;
   border-radius: 8px;
   background: none;

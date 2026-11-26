@@ -6,13 +6,20 @@
 package handlers_test
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"pinalert/internal/account"
 	"pinalert/internal/api/handlers"
@@ -222,6 +229,194 @@ func TestDemoStepsSignalsOverHTTP(t *testing.T) {
 		}
 		if it["your_vote"] != c.want {
 			t.Errorf("report %d reads your_vote %v, want %v", c.id, it["your_vote"], c.want)
+		}
+	}
+}
+
+// demoStepsAttrRe reads the step line's open tag with its progress marks.
+var demoStepsAttrRe = regexp.MustCompile(`<div class="demo-steps" id="demo-steps"((?: data-[a-z]+="1")*)( hidden)?>`)
+
+// demoStepsMarks is the data attributes on the page's step line.
+func demoStepsMarks(t *testing.T, label, body string) string {
+	t.Helper()
+	m := demoStepsAttrRe.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("%s draws no step line", label)
+	}
+	return strings.TrimSpace(m[1])
+}
+
+// TestDemoStepsSurviveResolveAndReturn (quick 261126-x3r review) pins that a
+// done step stays done when the practice report leaves the feed: post, Mark
+// resolved before the neighbours confirmed it, let them vote, go to My
+// activity and back. The feed answer's Demo-Steps header and the Nearby page's
+// data attributes both still say posted and confirmed, and a vote adds voted.
+// It serves the Demo routes alone, with no database.
+func TestDemoStepsSurviveResolveAndReturn(t *testing.T) {
+	tmpl, err := handlers.ParsePageTemplate()
+	if err != nil {
+		t.Fatalf("ParsePageTemplate: %v", err)
+	}
+	clock := &demoClock{}
+	r := chi.NewRouter()
+	r.Mount("/demo", handlers.DemoRoutes(handlers.DemoConfig{
+		Store:      demo.NewStore(demo.WithStoreClock(clock.Now), demo.WithWorldSetup(demo.SeedSetup)),
+		VisitLimit: demoStepsLimits,
+		WriteLimit: demoStepsLimits,
+		Template:   tmpl,
+		Page: handlers.PageConfig{
+			FallbackLat: 12.9716, FallbackLon: 77.5946, DefaultRadiusKm: 10, VoteRadiusKm: 1,
+			AssetVersion: "test",
+		},
+	}))
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+
+	first := demoStepsPage(t, srv, "/demo")
+	visit := demoStepsVisitOf(t, first)
+	if got := demoStepsMarks(t, "a new visit", first); got != "" {
+		t.Errorf("a new visit marks %q on the step line, want none", got)
+	}
+	api := srv.URL + "/demo/api/v/" + visit
+	send := func(method, path string, body string) (*http.Response, []byte) {
+		t.Helper()
+		var rd io.Reader
+		if body != "" {
+			rd = strings.NewReader(body)
+		}
+		req, err := http.NewRequest(method, api+path, rd)
+		if err != nil {
+			t.Fatalf("building %s %s: %v", method, path, err)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("reading %s %s: %v", method, path, err)
+		}
+		return resp, raw
+	}
+	feed := func() (string, []map[string]any) {
+		t.Helper()
+		resp, raw := send(http.MethodGet, demoFeedQuery, "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET Demo feed = %d: %s", resp.StatusCode, raw)
+		}
+		var whole struct {
+			Reports []map[string]any `json:"reports"`
+		}
+		if err := json.Unmarshal(raw, &whole); err != nil {
+			t.Fatalf("decoding the Demo feed: %v", err)
+		}
+		return resp.Header.Get("Demo-Steps"), whole.Reports
+	}
+	at := fmt.Sprintf(`{"latitude":%v,"longitude":%v}`, demo.PretendLat, demo.PretendLon)
+
+	if got, _ := feed(); got != "" {
+		t.Errorf("a new visit's feed sends Demo-Steps %q, want none", got)
+	}
+
+	resp, raw := send(http.MethodPost, "/reports", fmt.Sprintf(
+		`{"category":"flood","severity":"low","description":"Water rising near the bridge","latitude":%v,"longitude":%v}`,
+		demo.PretendLat, demo.PretendLon))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST practice report = %d: %s", resp.StatusCode, raw)
+	}
+	var posted struct {
+		Report struct {
+			ID int64 `json:"id"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal(raw, &posted); err != nil || posted.Report.ID == 0 {
+		t.Fatalf("decoding the practice report %s: %v", raw, err)
+	}
+	id := posted.Report.ID
+	if got, _ := feed(); got != "posted" {
+		t.Errorf("after the post the feed sends Demo-Steps %q, want posted", got)
+	}
+
+	// Mark resolved before any neighbour voted: the report leaves the list.
+	resp, raw = send(http.MethodPost, "/reports/"+strconv.FormatInt(id, 10)+"/resolve", at)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("Mark resolved on the practice report = %d: %s", resp.StatusCode, raw)
+	}
+	steps, items := feed()
+	if itemByID(items, id) != nil {
+		t.Fatalf("the resolved practice report %d is still in the feed: this test would prove nothing", id)
+	}
+	if steps != "posted" {
+		t.Errorf("after Mark resolved the feed sends Demo-Steps %q, want posted", steps)
+	}
+
+	// The neighbours still vote; the list never shows the report again.
+	clock.Advance(demo.NeighbourInterval + time.Second)
+	clock.Advance(demo.NeighbourInterval)
+	steps, items = feed()
+	if itemByID(items, id) != nil {
+		t.Fatalf("the resolved practice report %d came back to the feed", id)
+	}
+	if steps != "posted,confirmed" {
+		t.Errorf("after the neighbours voted the feed sends Demo-Steps %q, want posted,confirmed", steps)
+	}
+
+	// My activity, then back to Nearby, in the same visit.
+	demoStepsPage(t, srv, "/demo/activity?v="+url.QueryEscape(visit))
+	back := demoStepsPage(t, srv, "/demo?v="+url.QueryEscape(visit))
+	if got := demoStepsVisitOf(t, back); got != visit {
+		t.Fatalf("back on Nearby the page shows visit %s, want %s", got, visit)
+	}
+	if got := demoStepsMarks(t, "back on Nearby", back); got != `data-posted="1" data-confirmed="1"` {
+		t.Errorf("back on Nearby the step line marks %q, want posted and confirmed", got)
+	}
+
+	near := nearSeedReports(items)
+	if len(near) == 0 {
+		t.Fatal("no seed report within 900 m to confirm")
+	}
+	if resp, raw := send(http.MethodPost, "/reports/"+strconv.FormatInt(reportIDOf(near[0]), 10)+"/confirm", at); resp.StatusCode != http.StatusOK {
+		t.Fatalf("confirm on a near report = %d: %s", resp.StatusCode, raw)
+	}
+	if got, _ := feed(); got != "posted,confirmed,voted" {
+		t.Errorf("after a vote the feed sends Demo-Steps %q, want posted,confirmed,voted", got)
+	}
+	again := demoStepsPage(t, srv, "/demo?v="+url.QueryEscape(visit))
+	if got := demoStepsMarks(t, "after a vote", again); got != `data-posted="1" data-confirmed="1" data-voted="1"` {
+		t.Errorf("after a vote the step line marks %q, want all three", got)
+	}
+}
+
+// TestDemoStepsHeaderOnlyFromTheDemoFeed: the Demo-Steps header is written in
+// demo.go alone (demoNearby), never by the shared feed handler, so the real
+// GET /api/reports cannot send it.
+func TestDemoStepsHeaderOnlyFromTheDemoFeed(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading the handlers folder: %v", err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("reading %s: %v", name, err)
+		}
+		text := string(raw)
+		if name == "demo.go" {
+			if n := strings.Count(text, "Header().Set(demoStepsHeaderName"); n != 1 {
+				t.Errorf("demo.go sets the Demo-Steps header %d times, want once, in demoNearby", n)
+			}
+			continue
+		}
+		if strings.Contains(text, "demoStepsHeaderName") || strings.Contains(text, `"Demo-Steps"`) {
+			t.Errorf("%s names the Demo-Steps header; only demoNearby in demo.go sends it", name)
 		}
 	}
 }

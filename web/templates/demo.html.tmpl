@@ -30,7 +30,9 @@
   page only. It says what to try next: post a practice report, watch people
   nearby confirm it, then confirm or dispute a report near you. demo.js moves it
   on and counts its height into the strip's token; its X hides it for the rest
-  of the visit.
+  of the visit. data-posted, data-confirmed and data-voted say which steps
+  this visit already did, so a page loaded again within the visit starts from
+  there (quick 261126-x3r review).
 */}}
 <!DOCTYPE html>
 <html lang="en">
@@ -62,7 +64,7 @@
 </head>
 <body class="has-app-bar">
   {{template "demo_strip" .}}
-  <div class="demo-steps" id="demo-steps"{{if .StepsHidden}} hidden{{end}}>
+  <div class="demo-steps" id="demo-steps"{{if .Steps.Posted}} data-posted="1"{{end}}{{if .Steps.Confirmed}} data-confirmed="1"{{end}}{{if .Steps.Voted}} data-voted="1"{{end}}{{if .StepsHidden}} hidden{{end}}>
     <p class="demo-steps__text" id="demo-steps-text" role="status" aria-live="polite">Step 1 of 3: Post a practice report</p>
     <button type="button" class="demo-steps__hide" id="demo-steps-hide" aria-label="Hide steps"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
   </div>

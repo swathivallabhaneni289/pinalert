@@ -51,6 +51,11 @@ type World struct {
 	posted    []int64
 	confirmed []int64
 	disputed  []int64
+	// ownConfirmed is set once a practice report reached
+	// service.IndependentAgreementThreshold in ApplyDue (quick 261126-x3r),
+	// and stays set: the Demo's step line reads it through Steps, so a
+	// practice report resolved or filtered out of the feed still counts.
+	ownConfirmed bool
 
 	// created and lastUsed are kept by the Store under its own lock.
 	created  time.Time
@@ -209,7 +214,12 @@ func (w *World) ApplyDue(ctx context.Context) error {
 			Latitude:  pv.Lat,
 			Longitude: pv.Lon,
 		})
-		if err != nil || res.Trust.ConfirmedPlaces >= service.IndependentAgreementThreshold {
+		reached := err == nil && res.Trust.ConfirmedPlaces >= service.IndependentAgreementThreshold
+		if reached {
+			// Plans exist only for the visitor's practice reports (PostPractice).
+			w.ownConfirmed = true
+		}
+		if err != nil || reached {
 			delete(w.plans, pv.ReportID)
 		}
 	}
@@ -261,6 +271,29 @@ func (w *World) Activity() Activity {
 		Posted:    append([]int64{}, w.posted...),
 		Confirmed: append([]int64{}, w.confirmed...),
 		Disputed:  append([]int64{}, w.disputed...),
+	}
+}
+
+// StepProgress is how far the visitor got through the Demo's three steps
+// (quick 261126-x3r): a practice report posted, a practice report confirmed
+// by the pretend neighbours, and a confirm or dispute on a report. Each one
+// stays true once set, whatever happens to the report after.
+type StepProgress struct {
+	Posted    bool
+	Confirmed bool
+	Voted     bool
+}
+
+// Steps returns the visitor's step progress. It reads only what is already
+// applied; a caller that wants the neighbour votes due by now runs ApplyDue
+// first.
+func (w *World) Steps() StepProgress {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return StepProgress{
+		Posted:    len(w.posted) > 0,
+		Confirmed: w.ownConfirmed,
+		Voted:     len(w.confirmed)+len(w.disputed) > 0,
 	}
 }
 
