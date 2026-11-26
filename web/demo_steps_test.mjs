@@ -1,0 +1,592 @@
+// demo_steps_test.mjs - runs the real web/static/js/demo.js in a Node sandbox and
+// checks the Demo's step line (quick 261126-x3r, owner 2026-11-26: "the demo
+// should guide us on what to do"):
+//
+//   - the line walks Step 1, Step 2, Step 3 and "That's it." from the real post
+//     event and the server's own feed fields (is_own_report,
+//     confirmed_by_people, your_vote);
+//   - a step done out of order counts, a done step stays done, and the fields
+//     that are not a vote (a Too far refusal, Mark resolved) do not count;
+//   - the visit's own progress (the page's data-posted, data-confirmed and
+//     data-voted, and the feed answer's Demo-Steps header) keeps a done step
+//     done after a resolve, a filter or a return to Nearby;
+//   - the text is written only through setText, only when the step changes, on
+//     the next tick, and never moves focus: at the confirmed moment after the
+//     practice announcement, at the post moment just before the practice toast;
+//   - the strip token counts the line;
+//   - a page without the line, and a page that is not the Demo, do nothing;
+//   - Hide steps hides the line for the rest of the visit: the token shrinks,
+//     focus moves on only when it was in the line and never falls to the page,
+//     and the Demo links that carry the visit carry steps=off; and
+//   - a reload starts fresh: the address loses steps and v, and Step 1 shows.
+//
+// Run it with: node --test web/demo_steps_test.mjs
+// CI runs it with the other web/*.mjs files. It is not embedded in the server.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import url from 'node:url';
+import vm from 'node:vm';
+
+const here = path.dirname(url.fileURLToPath(import.meta.url));
+const source = fs.readFileSync(path.join(here, 'static', 'js', 'demo.js'), 'utf8');
+
+const VISIT = 'abcDEF123_-xyzABCDEF12';
+const LINES = [
+  'Step 1 of 3: Post a practice report',
+  'Step 2 of 3: Watch people nearby confirm it',
+  'Step 3 of 3: Confirm or dispute a report near you',
+  "That's it. Look around, or exit the demo."
+];
+const SERVER_CONFIRMED = 'server confirmed sentence';
+
+// own and other are feed items in the shape app.js holds in state.
+const own = (id, { confirmed = false, vote = null } = {}) => ({
+  id, is_own_report: true, confirmed_by_people: confirmed, your_vote: vote,
+  trust: { confirmed_sentence: SERVER_CONFIRMED }
+});
+const other = (id, { vote = null, resolution = null } = {}) => ({
+  id, is_own_report: false, confirmed_by_people: true, your_vote: vote, your_resolution: resolution
+});
+
+// load builds a page around demo.js. withSteps draws the line (only the Demo's
+// Nearby page does); demoPage marks the page as the Demo; stepsHidden is the
+// line arriving hidden from the server; search is the address's query; marks
+// are the data-posted, data-confirmed and data-voted the server drew on the line.
+function load({
+  demoPage = true, withSteps = true, stepsHidden = false, reports = [], search = '', visit = VISIT,
+  stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true, marks = {}
+} = {}) {
+  const log = { writes: [], focus: [], history: [], timeouts: 0 };
+  const timeouts = [];
+  const subscribers = [];
+  const listeners = [];
+  const doc = { activeElement: null };
+
+  const el = (id, extra = {}) => {
+    const node = {
+      id, hidden: false, textContent: '', height: 0, isConnected: true, shown: true, attrs: {}, children: [],
+      own: [],
+      get offsetHeight() { return this.hidden ? 0 : this.height; },
+      getBoundingClientRect() { return { height: this.hidden ? 0 : this.height }; },
+      getClientRects() { return this.hidden || !this.shown ? [] : [{}]; },
+      getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; },
+      setAttribute(n, v) { this.attrs[n] = String(v); },
+      hasAttribute(n) { return Object.hasOwn(this.attrs, n); },
+      contains(x) { return x === this || this.children.includes(x); },
+      closest(sel) { return sel === 'a[href]' && this.attrs.href !== undefined ? this : (this.parent ? this.parent.closest(sel) : null); },
+      addEventListener(type, fn) { this.own.push({ type, fn }); },
+      click() { this.own.filter((l) => l.type === 'click').forEach((l) => l.fn({ type: 'click', target: this })); },
+      focus() { log.focus.push(this.id); if (this.shown && !this.hidden) { doc.activeElement = this; } }
+    };
+    return Object.assign(node, extra);
+  };
+
+  const body = el('body');
+  doc.activeElement = body;
+  const strip = el('strip');
+  strip.height = stripHeight;
+  const shellAttrs = demoPage ? { 'data-demo': '1', 'data-visit': visit } : {};
+  const shell = el('app-shell');
+  shell.attrs = shellAttrs;
+  const status = el('feed-status');
+  const box = el('demo-steps');
+  const text = el('demo-steps-text');
+  const hide = el('demo-steps-hide');
+  box.children = [text, hide];
+  box.height = lineHeight;
+  box.hidden = stepsHidden;
+  Object.assign(box.attrs, marks);
+  text.textContent = LINES[0];
+  const chipAll = el('chip-all');
+  chipAll.shown = chipShown;
+  const popupClose = el('popup-close');
+  const exit = el('exit-demo');
+  const nodes = { 'app-shell': shell, 'feed-status': status };
+  if (withSteps) {
+    Object.assign(nodes, { 'demo-steps': box, 'demo-steps-text': text, 'demo-steps-hide': hide });
+  }
+  const select = {
+    '.demo-strip': strip,
+    '[data-visit]': demoPage ? shell : null,
+    '.map-chip[data-category=""]': withSteps ? chipAll : null,
+    '.leaflet-popup a.leaflet-popup-close-button': popupOpen ? popupClose : null,
+    '.demo-strip__exit': exit
+  };
+  const rootProps = {};
+  Object.assign(doc, {
+    readyState: 'complete',
+    body,
+    documentElement: { style: { setProperty(n, v) { rootProps[n] = v; } } },
+    getElementById(id) { return nodes[id] || null; },
+    querySelector(sel) { return Object.hasOwn(select, sel) ? select[sel] : null; },
+    querySelectorAll() { return []; },
+    addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); }
+  });
+
+  const state = { reports };
+  const pinalert = {
+    state,
+    subscribe(fn) {
+      subscribers.push(fn);
+      return () => { const i = subscribers.indexOf(fn); if (i !== -1) { subscribers.splice(i, 1); } };
+    },
+    fetchReports() { return Promise.resolve(); },
+    setText(node, value) { log.writes.push([node.id, value]); node.textContent = value; },
+    showToast(message) { log.writes.push(['toast', message]); },
+    openReport() {}
+  };
+  const win = {
+    Pinalert: pinalert,
+    PinalertMap: { openReport() { return true; } },
+    setInterval() { return 1; },
+    clearInterval() {},
+    setTimeout(fn) { log.timeouts += 1; timeouts.push(fn); return timeouts.length; },
+    clearTimeout() {},
+    requestAnimationFrame() { return 1; },
+    addEventListener() {},
+    location: { pathname: '/demo', search, hash: '', replace() {} },
+    history: { state: null, replaceState(s, t, target) { log.history.push(target); } }
+  };
+  const sandbox = {
+    window: win, document: doc, ResizeObserver: undefined,
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'demo.js' });
+  const m0 = {
+    win, doc, log, state, subscribers, listeners, rootProps, box, text, hide, status, chipAll, popupClose, exit, body,
+    notify() { subscribers.slice().forEach((fn) => fn(state)); },
+    flush() { while (timeouts.length) { timeouts.shift()(); } },
+    pending() { return timeouts.length; },
+    post(rep) {
+      listeners.filter((l) => l.type === 'pinalert:report-posted')
+        .forEach((l) => l.fn({ type: 'pinalert:report-posted', detail: { report: rep } }));
+    },
+    stepWrites() { return log.writes.filter((w) => w[0] === 'demo-steps-text').map((w) => w[1]); },
+    // link is an <a> with this href holding a span, as the bar links hold an
+    // icon; clickLink clicks the span through the document's capture listeners.
+    link(href) {
+      const a = el('link');
+      a.attrs.href = href;
+      const span = el('span');
+      span.parent = a;
+      a.span = span;
+      return a;
+    },
+    clickLink(a) {
+      listeners.filter((l) => l.type === 'click').forEach((l) => l.fn({ type: 'click', target: a.span }));
+      return a.getAttribute('href');
+    },
+    pressHide() { m0.hide.click(); }
+  };
+  return m0;
+}
+
+// ---- The step order ---------------------------------------------------------
+
+test('steps: a fresh visit keeps Step 1 and writes nothing', () => {
+  const m = load();
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[0]);
+  assert.deepEqual(m.stepWrites(), []);
+  assert.equal(m.subscribers.length, 1, 'the line follows the feed state');
+});
+
+test('steps: the post event gives Step 2', () => {
+  const m = load();
+  m.post(own(7));
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+  assert.deepEqual(m.stepWrites(), [LINES[1]]);
+});
+
+test('steps: the own report reading confirmed_by_people gives Step 3', () => {
+  const m = load();
+  m.post(own(7));
+  m.flush();
+  m.state.reports = [own(7, { confirmed: true }), other(1)];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+});
+
+test('steps: a confirm on another report then gives "That\'s it."', () => {
+  const m = load();
+  m.post(own(7));
+  m.state.reports = [own(7, { confirmed: true })];
+  m.notify();
+  m.flush();
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.stepWrites(), [LINES[2], LINES[3]]);
+});
+
+test('steps: a dispute counts the same as a confirm', () => {
+  const m = load();
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'dispute' })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+});
+
+test('steps: out of order, a vote first keeps Step 1, the post gives Step 2, Confirmed gives "That\'s it." directly', () => {
+  const m = load();
+  m.state.reports = [other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[0]);
+  assert.deepEqual(m.stepWrites(), []);
+
+  m.post(own(7));
+  m.state.reports = [other(1, { vote: 'confirm' }), own(7)];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+
+  m.state.reports = [other(1, { vote: 'confirm' }), own(7, { confirmed: true })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.stepWrites(), [LINES[1], LINES[3]], 'Step 3 is never shown when the vote was already cast');
+});
+
+test('steps: an own report\'s vote, a resolution with no vote and a refused vote do not count', () => {
+  const m = load();
+  m.state.reports = [
+    own(7, { confirmed: true, vote: 'confirm' }),
+    other(1, { resolution: 'resolved' }),
+    other(2, { vote: null }),
+    other(3, { vote: 'something else' })
+  ];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+});
+
+test('steps: a done step stays done when a later state drops the report', () => {
+  const m = load();
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  m.state.reports = [];
+  m.notify();
+  m.state.reports = null;
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.stepWrites(), [LINES[3]]);
+});
+
+test('steps: back on Nearby within the visit, a first state with a confirmed own report shows Step 3', () => {
+  const m = load({ reports: [own(7, { confirmed: true }), other(1)] });
+  assert.equal(m.text.textContent, LINES[0], 'nothing is written before the next tick');
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+});
+
+// ---- How it is written --------------------------------------------------------
+
+test('steps: the text is written through setText, only when the step changes, on the next tick', () => {
+  const m = load();
+  m.post(own(7));
+  assert.deepEqual(m.stepWrites(), [], 'nothing is written in the same tick');
+  m.state.reports = [own(7)];
+  m.notify();
+  m.notify();
+  m.flush();
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), [LINES[1]]);
+  // An unchanged state asks for no write at all.
+  const before = m.log.timeouts;
+  m.notify();
+  assert.equal(m.log.timeouts, before);
+});
+
+test('steps: on the confirmed notify the practice announcement comes before the step text', () => {
+  const m = load();
+  m.post(own(7));
+  m.flush();
+  // The step line subscribed at start, the practice watch after the post, so
+  // the step subscriber is called first; its write still lands second.
+  assert.equal(m.subscribers.length, 2);
+  m.state.reports = [own(7, { confirmed: true })];
+  m.notify();
+  m.flush();
+  const order = m.log.writes.map((w) => w[0]);
+  const announced = order.indexOf('feed-status');
+  const stepped = order.lastIndexOf('demo-steps-text');
+  assert.ok(announced !== -1 && stepped > announced, `writes in order ${order}`);
+  assert.equal(m.status.textContent, 'Practice report confirmed. ' + SERVER_CONFIRMED);
+  assert.equal(m.text.textContent, LINES[2]);
+});
+
+test('steps: no step change moves focus', () => {
+  const m = load();
+  m.post(own(7));
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'dispute' })];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.log.focus, []);
+  assert.equal(m.doc.activeElement, m.body);
+});
+
+// ---- The token and the pages that take no part -----------------------------
+
+test('steps: the token is the strip plus the line', () => {
+  const m = load({ stripHeight: 52, lineHeight: 44 });
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  m.box.height = 64;
+  m.win.PinalertDemoStrip.measureStrip();
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '116px');
+});
+
+test('steps: a page without the line (Demo My activity) subscribes to nothing and writes nothing', () => {
+  const m = load({ withSteps: false });
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px', 'the strip alone');
+  assert.equal(m.subscribers.length, 0);
+  m.post(own(7));
+  assert.equal(m.subscribers.length, 1, 'only the practice watch of the post');
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+});
+
+test('steps: a page that is not the Demo does nothing, even with a stray line', () => {
+  const m = load({ demoPage: false });
+  assert.equal(m.subscribers.length, 0);
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.log.writes, []);
+  assert.equal(m.text.textContent, LINES[0]);
+});
+
+test('steps: the four lines are word for word', () => {
+  const m = load();
+  assert.deepEqual(Array.from(m.win.PinalertDemoSteps.STEP_LINES), LINES);
+});
+
+// ---- Hide steps --------------------------------------------------------------
+
+test('hide: the X hides the line and the token goes back to the strip alone', () => {
+  const m = load();
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  m.pressHide();
+  assert.equal(m.box.hidden, true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px');
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+});
+
+test('hide: a later step change writes nothing while the line is hidden', () => {
+  const m = load();
+  m.pressHide();
+  m.post(own(7));
+  m.state.reports = [own(7, { confirmed: true }), other(1, { vote: 'confirm' })];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+});
+
+test('hide: focus moves to All when the X had focus, and stays put when it did not', () => {
+  const m = load();
+  m.doc.activeElement = m.hide;
+  m.pressHide();
+  assert.equal(m.doc.activeElement, m.chipAll);
+  assert.deepEqual(m.log.focus, ['chip-all']);
+
+  const n = load();
+  const elsewhere = n.exit;
+  n.doc.activeElement = elsewhere;
+  n.pressHide();
+  assert.equal(n.doc.activeElement, elsewhere);
+  assert.deepEqual(n.log.focus, []);
+});
+
+test('hide: with a report open and All not shown, focus goes to the report\'s close, else to Exit demo', () => {
+  const m = load({ chipShown: false, popupOpen: true });
+  m.doc.activeElement = m.hide;
+  m.pressHide();
+  assert.equal(m.doc.activeElement, m.popupClose);
+  assert.notEqual(m.doc.activeElement, m.body);
+
+  const n = load({ chipShown: false, popupOpen: false });
+  n.doc.activeElement = n.hide;
+  n.pressHide();
+  assert.equal(n.doc.activeElement, n.exit);
+  assert.notEqual(n.doc.activeElement, n.body);
+});
+
+// ---- Carrying the choice on the visit's links -------------------------------
+
+test('carry: after the X, the Demo links that carry the visit get steps=off before any #', () => {
+  const m = load();
+  m.pressHide();
+  assert.equal(m.clickLink(m.link('/demo?v=' + VISIT)), '/demo?v=' + VISIT + '&steps=off');
+  assert.equal(m.clickLink(m.link('/demo/activity?v=' + VISIT + '&from=welcome')),
+    '/demo/activity?v=' + VISIT + '&from=welcome&steps=off');
+  assert.equal(m.clickLink(m.link('/demo?post=1&v=' + VISIT)), '/demo?post=1&v=' + VISIT + '&steps=off');
+  assert.equal(m.clickLink(m.link('/demo/alerts?v=' + VISIT + '#official-list')),
+    '/demo/alerts?v=' + VISIT + '&steps=off#official-list');
+});
+
+test('carry: links that already say steps, carry no visit, or leave the Demo are left alone', () => {
+  const m = load();
+  m.pressHide();
+  for (const href of ['/demo?v=' + VISIT + '&steps=off', '/demo?v=' + VISIT + '&steps=on', '/demo', '/demo?from=welcome',
+    '/login', '/welcome', 'https://example.com/demo?v=' + VISIT, '/demonstration?v=' + VISIT]) {
+    assert.equal(m.clickLink(m.link(href)), href);
+  }
+});
+
+test('carry: before the X no link changes', () => {
+  const m = load();
+  const href = '/demo/activity?v=' + VISIT;
+  assert.equal(m.clickLink(m.link(href)), href);
+});
+
+test('carry: a Nearby page whose line arrived hidden carries on clicks at once', () => {
+  const m = load({ stepsHidden: true, search: '?v=' + VISIT + '&steps=off' });
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px', 'a hidden line is not counted');
+  assert.equal(m.clickLink(m.link('/demo/activity?v=' + VISIT)), '/demo/activity?v=' + VISIT + '&steps=off');
+  m.state.reports = [own(7)];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+});
+
+test('carry: My activity arriving with steps=off for its own visit carries, read before dropVisit', () => {
+  const m = load({ withSteps: false, search: '?v=' + VISIT + '&steps=off' });
+  // dropVisit already took both off the address, so the choice was read first.
+  assert.deepEqual(m.log.history, ['/demo']);
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+  assert.equal(m.clickLink(m.link('/demo?v=' + VISIT)), '/demo?v=' + VISIT + '&steps=off');
+});
+
+test('carry: a different visit, or a steps value other than exactly off, does not carry', () => {
+  const searches = [
+    '?v=' + 'zzzDEF123_-xyzABCDEF12' + '&steps=off',
+    '?v=' + VISIT + '&steps=on',
+    '?v=' + VISIT + '&steps=OFF',
+    '?v=' + VISIT + '&steps=off2',
+    '?steps=off'
+  ];
+  for (const search of searches) {
+    const m = load({ withSteps: false, search });
+    assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false, search);
+    const href = '/demo?v=' + VISIT;
+    assert.equal(m.clickLink(m.link(href)), href, search);
+  }
+});
+
+// ---- A reload starts fresh ---------------------------------------------------
+
+test('reload: dropVisit takes steps and v off and keeps from and post', () => {
+  const m = load({ search: '?from=welcome&v=' + VISIT + '&steps=off&post=1' });
+  assert.deepEqual(m.log.history, ['/demo?from=welcome&post=1']);
+});
+
+test('reload: a fresh load with no steps and an empty state shows Step 1', () => {
+  const m = load({ search: '?from=welcome' });
+  m.notify();
+  m.flush();
+  assert.equal(m.box.hidden, false);
+  assert.equal(m.text.textContent, LINES[0]);
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  assert.deepEqual(m.log.history, [], 'an address without v or steps is left as it is');
+});
+
+// ---- The visit's own progress (quick 261126-x3r review) -----------------------
+
+test('visit: the page\'s marks start the flags, so a return to Nearby keeps done steps done', () => {
+  // Posted, Mark resolved before Confirmed, the neighbours voted, My activity,
+  // then back: the own report is not in the list at all.
+  const m = load({ marks: { 'data-posted': '1', 'data-confirmed': '1' } });
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+  assert.deepEqual(m.stepWrites(), [LINES[2]]);
+
+  const all = load({ marks: { 'data-posted': '1', 'data-confirmed': '1', 'data-voted': '1' } });
+  all.flush();
+  assert.equal(all.text.textContent, LINES[3]);
+
+  const voted = load({ marks: { 'data-voted': '1' } });
+  voted.flush();
+  assert.equal(voted.text.textContent, LINES[0], 'a vote alone still asks for the post first');
+
+  const odd = load({ marks: { 'data-posted': 'yes', 'data-confirmed': '' } });
+  odd.flush();
+  assert.equal(odd.text.textContent, LINES[0], 'only exactly 1 counts');
+});
+
+test('visit: the Demo-Steps answer moves Step 2 on when the own report is no longer listed', () => {
+  const m = load();
+  m.post(own(7));
+  m.state.reports = [own(7)];
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+
+  // Mark resolved: the report leaves the list, the answer still says posted.
+  m.state.reports = [other(1)];
+  m.state.demoSteps = 'posted';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[1]);
+
+  // The neighbours confirm it while it is resolved.
+  m.state.demoSteps = 'posted,confirmed';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+
+  // An answer that says less never takes a step back; unknown words count for nothing.
+  m.state.demoSteps = '';
+  m.notify();
+  m.state.demoSteps = undefined;
+  m.notify();
+  m.state.demoSteps = 'voted-ish, resolved';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[2]);
+
+  m.state.demoSteps = 'posted, confirmed, voted';
+  m.notify();
+  m.flush();
+  assert.equal(m.text.textContent, LINES[3]);
+  assert.deepEqual(m.stepWrites(), [LINES[1], LINES[2], LINES[3]]);
+});
+
+test('visit: a Demo-Steps answer on a page without the line writes nothing', () => {
+  const m = load({ withSteps: false });
+  m.state.demoSteps = 'posted,confirmed,voted';
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), []);
+  assert.equal(m.subscribers.length, 0);
+});
+
+test('steps: at the post moment the step line is written just before the practice toast', () => {
+  const m = load();
+  // app.js: the after write refetch is applied and notified, then the post
+  // event is sent; demo.js waits a tick before the toast.
+  m.state.reports = [own(7)];
+  m.notify();
+  m.post(own(7));
+  m.flush();
+  const order = m.log.writes.map((w) => w[0]);
+  assert.deepEqual(order, ['demo-steps-text', 'toast'], `writes in order ${order}`);
+  assert.equal(m.text.textContent, LINES[1]);
+});

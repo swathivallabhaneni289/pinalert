@@ -726,6 +726,11 @@ window.Pinalert = (function () {
     var limit = requestTimeout(LIST_TIMEOUT_MS, 'fetchReports');
     url = new Request(url, { signal: limit.signal });
 
+    // demoSteps is the Demo feed's Demo-Steps header of this answer, kept
+    // only on a Demo page (quick 261126-x3r review): the steps the visit has
+    // done, which demo.js reads from state.demoSteps. A real page never sets
+    // it, and the real feed never sends the header.
+    var demoSteps = null;
     var answered = fetch(url)
       .then(function (res) {
         if (!res.ok) {
@@ -741,6 +746,9 @@ window.Pinalert = (function () {
           throw new Error('fetchReports: HTTP ' + res.status);
         }
         noteServerClock(res.headers && res.headers.get('Date'));
+        if (window.PinalertDemoPage === true && res.headers && typeof res.headers.get === 'function') {
+          demoSteps = res.headers.get('Demo-Steps') || '';
+        }
         return res.json();
       });
     // Whichever comes first wins: the answer, or the timer. A late end of the
@@ -752,6 +760,9 @@ window.Pinalert = (function () {
           return whenFresh();
         }
         state.reports = (body && body.reports) || [];
+        if (demoSteps !== null) {
+          state.demoSteps = demoSteps;
+        }
         // The three optional objects are kept as the server sent them. This
         // file renders none of them. Every answer replaces the focus object,
         // so the linked report is never drawn from an older answer than the

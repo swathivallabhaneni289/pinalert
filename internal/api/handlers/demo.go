@@ -35,6 +35,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -168,7 +169,10 @@ func demoVisitor(*http.Request) (int64, bool) { return demo.VisitorAccountID, tr
 
 // demoNearby answers GET /demo/api/v/{visit}/reports exactly as GET /api/reports
 // does, from the world. The neighbour votes that have fallen due are cast first,
-// so the answer shows the world as of now.
+// so the answer shows the world as of now. The one addition is the Demo-Steps
+// header (quick 261126-x3r review): the steps this visit has done, so the step
+// line moves on even when the practice report is no longer in the list (Mark
+// resolved, a chip, Show: Disputed). The real feed never sends it.
 func demoNearby(store *demo.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		world, ok := demoWorld(store, w, r)
@@ -180,8 +184,31 @@ func demoNearby(store *demo.Store) http.HandlerFunc {
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
+		if done := demoStepsHeader(world.Steps()); done != "" {
+			w.Header().Set(demoStepsHeaderName, done)
+		}
 		nearbyHandler(world.Reports, demoVisitor, world.Nearby).ServeHTTP(w, r)
 	}
+}
+
+// demoStepsHeaderName is the Demo feed's step progress header. demo.js reads
+// it through app.js, only on a Demo page.
+const demoStepsHeaderName = "Demo-Steps"
+
+// demoStepsHeader lists the done steps as posted, confirmed and voted, comma
+// separated, in that order; none done is the empty string and sends nothing.
+func demoStepsHeader(p demo.StepProgress) string {
+	var done []string
+	if p.Posted {
+		done = append(done, "posted")
+	}
+	if p.Confirmed {
+		done = append(done, "confirmed")
+	}
+	if p.Voted {
+		done = append(done, "voted")
+	}
+	return strings.Join(done, ",")
 }
 
 // demoSubmit answers POST /demo/api/v/{visit}/reports like POST /api/reports:

@@ -63,7 +63,12 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 		// page opens with its own strip, the Demo strip, then the top bar. It is
 		// the only strip there, so the notice strip is not drawn (the check
 		// below that keeps the notice strip to the Nearby page still holds).
-		"templates/demo.html.tmpl": "demo+top",
+		// Amended 2026-11-26 (owner, quick 261126-x3r): the Demo's Nearby page draws
+		// its step line right after the Demo strip and before the top bar, so it
+		// opens with the Demo strip, the step line, then the top bar. The Demo's
+		// Official alerts and My activity keep "demo+top", which also pins that
+		// they draw no step line.
+		"templates/demo.html.tmpl": "demo+steps+top",
 		// Amended 2026-10-29 by plan 05-19 (D-05, UI-SPEC 4a): the Demo's Official
 		// alerts and My activity pages open the same way as the Demo's Nearby
 		// page: the Demo strip, then the top bar. The notice strip is still not
@@ -103,6 +108,14 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 				demoFirst := regexp.MustCompile(`(?s)<body[^>]*>\s*` + regexp.QuoteMeta(`{{template "demo_strip" .}}`) + `\s*<div class="top-chrome">\s*` + regexp.QuoteMeta(chromeTopbarCall))
 				if !demoFirst.MatchString(text) {
 					t.Errorf("%s: <body> must open with the Demo strip, then <div class=\"top-chrome\"> and the top bar call", path)
+				}
+			case "demo+steps+top":
+				// Amended 2026-11-26 (owner, quick 261126-x3r): the Demo strip, the
+				// step line, then the top bar, with only whitespace between them.
+				demoSteps := regexp.MustCompile(`(?s)<body[^>]*>\s*` + regexp.QuoteMeta(`{{template "demo_strip" .}}`) +
+					`\s*<div class="demo-steps" id="demo-steps"[^>]*>.*?</div>\s*<div class="top-chrome">\s*` + regexp.QuoteMeta(chromeTopbarCall))
+				if !demoSteps.MatchString(text) {
+					t.Errorf("%s: <body> must open with the Demo strip, then the step line, then <div class=\"top-chrome\"> and the top bar call", path)
 				}
 			case "top":
 				if !wrapped(chromeTopbarCall).MatchString(text) {

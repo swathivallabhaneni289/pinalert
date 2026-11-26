@@ -123,8 +123,10 @@ func dm13UnderDemoGuard(t *testing.T, text, needle string) bool {
 func TestDemoPageMarkup(t *testing.T) {
 	page := p13ReadTemplate(t, "demo.html.tmpl")
 
+	// Amended 2026-11-26 (owner, quick 261126-x3r): the step line sits between the
+	// Demo strip and the top bar.
 	p13Ordered(t, page, "demo page",
-		`<body`, `{{template "demo_strip" .}}`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
+		`<body`, `{{template "demo_strip" .}}`, `id="demo-steps"`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
 		`id="app-shell"`, `class="pane pane--map"`, `id="map"`, `class="pane pane--list"`,
 		`id="report-list"`, `id="report-modal"`, `{{template "app_bottombar" .}}`)
 
