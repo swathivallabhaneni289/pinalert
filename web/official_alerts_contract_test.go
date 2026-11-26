@@ -25,7 +25,11 @@ const (
 	// Issued by, Issued, Until and a 20px chevron column.
 	officialLaptopColumns = "112px minmax(0, 2.6fr) minmax(0, 1.2fr) 112px 150px 20px"
 
-	officialAttribution = "Alerts are copied from NDMA SACHET. Pinalert is not an official channel. Hazard events come from the Global Disaster Alert and Coordination System, GDACS."
+	// Amended 2026-11-26 (owner, quick 261126-wsp): one short credit, the same
+	// sources as the Policy line in legal_body.html.tmpl ("Official alerts are
+	// copied from NDMA SACHET and hazard events from GDACS."). The full GDACS
+	// name is drawn by the script under any GDACS rows.
+	officialAttribution = "Alerts are copied from NDMA SACHET and hazard events from GDACS. Pinalert is not an official channel."
 	officialNoscript    = "Turn on JavaScript to see official alerts, or check your state disaster management authority."
 )
 
@@ -71,6 +75,33 @@ func TestOfficialAlertsShell(t *testing.T) {
 	demoPage := p421ReadTemplate(t, "demo_alerts.html.tmpl")
 	if tag := bellTagWith(t, demoPage, `id="official-notice"`); strings.Contains(tag, "role=") || strings.Contains(tag, "aria-live") {
 		t.Errorf("the Demo stale notice is a live region: %s", tag)
+	}
+	// Amended 2026-11-26 (owner, quick 261126-wsp): one reading order in both
+	// templates, the status lines, then the amber boxes (the stale notice and
+	// the unavailable box), then the skeleton, the section, the neutral state
+	// boxes and the credit. The unavailable box is the amber notice look: the
+	// notice class and icon, not the centred empty state, and no live region.
+	for name, tmpl := range map[string]string{"alerts.html.tmpl": page, "demo_alerts.html.tmpl": demoPage} {
+		order := []string{`id="official-status"`}
+		if name == "alerts.html.tmpl" {
+			order = append(order, `id="official-hazard-status"`)
+		}
+		order = append(order, `id="official-notice"`, `id="official-unavailable"`, `id="official-skeleton"`,
+			`id="official-section"`, `id="official-empty"`, `id="official-noarea"`, `id="official-error"`,
+			`id="official-attribution"`)
+		p421InOrder(t, name+" block order", tmpl, order...)
+		tag := bellTagWith(t, tmpl, `id="official-unavailable"`)
+		if !strings.Contains(tag, "official-notice") || strings.Contains(tag, "empty-state") {
+			t.Errorf("%s: #official-unavailable is not the amber notice box: %s", name, tag)
+		}
+		if strings.Contains(tag, "role=") || strings.Contains(tag, "aria-live") {
+			t.Errorf("%s: #official-unavailable is a live region: %s", name, tag)
+		}
+		at := strings.Index(tmpl, `id="official-unavailable"`)
+		end := strings.Index(tmpl[at:], `id="official-unavailable-title"`)
+		if end < 0 || !strings.Contains(tmpl[at:at+end], "official-notice__icon") {
+			t.Errorf("%s: #official-unavailable does not hold the notice icon before its title", name)
+		}
 	}
 	// The status line is plain text, not a live region (UI-SPEC 1a: no chatter).
 	if tag := bellTagWith(t, page, `id="official-status"`); strings.Contains(tag, "aria-live") || strings.Contains(tag, "role=") {
@@ -369,24 +400,37 @@ func TestOfficialAlertsLaptopGridAndPhoneCard(t *testing.T) {
 func TestOfficialAlertsCopy(t *testing.T) {
 	script := p421ReadStatic(t, officialScript)
 	code := stripJSComments(script)
+	// Amended 2026-11-26 (owner, quick 261126-wsp): the shorter words. The age
+	// of the last good check is said once, in the status line, so the stale
+	// notice and the unavailable line are fixed sentences; the empty claim is
+	// unchanged, word for word.
 	p13MustContain(t, "official-alerts.js copy", code,
-		"Last checked ", "Not checked yet", "Checking for official alerts", "Not checked",
+		"Last checked ", "Not checked yet", "Checking…", "Not checked",
 		"No official alerts in force for your area",
-		"Nothing is in force for where you are or for your home area. ",
 		"Check your state disaster management authority for anything else.",
-		"We could not check for alerts since ", "Last known alerts", "As of ", "In force now",
+		"Could not check for new alerts.", "Last known alerts", "As of ", "In force now",
 		"Official alerts could not be checked",
-		"Pinalert could not reach the official feed since ",
 		"Check your state disaster management authority for warnings.",
-		"Pinalert has not been able to check the official feed yet.",
 		"Official alerts need your area",
-		"Open Nearby and allow location, or add a home area in Settings, then come back.",
+		"Allow location in Nearby, or add a home area on your profile.",
 		"Couldn't load official alerts", "Check your connection and try again.",
 		"Issued by", "Issued ", "Until ", "about ", "Just now", " min ago", "1 hour ago", " hours ago",
-		" alerts like this", " alerts like this are in force. This shows the newest.",
-		"What it says", "What to do", "Original text", "Areas", "Source", "No end time was given.",
+		" alerts like this", "Showing the newest of ",
+		"What it says", "What to do", "Original text", "Areas", "Source", "No end time given.",
 		"Original language", "Demo", "Level", "Alert", "Issued", "Until",
+		"Global Disaster Alert and Coordination System, GDACS",
+		"Hazard events checked ", "Hazard events not checked since ", "Hazard events not checked yet",
 	)
+	for _, gone := range []string{
+		"Checking for official alerts", "Nothing is in force for where you are", "We could not check for alerts",
+		"Pinalert could not reach the official feed", "Pinalert has not been able to check the official feed",
+		"add a home area in Settings", "No end time was given.", "alerts like this are in force",
+		"Hazard events from GDACS:", "Hazard events from GDACS could not", "Hazard events from GDACS have not",
+	} {
+		if strings.Contains(code, gone) {
+			t.Errorf("official-alerts.js still holds the old words %q", gone)
+		}
+	}
 
 	files := map[string]string{
 		"alerts.html.tmpl":   p421ReadTemplate(t, officialTemplate),
@@ -461,9 +505,81 @@ func TestOfficialRowHoverKeepsMutedTextReadable(t *testing.T) {
 func TestOfficialHazardLineSitsCloseOnBothSizes(t *testing.T) {
 	p16MustDecl(t, "hazard line", officialRule(t, "", ".official-status.official-status--hazards:not([hidden])"),
 		map[string]string{"padding-top": "var(--space-xs)"})
+	// Amended 2026-11-26 (owner, quick 261126-wsp): every block starts 16px
+	// under the one above, so the phone status line's top padding is 16px.
 	p16MustDecl(t, "phone first status line", officialRule(t, "", ".official-status"),
-		map[string]string{"padding": "var(--space-12) var(--space-md) 0"})
+		map[string]string{"padding": "var(--space-md) var(--space-md) 0"})
 	p16MustDecl(t, "laptop first status line before the hazard line",
 		officialRule(t, "@media (min-width: 900px)", ".official-status:has(+ .official-status--hazards:not([hidden]))"),
 		map[string]string{"padding-bottom": "0"})
+}
+
+// TestOfficialStateBoxesAreCalm pins quick 261126-wsp (owner, 2026-11-26:
+// "this page looks all over the place with too much text stacked"): one left
+// edge and even spacing. Empty, no area and error are the profile box of quick
+// 261113-k9t, left aligned with a regular body size title; the stale notice
+// and the unavailable box are the amber notice 16px under the status lines on
+// both sizes; the phone section ends at its last card so the credit sits 16px
+// under it; the GDACS line is the box's last line; and forced colours draw the
+// state box edge.
+func TestOfficialStateBoxesAreCalm(t *testing.T) {
+	const phone = "@media (max-width: 899.98px)"
+	const laptop = "@media (min-width: 900px)"
+	state := officialRule(t, "", ".official-state")
+	p16MustDecl(t, ".official-state", state, map[string]string{
+		"align-items": "flex-start", "justify-content": "flex-start", "gap": "0", "box-sizing": "border-box",
+		"margin": "var(--space-md) var(--space-md) 0", "padding": "var(--space-lg) var(--space-md)",
+		"border": "1px solid var(--color-border)", "border-radius": "12px", "background": "var(--color-bg)",
+		"text-align": "left",
+	})
+	if _, has := state.Decls["display"]; has {
+		t.Errorf(".official-state sets display; main.css gives the box its flex and the id rules keep it hidden")
+	}
+	p16MustDecl(t, ".official-state h2", officialRule(t, "", ".official-state h2"), map[string]string{
+		"margin": "0", "color": "var(--color-text)", "font-size": "var(--font-size-body)",
+		"line-height": "var(--line-height-body)", "font-weight": "var(--font-weight-regular)",
+	})
+	p16MustDecl(t, ".official-state p", officialRule(t, "", ".official-state p"), map[string]string{
+		"margin": "var(--space-xs) 0 0", "color": "var(--color-text-muted)", "font-size": "var(--font-size-label)",
+	})
+	p16MustDecl(t, ".official-state .btn", officialRule(t, "", ".official-state .btn"), map[string]string{
+		"margin-top": "var(--space-sm)",
+	})
+	p16MustDecl(t, "laptop .official-state", officialRule(t, laptop, ".official-state"), map[string]string{
+		"margin": "var(--space-md) var(--space-lg) 0",
+	})
+
+	p16MustDecl(t, "phone notice", officialRule(t, "", ".official-notice:not([hidden])"), map[string]string{
+		"margin": "var(--space-md) var(--space-md) 0", "border": "1px solid var(--color-severity-medium)",
+		"border-radius": "8px", "background": "var(--color-severity-medium-bg)", "color": "var(--color-text)",
+	})
+	p16MustDecl(t, "laptop notice", officialRule(t, laptop, ".official-notice:not([hidden])"), map[string]string{
+		"margin": "var(--space-md) var(--space-lg) 0",
+	})
+	for _, head := range []string{".official-notice__title", ".official-notice__line"} {
+		p16MustDecl(t, head, officialRule(t, "", head), map[string]string{
+			"color": "var(--color-text)", "font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-regular)",
+		})
+	}
+	p16MustDecl(t, ".official-notice__line", officialRule(t, "", ".official-notice__line"), map[string]string{
+		"margin-top": "var(--space-xs)",
+	})
+
+	p16MustDecl(t, "phone section", officialRule(t, phone, ".official-section"), map[string]string{"padding-bottom": "0"})
+	p16MustDecl(t, ".official-gdacs", officialRule(t, "", ".official-gdacs"), map[string]string{
+		"margin": "0", "padding": "var(--space-sm) var(--space-lg)", "color": "var(--color-text-muted)",
+		"font-size": "var(--font-size-label)", "line-height": "var(--line-height-label)",
+	})
+	p16MustDecl(t, "phone .official-gdacs", officialRule(t, phone, ".official-gdacs"), map[string]string{
+		"margin": "var(--space-12) 0 0", "padding": "0",
+	})
+	p16MustDecl(t, "forced state box", officialRule(t, "@media (forced-colors: active)", ".official-state"), map[string]string{
+		"border-color": "CanvasText",
+	})
+
+	// Nothing on the page is centred: no rule in official.css centres text.
+	css := stripCSSComments(p421ReadStatic(t, "css/official.css"))
+	if strings.Contains(css, "text-align: center") {
+		t.Errorf("official.css centres text; the page has one left edge")
+	}
 }

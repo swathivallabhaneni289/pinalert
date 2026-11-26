@@ -15,6 +15,14 @@
  * that would beat the hidden attribute (.empty-state flex, .place-section grid)
  * are answered by an id scoped display none. Loads after places.css and before
  * phone.css.
+ *
+ * Quick 261126-wsp (owner, 2026-11-26: "this page looks all over the place
+ * with too much text stacked"): one left edge and even spacing. Every block
+ * starts 16px under the one above, except the hazard line, 4px under the
+ * status line. The stale notice and the unavailable box share the amber
+ * notice look; empty, no area and error share the profile box
+ * (.person-reports__state, copied here as .official-state because person.css
+ * is not loaded on this page). Nothing on the page is centred.
  */
 
 /* ---- Hidden answers to the shared display rules --------------------------- */
@@ -31,7 +39,7 @@
 
 .official-status {
   margin: 0;
-  padding: var(--space-12) var(--space-md) 0;
+  padding: var(--space-md) var(--space-md) 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
@@ -48,7 +56,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
-  margin: var(--space-12) var(--space-md) 0;
+  margin: var(--space-md) var(--space-md) 0;
   padding: var(--space-sm) var(--space-12);
   border: 1px solid var(--color-severity-medium);
   border-radius: 8px;
@@ -75,6 +83,59 @@
 
 .official-notice__text {
   min-width: 0;
+}
+
+/* The unavailable box (quick 261126-wsp): the amber notice with a title and a
+   line, both the notice's own type in the text colour, never muted. */
+.official-notice__title,
+.official-notice__line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+}
+
+.official-notice__line {
+  margin-top: var(--space-xs);
+}
+
+/* ---- State boxes: empty, no area, error ----------------------------------- */
+
+/* The profile box (quick 261113-k9t), left aligned, over the centred look
+   main.css gives .empty-state. main.css sets the display, so none is set here
+   (the id rules above keep a hidden box hidden). The title is the Settings
+   row label type and the line the Settings row sub line type. */
+.official-state {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0;
+  box-sizing: border-box;
+  margin: var(--space-md) var(--space-md) 0;
+  padding: var(--space-lg) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  text-align: left;
+}
+
+.official-state h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+}
+
+.official-state p {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.official-state .btn {
+  margin-top: var(--space-sm);
 }
 
 .official-skeleton:not([hidden]) {
@@ -377,6 +438,17 @@
   line-height: var(--line-height-label);
 }
 
+/* The acknowledgement GDACS asks for wherever its events are shown, the last
+   line of the list when a drawn row is from GDACS (quick 261126-wsp). On the
+   laptop it is the box's last line, under the box's own hairline. */
+.official-gdacs {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
 /* ---- Attribution -------------------------------------------------------------- */
 
 .official-attribution {
@@ -390,6 +462,18 @@
 /* ---- Phone: the card --------------------------------------------------------- */
 
 @media (max-width: 899.98px) {
+  /* The section ends at its last card, so the credit sits 16px under it, the
+     same as every other block (quick 261126-wsp). */
+  .official-section {
+    padding-bottom: 0;
+  }
+
+  /* Under the last card, 12px, as the cards sit apart from each other. */
+  .official-gdacs {
+    margin: var(--space-12) 0 0;
+    padding: 0;
+  }
+
   /* The cards stand alone on the page: the box around the list is dropped. */
   .official-list {
     border: 0;
@@ -509,7 +593,11 @@
   }
 
   .official-notice:not([hidden]) {
-    margin: var(--space-12) var(--space-lg) 0;
+    margin: var(--space-md) var(--space-lg) 0;
+  }
+
+  .official-state {
+    margin: var(--space-md) var(--space-lg) 0;
   }
 
   .official-skeleton:not([hidden]) {
@@ -561,7 +649,8 @@
   .official-badge,
   .official-tag,
   .official-notice,
-  .official-item {
+  .official-item,
+  .official-state {
     border-color: CanvasText;
   }
 
