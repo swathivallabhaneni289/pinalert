@@ -7,8 +7,12 @@
 //     confirmed_by_people, your_vote);
 //   - a step done out of order counts, a done step stays done, and the fields
 //     that are not a vote (a Too far refusal, Mark resolved) do not count;
+//   - the visit's own progress (the page's data-posted, data-confirmed and
+//     data-voted, and the feed answer's Demo-Steps header) keeps a done step
+//     done after a resolve, a filter or a return to Nearby;
 //   - the text is written only through setText, only when the step changes, on
-//     the next tick (after the practice announcement), and never moves focus;
+//     the next tick, and never moves focus: at the confirmed moment after the
+//     practice announcement, at the post moment just before the practice toast;
 //   - the strip token counts the line;
 //   - a page without the line, and a page that is not the Demo, do nothing;
 //   - Hide steps hides the line for the rest of the visit: the token shrinks,
