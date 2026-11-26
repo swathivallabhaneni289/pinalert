@@ -734,3 +734,45 @@ test('a list whose count disagrees with what it sends reads again once, then say
   assert.equal(cap.length, 1);
   assert.equal(cap[0].textContent, '4 more. Refresh lists to see them.');
 });
+
+// Quick 261126-vx7 (owner 2026-11-26, "i think we should have like have an
+// option get me back to the list"): View on the main page carries the list it
+// was opened from, so the page it opens can draw Back to list.
+const mainLink = (row) => row.querySelector('a.mod-row__link');
+
+test('View on the main page carries the open list, check for the check list', async () => {
+  const queue = {
+    ...QUEUE,
+    asks: [report(41, { ask_note: 'Please look again' })],
+    pending: [report(51)],
+    flagged: [...QUEUE.flagged, report(6, { view: 'resolved' })],
+    counts: { ...QUEUE.counts, asks: 1, pending: 1, flagged: 4 },
+  };
+  const cases = [['people', 3, '/?report=3&list=people'], ['check', 21, '/?report=21&list=check'],
+    ['asks', 41, '/?report=41&list=asks'], ['pending', 51, '/?report=51&list=pending'],
+    ['people', 6, '/profile?part=ended&report=6&list=people']];
+  for (const [part, id, want] of cases) {
+    const env = await load({ search: '?part=' + part + '&item=' + id, queue });
+    assert.equal(env.view(), 'item', part + ' ' + id);
+    const link = mainLink(env.item());
+    assert.ok(link, part + ' ' + id + ' has a main page link');
+    assert.equal(link.getAttribute('href'), want);
+    assert.equal(link.textContent, 'View on the main page');
+  }
+  // A report the public does not see still has no link.
+  const hidden = await load({ search: '?part=people&item=4', queue });
+  assert.equal(mainLink(hidden.item()), null, 'Hidden by flags draws no main page link');
+  const removed = await load({ search: '?part=removed&item=9', queue });
+  assert.equal(mainLink(removed.item()), null, 'Removed draws no main page link');
+});
+
+test('a found report links with list=find', async () => {
+  const env = await load();
+  env.rows.find.click();
+  env.doc.byId['mod-find'].value = '42';
+  env.doc.byId['mod-find-form'].fire('submit');
+  env.answer(2, 200, { report: report(42), lists: [] });
+  await flush();
+  assert.equal(env.view(), 'item');
+  assert.equal(mainLink(env.item()).getAttribute('href'), '/?report=42&list=find');
+});

@@ -15,6 +15,13 @@
   also takes it out of the tab order. Report and Post a report are links to
   /?post=1, so they work without script; modal.js opens the report window in
   place when it is on the page.
+
+  Amended 2026-11-26 (owner, quick 261126-vx7): a listed moderator who pressed
+  View on the main page gets one Back to list button just left of the bell, on
+  both sizes. The server fills .Chrome.BackToList only for a listed moderator,
+  on the map page and My activity, and its words and address are Go constants,
+  so no other page holds a trace of it. It is drawn hidden; mod-back.js shows
+  it only when the address names a list.
 */}}
 {{define "app_topbar"}}
 <header class="app-topbar">
@@ -36,6 +43,7 @@
   {{end}}
   {{end}}
   {{if not .Nav.Demo}}
+  {{with .Chrome.BackToList}}<a class="btn app-topbar__mod-back" id="mod-back" href="{{.Href}}" hidden>{{.Label}}</a>{{end}}
   <button type="button" id="bell-trigger" class="app-topbar__bell" aria-label="Updates" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-list" data-poll-interval-ms="30000"><span class="app-icon app-icon--bell" aria-hidden="true"></span><span class="app-topbar__count" id="bell-count" aria-hidden="true" hidden></span></button>
   <div id="bell-list" class="bell-list" role="dialog" aria-label="Updates" hidden>
     <div class="bell-list__head">

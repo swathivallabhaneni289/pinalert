@@ -171,6 +171,7 @@
   {{template "app_bottombar" .}}
 
   <script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>
+  {{if .Chrome.BackToList}}<script src="/static/js/mod-back.js?v={{.AssetVersion}}" defer></script>{{end}}
   <script src="/static/js/votes.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/stars.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/position.js?v={{.AssetVersion}}" defer></script>

@@ -169,6 +169,14 @@ type Chrome struct {
 	// person menu has no My profile. Set per request by withMenuFor or withMenuBackToMap from the
 	// gate's own lookup, never from config: withDefaults clears it.
 	ViewOnly bool
+	// BackToList is the one Back to list button of the top bar (quick
+	// 261126-vx7, owner 2026-11-26): a listed moderator who pressed View on the
+	// main page gets it on the map page and the ended view, and mod-back.js
+	// shows it only when the address names a list of the moderator screen.
+	// Nil, which every other account and every other page gets, draws nothing,
+	// so the page holds no trace of it. It is set per request by
+	// withBackToListFor, never from config: withDefaults clears it.
+	BackToList *NavItem
 }
 
 // withDefaults returns a copy whose Numbers is the default set when the
@@ -185,12 +193,31 @@ func (c Chrome) withDefaults() Chrome {
 	}
 	c.MenuExtra = nil
 	c.ViewOnly = false
+	c.BackToList = nil
 	return c
 }
 
 // moderatorMenuItem is the person menu's link to the moderator screen. Its
 // words and address are constants of this package, never request values.
 var moderatorMenuItem = NavItem{Key: "moderate", Label: "Moderator screen", Href: ModeratePath, Icon: "shield-check"}
+
+// moderatorBackToListItem is the top bar's Back to list button. Its words and
+// address are constants of this package, never request values; mod-back.js
+// adds only ?part= and one word of the moderator screen's closed list.
+var moderatorBackToListItem = NavItem{Key: "back-to-list", Label: "Back to list", Href: ModeratePath}
+
+// withBackToListFor returns a copy whose top bar draws the hidden Back to list
+// button when acc is a listed moderator, and nothing otherwise (quick
+// 261126-vx7). Only the two pages View on the main page opens call it: the
+// map page (Page) and My activity, which holds the ended view (Profile).
+func (c Chrome) withBackToListFor(acc account.Account) Chrome {
+	c.BackToList = nil
+	if acc.ListedModerator {
+		item := moderatorBackToListItem
+		c.BackToList = &item
+	}
+	return c
+}
 
 // withMenuFor returns a copy whose person menu draws Moderator screen when acc
 // is a listed moderator (account.Account.ListedModerator, which the gate set

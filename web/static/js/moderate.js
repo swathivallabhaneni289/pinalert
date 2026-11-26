@@ -545,15 +545,21 @@
 
   // mainPageHref is the only place a link is built: a closed set of view words
   // and a numeric id, and none at all for a report no view shows.
-  function mainPageHref(report) {
+  //
+  // Amended 2026-11-26 (owner, quick 261126-vx7): the link carries the list it
+  // was opened from as list=<part>, a word of the closed PARTS list, so the
+  // page it opens can draw Back to list for a moderator. Any other part gives
+  // the link as it was.
+  function mainPageHref(report, part) {
     if (!isReportId(report.id) || moderationWord(report) !== '') {
       return '';
     }
+    var list = PARTS.indexOf(part) !== -1 ? '&list=' + part : '';
     if (NEARBY_VIEWS.indexOf(report.view) !== -1) {
-      return '/?report=' + report.id;
+      return '/?report=' + report.id + list;
     }
     if (ENDED_VIEWS.indexOf(report.view) !== -1) {
-      return '/profile?part=ended&report=' + report.id;
+      return '/profile?part=ended&report=' + report.id + list;
     }
     return '';
   }
@@ -927,7 +933,9 @@
       row.appendChild(does);
     }
 
-    var href = mainPageHref(report);
+    // Quick 261126-vx7: the open part, so the check list sends check, not its
+    // slug auto, and a Find result sends find.
+    var href = mainPageHref(report, list ? list.part : 'find');
     if (href !== '') {
       var link = makeEl('a', 'mod-row__link');
       link.setAttribute('href', href);

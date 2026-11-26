@@ -278,6 +278,20 @@ html:has(.app-topbar) {
   cursor: pointer;
 }
 
+/* Back to list (quick 261126-vx7, owner 2026-11-26): the house .btn, the
+   bar's 44px height and the 8px corner of the bell and Post a report, just
+   left of the bell. It sets no display: .btn gives it one, and chrome.css's
+   .btn[hidden] keeps it hidden until mod-back.js shows it. The phone look is
+   in phone.css. */
+.app-topbar__mod-back {
+  flex: none;
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-md);
+  border-radius: 8px;
+  line-height: var(--line-height-body);
+  white-space: nowrap;
+}
+
 /* The light and dark button in the laptop bar (Phase 3.4, D-08, UI-SPEC 1c):
    a 44 by 44 bordered icon button with an 8px corner, between the bell and the
    person button. auth.css gives .theme-toggle its floating arrangement (fixed
@@ -420,6 +434,10 @@ html:has(.app-topbar) {
   }
 
   .app-topbar__post {
+    border: 1px solid CanvasText;
+  }
+
+  .app-topbar__mod-back {
     border: 1px solid CanvasText;
   }
 

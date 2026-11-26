@@ -140,7 +140,9 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 		t.Errorf("'href' occurs %d times, want exactly 2", n)
 	}
 	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
-	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report)")
+	// Amended 2026-11-26 (owner, quick 261126-vx7): buildRow passes the open
+	// part, so the main page link carries the list it was opened from.
+	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report, list ? list.part : 'find')")
 	// Amended 2026-11-25 (review of quick 261125-mds): buildCard takes the age on
 	// its own, so line 1 of a card never breaks inside it.
 	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, age, hidden, signal)"),
@@ -152,7 +154,9 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	if n := strings.Count(js, "var ITEM_PATTERN = /^[1-9][0-9]{0,14}$/;"); n != 1 {
 		t.Errorf("ITEM_PATTERN occurs %d times, want exactly 1", n)
 	}
-	href := jsFunctionBody(t, js, "mainPageHref(report)")
+	// Amended 2026-11-26 (owner, quick 261126-vx7): mainPageHref takes the
+	// open part and adds &list=<part> only for a word of the closed PARTS list.
+	href := jsFunctionBody(t, js, "mainPageHref(report, part)")
 	// Amended 2026-10-16 by Phase 3.4 (owner decision, 03.4-CONTEXT D-13, D-14,
 	// D-18): the Past tab left Nearby, so the link of a report that is active or
 	// disputed is /?report=ID (All shows a disputed report in its last group)
@@ -161,7 +165,8 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	// 3.1 and Phase 4 hands-on tests are walked on this layout after Phase 3.4
 	// is built.
 	p426WantAll(t, "mainPageHref", href, "NEARBY_VIEWS.indexOf(report.view)", "ENDED_VIEWS.indexOf(report.view)",
-		"'/?report='", "'/profile?part=ended&report='", "isReportId(report.id)", "moderationWord(report)")
+		"'/?report='", "'/profile?part=ended&report='", "isReportId(report.id)", "moderationWord(report)",
+		"'&list='", "PARTS.indexOf(part)")
 	p426WantNone(t, "mainPageHref", href, "'/?view='", "MAIN_PAGE_VIEWS")
 
 	flagGo, err := os.ReadFile("../internal/service/flag.go")
@@ -1138,6 +1143,14 @@ func TestModerateCommentsSection(t *testing.T) {
 // held to the menu template's rule: no moderator address or word outside its
 // comments, and .Chrome.MenuExtra drawn exactly once.
 //
+// Amended 2026-11-26 (owner, quick 261126-vx7): app_bar.html.tmpl draws one
+// Back to list button from .Chrome.BackToList, which only the server fills,
+// and only for a listed moderator on the map page and My activity. It is held
+// to the same rule: no moderator address or word outside its comments, and
+// .Chrome.BackToList drawn exactly once. mod-back.js, which shows it, reads
+// its address from the button and holds none of its own. Three templates are
+// checked now.
+//
 // Every other check is as it was.
 func TestModerateNotLinkedAnywhere(t *testing.T) {
 	templates, scripts, extraHolders := 0, 0, 0
@@ -1183,14 +1196,19 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 				t.Errorf("%s links to the moderator screen (%s)", path, f)
 			}
 		}
-		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "settings.html.tmpl") {
+		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "settings.html.tmpl") ||
+			strings.HasSuffix(path, "app_bar.html.tmpl") {
 			extraHolders++
 			body := p427StripTemplateComments(string(raw))
 			if strings.Contains(strings.ToLower(body), "moderat") {
 				t.Errorf("%s names the moderator screen outside its comments", path)
 			}
-			if n := strings.Count(body, "{{with .Chrome.MenuExtra}}"); n != 1 {
-				t.Errorf("%s draws .Chrome.MenuExtra %d times, want exactly 1", path, n)
+			field := "{{with .Chrome.MenuExtra}}"
+			if strings.HasSuffix(path, "app_bar.html.tmpl") {
+				field = "{{with .Chrome.BackToList}}"
+			}
+			if n := strings.Count(body, field); n != 1 {
+				t.Errorf("%s draws %s %d times, want exactly 1", path, field, n)
 			}
 		}
 		return nil
@@ -1198,11 +1216,107 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walking templates: %v", err)
 	}
-	if extraHolders != 2 {
-		t.Errorf("checked %d templates that draw .Chrome.MenuExtra, want 2 (the menu and Settings)", extraHolders)
+	if extraHolders != 3 {
+		t.Errorf("checked %d templates that draw .Chrome.MenuExtra or .Chrome.BackToList, want 3 (the menu, Settings and the top bar)", extraHolders)
 	}
 	if templates < 8 || scripts < 10 {
 		t.Errorf("scanned %d templates and %d scripts, want at least 8 and 10", templates, scripts)
 	}
 	t.Logf("scanned %d templates and %d scripts", templates, scripts)
+}
+
+// TestModBackOnlyForModerators (quick 261126-vx7, owner 2026-11-26, "i think
+// we should have like have an option get me back to the list", then "do it
+// but dont add too much text"): the Back to list button and its script are
+// drawn only from .Chrome.BackToList, which the server fills only for a listed
+// moderator, and the button is drawn hidden and stays hidden until mod-back.js
+// shows it.
+//
+// Honest limit of this test's claim: it reads the templates and stylesheets;
+// the render tests in internal/api/handlers (moderator_back_to_list_e2e_test.go)
+// prove whose pages hold it, and web/mod_back_test.mjs runs the script.
+func TestModBackOnlyForModerators(t *testing.T) {
+	const tag = `<script src="/static/js/mod-back.js?v={{.AssetVersion}}" defer></script>`
+	const guarded = `{{if .Chrome.BackToList}}` + tag + `{{end}}`
+	loaders := 0
+	err := fs.WalkDir(TemplatesFS, "templates", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := TemplatesFS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		body := p427StripTemplateComments(string(raw))
+		n := strings.Count(body, "mod-back.js")
+		switch {
+		case strings.HasSuffix(path, "/index.html.tmpl") || strings.HasSuffix(path, "/profile.html.tmpl"):
+			loaders++
+			if n != 1 || strings.Count(body, guarded) != 1 {
+				t.Errorf("%s loads mod-back.js %d times, want exactly once, only inside {{if .Chrome.BackToList}}", path, n)
+			}
+			app := strings.Index(body, `<script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>`)
+			if at := strings.Index(body, guarded); app == -1 || at < app {
+				t.Errorf("%s loads mod-back.js before app.js", path)
+			}
+			if feed := strings.Index(body, "/static/js/feed.js"); feed != -1 && feed < strings.Index(body, guarded) {
+				t.Errorf("%s loads mod-back.js after feed.js, which reads what it sets", path)
+			}
+		case n != 0:
+			t.Errorf("%s loads mod-back.js; only the map page and My activity may", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking templates: %v", err)
+	}
+	if loaders != 2 {
+		t.Errorf("checked %d templates that load mod-back.js, want 2", loaders)
+	}
+
+	bar, err := TemplatesFS.ReadFile("templates/app_bar.html.tmpl")
+	if err != nil {
+		t.Fatalf("reading app_bar.html.tmpl: %v", err)
+	}
+	const button = `{{with .Chrome.BackToList}}<a class="btn app-topbar__mod-back" id="mod-back" href="{{.Href}}" hidden>{{.Label}}</a>{{end}}`
+	body := p427StripTemplateComments(string(bar))
+	if n := strings.Count(body, button); n != 1 {
+		t.Errorf("app_bar.html.tmpl draws the hidden Back to list button %d times, want exactly 1: %s", n, button)
+	}
+	if b, bell := strings.Index(body, button), strings.Index(body, `id="bell-trigger"`); b == -1 || bell == -1 || b > bell {
+		t.Error("app_bar.html.tmpl must draw Back to list before the bell")
+	}
+	if strings.Contains(body, "Back to list") {
+		t.Error("app_bar.html.tmpl types the words Back to list; they come from Go")
+	}
+
+	chrome, err := StaticFS.ReadFile("static/css/chrome.css")
+	if err != nil {
+		t.Fatalf("reading chrome.css: %v", err)
+	}
+	if !strings.Contains(string(chrome), ".btn[hidden] {\n  display: none;\n}") {
+		t.Error("chrome.css must keep .btn[hidden] { display: none; }, which keeps Back to list hidden")
+	}
+
+	named := 0
+	for _, file := range []string{"static/css/app-bar.css", "static/css/phone.css"} {
+		raw, err := StaticFS.ReadFile(file)
+		if err != nil {
+			t.Fatalf("reading %s: %v", file, err)
+		}
+		for _, rule := range p16ParseCSS(file, string(raw)) {
+			for _, sel := range strings.Split(rule.Head, ",") {
+				if !strings.Contains(sel, ".app-topbar__mod-back") {
+					continue
+				}
+				named++
+				if _, ok := rule.Decls["display"]; ok && !strings.Contains(sel, ".app-topbar__mod-back:not([hidden])") {
+					t.Errorf("%s: %q sets display without the :not([hidden]) guard", file, strings.TrimSpace(sel))
+				}
+			}
+		}
+	}
+	if named == 0 {
+		t.Error("no rule in app-bar.css or phone.css names .app-topbar__mod-back")
+	}
 }

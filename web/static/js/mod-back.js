@@ -1,0 +1,48 @@
+// Pinalert mod-back.js: the Back to list button of the top bar (quick
+// 261126-vx7, owner 2026-11-26, "i think we should have like have an option
+// get me back to the list", then "do it but dont add too much text").
+//
+// The server draws the button hidden, and loads this file, only for a listed
+// moderator on the map page and My activity. View on the main page on the
+// moderator screen adds list=<part> to its link. This file shows the button
+// only when that word is one of the moderator screen's closed list, and points
+// it at the base the server wrote plus ?part= and the word. Anything else
+// leaves it hidden. Nothing read from the address is written as markup.
+//
+// Once shown it stays for the life of the page: while reports open and close,
+// the map moves, or the address loses list. It runs once, as soon as it
+// loads; the tag is deferred and comes after app.js and before feed.js.
+(function () {
+  'use strict';
+
+  // The same eight words in the same order as PARTS in moderate.js
+  // (web/mod_back_test.mjs pins that the two lists are equal).
+  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'find', 'ratings'];
+
+  // A base is a plain path: one leading slash, no second one, no query and no
+  // fragment.
+  function plainPath(base) {
+    return typeof base === 'string' && base.charAt(0) === '/' && base.charAt(1) !== '/' &&
+      base.indexOf('?') === -1 && base.indexOf('#') === -1 && base.indexOf('\\') === -1;
+  }
+
+  var button = document.getElementById('mod-back');
+  if (!button) {
+    return;
+  }
+  var word = new URLSearchParams(window.location.search).get('list');
+  if (word === null || PARTS.indexOf(word) === -1) {
+    return;
+  }
+  // The attribute as the server wrote it, never .href, which a browser
+  // reports as a whole address.
+  var base = button.getAttribute('href');
+  if (!plainPath(base)) {
+    return;
+  }
+  button.setAttribute('href', base + '?part=' + word);
+  button.hidden = false;
+  // For feed.js: a link to a report that ended in between keeps the word
+  // across its redirect to the ended view.
+  window.PinalertModBack = Object.freeze({ word: word });
+})();

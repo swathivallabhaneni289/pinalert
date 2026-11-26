@@ -261,6 +261,7 @@
           integrity="sha256-Hmz4yz61/ZCYeaob82o4P7UGyaWy27+rq85lopTdH8s="
           crossorigin="anonymous"></script>
   <script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>
+  {{if .Chrome.BackToList}}<script src="/static/js/mod-back.js?v={{.AssetVersion}}" defer></script>{{end}}
   <script src="/static/js/official-banner.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/votes.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/stars.js?v={{.AssetVersion}}" defer></script>
