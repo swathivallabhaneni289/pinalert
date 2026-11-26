@@ -1488,8 +1488,9 @@
   /* Back to list (quick 261126-vx7) takes the label size and stops at 20px,
      so at 200 percent text on a 320px screen it stays clear of the report's
      Back and the ended view does not scroll sideways (at 24px it covered Back
-     and the page was 348px wide). At normal text the label size leaves the
-     search field a word and the ended view its whole title (review fix). */
+     and the page was 348px wide). At normal text the label size gives the
+     search field more room (39 to 67px at 320) and the ended view its whole
+     title (review fix). */
   .app-topbar > .app-topbar__mod-back {
     font-size: min(var(--font-size-label), 20px);
   }

@@ -1325,7 +1325,8 @@ func TestModBackOnlyForModerators(t *testing.T) {
 // 2026-11-26, "dont add too much text"): on a phone the Nearby row takes the
 // room for Back to list from its own gaps and side padding, and only while the
 // button shows, so the search field keeps "Search a place" whole at 390px and
-// a word at 320px, and the row is unchanged for everyone else. At 380px and
+// gets more room at 320px (39 to 67px, still cut there), and the row is
+// unchanged for everyone else. At 380px and
 // under the button takes the label size, which also leaves the ended view its
 // whole title. Measured live in WebKit and Chromium; this test pins the rules.
 func TestModBackLeavesTheSearchItsWords(t *testing.T) {
