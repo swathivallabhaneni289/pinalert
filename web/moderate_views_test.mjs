@@ -769,11 +769,11 @@ test('w3y: the Flagged by wording for 0, 1, 2, 3 and more names', async () => {
     [['a'], 1, 'Flagged by a'],
     [['a', 'b'], 2, 'Flagged by a and b'],
     [['a', 'b', 'c'], 3, 'Flagged by a, b and c'],
-    [['a', 'b', 'c', 'd', 'e'], 5, 'Flagged by a, b, c and 2 more'],
-    [twenty, 25, 'Flagged by n01, n02, n03 and 22 more'],
-    [['a'], 5, 'Flagged by a and 4 more'],
+    [['a', 'b', 'c', 'd', 'e'], 5, 'Flagged by a, b, c and 2\u00a0more'],
+    [twenty, 25, 'Flagged by n01, n02, n03 and 22\u00a0more'],
+    [['a'], 5, 'Flagged by a and 4\u00a0more'],
     [['a', 'b'], 1, 'Flagged by a and b'],
-    [['New member', 'New member'], 3, 'Flagged by New member, New member and 1 more'],
+    [['New member', 'New member'], 3, 'Flagged by New member, New member and 1\u00a0more'],
     [['', 7, null, 'a'], 1, 'Flagged by a'],
   ];
   for (const [names, total, want] of cases) {
@@ -786,7 +786,7 @@ test('w3y: the Flagged by wording for 0, 1, 2, 3 and more names', async () => {
 
 test('w3y: no Posted by line without a name, and the placeholders are drawn as sent', async () => {
   let row = await w3yOpenFlagged({ flagged_by: ['v8n_reader'] });
-  assert.deepEqual(w3yPeople(row), ['Flagged by v8n_reader and 4 more']);
+  assert.deepEqual(w3yPeople(row), ['Flagged by v8n_reader and 4\u00a0more']);
   row = await w3yOpenFlagged({ posted_by: '', flagged_by: [] });
   assert.deepEqual(w3yPeople(row), []);
   row = await w3yOpenFlagged({ posted_by: 'New member', flagged_by: ['Deleted account', 'New member'], flags: { total: 2, reasons: [], notes: [] } });
@@ -808,7 +808,7 @@ test('w3y: an item from Flagged by the check and a found report also show Flagge
   env.answer(at, 200, { report: report(42, { posted_by: 'v8n_author', flagged_by: ['a', 'b'] }), lists: ['flagged'] });
   await flush();
   assert.equal(env.view(), 'item');
-  assert.deepEqual(w3yPeople(env.item()), ['Posted by v8n_author', 'Flagged by a, b and 3 more']);
+  assert.deepEqual(w3yPeople(env.item()), ['Posted by v8n_author', 'Flagged by a, b and 3\u00a0more']);
 });
 
 test('w3y: a comment item says Posted by and Flagged by after its meta line, before the words', async () => {

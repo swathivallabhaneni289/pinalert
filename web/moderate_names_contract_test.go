@@ -23,7 +23,7 @@ func TestW3yPeopleLinesInTheItemViewOnly(t *testing.T) {
 		"postedByLine(postedBy)", "flaggedByLine(flaggedBy, total)")
 	p426WantNone(t, "the people helpers", posted+flagged+people, "innerHTML", "textContent", "createTextNode", "'href'")
 
-	p426WantAll(t, "moderate.js", js, "'Posted by '", "'Flagged by '", "' more'", "FLAGGERS_SHOWN = 3")
+	p426WantAll(t, "moderate.js", js, "'Posted by '", "'Flagged by '", "'\\u00a0more'", "FLAGGERS_SHOWN = 3")
 
 	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
 		"appendPeopleLines(row, report.posted_by, report.flagged_by, (report.flags || {}).total)")

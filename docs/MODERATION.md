@@ -385,9 +385,11 @@ is just wrong, and has an optional "Tell the moderators more" box of up to 300 c
   provider outage must not stop a flag.
 - The moderator screen counts each reason once per flag it appears in and lists each open
   flag's note with its reasons, newest first, at most 20 per report, as text. The note is never
-  shown to the author or any reader, and nothing names who wrote it. Amended 2026-11-26 (owner,
-  quick 261126-w3y: "yeah do both"): the names of the flaggers are listed apart from the notes,
-  on the Flagged by line, and never paired with one.
+  shown to the author or any reader~~, and nothing names who wrote it~~. Amended 2026-11-26
+  (owner, quick 261126-w3y: "yeah do both"): the names of the flaggers are listed on the Flagged
+  by line, apart from the notes, so a note carries no name. Both lists read the same open flags,
+  newest first, so with one flag, or when every open flag has a note, a moderator can tell who
+  wrote which note.
 - ~~A flag never hides or changes a report. Only a moderator's Remove does.~~ Amended
   2026-11-17 (quick 261117-vvb, owner, 7.1 UAT test 7): one flag still never hides a report, but
   flags from three places do, until a moderator looks. The rule follows below. A flag on a comment
@@ -601,10 +603,11 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   line, Check not finished), the flag reasons and the count. ~~It carries no account, email or
   username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
   `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
-  account, an email or a real name. Keep and Remove run in one transaction: change the comment, dismiss its open flags and
-  write one `comment_moderation_actions` row (comment, moderator, keep or remove, time) that holds
-  no comment text. Keep of a comment that needs nothing answers 409 and a repeat Remove answers
-  404 (`TestCommentModerationAuditInTx`, `TestCommentRemove`, `TestModerateComments`).
+  account, an email or a real name. Keep and Remove run in one transaction: change the comment,
+  dismiss its open flags and write one `comment_moderation_actions` row (comment, moderator, keep
+  or remove, time) that holds no comment text. Keep of a comment that needs nothing answers 409
+  and a repeat Remove answers 404 (`TestCommentModerationAuditInTx`, `TestCommentRemove`,
+  `TestModerateComments`).
 - A comment's author is shown only by a username whose screen word is clear. A name that could not
   be judged reads New member. A deleted account reads Deleted account, and deleting an account
   blanks its comments and removes the likes and flags it gave (`TestDeleteAccountComments`).

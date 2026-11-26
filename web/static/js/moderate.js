@@ -151,7 +151,9 @@
   // names, then "and N more".
   var POSTED_BY_PREFIX = 'Posted by ';
   var FLAGGED_BY_PREFIX = 'Flagged by ';
-  var FLAGGERS_MORE_SUFFIX = ' more';
+  // A no-break space keeps the number and "more" on one line on a phone
+  // (quick 261126-w3y review).
+  var FLAGGERS_MORE_SUFFIX = '\u00a0more';
   var FLAGGERS_SHOWN = 3;
   var NOTE_PREFIX = 'Note: ';
   var RESTORE_LABEL = 'Restore';
