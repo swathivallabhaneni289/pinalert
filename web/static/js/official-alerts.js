@@ -581,24 +581,32 @@
     issuer.appendChild(make('span', 'official-row__issuer-name', String(row.issuer || '')));
     button.appendChild(issuer);
 
+    // Issued and Until share one footer, so on the phone they sit on one line and
+    // a long Until drops whole under Issued instead of squeezing it. On the
+    // laptop the footer draws no box of its own, so both stay columns of the
+    // row (quick 261126-wsp review fix).
+    var when = make('span', 'official-row__when');
     var issued = make('span', 'official-row__issued');
     var issuedMs = Date.parse(row.issued_at);
     if (isFinite(issuedMs)) {
       issued.appendChild(prefix('Issued '));
       issued.appendChild(make('span', 'official-row__time', lowerFirst(relativeIssued((serverNowAtRender - issuedMs) / 1000))));
     }
-    button.appendChild(issued);
+    when.appendChild(issued);
 
     var until = make('span', 'official-row__until');
     var endClock = clockWithDay(row.expires_at, serverNowAtRender);
     if (endClock !== '') {
-      until.appendChild(prefix(ended ? 'Ended ' : 'Until '));
+      // "Until" is the laptop column head, so its word is clipped there; "Ended"
+      // is not, so the laptop cell says Ended too (quick 261126-wsp review fix).
+      until.appendChild(ended ? make('span', 'official-row__ended', 'Ended ') : prefix('Until '));
       if (row.expires_inferred) {
         until.appendChild(make('span', 'official-about', 'about '));
       }
       until.appendChild(make('span', 'official-row__time', endClock));
     }
-    button.appendChild(until);
+    when.appendChild(until);
+    button.appendChild(when);
 
     button.appendChild(make('span', 'official-row__chevron'));
     button.addEventListener('click', function () {

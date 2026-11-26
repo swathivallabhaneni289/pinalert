@@ -1260,6 +1260,27 @@ test('WR-S04-browser: an ended GDACS row is listed, marked Ended and not counted
   assert.ok(!/Ended/.test(textOf(rows[0])), 'a row in force is not marked');
 });
 
+// Added 2026-11-27 (owner, quick 261126-wsp review fix): Issued and Until sit
+// together in one footer after the issuer and before the chevron, so the phone
+// can keep them on one line; the reading order is unchanged. "Ended" is not a
+// clipped column word, so the laptop's Until cell says Ended too.
+test('261126-wsp: Issued and Until share one footer, and Ended is never a clipped word', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district', [row(), gdacs()])], count: 1 }));
+  const rows = rowsOf(page);
+  for (const r of rows) {
+    const kids = r.children.map((c) => c.className);
+    assert.deepEqual(kids, ['official-row__level', 'official-row__alert', 'official-row__issuer', 'official-row__when', 'official-row__chevron'], kids.join(' '));
+    const when = byClass(r, 'official-row__when')[0];
+    assert.deepEqual(when.children.map((c) => c.className), ['official-row__issued', 'official-row__until']);
+  }
+  const live = byClass(rows[0], 'official-row__until')[0];
+  assert.equal(byClass(live, 'official-prefix')[0].textContent, 'Until ', 'Until stays the clipped column word');
+  const ended = byClass(rows[1], 'official-row__until')[0];
+  assert.ok(/^Ended /.test(textOf(ended)), textOf(ended));
+  assert.equal(byClass(ended, 'official-prefix').length, 0, 'Ended shows on the laptop too');
+  assert.equal(byClass(ended, 'official-row__ended')[0].textContent, 'Ended ');
+});
+
 test('WR-S04-browser: with only ended rows the page neither claims nothing is in force nor says In force now', async () => {
   const page = await open({}, view({ groups: [group('reader', 'Where you are', [gdacs()])], count: 0 }));
   assertNoClaim(page, 'only ended rows');

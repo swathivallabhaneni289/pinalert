@@ -204,9 +204,34 @@ func TestOfficialAlertsLaptopGridAndPhoneCard(t *testing.T) {
 		"padding": "var(--space-md)", "row-gap": "var(--space-12)",
 	})
 	// The phone card ends with Issued and Until on one line over a hairline.
-	for _, head := range []string{".official-card .official-row__issued", ".official-card .official-row__until"} {
-		p16MustDecl(t, head, officialRule(t, phone, head), map[string]string{"border-top": "1px solid var(--color-border)"})
+	// Amended 2026-11-27 (owner, quick 261126-wsp review fix): Issued and Until
+	// share one footer element, a wrapping flex row that carries the hairline,
+	// so a long Until drops whole under Issued and never squeezes it; the
+	// chevron keeps a column of its own at the card's right edge; on the laptop
+	// the footer draws no box, so both stay cells of the row's columns.
+	cardGrid := officialRule(t, phone, ".official-row.official-card")
+	p16MustDecl(t, "phone .official-card columns", cardGrid, map[string]string{"grid-template-columns": "minmax(0, 1fr) auto"})
+	if got, want := strings.Join(strings.Fields(cardGrid.Decls["grid-template-areas"]), " "), `"level chevron" "alert alert" "issuer issuer" "when when"`; got != want {
+		t.Errorf("phone .official-card grid-template-areas = %s, want %s", got, want)
 	}
+	p16MustDecl(t, "phone footer", officialRule(t, phone, ".official-card .official-row__when"), map[string]string{
+		"grid-area": "when", "display": "flex", "flex-wrap": "wrap", "justify-content": "space-between",
+		"gap": "var(--space-xs) var(--space-sm)", "padding-top": "var(--space-12)", "border-top": "1px solid var(--color-border)",
+	})
+	p16MustDecl(t, "phone chevron", officialRule(t, phone, ".official-card .official-row__chevron"), map[string]string{
+		"grid-area": "chevron", "justify-self": "end",
+	})
+	p16MustDecl(t, "laptop footer", officialRule(t, "", ".official-row__when"), map[string]string{"display": "contents"})
+	for _, head := range []string{".official-card .official-row__issued", ".official-card .official-row__until"} {
+		if strings.Contains(css, head+" {") {
+			t.Errorf("phone %s is a cell of its own again; Issued and Until live in the footer", head)
+		}
+	}
+	// A level icon's own colour rule outranks the pinned forced colours rule,
+	// so a second, more specific rule paints the chip icons CanvasText.
+	p16MustDecl(t, "forced chip icon", officialRule(t, "@media (forced-colors: active)", ".official-chip .official-chip__icon"), map[string]string{
+		"background-color": "CanvasText",
+	})
 
 	// The level mapping (UI-SPEC Color).
 	p16MustDecl(t, "extreme chip", officialRule(t, "", ".official-chip--extreme"), map[string]string{

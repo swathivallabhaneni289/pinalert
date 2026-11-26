@@ -197,8 +197,15 @@
 
 .official-row__issued,
 .official-row__until {
+  min-width: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
+}
+
+/* Issued and Until share one footer element. On the laptop it draws no box,
+   so both stay cells of the row's columns (quick 261126-wsp review fix). */
+.official-row__when {
+  display: contents;
 }
 
 .official-row__chevron {
@@ -422,13 +429,15 @@
     border-top: 1px solid var(--color-border);
   }
 
+  /* The chevron has a column of its own, so the footer cannot move it and it
+     never sits on the level chip (quick 261126-wsp review fix). */
   .official-row.official-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "level chevron"
       "alert alert"
       "issuer issuer"
-      "issued until";
+      "when when";
     column-gap: 0;
     row-gap: var(--space-12);
     align-items: start;
@@ -446,6 +455,7 @@
   .official-card .official-row__chevron {
     grid-area: chevron;
     align-self: center;
+    justify-self: end;
   }
 
   .official-card .official-row__alert {
@@ -466,17 +476,17 @@
     gap: var(--space-sm);
   }
 
-  .official-card .official-row__issued {
-    grid-area: issued;
+  /* The footer: Issued on the left and Until on the right, on one line over a
+     hairline. When both do not fit (a narrow phone or large text), Until drops
+     whole onto the next line, left aligned, and never squeezes Issued. */
+  .official-card .official-row__when {
+    grid-area: when;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-sm);
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-border);
-  }
-
-  .official-card .official-row__until {
-    grid-area: until;
-    padding-top: var(--space-12);
-    border-top: 1px solid var(--color-border);
-    text-align: right;
   }
 
   .official-details:not([hidden]) {
@@ -538,6 +548,10 @@
   .official-about {
     text-transform: capitalize;
   }
+
+  .official-row__ended + .official-about {
+    text-transform: none;
+  }
 }
 
 /* ---- Forced colours ------------------------------------------------------------- */
@@ -563,6 +577,13 @@
   .official-badge__icon,
   .official-notice__icon,
   .official-row__chevron {
+    background-color: CanvasText;
+  }
+
+  /* The level icons' own colour rules are more specific than the rule above,
+     so without this they are forced to the chip's Canvas and vanish (quick
+     261126-wsp review fix). */
+  .official-chip .official-chip__icon {
     background-color: CanvasText;
   }
 }
