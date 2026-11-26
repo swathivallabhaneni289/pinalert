@@ -1051,6 +1051,10 @@ func TestModerationRowsCarryNoSessionID(t *testing.T) {
 		sqlcgen.ClaimDueModerationChecksRow{},
 		sqlcgen.ModerationStatusForReportRow{},
 		sqlcgen.ModerationQueueCountsRow{},
+		// Quick 261126-w3y: the two name reads of the moderator screen carry
+		// shown names only, never a session, an email or an account field.
+		sqlcgen.ModerationNamesForReportsRow{},
+		sqlcgen.CommentModerationNamesRow{},
 	}
 	for _, row := range rows {
 		typ := reflect.TypeOf(row)

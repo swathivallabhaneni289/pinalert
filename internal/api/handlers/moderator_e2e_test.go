@@ -644,7 +644,11 @@ func TestModeratorQueues(t *testing.T) {
 		}
 	}
 
-	// No identity anywhere in the answer (T-04-04).
+	// No identity anywhere in the answer (T-04-04). Amended 2026-11-26 (owner,
+	// quick 261126-w3y: "yeah do both"): usernames now appear as the values of
+	// posted_by and flagged_by, by the owner's decision, for moderators only
+	// (TestW3y* in moderator_names_e2e_test.go); the key ban and the address
+	// check below stay unchanged.
 	var decoded any
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("decoding raw queue: %v", err)

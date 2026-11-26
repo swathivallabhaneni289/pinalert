@@ -6,7 +6,10 @@
 -- The moderator list carries the words, because a moderator must read them to
 -- decide. It names nothing about the author: no account id, no email, no
 -- username (T-08-65). A flag only lists a comment; hiding one needs Remove
--- (D-14, T-08-66).
+-- (D-14, T-08-66). Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do
+-- both"): CommentModerationNames, read beside this list, names who wrote and
+-- who flagged each comment for moderators, under the public name rule; still
+-- no account id, email or real name.
 --
 -- The worker of plan 08-14 and this list skip rows with deleted_at set, because
 -- MarkCommentDeleted and BlankAccountComments leave needs_review and the lease
@@ -121,3 +124,32 @@ GROUP BY comment_id;
 SELECT COALESCE(max(id), 0)::bigint AS id
 FROM comment_moderation_actions
 WHERE comment_id = sqlc.arg(comment_id);
+
+-- name: CommentModerationNames :many
+-- Quick 261126-w3y (owner 2026-11-26, "yeah do both"): who wrote and who
+-- flagged each of the given comments, for the moderator list only, under the
+-- same name rule as ModerationNamesForReports: poster_username only when the
+-- writer's account is not deleted and its screen is clear (a conditional LEFT
+-- JOIN, so sqlc types it as nullable text), poster_deleted for a deleted
+-- account, and flaggers the newest 20 open flags as {username, deleted},
+-- newest first, '[]' when none. No account id, email or display name is
+-- selected, and nothing pairs a name with a flag reason.
+SELECT c.id AS comment_id,
+       pn.username AS poster_username,
+       (pa.deleted_at IS NOT NULL)::bool AS poster_deleted,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('username', fl.username, 'deleted', fl.deleted)
+                                  ORDER BY fl.created_at DESC, fl.id DESC)
+                   FROM (SELECT f.id, f.created_at,
+                                CASE WHEN fa.deleted_at IS NULL AND fa.username_screen = 'clear'
+                                     THEN fa.username END AS username,
+                                (fa.deleted_at IS NOT NULL) AS deleted
+                           FROM comment_flags f
+                           JOIN accounts fa ON fa.id = f.account_id
+                          WHERE f.comment_id = c.id AND f.dismissed_at IS NULL
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) fl), '[]'::jsonb)::jsonb AS flaggers
+FROM comments c
+JOIN accounts pa ON pa.id = c.account_id
+LEFT JOIN accounts pn ON pn.id = c.account_id
+    AND pn.deleted_at IS NULL AND pn.username_screen = 'clear'
+WHERE c.id = ANY(sqlc.arg(comment_ids)::bigint[]);

@@ -108,6 +108,9 @@ type p813Item struct {
 	Held        bool     `json:"held"`
 	NeedsReview bool     `json:"needs_review"`
 	Flags       int      `json:"flags"`
+	// PostedBy and FlaggedBy are quick 261126-w3y (owner 2026-11-26).
+	PostedBy  string   `json:"posted_by"`
+	FlaggedBy []string `json:"flagged_by"`
 }
 
 // modList reads the moderator list and returns the items and the raw body.
@@ -183,7 +186,11 @@ func TestModerateComments(t *testing.T) {
 		t.Fatal("a held comment is listed to another reader before Keep")
 	}
 
-	t.Run("the list shows the words and the reasons and names nobody", func(t *testing.T) {
+	// Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): the list now
+	// names who wrote each comment and who flagged it, as posted_by and
+	// flagged_by under the public name rule, so the subtest no longer says it
+	// names nobody. Still no email, account or real name, and nobody else.
+	t.Run("the list shows the words, the reasons, the writer and the flaggers", func(t *testing.T) {
 		byID, items, raw := e.modList(t)
 		if len(items) != 4 {
 			t.Fatalf("list holds %d comments, want 4: %s", len(items), raw)
@@ -211,8 +218,28 @@ func TestModerateComments(t *testing.T) {
 		if got := byID[flagged.ID].FlagReasons; strings.Join(got, "|") != "Spam or gibberish|False or a hoax" {
 			t.Errorf("flag reasons = %v, want the two dialog labels in order", got)
 		}
+		// Quick 261126-w3y: Ann wrote all four and Ben flagged two of them.
+		for name, want := range map[string]struct {
+			id      int64
+			flagged []string
+		}{
+			"flagged": {flagged.ID, []string{"ben_p813"}},
+			"held":    {held.ID, []string{}},
+			"near":    {near.ID, []string{}},
+			"doomed":  {doomed.ID, []string{"ben_p813"}},
+		} {
+			it := byID[want.id]
+			if it.PostedBy != "ann_p813" {
+				t.Errorf("%s: posted_by = %q, want ann_p813", name, it.PostedBy)
+			}
+			if it.FlaggedBy == nil || strings.Join(it.FlaggedBy, "|") != strings.Join(want.flagged, "|") {
+				t.Errorf("%s: flagged_by = %#v, want %v", name, it.FlaggedBy, want.flagged)
+			}
+		}
 
-		// No key and no value names an author or a flagger (T-08-65).
+		// No key and no value names an author or a flagger (T-08-65). Amended
+		// 2026-11-26 (owner, quick 261126-w3y): except posted_by and flagged_by,
+		// whose values are the writer's and the flagger's usernames above.
 		var generic any
 		if err := json.Unmarshal(raw, &generic); err != nil {
 			t.Fatalf("decoding generically: %v", err)
@@ -222,13 +249,17 @@ func TestModerateComments(t *testing.T) {
 		// Amended 2026-11-24 (owner, quick 261124-v8n): last_action_id, the id of
 		// the newest moderator decision, names nobody and is allowed.
 		allowed := map[string]bool{"comments": true, "id": true, "report_id": true, "category": true, "words": true, "at": true, "last_action_id": true,
-			"reasons": true, "flag_reasons": true, "held": true, "needs_review": true, "flags": true}
+			"reasons": true, "flag_reasons": true, "held": true, "needs_review": true, "flags": true,
+			"posted_by": true, "flagged_by": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)
 			}
 		}
-		for _, secret := range []string{"ann_p813", "ben_p813", "rep_p813", "example.com", "account"} {
+		// Amended 2026-11-26 (quick 261126-w3y): ann_p813 and ben_p813 now appear
+		// as the posted_by and flagged_by values checked above; the reporter of
+		// the report, who wrote no comment and flagged none, still never does.
+		for _, secret := range []string{"rep_p813", "Test Person", "example.com", "account"} {
 			if strings.Contains(string(raw), secret) {
 				t.Errorf("the list contains %q", secret)
 			}
