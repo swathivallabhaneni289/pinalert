@@ -9,7 +9,9 @@
  * read as a crowd report or an official one, and never by colour alone.
  *
  * Tokens only: no new hue. The strip's 52px floor, 4px by 16px padding and 12px
- * gap and the 24px tag height are the named literals of the UI-SPEC table. This
+ * gap and the 24px tag height are the named literals of the UI-SPEC table; the
+ * steps line repeats the strip's 16px start and the house close button's 8px
+ * corner and 20px icon (quick 261126-x3r). This
  * file loads last, after phone.css. Every display rule on an element that can
  * carry hidden says :not([hidden]).
  */
@@ -60,6 +62,62 @@
 }
 
 .demo-strip__exit:hover {
+  background: var(--color-surface);
+}
+
+/* ---- The Demo steps line (quick 261126-x3r) ------------------------------- */
+
+/* One quiet row under the strip on the Demo's Nearby page: what to try next,
+   and an X that hides it for the visit. The words start 16px in, in line with
+   the strip's words, and the X's icon ends in line with Exit demo. demo.js
+   counts the row's height into --disclaimer-bar-height, so on a phone the
+   floating parts below start under it. */
+.demo-steps:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  padding-block: 0;
+  padding-inline-start: 16px;
+  padding-inline-end: var(--space-xs);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.demo-steps__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+}
+
+/* The window close button's look (window.css .app-window__close). */
+.demo-steps__hide {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.demo-steps__hide .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.demo-steps__hide:hover {
   background: var(--color-surface);
 }
 
@@ -163,6 +221,15 @@
   .demo-strip__exit {
     border-color: LinkText;
     color: LinkText;
+  }
+
+  .demo-steps {
+    border-bottom-color: CanvasText;
+    color: CanvasText;
+  }
+
+  .demo-steps__hide {
+    color: ButtonText;
   }
 
   .demo-tag {

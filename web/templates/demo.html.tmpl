@@ -25,6 +25,12 @@
   or asks for a location, so the pin starts at the pretend position and a tap on
   the map moves it. report-form.js and modal.js accept the missing elements. The
   line under the map reads "Near " plus data-pretend-place plus ".".
+
+  The step line (quick 261126-x3r) sits right under the Demo strip, on this
+  page only. It says what to try next: post a practice report, watch people
+  nearby confirm it, then confirm or dispute a report near you. demo.js moves it
+  on and counts its height into the strip's token; its X hides it for the rest
+  of the visit.
 */}}
 <!DOCTYPE html>
 <html lang="en">
@@ -56,6 +62,10 @@
 </head>
 <body class="has-app-bar">
   {{template "demo_strip" .}}
+  <div class="demo-steps" id="demo-steps">
+    <p class="demo-steps__text" id="demo-steps-text" role="status" aria-live="polite">Step 1 of 3: Post a practice report</p>
+    <button type="button" class="demo-steps__hide" id="demo-steps-hide" aria-label="Hide steps"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+  </div>
   <div class="top-chrome">
     {{template "app_topbar" .}}
   </div>

@@ -11,7 +11,9 @@
 // next frame for fonts that arrive late.
 //
 // It reads the page and writes one style property. It stores nothing in the
-// browser and never asks for a location.
+// browser and never asks for a location. On the Demo's Nearby page the step
+// line under the strip (quick 261126-x3r) is measured with it; the step line's
+// own section is at the end of this file.
 (function () {
   'use strict';
 
@@ -19,14 +21,26 @@
   var strip = null;
   var frame = 0;
 
+  // stepsLine is the step line under the strip (quick 261126-x3r), or null. Only
+  // the Demo's Nearby page draws it.
+  function stepsLine() {
+    return typeof document.getElementById === 'function' ? document.getElementById('demo-steps') : null;
+  }
+
   // measureStrip writes the strip's real height into the token. A strip that is
   // gone from the page writes nothing, and one that takes no part in layout
-  // writes 0px, as theme.js does for its strip.
+  // writes 0px, as theme.js does for its strip. Amended by quick 261126-x3r:
+  // the step line right under the strip counts too while it is shown, so the
+  // parts that start below the token start below the line.
   function measureStrip() {
     if (!strip || !strip.isConnected) {
       return;
     }
     var height = strip.offsetHeight === 0 ? 0 : strip.getBoundingClientRect().height;
+    var line = stepsLine();
+    if (line && line.isConnected && !line.hidden && line.offsetHeight !== 0) {
+      height += line.getBoundingClientRect().height;
+    }
     document.documentElement.style.setProperty(PROPERTY, height + 'px');
   }
 
@@ -51,7 +65,12 @@
     measureStrip();
     window.addEventListener('resize', measureStrip);
     if (typeof ResizeObserver === 'function') {
-      new ResizeObserver(scheduleMeasure).observe(strip);
+      var observer = new ResizeObserver(scheduleMeasure);
+      observer.observe(strip);
+      var line = stepsLine();
+      if (line) {
+        observer.observe(line);
+      }
     }
     scheduleMeasure();
   }
@@ -214,6 +233,7 @@
     }
     var id = report.id;
     var pinalert = app();
+    markPosted();
     window.setTimeout(function () {
       if (pinalert && typeof pinalert.showToast === 'function') {
         pinalert.showToast(POSTED_TOAST);
@@ -315,6 +335,132 @@
 
   carryVisit();
   dropVisit();
+
+  // The step line (quick 261126-x3r).
+  //
+  // The Demo's Nearby page draws one short line under the strip that says what
+  // to try next: post a practice report, watch people nearby confirm it, then
+  // confirm or dispute a report near you. It moves on by itself. Three flags,
+  // which never go back once set, come from the post event and from the
+  // server's own feed fields:
+  //
+  //   - posted: the practice post event, or a report of the visitor's own
+  //     (is_own_report) in the feed;
+  //   - confirmed: the visitor's own report reads confirmed_by_people;
+  //   - voted: another report carries the visitor's vote (your_vote is confirm
+  //     or dispute). A Too far refusal saves no vote, and Mark resolved changes
+  //     another field, so neither counts.
+  //
+  // The line shows the first step not done, so a step done out of order counts.
+  // It is a polite live region: a change is written on the next tick, after the
+  // practice announcement of the same moment, through setText, and it never
+  // moves focus. Only a page that draws #demo-steps takes part: anywhere else
+  // this section subscribes to nothing and writes nothing.
+  var STEPS_TEXT_ID = 'demo-steps-text';
+  var STEP_LINES = [
+    'Step 1 of 3: Post a practice report',
+    'Step 2 of 3: Watch people nearby confirm it',
+    'Step 3 of 3: Confirm or dispute a report near you',
+    "That's it. Look around, or exit the demo."
+  ];
+
+  // steps is the running line, or null where there is none.
+  var steps = null;
+
+  // stepIndex is the first step not done: 0 to 2, or 3 when all are done.
+  function stepIndex() {
+    if (!steps.posted) {
+      return 0;
+    }
+    if (!steps.confirmed) {
+      return 1;
+    }
+    return steps.voted ? 3 : 2;
+  }
+
+  // writeStep writes the current line when it changed. A hidden line is left
+  // as it is.
+  function writeStep() {
+    if (!steps || steps.box.hidden) {
+      return;
+    }
+    var index = stepIndex();
+    if (index === steps.shown) {
+      return;
+    }
+    steps.shown = index;
+    var pinalert = app();
+    if (pinalert && typeof pinalert.setText === 'function') {
+      pinalert.setText(steps.text, STEP_LINES[index]);
+    } else {
+      steps.text.textContent = STEP_LINES[index];
+    }
+  }
+
+  // scheduleStep asks for one write on the next tick, when the line would
+  // change. Only one is ever waiting.
+  function scheduleStep() {
+    if (!steps || steps.waiting || steps.box.hidden || stepIndex() === steps.shown) {
+      return;
+    }
+    steps.waiting = true;
+    window.setTimeout(function () {
+      steps.waiting = false;
+      writeStep();
+    }, 0);
+  }
+
+  // markPosted is the practice post event's part: the first step is done.
+  function markPosted() {
+    if (!steps) {
+      return;
+    }
+    steps.posted = true;
+    scheduleStep();
+  }
+
+  // readSteps sets the flags from the feed state the app holds.
+  function readSteps(state) {
+    if (!steps) {
+      return;
+    }
+    var list = state && state.reports;
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i += 1) {
+        var report = list[i];
+        if (!report) {
+          continue;
+        }
+        if (report.is_own_report === true) {
+          steps.posted = true;
+          if (report.confirmed_by_people === true) {
+            steps.confirmed = true;
+          }
+        } else if (report.your_vote === 'confirm' || report.your_vote === 'dispute') {
+          steps.voted = true;
+        }
+      }
+    }
+    scheduleStep();
+  }
+
+  // initSteps starts the line where the page draws one and the app can tell
+  // about the feed.
+  function initSteps() {
+    var box = stepsLine();
+    var text = typeof document.getElementById === 'function' ? document.getElementById(STEPS_TEXT_ID) : null;
+    var pinalert = app();
+    if (!box || !text || !isDemoPage() || !pinalert || typeof pinalert.subscribe !== 'function') {
+      return;
+    }
+    steps = { box: box, text: text, posted: false, confirmed: false, voted: false, shown: 0, waiting: false };
+    readSteps(pinalert.state);
+    pinalert.subscribe(readSteps);
+  }
+
+  initSteps();
+
+  window.PinalertDemoSteps = { STEP_LINES: STEP_LINES, stepIndex: function () { return steps ? stepIndex() : null; } };
 
   window.PinalertDemoPractice = {
     PRACTICE_POLL_MS: PRACTICE_POLL_MS,
