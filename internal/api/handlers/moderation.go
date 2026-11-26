@@ -107,7 +107,10 @@ type modFlagsJSON struct {
 }
 
 // modRowJSON is the ModRow of the wire contract. It names no author, flagger,
-// email, account or session (T-04-04).
+// email, account or session (T-04-04). Amended 2026-11-26 (owner, quick
+// 261126-w3y: "yeah do both"): posted_by and flagged_by name who posted and who
+// flagged under the public name rule, on these moderator only routes; still no
+// email, account, session or real name.
 type modRowJSON struct {
 	ID             int64              `json:"id"`
 	Category       string             `json:"category"`
@@ -143,6 +146,12 @@ type modRowJSON struct {
 	// moderator account was deleted.
 	DecidedAction string `json:"decided_action,omitempty"`
 	DecidedBy     string `json:"decided_by,omitempty"`
+	// PostedBy is the shown name of who posted the report, absent for a
+	// report with no bound account behind it. FlaggedBy holds the shown names
+	// of the newest 20 open flags, newest first, never null; flags.total is
+	// the count (quick 261126-w3y).
+	PostedBy  string   `json:"posted_by,omitempty"`
+	FlaggedBy []string `json:"flagged_by"`
 }
 
 // modCountsJSON holds the heading counts, which come from the store's uncapped
@@ -208,7 +217,18 @@ func modRowToJSON(r service.ModerationRow) modRowJSON {
 		LastActionID:   r.LastActionID,
 		DecidedAction:  r.DecidedAction,
 		DecidedBy:      r.DecidedBy,
+		PostedBy:       r.PostedBy,
+		FlaggedBy:      nonNilStrings(r.FlaggedBy),
 	}
+}
+
+// nonNilStrings returns s, or an empty slice for nil, so a list key is never
+// null on the wire.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func modRowsToJSON(rows []service.ModerationRow) []modRowJSON {
@@ -452,7 +472,9 @@ func ModerationReport(svc *service.ModerationService) http.HandlerFunc {
 
 // modCommentJSON is one comment of the moderator list. It names no author,
 // flagger, email or account (T-08-65): a moderator reads the words and the
-// report they sit on.
+// report they sit on. Amended 2026-11-26 (owner, quick 261126-w3y): posted_by
+// and flagged_by name who wrote it and who flagged it under the public name
+// rule; still no email, account or real name.
 type modCommentJSON struct {
 	ID          int64     `json:"id"`
 	ReportID    int64     `json:"report_id"`
@@ -467,6 +489,11 @@ type modCommentJSON struct {
 	// LastActionID is the id of the newest moderator decision on the comment,
 	// 0 when it has none (quick 261124-v8n), sent back as seen_action.
 	LastActionID int64 `json:"last_action_id"`
+	// PostedBy is the shown name of the comment's writer and FlaggedBy the
+	// shown names of the newest 20 open flags, newest first, never null; flags
+	// is the count (quick 261126-w3y).
+	PostedBy  string   `json:"posted_by,omitempty"`
+	FlaggedBy []string `json:"flagged_by"`
 }
 
 // modCommentsJSON is the answer of GET /api/moderation/comments.
@@ -509,6 +536,8 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 				Flags:       it.Flags,
 
 				LastActionID: it.LastActionID,
+				PostedBy:     it.PostedBy,
+				FlaggedBy:    nonNilStrings(it.FlaggedBy),
 			})
 		}
 		writeJSON(w, http.StatusOK, out)

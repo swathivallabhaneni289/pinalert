@@ -776,3 +776,125 @@ test('a found report links with list=find', async () => {
   assert.equal(env.view(), 'item');
   assert.equal(mainLink(env.item()).getAttribute('href'), '/?report=42&list=find');
 });
+
+// Quick 261126-w3y (owner 2026-11-26, "yeah do both"): the one item view says
+// who posted and who flagged, in two lines right after the meta line; the
+// cards never name anyone. Kept in one block at the end of this file.
+
+const w3yPeople = (row) => row.querySelectorAll('.mod-row__people').map((el) => el.textContent);
+const w3yAfterMeta = (row) => {
+  const at = row.children.findIndex((c) => c.className === 'mod-row__meta');
+  assert.ok(at >= 0, 'the row has its meta line');
+  return row.children.slice(at + 1).map((c) => c.className + '|' + c.textContent);
+};
+async function w3yOpenFlagged(over) {
+  const env = await load({ queue: { ...QUEUE, flagged: [report(3, over)], counts: { ...QUEUE.counts, flagged: 1 } } });
+  env.rows.people.click();
+  env.card('people', 0).click();
+  return env.item();
+}
+
+test('w3y: a flagged report item says Posted by after the meta line, then Flagged by, then the text', async () => {
+  const row = await w3yOpenFlagged({ posted_by: 'v8n_author', flagged_by: ['v8n_target', 'v8n_walker', 'v8n_reader'],
+    flags: { total: 3, reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 3 }], notes: [] } });
+  const after = w3yAfterMeta(row);
+  assert.equal(after[0], 'mod-row__meta mod-row__people|Posted by v8n_author');
+  assert.equal(after[1], 'mod-row__meta mod-row__people|Flagged by v8n_target, v8n_walker and v8n_reader');
+  assert.equal(after[2], 'mod-row__text|Water on the road 3');
+  assert.equal(row.querySelectorAll('.mod-row__people').length, 2);
+});
+
+test('w3y: the Flagged by wording for 0, 1, 2, 3 and more names', async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => 'n' + String(i + 1).padStart(2, '0'));
+  const cases = [
+    [[], 0, null],
+    [['a'], 1, 'Flagged by a'],
+    [['a', 'b'], 2, 'Flagged by a and b'],
+    [['a', 'b', 'c'], 3, 'Flagged by a, b and c'],
+    [['a', 'b', 'c', 'd', 'e'], 5, 'Flagged by a, b, c and 2\u00a0more'],
+    [twenty, 25, 'Flagged by n01, n02, n03 and 22\u00a0more'],
+    [['a'], 5, 'Flagged by a and 4\u00a0more'],
+    [['a', 'b'], 1, 'Flagged by a and b'],
+    [['New member', 'New member'], 3, 'Flagged by New member, New member and 1\u00a0more'],
+    [['', 7, null, 'a'], 1, 'Flagged by a'],
+  ];
+  for (const [names, total, want] of cases) {
+    const row = await w3yOpenFlagged({ posted_by: 'v8n_author', flagged_by: names, flags: { total, reasons: [], notes: [] } });
+    const lines = w3yPeople(row);
+    assert.equal(lines[0], 'Posted by v8n_author');
+    assert.deepEqual(lines.slice(1), want === null ? [] : [want], JSON.stringify(names) + ' of ' + total);
+  }
+});
+
+test('w3y: no Posted by line without a name, and the placeholders are drawn as sent', async () => {
+  let row = await w3yOpenFlagged({ flagged_by: ['v8n_reader'] });
+  assert.deepEqual(w3yPeople(row), ['Flagged by v8n_reader and 4\u00a0more']);
+  row = await w3yOpenFlagged({ posted_by: '', flagged_by: [] });
+  assert.deepEqual(w3yPeople(row), []);
+  row = await w3yOpenFlagged({ posted_by: 'New member', flagged_by: ['Deleted account', 'New member'], flags: { total: 2, reasons: [], notes: [] } });
+  assert.deepEqual(w3yPeople(row), ['Posted by New member', 'Flagged by Deleted account and New member']);
+  row = await w3yOpenFlagged({ posted_by: 'Deleted account' });
+  assert.deepEqual(w3yPeople(row), ['Posted by Deleted account']);
+});
+
+test('w3y: an item from Flagged by the check and a found report also show Flagged by', async () => {
+  const env = await load({ queue: { ...QUEUE, review: [report(21, { scores: { harassment: 0.41 }, posted_by: 'v8n_author', flagged_by: ['v8n_walker'], flags: { total: 1, reasons: [], notes: [] } })] } });
+  env.rows.check.click();
+  env.card('auto', 0).click();
+  assert.deepEqual(w3yPeople(env.item()), ['Posted by v8n_author', 'Flagged by v8n_walker']);
+
+  env.rows.find.click();
+  env.doc.byId['mod-find'].value = '42';
+  env.doc.byId['mod-find-form'].fire('submit');
+  const at = env.fetches.findIndex((f) => f.url === '/api/moderation/reports/42');
+  env.answer(at, 200, { report: report(42, { posted_by: 'v8n_author', flagged_by: ['a', 'b'] }), lists: ['flagged'] });
+  await flush();
+  assert.equal(env.view(), 'item');
+  assert.deepEqual(w3yPeople(env.item()), ['Posted by v8n_author', 'Flagged by a, b and 3\u00a0more']);
+});
+
+test('w3y: a comment item says Posted by and Flagged by after its meta line, before the words', async () => {
+  const comments = [{ ...COMMENTS[0], posted_by: 'v8n_reader', flagged_by: ['v8n_target', 'v8n_walker'] }, COMMENTS[1]];
+  const env = await load({ comments });
+  env.rows.comments.click();
+  env.card('comments', 0).click();
+  const after = w3yAfterMeta(env.item());
+  assert.equal(after[0], 'mod-row__meta mod-row__people|Posted by v8n_reader');
+  assert.equal(after[1], 'mod-row__meta mod-row__people|Flagged by v8n_target and v8n_walker');
+  assert.equal(after[2], 'mod-row__text mod-row__text--comment|Not true any more');
+});
+
+test('w3y: no card of any part names anyone, with names in the data', async () => {
+  const named = { posted_by: 'v8n_author', flagged_by: ['v8n_target', 'v8n_walker'] };
+  const queue = {
+    asks: [report(41, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', ...named })],
+    review: [report(21, { scores: { harassment: 0.41 }, ...named })],
+    flagged: [report(3, named), report(4, named)],
+    pending: [report(51, named)],
+    removed: [report(9, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', decided_action: 'remove', decided_by: 'Asha', ...named })],
+    counts: { asks: 1, review: 1, flagged: 2, pending: 1, removed: 1 }
+  };
+  const comments = COMMENTS.map((c) => ({ ...c, posted_by: 'v8n_reader', flagged_by: ['v8n_target'] }));
+  const env = await load({ queue, comments });
+  for (const [part, slug] of [['people', 'people'], ['check', 'auto'], ['comments', 'comments'], ['asks', 'asks'], ['pending', 'pending'], ['removed', 'removed']]) {
+    env.rows[part].click();
+    const cards = env.cards(slug);
+    assert.ok(cards.length > 0, part + ' has cards');
+    for (const card of cards) {
+      const text = card.textContent;
+      assert.ok(!text.includes('v8n_'), part + ' card names someone: ' + text);
+      assert.ok(!text.includes('Posted by'), part + ' card: ' + text);
+      assert.ok(!/Flagged by (?!people)/.test(text), part + ' card: ' + text);
+      assert.equal(card.querySelectorAll('.mod-row__people').length, 0);
+    }
+  }
+});
+
+test('w3y: a name that looks like markup is drawn as plain text and adds no element', async () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const row = await w3yOpenFlagged({ posted_by: bad, flagged_by: [bad], flags: { total: 1, reasons: [], notes: [] } });
+  const lines = row.querySelectorAll('.mod-row__people');
+  assert.deepEqual(lines.map((l) => l.textContent), ['Posted by ' + bad, 'Flagged by ' + bad]);
+  lines.forEach((l) => assert.equal(l.children.length, 0, 'the line holds text only'));
+  assert.equal(row.querySelectorAll('img').length, 0);
+});

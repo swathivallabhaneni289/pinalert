@@ -334,6 +334,14 @@ func (f *fakeModerationQuerier) LatestModerationActionID(context.Context, int64)
 	return 0, nil
 }
 
+// ModerationNamesForReports (quick 261126-w3y) answers no names and is not
+// recorded in calls either, so the pinned call sequences stay. The names are
+// checked on a real database (TestW3y* in
+// internal/api/handlers/moderator_names_e2e_test.go).
+func (f *fakeModerationQuerier) ModerationNamesForReports(context.Context, []int64) ([]sqlcgen.ModerationNamesForReportsRow, error) {
+	return nil, nil
+}
+
 func modStr(s string) *string { return &s }
 
 // modReviewRow, modFlagRow, modPendingRow and modDetailRow build one row of

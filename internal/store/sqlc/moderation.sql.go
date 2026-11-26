@@ -392,6 +392,11 @@ type InsertModerationCheckParams struct {
 // of the three lists carries each open flag's reasons and note, the flagger's
 // own words for moderators only, and never who wrote them (plan 04-31). A
 // reason is counted once per flag it appears in (unnest over the set).
+//
+// Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"):
+// ModerationNamesForReports reads who posted and who flagged, for moderators
+// only, under the public name rule; still no session id, email or account id
+// is selected.
 // One statement serves both writers: the pending row that the background
 // worker will pick up (a check that did not finish at submit) and the done
 // borderline row written inline when the check finished at submit and wants a
@@ -668,6 +673,79 @@ func (q *Queries) MarkReportForFlagCheck(ctx context.Context, arg MarkReportForF
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const moderationNamesForReports = `-- name: ModerationNamesForReports :many
+SELECT r.id AS report_id,
+       (s.account_id IS NOT NULL)::bool AS has_poster,
+       pn.username AS poster_username,
+       COALESCE(pa.deleted_at IS NOT NULL, false)::bool AS poster_deleted,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('username', fl.username, 'deleted', fl.deleted)
+                                  ORDER BY fl.created_at DESC, fl.id DESC)
+                   FROM (SELECT f.id, f.created_at,
+                                CASE WHEN fa.deleted_at IS NULL AND fa.username_screen = 'clear'
+                                     THEN fa.username END AS username,
+                                (fa.deleted_at IS NOT NULL) AS deleted
+                           FROM report_flags f
+                           JOIN accounts fa ON fa.id = f.account_id
+                          WHERE f.report_id = r.id AND f.dismissed_at IS NULL
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) fl), '[]'::jsonb)::jsonb AS flaggers
+FROM reports r
+LEFT JOIN sessions s ON s.session_id = r.session_id
+LEFT JOIN accounts pa ON pa.id = s.account_id
+LEFT JOIN accounts pn ON pn.id = s.account_id
+    AND pn.deleted_at IS NULL AND pn.username_screen = 'clear'
+WHERE r.id = ANY($1::bigint[])
+`
+
+type ModerationNamesForReportsRow struct {
+	ReportID       int64
+	HasPoster      bool
+	PosterUsername *string
+	PosterDeleted  bool
+	Flaggers       []byte
+}
+
+// Quick 261126-w3y (owner 2026-11-26, "yeah do both"): who posted and who
+// flagged each of the given reports, for the moderator screen only. One row
+// per given report that exists.
+//
+// The names follow the public name rule of comments: poster_username is the
+// username only when the account is not deleted and its screen is clear, and
+// poster_deleted says the account was deleted; the service turns the rest
+// into the placeholder words. It is a conditional LEFT JOIN and not a CASE,
+// so sqlc types it as nullable text. has_poster is false for a report with no
+// bound account behind it (no session row, or a session with no account).
+//
+// flaggers holds the newest 20 open flags (the same set the flag counts read,
+// newest first), each as {username, deleted} under the same rule, '[]' when
+// there are none. No session id, email, account id or display name is
+// selected, and nothing pairs a name with a flag note or a reason.
+func (q *Queries) ModerationNamesForReports(ctx context.Context, reportIds []int64) ([]ModerationNamesForReportsRow, error) {
+	rows, err := q.db.Query(ctx, moderationNamesForReports, reportIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModerationNamesForReportsRow
+	for rows.Next() {
+		var i ModerationNamesForReportsRow
+		if err := rows.Scan(
+			&i.ReportID,
+			&i.HasPoster,
+			&i.PosterUsername,
+			&i.PosterDeleted,
+			&i.Flaggers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const moderationQueueCounts = `-- name: ModerationQueueCounts :one
@@ -1044,6 +1122,9 @@ type ReviewAskQueueRow struct {
 // that is still removed, oldest first, at most 100 rows, in the moderator row
 // shape with the reason of the removal and the author's note. The note is the
 // author's own words for moderators only; nothing here names who asked.
+// Amended 2026-11-26 (owner, quick 261126-w3y): only the author can ask, so
+// the item's Posted by line (ModerationNamesForReports) names the asker; this
+// query itself still names nobody.
 func (q *Queries) ReviewAskQueue(ctx context.Context) ([]ReviewAskQueueRow, error) {
 	rows, err := q.db.Query(ctx, reviewAskQueue)
 	if err != nil {

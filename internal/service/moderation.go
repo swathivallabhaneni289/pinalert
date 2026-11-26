@@ -172,6 +172,9 @@ type ModerationQuerier interface {
 	// one report, read after the row locks.
 	LatestModerationActions(ctx context.Context, reportIds []int64) ([]sqlcgen.LatestModerationActionsRow, error)
 	LatestModerationActionID(ctx context.Context, reportID int64) (int64, error)
+	// Quick 261126-w3y: who posted and who flagged each report, for the
+	// moderator screen only.
+	ModerationNamesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ModerationNamesForReportsRow, error)
 }
 
 // seenActionKey is the context key of the decision id a moderator's screen saw
@@ -285,8 +288,49 @@ func decodeFlagNotes(raw []byte) ([]ModerationFlagNote, error) {
 	return out, nil
 }
 
+// moderatorShownName is the one name rule of the moderator screen (quick
+// 261126-w3y), the public rule of comments: a deleted account reads
+// CommentAuthorDeletedAccount, a username that passed the screen reads as the
+// username, and anything else (a pending screen, no username at all) reads
+// CommentAuthorNewMember. The store hands over the username only when the
+// screen is clear and the account is not deleted, so a nil or empty username
+// here is never shown.
+func moderatorShownName(username *string, deleted bool) string {
+	if deleted {
+		return CommentAuthorDeletedAccount
+	}
+	if username != nil && *username != "" {
+		return *username
+	}
+	return CommentAuthorNewMember
+}
+
+// decodeFlaggerNames reads the flaggers column of ModerationNamesForReports and
+// CommentModerationNames, a JSON array of {username, deleted} newest first, and
+// returns the shown names in the same order. The slice is never nil.
+func decodeFlaggerNames(raw []byte) ([]string, error) {
+	out := []string{}
+	if len(raw) == 0 {
+		return out, nil
+	}
+	var stored []struct {
+		Username *string `json:"username"`
+		Deleted  bool    `json:"deleted"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, err
+	}
+	for _, s := range stored {
+		out = append(out, moderatorShownName(s.Username, s.Deleted))
+	}
+	return out, nil
+}
+
 // ModerationRow is one report as the moderator screen shows it. It holds no
-// author, flagger, email, account or session (T-04-04).
+// author, flagger, email, account or session (T-04-04). Amended 2026-11-26
+// (owner, quick 261126-w3y): PostedBy and FlaggedBy name who posted and who
+// flagged under the public name rule, for moderators only; still no email,
+// account, session or real name.
 type ModerationRow struct {
 	ID          int64
 	Category    Category
@@ -332,6 +376,12 @@ type ModerationRow struct {
 	// that was deleted. Moderators only: no other page reads them.
 	DecidedAction string
 	DecidedBy     string
+	// PostedBy is the shown name of who posted the report (moderatorShownName),
+	// empty for a report with no bound account behind it. FlaggedBy holds the
+	// shown names of the newest 20 open flags, newest first, never nil; the
+	// count is FlagTotal (quick 261126-w3y). Moderators only.
+	PostedBy  string
+	FlaggedBy []string
 }
 
 // ModerationQueues is the answer of Queues: the lists in their SQL order and
@@ -618,6 +668,15 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 	for _, ar := range actionRows {
 		actionByReport[ar.ReportID] = ar
 	}
+	// Quick 261126-w3y: one batched read of who posted and who flagged.
+	nameRows, err := s.q.ModerationNamesForReports(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	namesByReport := make(map[int64]sqlcgen.ModerationNamesForReportsRow, len(nameRows))
+	for _, nr := range nameRows {
+		namesByReport[nr.ReportID] = nr
+	}
 	now := s.now().UTC()
 
 	for _, rec := range recs {
@@ -654,6 +713,17 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 			row.LastActionID = ar.ID
 			row.DecidedAction = ar.Action
 			row.DecidedBy = derefString(ar.DisplayName)
+		}
+		row.FlaggedBy = []string{}
+		if nr, ok := namesByReport[rec.ID]; ok {
+			if nr.HasPoster {
+				row.PostedBy = moderatorShownName(nr.PosterUsername, nr.PosterDeleted)
+			}
+			flaggers, err := decodeFlaggerNames(nr.Flaggers)
+			if err != nil {
+				return nil, fmt.Errorf("service: decoding flaggers of report %d: %w", rec.ID, err)
+			}
+			row.FlaggedBy = flaggers
 		}
 		if meta.Withheld() {
 			row.View = ModViewNone

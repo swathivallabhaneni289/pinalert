@@ -15,6 +15,11 @@
 -- of the three lists carries each open flag's reasons and note, the flagger's
 -- own words for moderators only, and never who wrote them (plan 04-31). A
 -- reason is counted once per flag it appears in (unnest over the set).
+--
+-- Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"):
+-- ModerationNamesForReports reads who posted and who flagged, for moderators
+-- only, under the public name rule; still no session id, email or account id
+-- is selected.
 
 -- name: InsertModerationCheck :exec
 -- One statement serves both writers: the pending row that the background
@@ -436,6 +441,9 @@ DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at 
 -- that is still removed, oldest first, at most 100 rows, in the moderator row
 -- shape with the reason of the removal and the author's note. The note is the
 -- author's own words for moderators only; nothing here names who asked.
+-- Amended 2026-11-26 (owner, quick 261126-w3y): only the author can ask, so
+-- the item's Posted by line (ModerationNamesForReports) names the asker; this
+-- query itself still names nobody.
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
        c.status AS check_status, c.verdict, c.scores, c.model,
@@ -522,3 +530,41 @@ ORDER BY a.report_id, a.id DESC;
 SELECT COALESCE(max(id), 0)::bigint AS id
 FROM moderation_actions
 WHERE report_id = sqlc.arg(report_id);
+
+-- name: ModerationNamesForReports :many
+-- Quick 261126-w3y (owner 2026-11-26, "yeah do both"): who posted and who
+-- flagged each of the given reports, for the moderator screen only. One row
+-- per given report that exists.
+--
+-- The names follow the public name rule of comments: poster_username is the
+-- username only when the account is not deleted and its screen is clear, and
+-- poster_deleted says the account was deleted; the service turns the rest
+-- into the placeholder words. It is a conditional LEFT JOIN and not a CASE,
+-- so sqlc types it as nullable text. has_poster is false for a report with no
+-- bound account behind it (no session row, or a session with no account).
+--
+-- flaggers holds the newest 20 open flags (the same set the flag counts read,
+-- newest first), each as {username, deleted} under the same rule, '[]' when
+-- there are none. No session id, email, account id or display name is
+-- selected, and nothing pairs a name with a flag note or a reason.
+SELECT r.id AS report_id,
+       (s.account_id IS NOT NULL)::bool AS has_poster,
+       pn.username AS poster_username,
+       COALESCE(pa.deleted_at IS NOT NULL, false)::bool AS poster_deleted,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('username', fl.username, 'deleted', fl.deleted)
+                                  ORDER BY fl.created_at DESC, fl.id DESC)
+                   FROM (SELECT f.id, f.created_at,
+                                CASE WHEN fa.deleted_at IS NULL AND fa.username_screen = 'clear'
+                                     THEN fa.username END AS username,
+                                (fa.deleted_at IS NOT NULL) AS deleted
+                           FROM report_flags f
+                           JOIN accounts fa ON fa.id = f.account_id
+                          WHERE f.report_id = r.id AND f.dismissed_at IS NULL
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) fl), '[]'::jsonb)::jsonb AS flaggers
+FROM reports r
+LEFT JOIN sessions s ON s.session_id = r.session_id
+LEFT JOIN accounts pa ON pa.id = s.account_id
+LEFT JOIN accounts pn ON pn.id = s.account_id
+    AND pn.deleted_at IS NULL AND pn.username_screen = 'clear'
+WHERE r.id = ANY(sqlc.arg(report_ids)::bigint[]);

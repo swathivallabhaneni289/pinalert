@@ -272,6 +272,9 @@ func TestLegalPagesRender(t *testing.T) {
 		"Clearly hateful, harassing or sexual text is rejected, and nothing is stored.",
 		"If the check finishes late, after the report was saved, and finds clearly hateful, harassing or sexual text, the report is removed. It stays stored but shows to no one.",
 		"Borderline text is posted, and a moderator may look at it.",
+		// Amended 2026-11-26 (owner, quick 261126-w3y): moderators see who posted
+		// and who flagged.
+		"Moderators can read reports and keep or remove them. They can also see who posted a report or comment and who flagged it, but the person who posted is never told who flagged it.",
 		// Amended 2026-11-17 (quick 261117-vvb): the author is told in the bell,
 		// and flags from three places hide a report until a moderator acts.
 		"A removed report shows to no one. Its author is told in the bell, whether a moderator removed it or the late automatic check did.",

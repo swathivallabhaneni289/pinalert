@@ -1089,6 +1089,10 @@ func TestModerateCommentsSection(t *testing.T) {
 		"' report '", "item.report_id")
 	p426WantAll(t, "commentMetaLine", jsFunctionBody(t, js, "commentMetaLine(item)"), "commentReportWords(item)",
 		"Pinalert.relativeTime(item.at)")
+	// Amended 2026-11-26 (owner, quick 261126-w3y): the comment row now names
+	// who posted and who flagged, through appendPeopleLines from posted_by and
+	// flagged_by only; the row code still reads no author field, username,
+	// email or account and uses no markup sink.
 	p426WantNone(t, "comment code", row+jsFunctionBody(t, js, "buildCommentFlags(item)"), "innerHTML", "textContent",
 		"createTextNode", "author", "username", "email", "account", "'href'")
 	p426WantAll(t, "setCommentBusy", jsFunctionBody(t, js, "setCommentBusy(entry, busy)"), "'aria-disabled'", "'btn--off'")

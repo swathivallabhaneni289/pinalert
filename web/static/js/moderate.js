@@ -146,6 +146,15 @@
     'restore': 'Restored by ',
     'keep_removed': 'Kept removed by '
   };
+  // Quick 261126-w3y (owner 2026-11-26, "yeah do both"): the two lines of the
+  // one item view that name who posted and who flagged. Up to FLAGGERS_SHOWN
+  // names, then "and N more".
+  var POSTED_BY_PREFIX = 'Posted by ';
+  var FLAGGED_BY_PREFIX = 'Flagged by ';
+  // A no-break space keeps the number and "more" on one line on a phone
+  // (quick 261126-w3y review).
+  var FLAGGERS_MORE_SUFFIX = '\u00a0more';
+  var FLAGGERS_SHOWN = 3;
   var NOTE_PREFIX = 'Note: ';
   var RESTORE_LABEL = 'Restore';
   var KEEP_REMOVED_LABEL = 'Keep removed';
@@ -664,6 +673,9 @@
 
   // buildFlags reads the total and each reason's label and count, and nothing
   // else: no name, email or account of anyone who flagged (open item 12).
+  // Amended 2026-11-26 (owner, quick 261126-w3y): the names of who flagged are
+  // drawn apart, by appendPeopleLines on the item view, never next to a reason
+  // or a note; this block still names nobody.
   function buildFlags(report) {
     var flags = report.flags || {};
     var block = makeEl('div', 'mod-row__why');
@@ -801,6 +813,53 @@
     return DECIDED_WORDS[action] + name;
   }
 
+  // postedByLine is "Posted by <name>" for the name the server sends, and
+  // empty when it sends none (a report with no account behind it). Quick
+  // 261126-w3y, moderators only.
+  function postedByLine(name) {
+    var shown = typeof name === 'string' ? name.trim() : '';
+    return shown === '' ? '' : POSTED_BY_PREFIX + shown;
+  }
+
+  // flaggedByLine is "Flagged by a", "a and b", "a, b and c" or "a, b, c and
+  // N more" from the names the server sends (newest flag first) and the open
+  // flag total; empty when no name is shown. A total smaller than the names
+  // is read as the number of names. Repeated placeholders stay, one each.
+  function flaggedByLine(names, total) {
+    var given = [];
+    (Array.isArray(names) ? names : []).forEach(function (name) {
+      if (typeof name === 'string' && name.trim() !== '') {
+        given.push(name.trim());
+      }
+    });
+    var shown = given.slice(0, FLAGGERS_SHOWN);
+    if (shown.length === 0) {
+      return '';
+    }
+    var more = Math.max(toCount(total), given.length) - shown.length;
+    if (more > 0) {
+      return FLAGGED_BY_PREFIX + shown.join(', ') + ' and ' + more + FLAGGERS_MORE_SUFFIX;
+    }
+    if (shown.length === 1) {
+      return FLAGGED_BY_PREFIX + shown[0];
+    }
+    return FLAGGED_BY_PREFIX + shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
+  }
+
+  // appendPeopleLines adds the Posted by and Flagged by lines to a row of the
+  // one item view, each in the meta style, as plain text. The cards never
+  // call it.
+  function appendPeopleLines(row, postedBy, flaggedBy, total) {
+    [postedByLine(postedBy), flaggedByLine(flaggedBy, total)].forEach(function (words) {
+      if (words === '') {
+        return;
+      }
+      var line = makeEl('p', 'mod-row__meta mod-row__people');
+      Pinalert.setText(line, words);
+      row.appendChild(line);
+    });
+  }
+
   // buildAnswerParts adds the rows of the asks and removed lists: the Why line
   // when the reason is known, the author's note on an ask when they wrote one
   // (their own words, through setText only, naming nobody), then Restore, and
@@ -870,6 +929,7 @@
     }
     Pinalert.setText(meta, category + ' · ' + Pinalert.relativeTime(report.created_at));
     row.appendChild(meta);
+    appendPeopleLines(row, report.posted_by, report.flagged_by, (report.flags || {}).total);
 
     var written = Pinalert.writtenLine(report);
     if (written !== '') {
@@ -1690,6 +1750,9 @@
   // the server sends, the comment words, the report it belongs to and the time,
   // with Keep and Remove. Every server string goes through Pinalert.setText. The
   // list carries no author, flagger, email or account, so the row names none.
+  // Amended 2026-11-26 (owner, quick 261126-w3y): the list now carries the
+  // shown names of who wrote it and who flagged it, and the row draws them
+  // through appendPeopleLines; still no email or account.
 
   function makeCommentButton(action, label, ariaLabel) {
     var button = makeEl('button', 'btn');
@@ -1775,6 +1838,7 @@
     var meta = makeEl('p', 'mod-row__meta');
     Pinalert.setText(meta, commentMetaLine(item));
     row.appendChild(meta);
+    appendPeopleLines(row, item.posted_by, item.flagged_by, item.flags);
 
     var text = makeEl('p', 'mod-row__text mod-row__text--comment');
     Pinalert.setText(text, typeof item.words === 'string' ? item.words : '');

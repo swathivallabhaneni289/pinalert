@@ -9,6 +9,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -54,6 +55,9 @@ type CommentModerationQuerier interface {
 	// one comment after its row lock (WithSeenModerationAction).
 	LatestCommentModerationActionIDs(ctx context.Context, commentIds []int64) ([]sqlcgen.LatestCommentModerationActionIDsRow, error)
 	LatestCommentModerationActionID(ctx context.Context, commentID int64) (int64, error)
+	// Quick 261126-w3y: who wrote and who flagged each listed comment, for the
+	// moderator list only.
+	CommentModerationNames(ctx context.Context, commentIds []int64) ([]sqlcgen.CommentModerationNamesRow, error)
 }
 
 var _ CommentModerationQuerier = (*sqlcgen.Queries)(nil)
@@ -74,7 +78,10 @@ func PgxCommentModerationTx(db TxBeginner) CommentModerationTxFunc {
 
 // CommentModerationItem is one comment as the moderator list shows it. It holds
 // no author, flagger, email or account (T-08-65): a moderator reads the words
-// and the report they sit on, nothing about who wrote them.
+// and the report they sit on, nothing about who wrote them. Amended
+// 2026-11-26 (owner, quick 261126-w3y): PostedBy and FlaggedBy name who wrote
+// it and who flagged it under the public name rule, for moderators only; still
+// no email, account or real name.
 type CommentModerationItem struct {
 	ID       int64
 	ReportID int64
@@ -99,6 +106,11 @@ type CommentModerationItem struct {
 	// 0 when it has none (quick 261124-v8n). The screen sends it back with the
 	// next Keep or Remove.
 	LastActionID int64
+	// PostedBy is the shown name of the comment's writer (moderatorShownName)
+	// and FlaggedBy the shown names of the newest 20 open flags, newest first,
+	// never nil; the count is Flags (quick 261126-w3y).
+	PostedBy  string
+	FlaggedBy []string
 }
 
 // CommentModerationService is the moderator side of comments (D-12, D-14).
@@ -178,6 +190,9 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 	// Quick 261124-v8n: one batched read of the newest decision id of every
 	// row, none when the list is empty.
 	latest := map[int64]int64{}
+	// Quick 261126-w3y: one batched read of who wrote and who flagged, none
+	// when the list is empty either.
+	names := map[int64]sqlcgen.CommentModerationNamesRow{}
 	if len(rows) > 0 {
 		ids := make([]int64, 0, len(rows))
 		for _, r := range rows {
@@ -190,8 +205,25 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 		for _, g := range got {
 			latest[g.CommentID] = g.ID
 		}
+		nameRows, err := s.q.CommentModerationNames(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range nameRows {
+			names[n.CommentID] = n
+		}
 	}
 	for _, r := range rows {
+		postedBy := ""
+		flaggedBy := []string{}
+		if n, ok := names[r.ID]; ok {
+			postedBy = moderatorShownName(n.PosterUsername, n.PosterDeleted)
+			got, err := decodeFlaggerNames(n.Flaggers)
+			if err != nil {
+				return nil, fmt.Errorf("service: decoding flaggers of comment %d: %w", r.ID, err)
+			}
+			flaggedBy = got
+		}
 		out = append(out, CommentModerationItem{
 			ID:          r.ID,
 			ReportID:    r.ReportID,
@@ -205,6 +237,8 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			Flags:       int(r.OpenFlags),
 
 			LastActionID: latest[r.ID],
+			PostedBy:     postedBy,
+			FlaggedBy:    flaggedBy,
 		})
 	}
 	return out, nil
