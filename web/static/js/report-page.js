@@ -21,6 +21,15 @@
 // Every number in this file is a named constant on its own line below. The
 // history is a record the server built; nothing here compares a count with a
 // limit.
+//
+// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+// section also"): the Demo page builds this page too, through the Demo's two
+// seams. The history is read from apiBase() + '/reports/{id}/timeline', which
+// is /api on every real page and the visit's sandbox path on the Demo page
+// (window.PinalertApiBase, set by api-base.js). A page marked data-demo="1"
+// with no usable base fails closed: no request goes out and the error block
+// shows. Share never shows on the Demo page (isDemoPage), whatever scripts
+// loaded, because the Demo has no share route.
 window.PinalertReportPage = (function () {
   'use strict';
 
@@ -48,6 +57,53 @@ window.PinalertReportPage = (function () {
   var TONES = ['good', 'neutral', 'bad'];
 
   var headingSeq = 0;
+
+  // The base of the history call: '/api' on every real page, the visit's
+  // sandbox path on the Demo page (api-base.js sets window.PinalertApiBase).
+  // The same rule as votes.js, fail closed included (Phase 5 review fix
+  // CR-B02): when api-base.js did not run, the base is read from the page with
+  // the same check, and a page marked data-demo="1" with no usable base
+  // answers null, so nothing is sent, never to the real /api.
+  var SAFE_BASE = /^\/(?!\/)[A-Za-z\d\/_-]*$/;
+
+  function pageCarrier(attr) {
+    var shell = typeof document.getElementById === 'function' ? document.getElementById('app-shell') : null;
+    if (shell && shell.getAttribute(attr) !== null) {
+      return shell;
+    }
+    if (typeof document.querySelector !== 'function') {
+      return null;
+    }
+    try {
+      return document.querySelector('main[' + attr + ']');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function apiBase() {
+    var base = window.PinalertApiBase;
+    if (typeof base === 'string' && base !== '') {
+      return base;
+    }
+    var carrier = pageCarrier('data-api-base');
+    var own = carrier ? carrier.getAttribute('data-api-base') : null;
+    if (typeof own === 'string' && SAFE_BASE.test(own) && own.replace(/\/+$/, '') !== '') {
+      return own.replace(/\/+$/, '');
+    }
+    var demo = pageCarrier('data-demo');
+    return demo && demo.getAttribute('data-demo') === '1' ? null : '/api';
+  }
+
+  // isDemoPage is true on the Demo page, even when api-base.js failed to load:
+  // the flag it sets, or the page carrier's own data-demo="1".
+  function isDemoPage() {
+    if (window.PinalertDemoPage === true) {
+      return true;
+    }
+    var demo = pageCarrier('data-demo');
+    return !!(demo && demo.getAttribute('data-demo') === '1');
+  }
 
   function pad(n) {
     return (n < TWO_DIGITS ? '0' : '') + n;
@@ -183,7 +239,8 @@ window.PinalertReportPage = (function () {
     }
 
     function syncShare() {
-      share.hidden = VIEW_ONLY || !(hosted && window.PinalertShare && typeof window.PinalertShare.open === 'function');
+      share.hidden = VIEW_ONLY || isDemoPage() ||
+        !(hosted && window.PinalertShare && typeof window.PinalertShare.open === 'function');
     }
 
     function clearList() {
@@ -330,6 +387,14 @@ window.PinalertReportPage = (function () {
         }
         return;
       }
+      // A Demo page with no usable base sends nothing (fail closed).
+      var base = apiBase();
+      if (base === null) {
+        if (mode !== 'rows') {
+          showError(ERROR_LINE);
+        }
+        return;
+      }
       if (mode !== 'rows') {
         showSkeleton();
       }
@@ -338,7 +403,7 @@ window.PinalertReportPage = (function () {
       inflightTimer = window.setTimeout(function () {
         controller.abort();
       }, TIMELINE_TIMEOUT_MS);
-      fetch('/api/reports/' + encodeURIComponent(reportId) + '/timeline', {
+      fetch(base + '/reports/' + encodeURIComponent(reportId) + '/timeline', {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
         signal: controller.signal

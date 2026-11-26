@@ -162,8 +162,13 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	// app.js, as it does on the real Nearby page, so the Demo's sample banner
 	// is drawn by the real banner script. Every other script and the order of
 	// the rest are as they were.
+	//
+	// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+	// section also"): report-page.js loads right after trust.js, as on the real
+	// Nearby page, so a sample report opens the real report page. The Share and
+	// star scripts join the ban list: the Demo has no Share and no stars.
 	want := []string{"api-base.js", "app.js", "official-banner.js", "votes.js", "visibility.js", "trust.js",
-		"report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
+		"report-page.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
 		"map-tools.js", "app-bar.js", "demo.js"}
 	var local []string
 	for _, n := range names {
@@ -179,7 +184,7 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	}
 	for _, banned := range []string{"notify.js", "queue.js", "flag.js", "mute.js", "updates.js",
 		"account-menu.js", "position.js", "reader.js", "reliable.js", "settings-alerts.js", "slow-notice.js",
-		"low.js", "welcome.js"} {
+		"low.js", "welcome.js", "share.js", "stars.js"} {
 		if dm13Index(names, banned) != -1 {
 			t.Errorf("the Demo page must not load %s", banned)
 		}
@@ -260,7 +265,9 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 // literal /api/reports path outside the base expression and read
 // PinalertApiBase with the /api default.
 func TestApiBaseSeam(t *testing.T) {
-	for _, name := range []string{"app.js", "votes.js", "ended-nearby.js"} {
+	// Amended 2026-11-27 (owner, quick 261127-03h): report-page.js, which the
+	// Demo page now loads, reads the history through the same seam.
+	for _, name := range []string{"app.js", "votes.js", "ended-nearby.js", "report-page.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustContain(t, name, code, "PinalertApiBase", "'/api'")
 		p13MustNotContain(t, name, code, "'/api/reports", `"/api/reports`)

@@ -34,10 +34,15 @@ const VisitorSessionPrefix = "demo-"
 // on the in memory querier with no text screener and no change notifier: the
 // practice text is checked by the local prefilter only and goes to no vendor,
 // and no phone alert is ever queued from a Demo.
+//
+// Timeline is the real history service of the report page (quick 261127-03h),
+// over the same querier and the same Reports, on the world clock, so "What
+// happened so far" is the real replay of the world's own vote log.
 type World struct {
-	ID      string
-	Reports *service.ReportService
-	Votes   *service.VotingService
+	ID       string
+	Reports  *service.ReportService
+	Votes    *service.VotingService
+	Timeline *service.TimelineService
 
 	q      *memQuerier
 	wall   func() time.Time
@@ -72,6 +77,7 @@ func NewWorld(id string, wallNow func() time.Time) *World {
 	w.q = newMemQuerier(w.Now)
 	w.Reports = service.NewReportService(w.q, service.WithReportClock(w.Now))
 	w.Votes = service.NewVotingService(w.q, service.WithVotingClock(w.Now))
+	w.Timeline = service.NewTimelineService(w.q, w.Reports, service.WithTimelineClock(w.Now))
 	return w
 }
 

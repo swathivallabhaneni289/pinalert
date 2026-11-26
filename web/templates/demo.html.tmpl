@@ -33,6 +33,15 @@
   of the visit. data-posted, data-confirmed and data-voted say which steps
   this visit already did, so a page loaded again within the visit starts from
   there (quick 261126-x3r review).
+
+  The report page (quick 261127-03h, owner 2026-11-27: "we should have the
+  comment section also"): report-page.js and its stylesheets load as on the
+  real page, so a sample report opens the real report page, full screen on the
+  phone and beside the map on the laptop through the bubble's Open full report
+  row, with the trust block and "What happened so far" read from the visit's
+  own Demo route through the API base. Share, Flag, Block, Mute and the stars
+  stay out: their scripts, stylesheets, windows and the rate host are not on
+  this page, and the Demo has no route for any of them.
 */}}
 <!DOCTYPE html>
 <html lang="en">
@@ -46,6 +55,8 @@
   <link rel="stylesheet" href="/static/css/modal-map.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/feed.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/trust.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/report-page.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/report-panel.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
@@ -247,6 +258,7 @@
   <script src="/static/js/votes.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/visibility.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/trust.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/report-page.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/report-form.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/sheet.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/map.js?v={{.AssetVersion}}" defer></script>

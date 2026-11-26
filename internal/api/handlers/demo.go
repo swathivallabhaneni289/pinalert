@@ -27,6 +27,12 @@
 // alerts are not live there, so there is nothing for them to act on. The vote
 // routes are registered one by one for the five words below, so any other word
 // under a report is an ordinary 404.
+//
+// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+// section also"): the Demo now has the report page, so its history route is
+// registered too (demo_comments.go), served by the real ReportTimeline handler
+// over the world. Share, a comment's Flag and Block, and Mute still have no Demo
+// route and answer chi's plain 404.
 package handlers
 
 import (
@@ -103,6 +109,7 @@ var demoVoteRoutes = []struct {
 //	GET  /api/v/{visit}/reports
 //	POST /api/v/{visit}/reports
 //	POST /api/v/{visit}/reports/{id}/confirm | dispute | resolve | reopen | unresolve
+//	GET  /api/v/{visit}/reports/{id}/timeline
 //
 // The POST routes sit behind the per IP write limiter. Reads are not limited: a
 // page polls while a practice report climbs.
@@ -144,6 +151,7 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 		pages.Get("/activity", DemoActivityPage(cfg.Template, store, cfg.Page))
 	}
 	r.Get("/api/v/{visit}/reports", demoNearby(store))
+	r.Get("/api/v/{visit}/reports/{id}/timeline", demoTimeline(store))
 	r.Get("/api/v/{visit}/official/alerts", demoOfficialAlerts(store))
 	r.With(limiter.Middleware()).Post("/api/v/{visit}/reports", demoSubmit(store))
 	for _, v := range demoVoteRoutes {
