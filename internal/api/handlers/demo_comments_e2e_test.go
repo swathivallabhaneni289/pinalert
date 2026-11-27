@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"pinalert/internal/api"
+	"pinalert/internal/api/handlers"
 	"pinalert/internal/demo"
 	"pinalert/internal/service"
 	sqlcgen "pinalert/internal/store/sqlc"
@@ -406,6 +407,30 @@ func TestDemoCommentsIsolated(t *testing.T) {
 	for _, c := range list["comments"].([]any) {
 		if c.(map[string]any)["words"] == "Only in the first visit" {
 			t.Fatal("the first visit's comment is in the second visit's list")
+		}
+	}
+}
+
+// TestDemoReportPageRendered reads the rendered /demo page (Task 3, no
+// database): it loads the report page and comments scripts and holds the
+// comment Delete box, and holds no Block box, Share window, flag dialog or
+// rate host.
+func TestDemoReportPageRendered(t *testing.T) {
+	srv := demoPageServer(t, handlers.DemoLimit{})
+	resp, body := demoPageGet(t, http.DefaultClient, srv.URL+"/demo")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /demo = %d, want 200", resp.StatusCode)
+	}
+	for _, want := range []string{`src="/static/js/report-page.js`, `src="/static/js/comments.js`,
+		`href="/static/css/comments.css`, `id="comment-delete-confirm"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the rendered Demo page lacks %s", want)
+		}
+	}
+	for _, banned := range []string{`id="comment-block-confirm"`, `id="share-window"`, `id="flag-dialog"`, `id="rate-host"`,
+		`src="/static/js/share.js`, `src="/static/js/stars.js`, `src="/static/js/flag.js`, `src="/static/js/mute.js`} {
+		if strings.Contains(body, banned) {
+			t.Errorf("the rendered Demo page holds %s", banned)
 		}
 	}
 }

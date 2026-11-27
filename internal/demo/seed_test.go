@@ -276,3 +276,168 @@ func TestSampleAlerts(t *testing.T) {
 		t.Errorf("extreme=%d severe=%d moderate=%d, want one of each", extreme, severe, moderate)
 	}
 }
+
+// ---- quick 261127-03h (owner 2026-11-27: "we should have the comment section
+// also"): the sample comments. ----
+
+// seedReportID is the id of seed report n: the seed posts them first, in table
+// order, so report n has id n+1.
+func seedReportID(t *testing.T, w *World, n int) int64 {
+	t.Helper()
+	if len(w.q.reports) <= n {
+		t.Fatalf("the world holds %d reports, want at least %d", len(w.q.reports), n+1)
+	}
+	return w.q.reports[n].id
+}
+
+func TestSeedCommentsAreRealAndCalm(t *testing.T) {
+	ctx := context.Background()
+	w := seededWorld(t)
+	if got := w.q.commentTotal(); got != len(seedComments) {
+		t.Fatalf("the seed stored %d comments, want %d", got, len(seedComments))
+	}
+	roots, replies := 0, 0
+	for _, c := range w.q.comments {
+		if c.p.ModerationState != "clear" || c.deletedAt != nil {
+			t.Errorf("sample comment %d is %s (deleted %t), want clear", c.id, c.p.ModerationState, c.deletedAt != nil)
+		}
+		if c.p.ParentID == nil {
+			roots++
+		} else {
+			replies++
+		}
+	}
+	if roots != 7 || replies != 3 || len(w.q.likes) != 13 {
+		t.Fatalf("the sample holds %d top level comments, %d replies and %d likes, want 7, 3 and 13", roots, replies, len(w.q.likes))
+	}
+
+	// Report 0: two threads, A's with two replies and the reporter's tag.
+	list, err := w.Comments.List(ctx, seedReportID(t, w, 0), VisitorAccountID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list.Open || list.Count != 4 || len(list.Comments) != 2 {
+		t.Fatalf("report 0's comments = open %t, count %d, %d roots; want open, 4 and 2", list.Open, list.Count, len(list.Comments))
+	}
+	a := list.Comments[0]
+	if a.Author != "budameru_watch" || a.ReplyCount != 2 || len(a.Replies) != 2 || a.Likes != 3 {
+		t.Fatalf("comment A = %+v, want budameru_watch with 2 replies and 3 likes", a)
+	}
+	if r := a.Replies[0]; r.Author != "singhnagar_updates" || !r.IsReporter || r.ReplyToAuthor != "budameru_watch" || r.Likes != 1 {
+		t.Fatalf("reply A1 = %+v, want the reporter answering budameru_watch with 1 like", r)
+	}
+	if r := a.Replies[1]; r.Author != "relief_volunteer" || r.IsReporter || r.ReplyToAuthor != "singhnagar_updates" || r.Likes != 2 {
+		t.Fatalf("reply A2 = %+v, want relief_volunteer answering singhnagar_updates with 2 likes", r)
+	}
+	if b := list.Comments[1]; b.Author != "upper_floor_family" || b.ReplyCount != 0 || b.Likes != 1 {
+		t.Fatalf("comment B = %+v", b)
+	}
+	for _, c := range append([]service.CommentView{a, list.Comments[1]}, a.Replies...) {
+		if c.IsOwn || c.CanDelete || c.ViewerLiked {
+			t.Fatalf("a sample comment is the visitor's: %+v", c)
+		}
+	}
+
+	// Report 2: C, and D with D1.
+	shelter, err := w.Comments.List(ctx, seedReportID(t, w, 2), VisitorAccountID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shelter.Count != 3 || len(shelter.Comments) != 2 || shelter.Comments[0].Likes != 2 ||
+		shelter.Comments[1].ReplyCount != 1 || shelter.Comments[1].Replies[0].Likes != 1 {
+		t.Fatalf("report 2's comments = %+v", shelter)
+	}
+	// Report 1: E.
+	lane, err := w.Comments.List(ctx, seedReportID(t, w, 1), VisitorAccountID, 0)
+	if err != nil || lane.Count != 1 || lane.Comments[0].Likes != 1 {
+		t.Fatalf("report 1's comments = %+v, %v", lane, err)
+	}
+
+	// Report 10, the Ended report: closed, both comments readable.
+	ended, err := w.Comments.List(ctx, seedReportID(t, w, 10), VisitorAccountID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ended.Open || ended.Count != 2 || len(ended.Comments) != 2 || ended.Comments[0].Likes != 2 || ended.Comments[1].Likes != 0 {
+		t.Fatalf("the Ended report's comments = %+v, want closed with F (2 likes) and G", ended)
+	}
+	if _, err := w.PostComment(ctx, seedReportID(t, w, 10), "Is the lane still clear?", nil); err != service.ErrCommentsClosed {
+		t.Fatalf("a comment on the Ended report = %v, want ErrCommentsClosed", err)
+	}
+
+	// The Disputed report has none.
+	disputed := seedReportID(t, w, 9)
+	for _, c := range w.q.comments {
+		if c.p.ReportID == disputed {
+			t.Fatalf("the Disputed report holds comment %d", c.id)
+		}
+	}
+}
+
+func TestSeedCommentsHaveNoPersonalData(t *testing.T) {
+	banned := []string{"Road No", "Door No", "H.No", "Flat"}
+	keys := map[string]seedComment{}
+	for _, c := range seedComments {
+		keys[c.key] = c
+	}
+	for _, c := range seedComments {
+		d := c.words
+		if n := len([]rune(d)); n >= service.CommentMaxRunes {
+			t.Errorf("comment %s is %d letters, want under %d", c.key, n, service.CommentMaxRunes)
+		}
+		if digitRun.MatchString(d) {
+			t.Errorf("comment %s holds a run of 6 or more digits: %q", c.key, d)
+		}
+		for _, b := range banned {
+			if strings.Contains(d, b) {
+				t.Errorf("comment %s holds %q: %q", c.key, b, d)
+			}
+		}
+		for _, ch := range d {
+			if ch < 0x20 || ch >= 0x7f {
+				t.Errorf("comment %s holds the character %q", c.key, ch)
+			}
+		}
+		at := strings.Count(d, "@")
+		if c.answers == "" {
+			if at != 0 {
+				t.Errorf("top level comment %s holds an @: %q", c.key, d)
+			}
+			continue
+		}
+		answered, ok := keys[c.answers]
+		if !ok {
+			t.Fatalf("comment %s answers %s, which is not in the table", c.key, c.answers)
+		}
+		mention := "@" + seedHandles[answered.author] + " "
+		if at != 1 || !strings.HasPrefix(d, mention) {
+			t.Errorf("reply %s = %q, want it to start with %q and hold no other @", c.key, d, mention)
+		}
+	}
+}
+
+func TestSeedHandlesAreUsable(t *testing.T) {
+	ctx := context.Background()
+	screener := commentScreener()
+	for account, handle := range seedHandles {
+		if name, class := service.ClassifyUsername(handle); class != service.UsernameUsable || name != handle {
+			t.Errorf("handle %q of account %d is not a usable username (normalised %q, class %d)", handle, account, name, class)
+		}
+		if got := service.ScreenAbuse(ctx, screener, handle).Outcome; got != service.TextClear {
+			t.Errorf("handle %q gets %q from the word check, want clear", handle, got)
+		}
+	}
+	for _, c := range seedComments {
+		if _, ok := seedHandles[c.author]; !ok {
+			t.Errorf("comment %s is by account %d, which has no handle", c.key, c.author)
+		}
+		for _, l := range c.likers {
+			if _, ok := seedHandles[l]; !ok {
+				t.Errorf("a like on comment %s is by account %d, which has no handle", c.key, l)
+			}
+		}
+	}
+	if name, class := service.ClassifyUsername(VisitorUsername); class != service.UsernameUsable || name != VisitorUsername {
+		t.Errorf("the visitor's username %q is not usable", VisitorUsername)
+	}
+}
