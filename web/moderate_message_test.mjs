@@ -451,10 +451,14 @@ test('kn7: with words every decision sends them as message', async () => {
   button(env.item(), 'keep-removed').click();
   assert.deepEqual(bodyOf(last(env)), { seen_action: 7, message: words });
 
+  // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the
+  // Why remove? box with the words, and its Remove sends them with the reason.
   env = await open('comments', 'comments');
   typeIn(fieldOf(env), words);
   env.item().querySelector('button[data-mod-comment-action="remove"]').click();
-  assert.deepEqual(bodyOf(last(env)), { message: words });
+  env.reasons[0].click();
+  env.go.click();
+  assert.deepEqual(bodyOf(last(env)), { reason: 'spam', message: words });
   assert.equal(fieldOf(env).readOnly, true, 'the field is read only while busy');
 });
 
@@ -591,4 +595,125 @@ test('kn7 review: a refused message puts the line under the field; another failu
     assert.ok(actions.nextSibling === env.item().querySelector('.mod-row__error'), part + ': any other failure is after the buttons');
     assert.equal(env.item().querySelectorAll('.mod-row__error').length, 1, 'one line only');
   }
+});
+
+// Quick 261127-qub (owner 2026-11-27: "when i remove it should give me a text
+// box for the moderator to explain why or like maybe multiple choice of why i
+// removed that"): Remove comment opens the same Why remove? box a report
+// Remove opens, and its Remove sends the comment remove with the reason.
+const commentRemove = (env) => env.item().querySelector('button[data-mod-comment-action="remove"]');
+
+async function openComment(comments) {
+  const env = await load({ queue: MSG_QUEUE, comments });
+  env.rows.comments.click();
+  env.card('comments', 0).click();
+  return env;
+}
+
+test('qub: Remove comment opens the box with the words, nothing picked and nothing sent; Remove sends the reason', async () => {
+  const env = await openComment([{ ...COMMENTS[0], last_action_id: 6 }, COMMENTS[1]]);
+  typeIn(fieldOf(env), 'Please be kind.');
+  const before = env.fetches.length;
+  commentRemove(env).click();
+  assert.equal(env.fetches.length, before, 'no request yet');
+  assert.equal(env.box.open, true);
+  assert.equal(env.boxInput.value, 'Please be kind.');
+  assert.ok(env.reasons.every((r) => r.getAttribute('aria-checked') === 'false'), 'no reason picked');
+  assert.equal(env.go.getAttribute('aria-disabled'), 'true', 'Remove is off');
+  env.go.click();
+  assert.equal(env.fetches.length, before, 'Remove off sends nothing');
+
+  env.reasons[3].click();
+  env.go.click();
+  assert.equal(env.fetches.length, before + 1, 'one request');
+  assert.equal(last(env).url, '/api/moderation/comments/31/remove');
+  assert.equal(last(env).init.method, 'POST');
+  assert.deepEqual(bodyOf(last(env)), { seen_action: 6, reason: 'dangerous', message: 'Please be kind.' });
+  assert.equal(env.box.open, true, 'the box stays open until the answer');
+  assert.equal(env.go.textContent, 'Sending');
+  const count = env.fetches.length;
+  env.doc.byId['mod-remove-cancel'].click();
+  env.box.fire('cancel');
+  env.go.click();
+  commentRemove(env).click();
+  assert.equal(env.box.open, true, 'nothing answers while sending');
+  assert.equal(env.fetches.length, count, 'nothing is sent twice');
+
+  env.answer(env.fetches.length - 1, 200, { id: 31, action: 'remove' });
+  await flush();
+  assert.equal(env.box.open, false);
+  assert.ok(env.toasts.includes('Comment 31 removed.'));
+  assert.equal(env.location.search, '?part=comments&item=32', 'the next comment opens');
+});
+
+test('qub: Cancel and Escape put the words back in the comment field and focus Remove comment, sending nothing', async () => {
+  const env = await openComment(COMMENTS);
+  const input = fieldOf(env);
+  typeIn(input, 'First words');
+  const before = env.fetches.length;
+  commentRemove(env).click();
+  typeIn(env.boxInput, 'Edited words');
+  env.reasons[0].click();
+  env.doc.byId['mod-remove-cancel'].click();
+  assert.equal(env.box.open, false);
+  assert.equal(input.value, 'Edited words');
+  assert.equal(env.doc.activeElement, commentRemove(env));
+  commentRemove(env).click();
+  assert.equal(env.boxInput.value, 'Edited words');
+  assert.equal(env.go.getAttribute('aria-disabled'), 'true', 'the pick does not stay');
+  typeIn(env.boxInput, 'Box words');
+  env.box.fire('cancel');
+  assert.equal(input.value, 'Box words', 'Escape puts the words back too');
+  assert.equal(env.doc.activeElement, commentRemove(env));
+  assert.equal(env.fetches.length, before, 'nothing sent');
+});
+
+test('qub: a 422 keeps the box open with its line; a 409 closes it with Already handled; offline keeps it open', async () => {
+  let env = await openComment(COMMENTS);
+  commentRemove(env).click();
+  typeIn(env.boxInput, 'Rude words');
+  env.reasons[0].click();
+  env.go.click();
+  fail(env, 422, '<i>refused</i>');
+  await flush();
+  const error = env.doc.byId['mod-remove-error'];
+  assert.equal(env.box.open, true);
+  assert.equal(error.hidden, false);
+  assert.equal(error.textContent, '<i>refused</i>');
+  assert.equal(error.children.length, 0, 'the line is text');
+  assert.equal(env.boxInput.value, 'Rude words');
+  assert.equal(env.doc.activeElement, env.boxInput);
+  assert.notEqual(env.go.textContent, 'Sending');
+  assert.equal(env.boxInput.readOnly, false);
+  assert.equal(fieldOf(env).readOnly, false, 'the comment is not busy any more');
+
+  env = await openComment(COMMENTS);
+  commentRemove(env).click();
+  env.reasons[0].click();
+  env.go.click();
+  env.answer(env.fetches.length - 1, 409, { error: { field: 'id', message: 'x' } });
+  await flush();
+  assert.equal(env.box.open, false);
+  assert.equal(env.item().querySelector('.mod-row__error').textContent, 'Already handled.');
+
+  env = await openComment(COMMENTS);
+  commentRemove(env).click();
+  typeIn(env.boxInput, 'Kept words');
+  env.reasons[0].click();
+  env.go.click();
+  last(env).reject(new TypeError('offline'));
+  await flush();
+  assert.equal(env.box.open, true);
+  assert.equal(env.doc.byId['mod-remove-error'].textContent, 'No signal. Nothing changed. Try again.');
+  assert.equal(env.doc.activeElement, env.go);
+  assert.equal(env.boxInput.value, 'Kept words');
+});
+
+test('qub: Keep comment still sends at once with no box and no reason', async () => {
+  const env = await openComment(COMMENTS);
+  typeIn(fieldOf(env), 'It stays.');
+  env.item().querySelector('button[data-mod-comment-action="keep"]').click();
+  assert.equal(env.box.open, false);
+  assert.equal(last(env).url, '/api/moderation/comments/31/keep');
+  assert.deepEqual(bodyOf(last(env)), { message: 'It stays.' });
 });

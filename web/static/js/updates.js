@@ -317,6 +317,11 @@
       what.appendChild(document.createTextNode(typeLine(u)));
       el.appendChild(what);
     }
+    // Quick 261127-qub: a removed comment's reason, right after the type line
+    // and before the message, as text.
+    if (text(u.why) !== '') {
+      el.appendChild(span('bell-row__why', u.why));
+    }
     // Quick 261127-kn7: the moderator's message, after the type line and
     // before the trust line and the time, as text.
     if (text(u.moderator_message) !== '') {

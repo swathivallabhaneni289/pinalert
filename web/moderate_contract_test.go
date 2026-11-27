@@ -1153,15 +1153,25 @@ func TestModerateCommentsSection(t *testing.T) {
 	load := jsFunctionBody(t, js, "loadComments()")
 	p426WantAll(t, "loadComments", load, "apiRequest('GET', '/api/moderation/comments', REQUEST_TIMEOUT_MS)",
 		"Array.isArray(res.body.comments)", "applyComments(")
-	send := jsFunctionBody(t, js, "sendCommentAction(entry, action)")
+	// Amended 2026-11-27 (owner, quick 261127-qub): sendCommentAction takes the
+	// reason a comment Remove picked in the Why remove? box, puts it in the
+	// body of a Remove only, and closes the box on the answer as sendAction
+	// does.
+	send := jsFunctionBody(t, js, "sendCommentAction(entry, action, reason)")
 	// Amended 2026-11-24 (owner, quick 261124-v8n): the post carries the
 	// decision id the row was drawn with (seen_action), and a 404 or 409 reads
 	// the lists again.
 	p426WantAll(t, "sendCommentAction", send, "apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload)",
 		"seen_action: entry.lastAction", "refreshAfterHandled();",
-		"COMMENT_HANDLED_MESSAGE", "ACTION_FAILED_MESSAGE", "ACTION_OFFLINE_MESSAGE", "404", "409")
+		"COMMENT_HANDLED_MESSAGE", "ACTION_FAILED_MESSAGE", "ACTION_OFFLINE_MESSAGE", "404", "409",
+		"if (action === 'remove') {", "payload.reason = reason;", "closeRemoveConfirm(false)")
 	pick := jsFunctionBody(t, js, "onCommentButton(button)")
 	p426WantAll(t, "onCommentButton", pick, "action === 'keep' || action === 'remove'", "entry.busy")
+	// Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the
+	// box and sends nothing; confirmRemove sends a comment's Remove.
+	p426WantAll(t, "onCommentButton", pick, "openRemoveConfirm(entry)")
+	p426InOrder(t, "onCommentButton", pick, "openRemoveConfirm(entry)", "sendCommentAction(entry, action)")
+	p426WantAll(t, "confirmRemove", jsFunctionBody(t, js, "confirmRemove()"), "entry.comment", "sendCommentAction(entry, 'remove', reason)")
 	p426WantAll(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "button[data-mod-comment-action]",
 		"onCommentButton(")
 	p426WantAll(t, "loadLists", jsFunctionBody(t, js, "loadLists(manual)"), ".then(loadComments)")

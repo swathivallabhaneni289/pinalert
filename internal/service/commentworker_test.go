@@ -617,7 +617,9 @@ func TestCommentWorkerNoDoubleNotify(t *testing.T) {
 			if _, err := r.q.LockCommentForModeration(ctx, id); err != nil {
 				t.Errorf("LockCommentForModeration: %v", err)
 			}
-			if n, err := r.q.RemoveComment(ctx, id); err != nil || n != 1 {
+			// Amended 2026-11-27 (owner, quick 261127-qub): RemoveComment stores the
+			// moderator's reason too.
+			if n, err := r.q.RemoveComment(ctx, sqlcgen.RemoveCommentParams{RemovedReason: "spam", CommentID: id}); err != nil || n != 1 {
 				t.Errorf("RemoveComment: %d rows, %v", n, err)
 			}
 		}}

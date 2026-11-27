@@ -2058,6 +2058,14 @@ definitions:
         description: When is how long ago, in the app's short words.
         example: 12 min ago
         type: string
+      why:
+        description: |-
+          Why is the reason a moderator picked when they removed the reader's own
+          comment (quick 261127-qub), in the words of the review box. It is shown
+          only to the comment's writer, never carries a moderator's name and is
+          never in a phone note. Absent on every other row.
+        example: 'Why: Spam'
+        type: string
     type: object
   handlers.UpdatesResponse:
     properties:

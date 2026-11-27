@@ -6607,6 +6607,11 @@ const docTemplate = `{
                     "description": "When is how long ago, in the app's short words.",
                     "type": "string",
                     "example": "12 min ago"
+                },
+                "why": {
+                    "description": "Why is the reason a moderator picked when they removed the reader's own\ncomment (quick 261127-qub), in the words of the review box. It is shown\nonly to the comment's writer, never carries a moderator's name and is\nnever in a phone note. Absent on every other row.",
+                    "type": "string",
+                    "example": "Why: Spam"
                 }
             }
         },

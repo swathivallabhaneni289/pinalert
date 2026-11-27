@@ -3927,8 +3927,14 @@ func TestMigration00029(t *testing.T) {
 	}
 	const wantAudit = "comment_moderation_actions.id,comment_moderation_actions.comment_id,comment_moderation_actions.moderator_account_id,comment_moderation_actions.action,comment_moderation_actions.created_at," +
 		"moderation_actions.id,moderation_actions.report_id,moderation_actions.moderator_account_id,moderation_actions.action,moderation_actions.created_at,moderation_actions.reason"
-	if got := auditColumns(); got != wantAudit {
-		t.Errorf("audit columns = %s, want them unchanged: %s", got, wantAudit)
+	// Amended 2026-11-27 (owner, quick 261127-qub): after a full Up, 00030 has
+	// added comment_moderation_actions.reason, a closed slug of the five
+	// removal reasons and never free text; after the Down below (00030's Down
+	// runs first) the columns are wantAudit again.
+	const wantAuditUp = "comment_moderation_actions.id,comment_moderation_actions.comment_id,comment_moderation_actions.moderator_account_id,comment_moderation_actions.action,comment_moderation_actions.created_at,comment_moderation_actions.reason," +
+		"moderation_actions.id,moderation_actions.report_id,moderation_actions.moderator_account_id,moderation_actions.action,moderation_actions.created_at,moderation_actions.reason"
+	if got := auditColumns(); got != wantAuditUp {
+		t.Errorf("audit columns = %s, want: %s", got, wantAuditUp)
 	}
 
 	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00029-a@example.com') RETURNING id`).Scan(&a); err != nil {
@@ -3999,5 +4005,168 @@ func TestMigration00029(t *testing.T) {
 	}
 	if tb, i := shape(); tb != 2 || i != 2 {
 		t.Errorf("after Up again: %d of 2 tables, %d of 2 indexes", tb, i)
+	}
+}
+
+// TestMigration00030: quick 261127-qub (owner 2026-11-27, "multiple choice of
+// why i removed that"). A comment Remove's reason on its audit row (only a
+// Remove carries one) and on the comment (removed_reason, only on a removed
+// comment, empty for the late text check's removals and older rows). Down
+// drops both columns.
+func TestMigration00030(t *testing.T) {
+	const file = "migrations/00030_add_comment_removal_reasons.sql"
+	contents, err := MigrationsFS.ReadFile(file)
+	if err != nil {
+		t.Fatalf("reading embedded %s: %v", file, err)
+	}
+	text := string(contents)
+	up := strings.Index(text, "+goose Up")
+	down := strings.Index(text, "+goose Down")
+	if up < 0 || down < 0 || down < up {
+		t.Fatalf("%s must carry +goose Up then +goose Down", file)
+	}
+	var code []string
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			code = append(code, line)
+		}
+	}
+	joined := strings.ToUpper(strings.Join(code, "\n"))
+	if strings.Contains(joined, "CONCURRENTLY") {
+		t.Error("migration 00030 must not use CONCURRENTLY: goose runs it inside a transaction")
+	}
+	if strings.Contains(joined, "ON DELETE") {
+		t.Error("migration 00030 must not use ON DELETE (repo convention)")
+	}
+	const five = "('spam', 'abusive', 'false', 'dangerous', 'other')"
+	for _, want := range []string{
+		"ALTER TABLE comment_moderation_actions\n    ADD COLUMN reason TEXT;",
+		"ADD CONSTRAINT comment_moderation_actions_reason_valid CHECK (\n        reason IS NULL OR (action = 'remove' AND reason IN " + five + "))",
+		"ALTER TABLE comments\n    ADD COLUMN removed_reason TEXT;",
+		"ADD CONSTRAINT comments_removed_reason_valid CHECK (\n        removed_reason IS NULL\n        OR removed_reason IN " + five + ")",
+		"ADD CONSTRAINT comments_removed_reason_shape CHECK (\n        moderation_state = 'removed' OR removed_reason IS NULL)",
+	} {
+		if !strings.Contains(text[up:down], want) {
+			t.Errorf("migration 00030 Up must contain %q", want)
+		}
+	}
+	for _, want := range []string{
+		"DROP CONSTRAINT comments_removed_reason_shape;", "DROP CONSTRAINT comments_removed_reason_valid;",
+		"DROP COLUMN removed_reason;", "DROP CONSTRAINT comment_moderation_actions_reason_valid;", "DROP COLUMN reason;",
+	} {
+		if !strings.Contains(text[down:], want) {
+			t.Errorf("migration 00030 Down must contain %q", want)
+		}
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping the database part of the 00030 migration test")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening database: %v", err)
+	}
+	// Closed by the cleanup below, after it ran: a deferred Close would run
+	// before the cleanup and leave its deletes undone.
+	goose.SetBaseFS(MigrationsFS)
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	version, err := goose.NumericComponent("00030_add_comment_removal_reasons.sql")
+	if err != nil {
+		t.Fatalf("parsing version: %v", err)
+	}
+
+	var a, report, clear, removed, plain int64
+	t.Cleanup(func() {
+		_ = goose.Up(db, "migrations")
+		_, _ = db.Exec("DELETE FROM comment_moderation_actions WHERE comment_id IN ($1, $2, $3)", clear, removed, plain)
+		_, _ = db.Exec("DELETE FROM comments WHERE report_id = $1", report)
+		_, _ = db.Exec("DELETE FROM reports WHERE id = $1", report)
+		_, _ = db.Exec("DELETE FROM sessions WHERE account_id = $1", a)
+		_, _ = db.Exec("DELETE FROM accounts WHERE id = $1", a)
+		_ = db.Close()
+	})
+	columns := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
+			AND ((table_name = 'comment_moderation_actions' AND column_name = 'reason')
+			  OR (table_name = 'comments' AND column_name = 'removed_reason'))`).Scan(&n); err != nil {
+			t.Fatalf("counting columns: %v", err)
+		}
+		return n
+	}
+	constraints := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM pg_constraint WHERE conname IN
+			('comment_moderation_actions_reason_valid', 'comments_removed_reason_valid', 'comments_removed_reason_shape')`).Scan(&n); err != nil {
+			t.Fatalf("counting constraints: %v", err)
+		}
+		return n
+	}
+	if c, k := columns(), constraints(); c != 2 || k != 3 {
+		t.Fatalf("after Up: %d of 2 columns, %d of 3 constraints", c, k)
+	}
+
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00030-a@example.com') RETURNING id`).Scan(&a); err != nil {
+		t.Fatalf("inserting account: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions (session_id, account_id) VALUES ('migration-00030-session', $1)`, a); err != nil {
+		t.Fatalf("inserting session: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO reports
+		(session_id, category, severity, description, latitude, longitude, geohash, created_at, expires_at, moderation_state)
+		VALUES ('migration-00030-session', 'flood', 'low', 'migration test report', 12.9716, 77.5946, 'tdr1v8y',
+		        now() - interval '1 hour', now() + interval '5 hours', 'clear') RETURNING id`).Scan(&report); err != nil {
+		t.Fatalf("inserting report: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body) VALUES ($1, $2, 'a clear comment') RETURNING id`, report, a).Scan(&clear); err != nil {
+		t.Fatalf("inserting clear comment: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body, moderation_state, removed_reason) VALUES ($1, $2, 'a removed comment', 'removed', 'spam') RETURNING id`, report, a).Scan(&removed); err != nil {
+		t.Fatalf("a removed comment with spam was refused: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body, moderation_state) VALUES ($1, $2, 'removed by the late check', 'removed') RETURNING id`, report, a).Scan(&plain); err != nil {
+		t.Fatalf("a removed comment with no reason (the worker's case) was refused: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE comments SET removed_reason = 'spam' WHERE id = $1`, clear); err == nil {
+		t.Error("a clear comment took a removed_reason")
+	}
+	if _, err := db.Exec(`UPDATE comments SET removed_reason = 'text_check' WHERE id = $1`, removed); err == nil {
+		t.Error("a removed comment took the text_check reason")
+	}
+	for name, args := range map[string][]any{
+		"a keep with a reason":     {clear, a, "keep", "spam"},
+		"a remove with text_check": {removed, a, "remove", "text_check"},
+		"a remove with a label":    {removed, a, "remove", "Spam"},
+	} {
+		if _, err := db.Exec(`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action, reason) VALUES ($1, $2, $3, $4)`, args...); err == nil {
+			t.Errorf("comment_moderation_actions accepted %s", name)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action, reason) VALUES ($1, $2, 'remove', 'spam')`, removed, a); err != nil {
+		t.Errorf("a remove row with spam was refused: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action) VALUES ($1, $2, 'keep'), ($3, $2, 'remove')`, clear, a, plain); err != nil {
+		t.Errorf("a keep and a remove with no reason were refused: %v", err)
+	}
+
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d: %v", version-1, err)
+	}
+	if c, k := columns(), constraints(); c != 0 || k != 0 {
+		t.Errorf("after Down: %d columns, %d constraints still present", c, k)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up again: %v", err)
+	}
+	if c, k := columns(), constraints(); c != 2 || k != 3 {
+		t.Errorf("after Up again: %d of 2 columns, %d of 3 constraints", c, k)
 	}
 }

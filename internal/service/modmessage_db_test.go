@@ -274,11 +274,16 @@ func TestKn7OldMethodsWriteNoMessage(t *testing.T) {
 	}
 }
 
-// TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage: comment Keep and
-// Remove with a message write the message row and the writer's own row in the
-// decision's transaction, and List shows the words on it; with no message the
-// writer gets no row; a refused message writes nothing.
-func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
+// TestKn7CommentDecisionsTellTheWriter: comment Keep and Remove with a message
+// write the message row and the writer's own row in the decision's
+// transaction, and List shows the words on it; a refused message writes
+// nothing.
+//
+// Amended 2026-11-27 (owner, quick 261127-qub, "yes" to telling the writer):
+// renamed from TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage, because
+// a Remove now always tells the writer, with its reason as "Why: ..."; a Keep
+// with no message still gives no row.
+func TestKn7CommentDecisionsTellTheWriter(t *testing.T) {
 	r := newKn7DBRig(t)
 	ctx := context.Background()
 	cms := NewCommentModerationService(r.q, PgxCommentModerationTx(r.pool), nil, WithCommentModerationScreener(r.scr))
@@ -301,13 +306,15 @@ func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
 		t.Error("the report's author got the writer's row")
 	}
 
+	// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one
+	// of the five reasons.
 	removed := flagged()
-	if err := cms.RemoveWithMessage(ctx, r.mod, removed, "Please be kind."); err != nil {
+	if err := cms.RemoveWithMessage(ctx, r.mod, removed, RemovalAbusive, "Please be kind."); err != nil {
 		t.Fatalf("RemoveWithMessage: %v", err)
 	}
 	it, ok = r.bell(t, r.other, UpdateOwnCommentRemoved, report)
-	if !ok || it.ModeratorMessage != "Please be kind." || it.Event != OwnCommentRemovedLine {
-		t.Errorf("own_comment_removed = %+v %v", it, ok)
+	if !ok || it.ModeratorMessage != "Please be kind." || it.Event != OwnCommentRemovedLine || it.Why != "Why: Abusive" {
+		t.Errorf("own_comment_removed = %+v %v, want the words and Why: Abusive", it, ok)
 	}
 	if n := r.count(t, `SELECT count(*) FROM comment_moderation_action_messages`); n != 2 {
 		t.Errorf("%d comment message rows, want 2", n)
@@ -317,24 +324,31 @@ func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
 	if err := cms.Keep(ctx, r.mod, flagged()); err != nil {
 		t.Fatalf("Keep: %v", err)
 	}
-	if err := cms.RemoveWithMessage(ctx, r.mod, flagged(), " "); err != nil {
+	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1`, r.other); n != 0 {
+		t.Errorf("a Keep with no message gave the writer %d rows, want 0", n)
+	}
+	if err := cms.RemoveWithMessage(ctx, r.mod, flagged(), RemovalDangerous, " "); err != nil {
 		t.Fatalf("Remove with no message: %v", err)
 	}
-	// The owner's open choice: with CommentRemoveTellsWriterWithoutMessage on, the
-	// Remove with no message gives the writer one own_comment_removed row.
-	want := 0
-	if CommentRemoveTellsWriterWithoutMessage {
-		want = 1
+	// Amended 2026-11-27 (owner, quick 261127-qub): the owner's choice is made,
+	// so the Remove with no message gives the writer exactly one
+	// own_comment_removed row, with Why from its reason and no message.
+	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1`, r.other); n != 1 {
+		t.Errorf("a Remove with no message gave the writer %d rows, want 1", n)
 	}
-	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1`, r.other); n != want {
-		t.Errorf("decisions with no message gave the writer %d rows, want %d", n, want)
+	it, ok = r.bell(t, r.other, UpdateOwnCommentRemoved, report)
+	if !ok || it.Why != "Why: Dangerous" || it.ModeratorMessage != "" {
+		t.Errorf("own_comment_removed with no message = %+v %v, want Why: Dangerous and no words", it, ok)
+	}
+	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1 AND kind LIKE 'own_comment_%'`, r.author); n != 0 {
+		t.Errorf("the report's author got %d own comment rows, want 0", n)
 	}
 	testutil.MustExec(t, r.pool, `DELETE FROM updates WHERE account_id = $1`, r.other)
 
 	r.scr.outcome = "reject"
 	refused := flagged()
 	before := r.count(t, `SELECT count(*) FROM comment_moderation_actions`)
-	if err := cms.RemoveWithMessage(ctx, r.mod, refused, "bad words"); !errors.Is(err, ErrModMessageRejected) {
+	if err := cms.RemoveWithMessage(ctx, r.mod, refused, RemovalAbusive, "bad words"); !errors.Is(err, ErrModMessageRejected) {
 		t.Fatalf("err = %v, want rejected", err)
 	}
 	if n := r.count(t, `SELECT count(*) FROM comment_moderation_actions`); n != before {

@@ -321,8 +321,11 @@ func TestModerateComments(t *testing.T) {
 		if _, ok := e.shown(t, e.ben, doomed.ID); !ok {
 			t.Fatal("a flagged comment is already hidden before any decision")
 		}
+		// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one
+		// of the five reasons, so both Removes here send one and still reach the
+		// 200 and the 409 they pin.
 		p20Status(t, "remove", e.send(t, e.moderator, http.MethodPost,
-			"/api/moderation/comments/"+strconv.FormatInt(doomed.ID, 10)+"/remove", ""), http.StatusOK)
+			"/api/moderation/comments/"+strconv.FormatInt(doomed.ID, 10)+"/remove", `{"reason":"spam"}`), http.StatusOK)
 		if _, ok := e.shown(t, e.ben, doomed.ID); ok {
 			t.Error("a removed comment with no replies is still listed")
 		}
@@ -334,7 +337,7 @@ func TestModerateComments(t *testing.T) {
 		// (another moderator's, or a double tap) answers 409, not 404. It still
 		// changes nothing and writes no second audit row.
 		p20WantError(t, "remove again", e.send(t, e.moderator, http.MethodPost,
-			"/api/moderation/comments/"+strconv.FormatInt(doomed.ID, 10)+"/remove", ""),
+			"/api/moderation/comments/"+strconv.FormatInt(doomed.ID, 10)+"/remove", `{"reason":"spam"}`),
 			http.StatusConflict, "id", service.ModCommentAlreadyHandledMessage)
 		if n := e.count(t, `SELECT count(*) FROM comment_moderation_actions WHERE comment_id = $1 AND action = 'remove'`, doomed.ID); n != 1 {
 			t.Errorf("remove audit rows = %d, want 1", n)

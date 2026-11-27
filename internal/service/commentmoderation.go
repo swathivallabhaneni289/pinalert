@@ -48,7 +48,9 @@ type CommentModerationQuerier interface {
 	CommentModerationQueue(ctx context.Context, rowLimit int32) ([]sqlcgen.CommentModerationQueueRow, error)
 	LockCommentForModeration(ctx context.Context, commentID int64) (sqlcgen.LockCommentForModerationRow, error)
 	KeepComment(ctx context.Context, commentID int64) (int64, error)
-	RemoveComment(ctx context.Context, commentID int64) (int64, error)
+	// Amended 2026-11-27 (owner, quick 261127-qub): RemoveComment stores the
+	// moderator's reason with the removal.
+	RemoveComment(ctx context.Context, arg sqlcgen.RemoveCommentParams) (int64, error)
 	DismissCommentFlags(ctx context.Context, commentID int64) (int64, error)
 	InsertCommentModerationAction(ctx context.Context, arg sqlcgen.InsertCommentModerationActionParams) error
 	// Quick 261124-v8n: the newest decision id of each listed comment, and of
@@ -145,7 +147,15 @@ type CommentModerationItem struct {
 // told only through a message: step 4 also writes the message, and then
 // InsertOwnCommentUpdate gives the writer own_comment_kept or
 // own_comment_removed in the same transaction. Without a message the writer is
-// told nothing, as before (CommentRemoveTellsWriterWithoutMessage).
+// told nothing, as before (CommentRemoveTellsWriterWithoutMessage). Amended
+// 2026-11-27 (owner, quick 261127-qub): a Remove now always tells the writer,
+// with its reason; only a Keep needs a message for that.
+//
+// Amended 2026-11-27 (owner, quick 261127-qub: "when i remove it should give
+// me a text box for the moderator to explain why or like maybe multiple choice
+// of why i removed that"): Remove needs one of the five RemovalReasons, checked
+// before anything else, and step 2 stores it on the comment (removed_reason)
+// and step 4 on the audit row. A Keep carries no reason.
 type CommentModerationService struct {
 	q        CommentModerationQuerier
 	tx       CommentModerationTxFunc
@@ -272,11 +282,11 @@ func (s *CommentModerationService) inTx(ctx context.Context, fn func(q CommentMo
 
 // CommentRemoveTellsWriterWithoutMessage decides whether a comment Remove with
 // no message still gives the writer an own_comment_removed bell row (quick
-// 261127-kn7). It is false, as before this quick task: the Policy promises a
-// bell note only to a report's author, so the writer is told only through a
-// moderator's message. The owner may flip it; the Policy would then need one
-// sentence more.
-const CommentRemoveTellsWriterWithoutMessage = false
+// 261127-kn7). Amended 2026-11-27 (owner, quick 261127-qub, "yes" to telling
+// the writer): it is true, so every comment Remove tells the writer, with the
+// reason the moderator picked (UpdateItem.Why) and any message; a Keep still
+// tells the writer only with a message. The Policy says so.
+const CommentRemoveTellsWriterWithoutMessage = true
 
 // ownCommentUpdateFor is the writer's own bell row for a comment decision, ""
 // for none: own_comment_kept for a Keep with a message, own_comment_removed
@@ -297,7 +307,11 @@ func ownCommentUpdateFor(action string, hasMessage bool) UpdateKind {
 // and screen are the moderator's cleaned and screened message (nil for none),
 // written by the same statement as the audit row; only with a message does the
 // writer get their own bell row, in the same transaction (ownCommentUpdateFor).
-func (s *CommentModerationService) act(ctx context.Context, moderatorID, commentID int64, action string, message, screen *string) (wasHeld bool, err error) {
+// Amended 2026-11-27 (owner, quick 261127-qub): reason is the moderator's
+// reason of a Remove, stored on the comment and on the audit row; a Keep
+// passes "" and its audit row carries none. A Remove now always gives the
+// writer their own bell row; a Keep only with a message.
+func (s *CommentModerationService) act(ctx context.Context, moderatorID, commentID int64, action string, reason RemovalReason, message, screen *string) (wasHeld bool, err error) {
 	err = s.inTx(ctx, func(q CommentModerationQuerier) error {
 		wasHeld = false
 		st, err := q.LockCommentForModeration(ctx, commentID)
@@ -329,7 +343,9 @@ func (s *CommentModerationService) act(ctx context.Context, moderatorID, comment
 		if action == ModerationActionKeep {
 			changed, err = q.KeepComment(ctx, commentID)
 		} else {
-			changed, err = q.RemoveComment(ctx, commentID)
+			changed, err = q.RemoveComment(ctx, sqlcgen.RemoveCommentParams{
+				RemovedReason: string(reason), CommentID: commentID,
+			})
 		}
 		if err != nil {
 			return err
@@ -340,9 +356,14 @@ func (s *CommentModerationService) act(ctx context.Context, moderatorID, comment
 		if _, err := q.DismissCommentFlags(ctx, commentID); err != nil {
 			return err
 		}
+		var auditReason *string
+		if action == ModerationActionRemove {
+			r := string(reason)
+			auditReason = &r
+		}
 		if err := q.InsertCommentModerationAction(ctx, sqlcgen.InsertCommentModerationActionParams{
 			CommentID: commentID, ModeratorAccountID: moderatorID, Action: action,
-			Message: message, MessageScreen: screen,
+			Reason: auditReason, Message: message, MessageScreen: screen,
 		}); err != nil {
 			return err
 		}
@@ -377,7 +398,7 @@ func (s *CommentModerationService) KeepWithMessage(ctx context.Context, moderato
 	if err != nil {
 		return err
 	}
-	wasHeld, err := s.act(ctx, moderatorID, commentID, ModerationActionKeep, msg, screen)
+	wasHeld, err := s.act(ctx, moderatorID, commentID, ModerationActionKeep, "", msg, screen)
 	if err != nil {
 		return err
 	}
@@ -392,18 +413,28 @@ func (s *CommentModerationService) KeepWithMessage(ctx context.Context, moderato
 // Remove withdraws a comment for everyone and dismisses its open flags. See the
 // steps on CommentModerationService. ErrCommentGone is an unknown, deleted or
 // already removed comment.
-func (s *CommentModerationService) Remove(ctx context.Context, moderatorID, commentID int64) error {
-	return s.RemoveWithMessage(ctx, moderatorID, commentID, "")
+//
+// Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
+// removed that"): reason must be one of the five RemovalReasons, as for a
+// report Remove, stored on the comment and on the audit row; any other reason
+// returns ErrRemovalReasonMissing before anything is read or written.
+func (s *CommentModerationService) Remove(ctx context.Context, moderatorID, commentID int64, reason RemovalReason) error {
+	return s.RemoveWithMessage(ctx, moderatorID, commentID, reason, "")
 }
 
 // RemoveWithMessage is Remove with the moderator's optional message (quick
 // 261127-kn7), cleaned and screened before the transaction. With a message the
-// writer gets own_comment_removed. "" is Remove exactly.
-func (s *CommentModerationService) RemoveWithMessage(ctx context.Context, moderatorID, commentID int64, message string) error {
+// writer gets own_comment_removed. "" is Remove exactly. Amended 2026-11-27
+// (owner, quick 261127-qub): the reason is checked first, before the message
+// is screened, as the report RemoveWithMessage does.
+func (s *CommentModerationService) RemoveWithMessage(ctx context.Context, moderatorID, commentID int64, reason RemovalReason, message string) error {
+	if !reason.ModeratorValid() {
+		return ErrRemovalReasonMissing
+	}
 	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
 	if err != nil {
 		return err
 	}
-	_, err = s.act(ctx, moderatorID, commentID, ModerationActionRemove, msg, screen)
+	_, err = s.act(ctx, moderatorID, commentID, ModerationActionRemove, reason, msg, screen)
 	return err
 }

@@ -507,6 +507,11 @@ func kn7PostComment(t *testing.T, e *kn7Env, client *http.Client, words string, 
 // reach the writer's /api/updates and full updates list with the line and the
 // words; the report's author and the person replied to never see them; a
 // Remove with no message gives the writer no row; no phone row exists.
+//
+// Amended 2026-11-27 (owner, quick 261127-qub, "yes" to telling the writer):
+// every comment Remove now tells the writer, with its reason as "Why: ..."
+// in the row's why and its label (before the message sentence); a Remove with
+// no message gives exactly one row with a why and no message.
 func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 	e := kn7Setup(t)
 	const keepWords, removeWords, replyWords = "Your comment stays, thanks.", "Please keep it kind.", "Words for the walker only."
@@ -525,16 +530,21 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 	// reaches the walker only.
 	reply := kn7PostComment(t, e, e.walker, "I saw it too", e.comment)
 	kn7FlagComment(t, e, e.target, reply)
-	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), kn7Body(t, map[string]any{"message": replyWords}), http.StatusOK)
-	if got := kn7RowsOfKind(kn7Rows(t, e, e.walker), "own_comment_removed"); len(got) != 1 || got[0]["moderator_message"] != replyWords {
+	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), kn7Body(t, map[string]any{"reason": "abusive", "message": replyWords}), http.StatusOK)
+	if got := kn7RowsOfKind(kn7Rows(t, e, e.walker), "own_comment_removed"); len(got) != 1 || got[0]["moderator_message"] != replyWords || got[0]["why"] != "Why: Abusive" {
 		t.Errorf("the walker's own_comment_removed = %v", got)
 	}
 
 	// A Remove needs no flag: a kept comment can still be removed.
-	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), kn7Body(t, map[string]any{"message": removeWords}), http.StatusOK)
+	// Amended 2026-11-27 (owner, quick 261127-qub): every comment Remove here
+	// carries one of the five reasons, which the route needs now.
+	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), kn7Body(t, map[string]any{"reason": "spam", "message": removeWords}), http.StatusOK)
 	r = kn7Row(kn7Rows(t, e, e.reader), "own_comment_removed", e.report)
-	if r == nil || r["moderator_message"] != removeWords || r["event"] != service.OwnCommentRemovedLine {
+	if r == nil || r["moderator_message"] != removeWords || r["event"] != service.OwnCommentRemovedLine || r["why"] != "Why: Spam" {
 		t.Errorf("the writer's own_comment_removed = %v", r)
+	}
+	if label, _ := r["label"].(string); !strings.Contains(label, "Why: Spam. "+service.ModeratorMessagePrefix+removeWords) {
+		t.Errorf("label %q lacks the why sentence right before the message", label)
 	}
 	page := kn7Page(t, e, e.reader, "/profile?part=updates")
 	for _, w := range []string{keepWords, removeWords} {
@@ -559,19 +569,16 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 		t.Error("the person replied to has the reply's message in the bell")
 	}
 
-	// A Remove with no message: the target's comment. The owner's open choice
-	// decides whether the target is told (service.CommentRemoveTellsWriterWithoutMessage,
-	// false: no row); either way the row carries no message.
+	// A Remove with no message: the target's comment. Amended 2026-11-27
+	// (owner, quick 261127-qub): the owner's choice is made
+	// (service.CommentRemoveTellsWriterWithoutMessage is true), so the target
+	// gets exactly one row, with its why and no message.
 	plain := kn7PostComment(t, e, e.target, "Another view", 0)
 	kn7FlagComment(t, e, e.walker, plain)
-	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{}`, http.StatusOK)
-	want := 0
-	if service.CommentRemoveTellsWriterWithoutMessage {
-		want = 1
-	}
+	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{"reason":"other"}`, http.StatusOK)
 	got := kn7RowsOfKind(kn7Rows(t, e, e.target), "own_comment_removed")
-	if len(got) != want {
-		t.Errorf("a Remove with no message gave the writer %v, want %d rows", got, want)
+	if len(got) != 1 || got[0]["why"] != "Why: Other" {
+		t.Errorf("a Remove with no message gave the writer %v, want one row with Why: Other", got)
 	}
 	for _, r := range got {
 		if _, has := r["moderator_message"]; has {
@@ -594,7 +601,9 @@ func TestKn7CommentMessageRules(t *testing.T) {
 	path := kn7CommentPath(e.comment, "remove")
 	audit := func() int { return v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_actions`) }
 
-	status, raw := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, path, kn7Body(t, map[string]any{"message": strings.Repeat("a", 281)}))
+	// Amended 2026-11-27 (owner, quick 261127-qub): the comment Remove bodies
+	// carry a reason, so they still answer on message and not on reason.
+	status, raw := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, path, kn7Body(t, map[string]any{"reason": "spam", "message": strings.Repeat("a", 281)}))
 	p20WantFieldRaw(t, "281 letters", status, raw, http.StatusBadRequest, "message", service.ModMessageTooLongMessage)
 	e.scr.set("reject")
 	status, raw = v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": "some words"}))
@@ -603,7 +612,7 @@ func TestKn7CommentMessageRules(t *testing.T) {
 		t.Fatal("a refused comment message wrote an audit row")
 	}
 	e.scr.set("clear")
-	kn7Decide(t, e, e.mod1, path, kn7Body(t, map[string]any{"message": strings.Repeat("\U0001F30A", 280)}), http.StatusOK)
+	kn7Decide(t, e, e.mod1, path, kn7Body(t, map[string]any{"reason": "spam", "message": strings.Repeat("\U0001F30A", 280)}), http.StatusOK)
 	if audit() != 1 || v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_action_messages`) != 1 {
 		t.Error("the 280 emoji message was not stored")
 	}

@@ -1836,6 +1836,9 @@
   // picked reason. Without a reason it does nothing: Remove is off. Amended
   // 2026-11-27 (owner, quick 261127-kn7): it sends the box's message and the
   // box stays open, busy, until the answer (sendAction closes it).
+  // Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
+  // removed that"): a comment's Remove comment opens this box too, and its
+  // Remove sends the comment remove with the reason (sendCommentAction).
   function confirmRemove() {
     var entry = removeBox.entry;
     var reason = removeBox.reason;
@@ -1844,6 +1847,10 @@
     }
     entry.message = removeBox.field ? messageOf(removeBox.field) : messageOf(entry.messageField);
     setRemoveBoxBusy(entry);
+    if (entry.comment) {
+      sendCommentAction(entry, 'remove', reason);
+      return;
+    }
     sendAction(entry, 'remove', reason);
   }
 
@@ -2327,8 +2334,9 @@
     row.setAttribute('data-mod-comment-key', String(id));
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
+    // Quick 261127-qub: comment marks the entry for the Why remove? box.
     var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false, messageField: null, message: '',
-      name: buildName('mod-comment-' + id + '-name', 'Comment ' + id),
+      comment: true, name: buildName('mod-comment-' + id + '-name', 'Comment ' + id),
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
@@ -2524,7 +2532,11 @@
 
   // sendCommentAction posts Keep or Remove. Like the report action it carries
   // no client timer, and a repeat is answered as already handled.
-  function sendCommentAction(entry, action) {
+  // Amended 2026-11-27 (owner, quick 261127-qub): a Remove comes from the Why
+  // remove? box with the picked reason, and the box stays open, busy, until
+  // the answer, as a report Remove does: 200, 404 and 409 close it, a refused
+  // message or any other failure says so in the box.
+  function sendCommentAction(entry, action, reason) {
     if (entry.busy) {
       return;
     }
@@ -2532,13 +2544,34 @@
     // The caller passes only keep or remove, the two comment routes.
     // Quick 261124-v8n: the decision id the row was drawn with, as for reports.
     var payload = typeof entry.lastAction === 'number' ? { seen_action: entry.lastAction } : undefined;
+    // Quick 261127-qub: a Remove carries the picked reason; a Keep never
+    // does, its route refuses the key.
+    if (action === 'remove') {
+      payload = payload || {};
+      payload.reason = reason;
+    }
     // Quick 261127-kn7: the moderator's message, only when it has words.
     payload = withMessage(payload, entry);
+    // inBox is a Remove sent from the Why remove? box (quick 261127-qub).
+    var inBox = !!removeBox && removeBox.sending === entry;
+    var leaveBox = function () {
+      if (inBox) {
+        setRemoveBoxBusy(null);
+        closeRemoveConfirm(false);
+      }
+    };
+    var failInBox = function (words, target) {
+      setCommentBusy(entry, false);
+      setRemoveBoxBusy(null);
+      showRemoveBoxError(words, target);
+    };
     apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload).then(function (res) {
       var refused = messageErrorOf(res);
       if (res.ok) {
+        leaveBox();
         commentActionDone(entry, action);
       } else if (res.status === 404 || res.status === 409) {
+        leaveBox();
         commentActionFailed(entry, COMMENT_HANDLED_MESSAGE);
         if (entry.history) {
           noteHandled('history', entry.history.key);
@@ -2546,15 +2579,28 @@
           noteHandled('comments', entry.id);
         }
         refreshAfterHandled();
+      } else if (inBox && removeBox.error) {
+        // Quick 261127-qub: in the box, as a report Remove: a refused message
+        // keeps the words with focus on the box's field, any other failure
+        // puts focus on Remove.
+        failInBox(refused !== '' ? refused : ACTION_FAILED_MESSAGE,
+          refused !== '' && removeBox.field ? removeBox.field.input : removeBox.go);
       } else if (refused !== '') {
+        leaveBox();
         // Quick 261127-kn7: the server's line on the item, the words kept and
         // focus on the textarea, the line under the field.
         commentActionFailed(entry, refused);
         showRefusedUnderField(entry);
       } else {
+        leaveBox();
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
       }
     }, function () {
+      if (inBox && removeBox.error) {
+        failInBox(ACTION_OFFLINE_MESSAGE, removeBox.go);
+        return;
+      }
+      leaveBox();
       commentActionFailed(entry, ACTION_OFFLINE_MESSAGE);
     });
   }
@@ -2569,6 +2615,13 @@
     if (action === 'keep' || action === 'remove') {
       // Quick 261127-kn7: every button sends what is typed in the field.
       entry.message = messageOf(entry.messageField);
+      // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens
+      // the Why remove? box with those words and sends nothing yet; its
+      // Remove sends (confirmRemove). Keep comment still sends at once.
+      if (action === 'remove') {
+        openRemoveConfirm(entry);
+        return;
+      }
       sendCommentAction(entry, action);
     }
   }
@@ -3069,8 +3122,9 @@
     var shell = historyRowShell(d, COMMENT_WORD + ' ' + id);
     var row = shell.row;
     row.setAttribute('data-mod-comment-key', String(id));
+    // Quick 261127-qub: comment marks the entry for the Why remove? box.
     var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
-      messageField: null, message: '', name: shell.name, history: d,
+      messageField: null, message: '', comment: true, name: shell.name, history: d,
       lastAction: typeof d.item_last_action_id === 'number' ? d.item_last_action_id : null };
     commentEntries[String(id)] = entry;
     var chip = d.state === 'removed' ? REMOVED_WORD : '';

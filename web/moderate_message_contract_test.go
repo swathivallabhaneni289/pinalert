@@ -77,6 +77,9 @@ func TestKn7PrefixIsOneLiteral(t *testing.T) {
 	if !strings.Contains(profile, `<span class="urow__message">`+service.ModeratorMessagePrefix+`{{.ModeratorMessage}}</span>`) {
 		t.Error("profile.html.tmpl does not mark the message with the server's prefix")
 	}
+	// Amended 2026-11-27 (owner, quick 261127-qub): a removed comment's why line
+	// comes right before the message line, as text.
+	p426InOrder(t, "profile.html.tmpl", profile, `{{if .Why}}<span class="urow__why">{{.Why}}</span>{{end}}`, `<span class="urow__message">`)
 	box := read("templates/review_ask_box.html.tmpl")
 	p426InOrder(t, "the review ask box", box, `id="review-ask-why"`, `<p class="review-ask__message" id="review-ask-message" hidden></p>`, `id="review-ask-form"`)
 	p426WantNone(t, "renderAsk", jsFunctionBody(t, updates, "renderAsk(body)"), "innerHTML")

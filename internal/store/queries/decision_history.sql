@@ -40,11 +40,14 @@ LIMIT sqlc.arg(row_limit);
 
 -- name: CommentDecisionHistory :many
 -- The comment decisions of one day, newest first, at most row_limit. A deleted
--- comment's words are as stored (empty) and deleted says so.
+-- comment's words are as stored (empty) and deleted says so. Amended
+-- 2026-11-27 (owner, quick 261127-qub): the reason of a comment Remove, NULL
+-- for a Keep and for a Remove made before 00030.
 SELECT a.id,
        a.comment_id,
        c.report_id,
        a.action,
+       a.reason,
        a.created_at,
        acc.display_name AS decided_by,
        m.message,

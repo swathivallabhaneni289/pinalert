@@ -793,8 +793,15 @@ func TestV8nTwoModeratorsOneComment(t *testing.T) {
 			e.srv.URL+"/api/comments/"+strconv.FormatInt(id, 10)+"/flag", `{"reasons":["spam"]}`), http.StatusCreated)
 	}
 	act := func(c *http.Client, id int64, action string, seen int64) int {
+		// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one
+		// of the five reasons, so a Remove sends one and still reaches the 200 or
+		// 409 pinned here; a Keep sends none, its route refuses the key.
+		reason := ""
+		if action == "remove" {
+			reason = `"reason":"spam",`
+		}
 		status, _ := v8nDo(t, c, e.srv.URL, http.MethodPost, "/api/moderation/comments/"+strconv.FormatInt(id, 10)+"/"+action,
-			`{"seen_action":`+strconv.FormatInt(seen, 10)+`}`)
+			`{`+reason+`"seen_action":`+strconv.FormatInt(seen, 10)+`}`)
 		return status
 	}
 	flagComment(e.comment)
@@ -832,6 +839,15 @@ func TestV8nTwoModeratorsOneComment(t *testing.T) {
 	}
 	if n := v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_actions WHERE comment_id = $1`, c.ID); n != 1 {
 		t.Errorf("comment audit rows = %d, want 1", n)
+	}
+	// Amended 2026-11-27 (owner, quick 261127-qub): every comment Remove now
+	// tells its writer, so the two Removes give the reader exactly one
+	// own_comment_removed row on the report, and nobody else any.
+	if n := v8nCount(t, e.pool, `SELECT count(*) FROM updates u JOIN accounts a ON a.id = u.account_id WHERE u.kind = 'own_comment_removed' AND u.report_id = $1 AND a.email = $2`, e.report, v8nReaderEmail); n != 1 {
+		t.Errorf("the writer's own_comment_removed rows = %d, want 1", n)
+	}
+	if n := v8nCount(t, e.pool, `SELECT count(*) FROM updates WHERE kind = 'own_comment_removed'`); n != 1 {
+		t.Errorf("own_comment_removed rows = %d, want 1 (the writer's only)", n)
 	}
 }
 
