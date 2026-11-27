@@ -273,3 +273,77 @@ func TestKn7OldMethodsWriteNoMessage(t *testing.T) {
 		t.Errorf("own_restored = %+v %v, want no words", it, ok)
 	}
 }
+
+// TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage: comment Keep and
+// Remove with a message write the message row and the writer's own row in the
+// decision's transaction, and List shows the words on it; with no message the
+// writer gets no row; a refused message writes nothing.
+func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
+	r := newKn7DBRig(t)
+	ctx := context.Background()
+	cms := NewCommentModerationService(r.q, PgxCommentModerationTx(r.pool), nil, WithCommentModerationScreener(r.scr))
+	report := r.report(t, "clear")
+	flagged := func() int64 {
+		id := testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: report, AccountID: r.other})
+		testutil.SeedCommentFlag(t, r.pool, id, r.author)
+		return id
+	}
+
+	kept := flagged()
+	if err := cms.KeepWithMessage(ctx, r.mod, kept, "It stays."); err != nil {
+		t.Fatalf("KeepWithMessage: %v", err)
+	}
+	it, ok := r.bell(t, r.other, UpdateOwnCommentKept, report)
+	if !ok || it.ModeratorMessage != "It stays." || it.Event != OwnCommentKeptLine {
+		t.Errorf("own_comment_kept = %+v %v", it, ok)
+	}
+	if _, ok := r.bell(t, r.author, UpdateOwnCommentKept, report); ok {
+		t.Error("the report's author got the writer's row")
+	}
+
+	removed := flagged()
+	if err := cms.RemoveWithMessage(ctx, r.mod, removed, "Please be kind."); err != nil {
+		t.Fatalf("RemoveWithMessage: %v", err)
+	}
+	it, ok = r.bell(t, r.other, UpdateOwnCommentRemoved, report)
+	if !ok || it.ModeratorMessage != "Please be kind." || it.Event != OwnCommentRemovedLine {
+		t.Errorf("own_comment_removed = %+v %v", it, ok)
+	}
+	if n := r.count(t, `SELECT count(*) FROM comment_moderation_action_messages`); n != 2 {
+		t.Errorf("%d comment message rows, want 2", n)
+	}
+
+	testutil.MustExec(t, r.pool, `DELETE FROM updates WHERE account_id = $1`, r.other)
+	if err := cms.Keep(ctx, r.mod, flagged()); err != nil {
+		t.Fatalf("Keep: %v", err)
+	}
+	if err := cms.RemoveWithMessage(ctx, r.mod, flagged(), " "); err != nil {
+		t.Fatalf("Remove with no message: %v", err)
+	}
+	// The owner's open choice: with CommentRemoveTellsWriterWithoutMessage on, the
+	// Remove with no message gives the writer one own_comment_removed row.
+	want := 0
+	if CommentRemoveTellsWriterWithoutMessage {
+		want = 1
+	}
+	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1`, r.other); n != want {
+		t.Errorf("decisions with no message gave the writer %d rows, want %d", n, want)
+	}
+	testutil.MustExec(t, r.pool, `DELETE FROM updates WHERE account_id = $1`, r.other)
+
+	r.scr.outcome = "reject"
+	refused := flagged()
+	before := r.count(t, `SELECT count(*) FROM comment_moderation_actions`)
+	if err := cms.RemoveWithMessage(ctx, r.mod, refused, "bad words"); !errors.Is(err, ErrModMessageRejected) {
+		t.Fatalf("err = %v, want rejected", err)
+	}
+	if n := r.count(t, `SELECT count(*) FROM comment_moderation_actions`); n != before {
+		t.Error("a refused comment message wrote an audit row")
+	}
+	if n := r.count(t, `SELECT count(*) FROM comments WHERE id = $1 AND moderation_state = 'clear'`, refused); n != 1 {
+		t.Error("a refused comment message moved the comment")
+	}
+	if n := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1`, r.other); n != 0 {
+		t.Error("a refused comment message wrote a bell row")
+	}
+}

@@ -407,3 +407,121 @@ func TestKn7NobodyElseSeesTheMessage(t *testing.T) {
 		t.Errorf("%d phone rows for the author, want 0", n)
 	}
 }
+
+// kn7FlagComment flags one comment as the walker or the target.
+func kn7FlagComment(t *testing.T, e *kn7Env, client *http.Client, id int64) {
+	t.Helper()
+	p20Status(t, "comment flag", p812Send(t, client, http.MethodPost,
+		e.srv.URL+"/api/comments/"+strconv.FormatInt(id, 10)+"/flag", `{"reasons":["spam"]}`), http.StatusCreated)
+}
+
+// kn7PostComment posts a comment (a reply when replyTo is not 0) and returns
+// its id.
+func kn7PostComment(t *testing.T, e *kn7Env, client *http.Client, words string, replyTo int64) int64 {
+	t.Helper()
+	body := map[string]any{"words": words}
+	if replyTo != 0 {
+		body["reply_to"] = replyTo
+	}
+	raw := p20Status(t, "comment", p812Send(t, client, http.MethodPost,
+		e.srv.URL+"/api/reports/"+strconv.FormatInt(e.report, 10)+"/comments", kn7Body(t, body)), http.StatusCreated)
+	var c handlers.CommentResponse
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatalf("decoding the comment %s: %v", raw, err)
+	}
+	return c.ID
+}
+
+// TestKn7CommentMessagesReachTheWriter: comment Keep and Remove with a message
+// reach the writer's /api/updates and full updates list with the line and the
+// words; the report's author and the person replied to never see them; a
+// Remove with no message gives the writer no row; no phone row exists.
+func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
+	e := kn7Setup(t)
+	const keepWords, removeWords, replyWords = "Your comment stays, thanks.", "Please keep it kind.", "Words for the walker only."
+
+	kn7FlagComment(t, e, e.walker, e.comment)
+	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": keepWords}), http.StatusOK)
+	r := kn7Row(kn7Rows(t, e, e.reader), "own_comment_kept", e.report)
+	if r == nil || r["moderator_message"] != keepWords || r["event"] != service.OwnCommentKeptLine {
+		t.Fatalf("the writer's own_comment_kept = %v", r)
+	}
+	if label, _ := r["label"].(string); !strings.Contains(label, service.ModeratorMessagePrefix+keepWords) {
+		t.Errorf("label %q lacks the message", label)
+	}
+
+	// The walker replies to the reader; a Remove of the reply with a message
+	// reaches the walker only.
+	reply := kn7PostComment(t, e, e.walker, "I saw it too", e.comment)
+	kn7FlagComment(t, e, e.target, reply)
+	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), kn7Body(t, map[string]any{"message": replyWords}), http.StatusOK)
+	if got := kn7RowsOfKind(kn7Rows(t, e, e.walker), "own_comment_removed"); len(got) != 1 || got[0]["moderator_message"] != replyWords {
+		t.Errorf("the walker's own_comment_removed = %v", got)
+	}
+
+	// A Remove needs no flag: a kept comment can still be removed.
+	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), kn7Body(t, map[string]any{"message": removeWords}), http.StatusOK)
+	r = kn7Row(kn7Rows(t, e, e.reader), "own_comment_removed", e.report)
+	if r == nil || r["moderator_message"] != removeWords || r["event"] != service.OwnCommentRemovedLine {
+		t.Errorf("the writer's own_comment_removed = %v", r)
+	}
+	page := kn7Page(t, e, e.reader, "/profile?part=updates")
+	for _, w := range []string{keepWords, removeWords} {
+		if !strings.Contains(page, html.EscapeString(service.ModeratorMessagePrefix+w)) {
+			t.Errorf("the writer's full list lacks %q", w)
+		}
+	}
+	if strings.Contains(page, replyWords) {
+		t.Error("the person replied to sees the reply's message")
+	}
+	for name, c := range map[string]*http.Client{"author": e.author, "target": e.target} {
+		for _, p := range []string{"/api/updates", "/profile?part=updates"} {
+			body := kn7Page(t, e, c, p)
+			for _, w := range []string{keepWords, removeWords, replyWords} {
+				if strings.Contains(body, w) {
+					t.Errorf("GET %s as the %s holds %q", p, name, w)
+				}
+			}
+		}
+	}
+	if body := kn7Page(t, e, e.reader, "/api/updates"); strings.Contains(body, replyWords) {
+		t.Error("the person replied to has the reply's message in the bell")
+	}
+
+	// A Remove with no message: the target's comment, no row for the target.
+	plain := kn7PostComment(t, e, e.target, "Another view", 0)
+	kn7FlagComment(t, e, e.walker, plain)
+	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{}`, http.StatusOK)
+	if got := kn7RowsOfKind(kn7Rows(t, e, e.target), "own_comment_removed"); len(got) != 0 {
+		t.Errorf("a Remove with no message gave the writer %v", got)
+	}
+
+	if n := v8nCount(t, e.pool, `SELECT count(*) FROM push_outbox o JOIN accounts a ON a.id = o.account_id WHERE a.email IN ($1, $2, $3)`,
+		v8nReaderEmail, v8nWalkerEmail, v8nTargetEmail); n != 0 {
+		t.Errorf("%d phone rows for the writers, want 0", n)
+	}
+}
+
+// TestKn7CommentMessageRules: on a comment route, 281 letters answer 400 on
+// message, a refused screen 422 with the comment sentence, and a 280 emoji
+// message (over 1024 bytes) is accepted; nothing changes on a refusal.
+func TestKn7CommentMessageRules(t *testing.T) {
+	e := kn7Setup(t)
+	kn7FlagComment(t, e, e.walker, e.comment)
+	path := kn7CommentPath(e.comment, "remove")
+	audit := func() int { return v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_actions`) }
+
+	status, raw := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, path, kn7Body(t, map[string]any{"message": strings.Repeat("a", 281)}))
+	p20WantFieldRaw(t, "281 letters", status, raw, http.StatusBadRequest, "message", service.ModMessageTooLongMessage)
+	e.scr.set("reject")
+	status, raw = v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": "some words"}))
+	p20WantFieldRaw(t, "refused", status, raw, http.StatusUnprocessableEntity, "message", service.RejectMessage(service.RejectHateful))
+	if audit() != 0 {
+		t.Fatal("a refused comment message wrote an audit row")
+	}
+	e.scr.set("clear")
+	kn7Decide(t, e, e.mod1, path, kn7Body(t, map[string]any{"message": strings.Repeat("\U0001F30A", 280)}), http.StatusOK)
+	if audit() != 1 || v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_action_messages`) != 1 {
+		t.Error("the 280 emoji message was not stored")
+	}
+}

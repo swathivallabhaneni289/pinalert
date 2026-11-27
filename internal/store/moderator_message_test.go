@@ -179,3 +179,88 @@ func TestKn7ReviewAskFactsMessageRule(t *testing.T) {
 		t.Errorf("restore then remove with none gives %q, want NULL", *got)
 	}
 }
+
+// kn7Comment seeds one comment of account on report.
+func (r *kn7Rig) kn7Comment(t *testing.T, report, account int64) int64 {
+	t.Helper()
+	return testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: report, AccountID: account})
+}
+
+// TestKn7CommentDecisionsAndTheWritersRow: the amended comment insert writes
+// the message row in the same statement, CommentModeratorMessagesForAccount
+// reads only the given account's comments, and InsertOwnCommentUpdate writes
+// for the writer, nothing for a deleted writer, and moves a repeated row to
+// now as unread with a fresh id.
+func TestKn7CommentDecisionsAndTheWritersRow(t *testing.T) {
+	r := newKn7Rig(t)
+	ctx := context.Background()
+	writer := testutil.SeedReporterAccount(t, r.pool, "kn7-writer@example.com")
+	other := testutil.SeedReporterAccount(t, r.pool, "kn7-other@example.com")
+	mine := r.kn7Comment(t, r.report, writer)
+	theirs := r.kn7Comment(t, r.report, other)
+	insert := func(comment int64, action string, message *string) {
+		t.Helper()
+		var screen *string
+		if message != nil {
+			screen = kn7Str("clear")
+		}
+		if err := r.q.InsertCommentModerationAction(ctx, sqlcgen.InsertCommentModerationActionParams{
+			CommentID: comment, ModeratorAccountID: r.mod, Action: action, Message: message, MessageScreen: screen,
+		}); err != nil {
+			t.Fatalf("InsertCommentModerationAction: %v", err)
+		}
+	}
+	insert(mine, "keep", kn7Str("Kept, thanks."))
+	insert(mine, "remove", nil)
+	insert(theirs, "remove", kn7Str("Not yours."))
+	if n := r.count(t, `SELECT count(*) FROM comment_moderation_actions`); n != 3 {
+		t.Fatalf("%d audit rows, want 3", n)
+	}
+	if n := r.count(t, `SELECT count(*) FROM comment_moderation_action_messages`); n != 2 {
+		t.Errorf("%d message rows, want 2", n)
+	}
+	rows, err := r.q.CommentModeratorMessagesForAccount(ctx, sqlcgen.CommentModeratorMessagesForAccountParams{AccountID: writer, ReportIds: []int64{r.report}})
+	if err != nil {
+		t.Fatalf("CommentModeratorMessagesForAccount: %v", err)
+	}
+	if len(rows) != 2 || rows[0].Action != "remove" || rows[0].Message != nil || rows[1].Action != "keep" ||
+		rows[1].Message == nil || *rows[1].Message != "Kept, thanks." {
+		t.Errorf("rows = %+v, want the writer's two decisions newest first", rows)
+	}
+	for _, row := range rows {
+		if row.Message != nil && *row.Message == "Not yours." {
+			t.Error("another account's comment decision was read")
+		}
+	}
+
+	n, err := r.q.InsertOwnCommentUpdate(ctx, sqlcgen.InsertOwnCommentUpdateParams{Kind: "own_comment_kept", CommentID: mine})
+	if err != nil || n != 1 {
+		t.Fatalf("InsertOwnCommentUpdate: %d %v", n, err)
+	}
+	if c := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1 AND report_id = $2 AND kind = 'own_comment_kept'`, writer, r.report); c != 1 {
+		t.Errorf("%d writer rows, want 1", c)
+	}
+	var firstID int64
+	if err := r.pool.QueryRow(ctx, `SELECT id FROM updates WHERE account_id = $1 AND kind = 'own_comment_kept'`, writer).Scan(&firstID); err != nil {
+		t.Fatalf("reading the row: %v", err)
+	}
+	testutil.MustExec(t, r.pool, `UPDATE updates SET read_at = now(), created_at = now() - interval '1 hour' WHERE id = $1`, firstID)
+	if _, err := r.q.InsertOwnCommentUpdate(ctx, sqlcgen.InsertOwnCommentUpdateParams{Kind: "own_comment_kept", CommentID: mine}); err != nil {
+		t.Fatalf("repeat: %v", err)
+	}
+	if c := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1 AND kind = 'own_comment_kept' AND id > $2
+		AND read_at IS NULL AND created_at > now() - interval '1 minute'`, writer, firstID); c != 1 {
+		t.Error("the repeated row did not move to now, unread, with a new id")
+	}
+	if c := r.count(t, `SELECT count(*) FROM updates WHERE account_id = $1 AND kind = 'own_comment_kept'`, writer); c != 1 {
+		t.Errorf("%d rows after the repeat, want 1", c)
+	}
+	if c := r.count(t, `SELECT count(*) FROM updates WHERE account_id <> $1 AND kind LIKE 'own_comment_%'`, writer); c != 0 {
+		t.Errorf("%d rows for someone else, want 0", c)
+	}
+
+	testutil.MustExec(t, r.pool, `UPDATE accounts SET deleted_at = now() WHERE id = $1`, other)
+	if n, err := r.q.InsertOwnCommentUpdate(ctx, sqlcgen.InsertOwnCommentUpdateParams{Kind: "own_comment_removed", CommentID: theirs}); err != nil || n != 0 {
+		t.Errorf("a deleted writer: %d rows %v, want none", n, err)
+	}
+}
