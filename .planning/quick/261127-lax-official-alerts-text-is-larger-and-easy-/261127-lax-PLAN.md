@@ -161,9 +161,13 @@ quick 261127-lax and quotes the owner. It does five things:
    - `.official-notice__line`: label, lh label.
    - `.official-columns`: label, lh label, uppercase, semibold.
    - `.official-detail + .official-detail`: margin-top `var(--space-md)`.
-3. **Floors in every media block.** For each head below, take every rule that names it, using
-   `p31mRules(t, officialSheet, head)`. That covers the base, the phone block, the laptop block and
-   any later override. Each head must match at least one rule (so a typo cannot pass silently), and
+3. **Floors in every media block, descendant heads included.** `p31mRules` matches only a head
+   part that equals the selector exactly, so it misses the phone overrides
+   (`.official-card .official-row__area`, `.official-card .official-row__issuer` and the like).
+   Walk `p16ParseCSS(officialSheet, ...)` instead. For each head below, a rule counts when one of
+   its `p16HeadParts` equals the selector, or ends in a space followed by the selector. That covers
+   the base, the phone block, the laptop block, the hover rules (they set no size) and any later
+   override. Each head must match at least one rule (so a typo cannot pass silently), and
    wherever such a rule sets font-size, its px must be at least the floor.
    - 18px: `.official-row__headline`.
    - 16px: `.official-row__area`, `.official-row__issuer`, `.official-detail__label`,
@@ -298,6 +302,8 @@ Grep gates. Each shows the value at HEAD b7394281 and what is expected after the
      colours drawing the box edges and icons.
   7. The computed sizes in the browser: the headline 18px, the area, issuer and details 16px, and
      the Issued, Until, status, credit and chips 14px.
+  8. The card headline is now the same 18px semibold as the section title ("In force now 2"). Check
+     that the two still read as a section and its cards, not as two headings of equal weight.
 - **The SUMMARY** gives:
   - what changed (the table's new column);
   - the planner's picks, including the main.css comment note;
