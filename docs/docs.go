@@ -1798,7 +1798,7 @@ const docTemplate = `{
         },
         "/official/alerts": {
             "get": {
-                "description": "Returns the official alerts (NDMA SACHET) that cover the reader and whether that answer can be trusted right now.\nThe optional lat and lon (both or neither) are the position Nearby is using. The server turns them into a\ndistrict at once and keeps no reader location: it is neither stored nor logged. The home area saved on the\naccount is read in the same way and is never returned.\nThe server authors every fact in the answer: state (fresh within 30 minutes of the last good check, stale up to\n6 hours, unavailable after that or never), age_seconds from the server clock, the group labels, the row count,\nthe districts line, each row's level, authority badge, issuer and times, and the banner pick. The page recomputes none of it.\nGroups come in this order: where the reader is, the home area when it is another district, state level alerts\nfor the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,\nUnknown, newest first. Near identical alerts are one row with grouped_count.\nWhen the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.\nWhen it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as\n\"no official alerts in force\".\nA read also starts a background refresh of the feed when the last attempt is over 10 minutes old; it never delays the answer.",
+                "description": "Returns the official alerts (NDMA SACHET) that cover the reader and whether that answer can be trusted right now.\nThe optional lat and lon (both or neither) are the position Nearby is using. The server turns them into a\ndistrict at once and keeps no reader location: it is neither stored nor logged. The home area saved on the\naccount is read in the same way and is never returned.\nThe server authors every fact in the answer: state (fresh within 30 minutes of the last good check, stale up to\n6 hours, unavailable after that or never), age_seconds from the server clock, the group labels, the row count,\nthe districts line, each row's level, authority badge, issuer and times, and the banner pick. The page recomputes none of it.\nGroups come in this order: where the reader is, the home area when it is another district, state level alerts\nfor the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,\nUnknown, newest first. Near identical alerts are one row with grouped_count.\nGDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.\nWhen the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.\nWhen it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as\n\"no official alerts in force\".\nA read also starts a background refresh of the feed when the last attempt is over 10 minutes old; it never delays the answer.",
                 "produces": [
                     "application/json"
                 ],
@@ -5161,7 +5161,7 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "count": {
-                    "description": "Count is the number of rows across all groups; a grouped row counts once.",
+                    "description": "Count is the number of rows in force: a grouped row counts once, and an\nended row is not counted.",
                     "type": "integer",
                     "example": 3
                 },
@@ -5171,7 +5171,7 @@ const docTemplate = `{
                     "example": "Krishna district"
                 },
                 "groups": {
-                    "description": "Groups are drawn in this order: reader, home, state, unplaced. A group\nwith no rows is left out. Empty when the state is unavailable.",
+                    "description": "Groups are drawn in this order: reader, home, state, unplaced, then ended\n(GDACS events whose end has passed, latest end first). A group\nwith no rows is left out. Empty when the state is unavailable.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/handlers.OfficialGroupResponse"
@@ -5298,7 +5298,8 @@ const docTemplate = `{
                         "reader",
                         "home",
                         "state",
-                        "unplaced"
+                        "unplaced",
+                        "ended"
                     ],
                     "example": "reader"
                 },

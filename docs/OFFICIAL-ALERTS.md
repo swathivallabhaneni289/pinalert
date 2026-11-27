@@ -85,7 +85,7 @@ Accuracy limit: the file is simplified at about 0.01 degree (roughly 1.1 km). A 
 
 How the reader's area is known: the browser sends the point Nearby is using as `lat` and `lon` on the request. The server uses it for that one answer and neither stores nor logs it. The home area is a stored 5 character geohash cell (about 4.9 km square) with no district and no coordinates. The server tests the cell's centre and its four corners and matches if any of the five points lies in an alert's district. That leans toward telling a person who may be covered, never away.
 
-Groups on Official alerts, in order: Where you are (the reader's district), Your home area (when it is a different district), Across the reader's state, Across the home state when that differs, and Could not be placed on a map. An alert sits in the first group that fits and never twice. A state level alert is never dropped.
+Groups on Official alerts, in order: Where you are (the reader's district), Your home area (when it is a different district), Across the reader's state, Across the home state when that differs, and Could not be placed on a map. An alert sits in the first group that fits and never twice. A state level alert is never dropped. A GDACS event whose end has passed is in none of these groups: it is listed after them in its own section, Recently ended, latest end first, and never counted as in force.
 
 Tests: `TestPlaceTiers`, `TestBuildViewGroupsAndOrder`, `TestBuildViewHomeGroup`, `TestHomeAreaCorners`, `TestOfficialAlertsNeverLogsPosition`.
 

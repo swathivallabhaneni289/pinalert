@@ -44,10 +44,12 @@ type OfficialAlertsResponse struct {
 	// account has no home area; groups is then empty and that is not an
 	// answer of "no alerts".
 	AreaKnown bool `json:"area_known" example:"true"`
-	// Groups are drawn in this order: reader, home, state, unplaced. A group
+	// Groups are drawn in this order: reader, home, state, unplaced, then ended
+	// (GDACS events whose end has passed, latest end first). A group
 	// with no rows is left out. Empty when the state is unavailable.
 	Groups []OfficialGroupResponse `json:"groups"`
-	// Count is the number of rows across all groups; a grouped row counts once.
+	// Count is the number of rows in force: a grouped row counts once, and an
+	// ended row is not counted.
 	Count int `json:"count" example:"3"`
 	// DistrictsLine names the districts the page covers, for example
 	// "Krishna, NTR, Guntur and 4 more".
@@ -69,7 +71,7 @@ type OfficialAlertsResponse struct {
 
 // OfficialGroupResponse is one labelled section of rows.
 type OfficialGroupResponse struct {
-	Kind  string                `json:"kind" enums:"reader,home,state,unplaced" example:"reader"`
+	Kind  string                `json:"kind" enums:"reader,home,state,unplaced,ended" example:"reader"`
 	Label string                `json:"label" example:"Where you are: Krishna district"`
 	Rows  []OfficialRowResponse `json:"rows"`
 }
@@ -148,6 +150,7 @@ type OfficialBannerResponse struct {
 // @Description Groups come in this order: where the reader is, the home area when it is another district, state level alerts
 // @Description for the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,
 // @Description Unknown, newest first. Near identical alerts are one row with grouped_count.
+// @Description GDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.
 // @Description When the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.
 // @Description When it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as
 // @Description "no official alerts in force".

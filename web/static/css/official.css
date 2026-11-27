@@ -32,6 +32,7 @@
 /* ---- Hidden answers to the shared display rules --------------------------- */
 
 #official-section[hidden],
+#official-ended[hidden],
 #official-empty[hidden],
 #official-unavailable[hidden],
 #official-noarea[hidden],
@@ -478,6 +479,13 @@
      is hidden. */
   .official-section__head:has(+ .official-list[hidden]) .place-section__line {
     margin-bottom: 0;
+  }
+
+  /* The section of ended GDACS events has a title and no districts line, so
+     its first card sits 12px under the title, as the cards sit apart from
+     each other (quick 261127-jwe). */
+  .official-section--ended .official-list {
+    margin-top: var(--space-12);
   }
 
   /* Under the last card, 12px, as the cards sit apart from each other. */

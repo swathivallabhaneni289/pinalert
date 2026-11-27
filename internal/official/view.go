@@ -21,12 +21,15 @@ import (
 	"pinalert/internal/service"
 )
 
-// Group kinds, in the order the page draws them.
+// Group kinds, in the order the page draws them. GroupEnded is always last:
+// it holds the GDACS events whose end has passed (quick 261127-jwe).
 const (
 	GroupReader    = "reader"
 	GroupHome      = "home"
 	GroupState     = "state"
 	GroupUnplaced  = "unplaced"
+	GroupEnded     = "ended"
+	endedLabel     = "Recently ended"
 	sourceSachet   = "sachet"
 	sourceGdacs    = "gdacs"
 	badgeOfficial  = "Official"
@@ -139,8 +142,8 @@ type View struct {
 // 05-19) uses it to place its sample alerts on the pretend position's district.
 func AreaOfDistrict(d areas.District) *Area { return districtArea(d) }
 
-// Group is one labelled section of rows. Kind is reader, home, state or
-// unplaced.
+// Group is one labelled section of rows. Kind is reader, home, state, unplaced
+// or ended.
 type Group struct {
 	Kind  string
 	Label string
@@ -164,8 +167,9 @@ type Row struct {
 	ExpiresAt            time.Time
 	ExpiresInferred      bool
 	GroupedCount         int
-	// Ended is a GDACS row whose end date has passed. It stays listed (D-12)
-	// but is not in force, so Count leaves it out (WR-S04 of the Phase 5
+	// Ended is a GDACS row whose end date has passed. It stays listed (D-12),
+	// in the Recently ended group after every live group (quick 261127-jwe),
+	// and it is not in force, so Count leaves it out (WR-S04 of the Phase 5
 	// review).
 	Ended   bool
 	Details Details
@@ -308,7 +312,14 @@ func BuildView(in ViewInput) View {
 	// hazard is never shown as current) and only on the reader's or the home
 	// district. They are rows and nothing more: they are kept out of the banner
 	// pick below and never reach the phone alerts (D-12, ROBUST-06).
+	//
+	// A placed hazard whose end has passed is not in force, so it never goes
+	// into an area group: listing it under "In force now" would say it is.
+	// It goes to the ended list, drawn as one last group (quick 261127-jwe).
+	// The split comes before the empty section check below, so an area group
+	// whose only rows had ended is left out, label and all.
 	hazardRows := map[*section][]entry{}
+	var endedRows []entry
 	if hazardState == StateFresh {
 		for _, h := range in.Hazards {
 			var target *section
@@ -319,9 +330,15 @@ func BuildView(in ViewInput) View {
 			case homeShown && contains(in.Home.DistrictCodes, h.DistrictCode):
 				target = &homeSec
 			}
-			if target != nil {
-				hazardRows[target] = append(hazardRows[target], hazardEntry(h, in.Now))
+			if target == nil {
+				continue
 			}
+			e := hazardEntry(h, in.Now)
+			if e.row.Ended {
+				endedRows = append(endedRows, e)
+				continue
+			}
+			hazardRows[target] = append(hazardRows[target], e)
 		}
 	}
 
@@ -353,6 +370,17 @@ func BuildView(in ViewInput) View {
 				v.Count++
 			}
 		}
+	}
+
+	// The ended events come after every live group, latest end first. They
+	// are listed (D-12) and never counted (WR-S04).
+	if len(endedRows) > 0 {
+		sortEnded(endedRows)
+		rows := make([]Row, len(endedRows))
+		for i, e := range endedRows {
+			rows[i] = e.row
+		}
+		v.Groups = append(v.Groups, Group{Kind: GroupEnded, Label: endedLabel, Rows: rows})
 	}
 
 	v.DistrictsLine = districtsLine(districtNames(in, homeShown, listed))
@@ -420,6 +448,18 @@ func sortEntries(out []entry) {
 			return a.row.IssuedAt.After(b.row.IssuedAt)
 		}
 		return a.row.ID > b.row.ID
+	})
+}
+
+// sortEnded puts the ended events in display order: the latest end first, then
+// by id, highest first (quick 261127-jwe).
+func sortEnded(out []entry) {
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i].row, out[j].row
+		if !a.ExpiresAt.Equal(b.ExpiresAt) {
+			return a.ExpiresAt.After(b.ExpiresAt)
+		}
+		return a.ID > b.ID
 	})
 }
 
