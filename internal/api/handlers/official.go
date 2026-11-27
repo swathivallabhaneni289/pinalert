@@ -150,6 +150,7 @@ type OfficialBannerResponse struct {
 // @Description Groups come in this order: where the reader is, the home area when it is another district, state level alerts
 // @Description for the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,
 // @Description Unknown, newest first. Near identical alerts are one row with grouped_count.
+// @Description GDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.
 // @Description When the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.
 // @Description When it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as
 // @Description "no official alerts in force".

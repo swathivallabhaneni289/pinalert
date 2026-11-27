@@ -1085,7 +1085,8 @@ func TestSwaggerOfficialAlerts(t *testing.T) {
 				Type     string `json:"type"`
 				Required bool   `json:"required"`
 			} `json:"parameters"`
-			Responses map[string]json.RawMessage `json:"responses"`
+			Responses   map[string]json.RawMessage `json:"responses"`
+			Description string                     `json:"description"`
 		} `json:"paths"`
 		Definitions map[string]json.RawMessage `json:"definitions"`
 	}
@@ -1110,6 +1111,12 @@ func TestSwaggerOfficialAlerts(t *testing.T) {
 	}
 	if !params["lat"] || !params["lon"] || len(op.Parameters) != 2 {
 		t.Errorf("GET /official/alerts parameters = %+v, want optional number query parameters lat and lon", op.Parameters)
+	}
+	// Amended 2026-11-27 (quick 261127-jwe review): the description names the
+	// ended group, where it sits and how it is sorted, so a reader of the spec is
+	// not told there are only four kinds.
+	if !strings.Contains(op.Description, "come last, in one group of kind ended, latest end first, and are not counted") {
+		t.Errorf("GET /official/alerts description does not say ended GDACS events come last in one group of kind ended, latest end first, uncounted:\n%s", op.Description)
 	}
 
 	_, props := p07WalkSwaggerDefinitions(t, spec.Definitions, []string{"handlers.OfficialAlertsResponse"})

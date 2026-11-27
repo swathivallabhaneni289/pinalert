@@ -3481,6 +3481,7 @@ paths:
         Groups come in this order: where the reader is, the home area when it is another district, state level alerts
         for the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,
         Unknown, newest first. Near identical alerts are one row with grouped_count.
+        GDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.
         When the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.
         When it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as
         "no official alerts in force".
