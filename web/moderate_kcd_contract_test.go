@@ -109,3 +109,188 @@ func TestKcdMainPageLinkReadsTheState(t *testing.T) {
 		t.Error("REMOVED_WORD must be declared after RATING_REMOVED_WORD")
 	}
 }
+
+// kcdHeadParts returns the trimmed selectors of a rule head, after any at-rule
+// preamble up to the last open brace.
+func kcdHeadParts(head string) []string {
+	if i := strings.LastIndex(head, "{"); i >= 0 {
+		head = head[i+1:]
+	}
+	var out []string
+	for _, part := range strings.Split(head, ",") {
+		out = append(out, strings.TrimSpace(part))
+	}
+	return out
+}
+
+// kcdLabelSelectors are the only four parts of the screen at label size.
+var kcdLabelSelectors = map[string]bool{
+	".mod-row__meta":                true,
+	".mod-row__state:not([hidden])": true,
+	".mod-flag-note__reasons":       true,
+	".mod-card__meta":               true,
+}
+
+// TestKcdTypeFloor: every font-size in moderate.css, media blocks included, is
+// body, heading or display, except the four exact label selectors, each of
+// which exists at label size; caption size never appears.
+func TestKcdTypeFloor(t *testing.T) {
+	css := p426ReadCSS(t)
+	if strings.Contains(css, "font-size-caption") {
+		t.Error("moderate.css uses the caption size")
+	}
+	seen := map[string]bool{}
+	for _, r := range parseCSSRules(css) {
+		size, ok := declsOf(r.declBody)["font-size"]
+		if !ok {
+			continue
+		}
+		parts := kcdHeadParts(r.selectorHead)
+		switch size {
+		case "var(--font-size-body)", "var(--font-size-heading)", "var(--font-size-display)":
+		case "var(--font-size-label)":
+			for _, p := range parts {
+				if !kcdLabelSelectors[p] {
+					t.Errorf("%s sets the label size; only the four quiet parts may", p)
+				}
+				seen[p] = true
+			}
+		default:
+			t.Errorf("%v: font-size %q is below the floor or not a token", parts, size)
+		}
+	}
+	for sel := range kcdLabelSelectors {
+		if !seen[sel] {
+			t.Errorf("%s is no longer at the label size", sel)
+		}
+	}
+}
+
+// TestKcdTypeOfTheParts: the words, the lines that were 14px and the card
+// lines read at the agreed sizes and weights.
+func TestKcdTypeOfTheParts(t *testing.T) {
+	css := p426ReadCSS(t)
+	const laptop = "@media (min-width: 900px)"
+	laptopBlock := p426MediaBlock(css, laptop)
+	if laptopBlock == "" {
+		t.Fatal("moderate.css has no 900px block")
+	}
+	base := parseCSSRules(p426WithoutBlock(p426WithoutBlock(css, laptop), "@media (forced-colors: active)"))
+	want := func(sel string, pairs ...string) {
+		t.Helper()
+		r, ok := p426RuleWithSelector(base, sel)
+		if !ok {
+			t.Errorf("no rule for %q", sel)
+			return
+		}
+		d := declsOf(r.declBody)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			if d[pairs[i]] != pairs[i+1] {
+				t.Errorf("%s: %s = %q, want %q", sel, pairs[i], d[pairs[i]], pairs[i+1])
+			}
+		}
+	}
+	want(".mod-row__text", "font-size", "var(--font-size-heading)", "line-height", "var(--line-height-body)",
+		"font-weight", "var(--font-weight-semibold)", "overflow-wrap", "anywhere")
+	for _, r := range parseCSSRules(laptopBlock) {
+		for _, p := range kcdHeadParts(r.selectorHead) {
+			if strings.Contains(p, ".mod-row__text") && declsOf(r.declBody)["font-size"] != "" {
+				t.Errorf("the 900px block sets a font-size on %s; the words are one size on both widths", p)
+			}
+		}
+	}
+	want(".mod-page .inline-note:not([hidden])", "font-size", "var(--font-size-body)")
+	for _, sel := range []string{".mod-section__line", ".mod-card__signal", ".mod-cap", ".mod-gone", ".mod-find__help",
+		".mod-find__status", ".mod-item__place", "#mod-ratings-list .mod-row__id", ".mod-row__people", ".mod-row__by",
+		".mod-row__keep-note", ".mod-tag", ".mod-scores", ".mod-item__top .mod-row__id"} {
+		want(sel, "font-size", "var(--font-size-body)")
+	}
+	want(".mod-card__text", "font-weight", "var(--font-weight-semibold)")
+	want(".mod-card__meta", "font-weight", "var(--font-weight-regular)")
+	want(".mod-find label", "font-weight", "var(--font-weight-semibold)")
+}
+
+// TestKcdItemLayout: the item has no frame and shares one left edge, its
+// groups sit on the spacing scale, and the laptop holds it at 640px with two
+// buttons of at most 240px.
+func TestKcdItemLayout(t *testing.T) {
+	css := p426ReadCSS(t)
+	const laptop = "@media (min-width: 900px)"
+	base := parseCSSRules(p426WithoutBlock(p426WithoutBlock(css, laptop), "@media (forced-colors: active)"))
+	laptopRules := parseCSSRules(p426MediaBlock(css, laptop))
+	check := func(rules []cssRule, where, sel string, pairs ...string) {
+		t.Helper()
+		r, ok := p426RuleWithSelector(rules, sel)
+		if !ok {
+			t.Errorf("%s: no rule for %q", where, sel)
+			return
+		}
+		d := declsOf(r.declBody)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			if d[pairs[i]] != pairs[i+1] {
+				t.Errorf("%s %s: %s = %q, want %q", where, sel, pairs[i], d[pairs[i]], pairs[i+1])
+			}
+		}
+	}
+	check(base, "base", ".mod-item > .mod-row", "border", "0", "padding", "0", "background", "none", "gap", "var(--space-lg)")
+	check(base, "base", ".mod-item__top", "margin-bottom", "var(--space-lg)")
+	check(base, "base", ".mod-item__top:not([hidden])", "display", "flex", "flex-wrap", "wrap")
+	check(base, "base", ".mod-row__lead:not([hidden])", "display", "flex", "gap", "var(--space-12)")
+	check(base, "base", ".mod-row__who:not([hidden])", "display", "flex", "gap", "var(--space-xs)")
+	check(base, "base", ".mod-row__evidence:not([hidden])", "display", "flex", "gap", "var(--space-12)")
+	check(base, "base", ".mod-row__facts:not([hidden])", "display", "flex", "gap", "var(--space-xs)")
+	check(base, "base", ".mod-tags:not([hidden])", "display", "flex", "flex-wrap", "wrap", "gap", "var(--space-sm)",
+		"list-style", "none")
+	check(laptopRules, "900px", ".mod-item", "max-width", "640px")
+	check(laptopRules, "900px", ".mod-row__actions:not([hidden])", "grid-template-columns", "repeat(2, minmax(0, 240px))",
+		"gap", "var(--space-12)")
+	if _, ok := p426RuleWithSelector(laptopRules, ".mod-item .mod-row__id"); ok {
+		t.Error("the 900px block still sizes the item's name; it is body size on both widths")
+	}
+}
+
+// TestKcdLabelsAndTargets: a label is a soft tag that never reads as a button,
+// counts use even figures, every target is 44px, and nothing moves.
+func TestKcdLabelsAndTargets(t *testing.T) {
+	css := p426ReadCSS(t)
+	rules := parseCSSRules(p426WithoutBlock(css, "@media (forced-colors: active)"))
+	tag, ok := p426RuleWithSelector(rules, ".mod-tag")
+	if !ok {
+		t.Fatal("no rule for .mod-tag")
+	}
+	d := declsOf(tag.declBody)
+	for name, want := range map[string]string{"border-radius": "6px", "background": "var(--color-surface)",
+		"color": "var(--color-text)", "border": "0"} {
+		if d[name] != want {
+			t.Errorf(".mod-tag: %s = %q, want %q", name, d[name], want)
+		}
+	}
+	if _, has := d["cursor"]; has {
+		t.Error(".mod-tag sets a cursor; a label must not read as a button")
+	}
+	if strings.Contains(css, ".mod-tag:hover") {
+		t.Error("a label has a hover look; it must not read as a button")
+	}
+	for _, sel := range []string{".mod-tag__count", ".mod-menu__count"} {
+		r, ok := p426RuleWithSelector(rules, sel)
+		if !ok || declsOf(r.declBody)["font-variant-numeric"] != "tabular-nums" {
+			t.Errorf("%s does not use tabular-nums", sel)
+		}
+	}
+	for _, sel := range []string{".mod-row__all-scores summary", ".mod-row__link:not([hidden])", ".mod-find input"} {
+		r, ok := p426RuleWithSelector(rules, sel)
+		if !ok || declsOf(r.declBody)["min-height"] != "var(--touch-target-min)" {
+			t.Errorf("%s is not at least the 44px target", sel)
+		}
+	}
+	if r, ok := p426RuleWithSelector(rules, ".mod-find input"); ok {
+		if got := declsOf(r.declBody)["border"]; got != "1px solid var(--color-text-muted)" {
+			t.Errorf(".mod-find input: border = %q, want the muted field edge", got)
+		}
+	}
+	for _, banned := range []string{"transition", "animation", "prefers-reduced-motion"} {
+		if strings.Contains(css, banned) {
+			t.Errorf("moderate.css holds %q; this screen adds no motion", banned)
+		}
+	}
+}

@@ -880,8 +880,13 @@ func TestModerateStylesheet(t *testing.T) {
 	minBlock := p426MediaBlock(css, mediaMin)
 	laptopBlock := p426MediaBlock(css, mediaLaptop)
 	forcedBlock := p426MediaBlock(css, mediaForced)
-	if minBlock == "" || laptopBlock == "" || forcedBlock == "" {
-		t.Fatal("moderate.css needs the 360px block, the 900px laptop block and the forced colors block")
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the 360px block left; the
+	// phone stacks the buttons full width at every phone width.
+	if laptopBlock == "" || forcedBlock == "" {
+		t.Fatal("moderate.css needs the 900px laptop block and the forced colors block")
+	}
+	if strings.Contains(css, mediaMin) {
+		t.Error("moderate.css still has the 360px block; the phone buttons stack full width")
 	}
 	outside := p426WithoutBlock(p426WithoutBlock(p426WithoutBlock(css, mediaMin), mediaLaptop), mediaForced)
 	rules := parseCSSRules(outside)
@@ -954,7 +959,8 @@ func TestModerateStylesheet(t *testing.T) {
 	// one box with a 12px corner, and the open part takes the surface fill.
 	want(".mod-section", "margin", "0", "padding", "0")
 	need(".mod-section__line")
-	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-sm)")
+	// Amended 2026-11-27 (quick 261127-kcd): the cards are --space-12 apart.
+	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-12)")
 	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-border)", "border-radius", "8px",
 		"min-height", "var(--touch-target-min)", "text-decoration", "none", "background", "var(--color-bg)")
 	want(".mod-card:not([hidden])", "display", "flex")
@@ -1010,28 +1016,25 @@ func TestModerateStylesheet(t *testing.T) {
 	} else if pad := declsOf(r.declBody)["padding"]; !strings.Contains(pad, "calc(var(--touch-target-min) + var(--space-lg) + var(--space-md))") {
 		t.Errorf(".mod-views at 900px: padding %q keeps no right inset for the floating buttons", pad)
 	}
-	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-body)")
+	// Amended 2026-11-27 (owner, quick 261127-kcd: "can you make the complain in
+	// bold"): the item's words are heading size and semibold, still never
+	// clamped.
+	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-heading)",
+		"font-weight", "var(--font-weight-semibold)")
 	for _, banned := range []string{"max-height", "overflow", "-webkit-line-clamp", "line-clamp"} {
 		if _, has := text[banned]; has {
 			t.Errorf(".mod-row__text declares %s, but the text is never clamped", banned)
 		}
 	}
-	want(".mod-find input", "border-radius", "8px")
-	want(".mod-row__actions:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr)")
+	// Amended 2026-11-27 (quick 261127-kcd): the field takes the app field look,
+	// the 6px corner, and the phone buttons stack --space-12 apart.
+	want(".mod-find input", "border-radius", "6px")
+	want(".mod-row__actions:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr)",
+		"gap", "var(--space-12)")
 	// Amended 2026-11-18 (quick 261118-rz6): the inline confirmation and its
 	// .mod-confirm rules left; the Why remove? box puts its five reasons two to a
 	// row at every width.
 	want(".mod-reasons:not([hidden])", "display", "grid", "grid-template-columns", "repeat(2, minmax(0, 1fr))")
-	for _, sel := range []string{".mod-row__actions:not([hidden])"} {
-		r, ok := p426RuleWithSelector(parseCSSRules(minBlock), sel)
-		if !ok {
-			t.Errorf("the 360px block has no rule for %q", sel)
-			continue
-		}
-		if got := declsOf(r.declBody)["grid-template-columns"]; got != "repeat(2, minmax(0, 1fr))" {
-			t.Errorf("%s at 360px: grid-template-columns = %q", sel, got)
-		}
-	}
 	want(".mod-row__all-scores summary", "min-height", "var(--touch-target-min)")
 	want(".mod-row__link:not([hidden])", "min-height", "var(--touch-target-min)")
 
@@ -1048,7 +1051,9 @@ func TestModerateStylesheet(t *testing.T) {
 	forced := parseCSSRules(forcedBlock)
 	// Amended 2026-11-25 (quick 261125-mds): a card and the menu box keep their
 	// hairline in forced colours too.
-	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])"} {
+	// Amended 2026-11-27 (quick 261127-kcd): the labels drop their fill there,
+	// so they take the edge too.
+	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])", ".mod-tag"} {
 		r, ok := p426RuleWithSelector(forced, sel)
 		if !ok {
 			t.Errorf("the forced colors block has no rule for %q", sel)
