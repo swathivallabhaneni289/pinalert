@@ -207,7 +207,7 @@ type fakeGdacs struct {
 	queries []url.Values
 	agents  []string
 	paths   []string
-	mode    string // "", status, garbage, oversize, redirect, slow, failB, empty
+	mode    string // "", status, garbage, oversize, redirect, slow, failB, empty, noContentA, noContentB, noContent, emptyA
 	a, b    []byte
 }
 
@@ -246,6 +246,13 @@ func (f *fakeGdacs) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	switch {
+	// GDACS answers a search with no events with 204 and no body (quick
+	// 261127-s9w): no Content-Type and no bytes.
+	case (mode == "noContentA" && isA) || (mode == "noContentB" && !isA) || mode == "noContent":
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case mode == "emptyA" && isA:
+		body = []byte(`{"type":"FeatureCollection","features":[]}`)
 	case mode == "failB" && !isA:
 		http.Error(w, "boom", http.StatusInternalServerError)
 		return
@@ -577,6 +584,132 @@ func TestGdacsFetcher(t *testing.T) {
 			t.Fatalf("err = %v, want a network class error", err)
 		}
 	})
+}
+
+// TestGdacsNoContent pins quick 261127-s9w. GDACS answers a SEARCH that finds
+// no events with 204 No Content and an empty body: on 2026-11-27 the live
+// request A (Orange and Red, last 14 days) answered exactly that. A 204 is a
+// search that found nothing, so it gives zero hazards and no error, and a run
+// where one request is empty still keeps what the other one found.
+func TestGdacsNoContent(t *testing.T) {
+	t.Run("Search alone", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer srv.Close()
+		c := testGdacsClient(srv.URL, ClientConfig{}, 0)
+		hs, err := c.Search(context.Background(), SearchRequest{EventTypes: []string{"EQ"}, From: gdacsNow, To: gdacsNow, Levels: []string{"red"}})
+		if err != nil || len(hs) != 0 {
+			t.Fatalf("Search on a 204 = %v, %v; want zero hazards and no error", hs, err)
+		}
+	})
+
+	t.Run("A is 204, B is 200", func(t *testing.T) {
+		f := newFakeGdacs(t)
+		f.setMode("noContentA")
+		res, err := testGdacsClient(f.srv.URL, ClientConfig{}, 0).FetchHazards(context.Background(), gdacsNow)
+		if err != nil {
+			t.Fatalf("FetchHazards: %v (class %s)", err, ErrorClass(err))
+		}
+		if got := strings.Join(hazardKeys(res.Hazards), ","); got != "TC:1001345,EQ:1574196,EQ:1574148,EQ:1573845" {
+			t.Errorf("hazards = %s, want the four in box points of B", got)
+		}
+		if res.Seen != 8 || len(res.Ended) != 0 {
+			t.Errorf("Seen = %d, Ended = %v; want 8 and none", res.Seen, hazardKeys(res.Ended))
+		}
+		if f.hits() != 2 {
+			t.Errorf("%d requests, want 2", f.hits())
+		}
+	})
+
+	t.Run("A is 200, B is 204", func(t *testing.T) {
+		f := newFakeGdacs(t)
+		f.setMode("noContentB")
+		res, err := testGdacsClient(f.srv.URL, ClientConfig{}, 0).FetchHazards(context.Background(), gdacsNow)
+		if err != nil {
+			t.Fatalf("FetchHazards: %v (class %s)", err, ErrorClass(err))
+		}
+		if got := strings.Join(hazardKeys(res.Hazards), ","); got != "TC:1001345,TC:1001338" {
+			t.Errorf("hazards = %s, want the two current cyclones of A", got)
+		}
+		if res.Seen != 5 {
+			t.Errorf("Seen = %d, want 5", res.Seen)
+		}
+		if got := strings.Join(hazardKeys(res.Ended), ","); got != "EQ:1573141,TC:1001335" {
+			t.Errorf("ended = %s, want the non current earthquake and cyclone of A", got)
+		}
+	})
+
+	t.Run("both 204", func(t *testing.T) {
+		f := newFakeGdacs(t)
+		f.setMode("noContent")
+		res, err := testGdacsClient(f.srv.URL, ClientConfig{}, 0).FetchHazards(context.Background(), gdacsNow)
+		if err != nil {
+			t.Fatalf("FetchHazards: %v (class %s)", err, ErrorClass(err))
+		}
+		if len(res.Hazards) != 0 || res.Seen != 0 || len(res.Ended) != 0 {
+			t.Errorf("result = %+v, want nothing", res)
+		}
+	})
+
+	t.Run("the fetcher, both 204", func(t *testing.T) {
+		f := newFakeGdacs(t)
+		f.setMode("noContent")
+		store := &fakeHazardStore{}
+		fetch := newGdacsFetcher(testGdacsClient(f.srv.URL, ClientConfig{}, 0),
+			func() hazardStore { return store }, func() time.Time { return gdacsNow })
+		res, err := fetch.Fetch(context.Background(), FeedStatus{})
+		if err != nil {
+			t.Fatalf("Fetch: %v (class %s)", err, ErrorClass(err))
+		}
+		if res.ItemsSeen != 0 || res.Stored != 0 || len(store.rows) != 0 || len(store.ended) != 0 {
+			t.Errorf("result = %+v with %d stored and %d ended, want nothing", res, len(store.rows), len(store.ended))
+		}
+	})
+}
+
+// TestGdacsOtherStatusesStillFail is a guard for quick 261127-s9w: it passes
+// before and after the fix. Only 204 joined 200 as a good answer; every other
+// status is still a status failure, and an empty 200 body (no bytes at all) is
+// still a parse failure, because ParseGdacs reads it as unreadable.
+func TestGdacsOtherStatusesStillFail(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		class  string
+	}{
+		{"a 202", http.StatusAccepted, "status"},
+		{"a 206", http.StatusPartialContent, "status"},
+		{"a 404", http.StatusNotFound, "status"},
+		{"a 429", http.StatusTooManyRequests, "status"},
+		{"a 500", http.StatusInternalServerError, "status"},
+		{"a 503", http.StatusServiceUnavailable, "status"},
+		{"an empty 200 body", http.StatusOK, "parse"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+			}))
+			defer srv.Close()
+			res, err := testGdacsClient(srv.URL, ClientConfig{}, 0).FetchHazards(context.Background(), gdacsNow)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if got := ErrorClass(err); got != tc.class {
+				t.Errorf("class = %q, want %q (%v)", got, tc.class, err)
+			}
+			if len(res.Hazards) != 0 {
+				t.Errorf("a failed run returned %d hazards, want none", len(res.Hazards))
+			}
+			if strings.Contains(err.Error(), srv.URL) || strings.Contains(err.Error(), "eventlist") {
+				t.Errorf("the error text holds the address or query: %q", err.Error())
+			}
+			if !strings.HasPrefix(err.Error(), "official: gdacs ") {
+				t.Errorf("error text = %q, want it to name gdacs", err.Error())
+			}
+		})
+	}
 }
 
 // pairServer is an upstream that routes by "VO" in the raw query: a request that
