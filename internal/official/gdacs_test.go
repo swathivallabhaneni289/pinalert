@@ -207,7 +207,7 @@ type fakeGdacs struct {
 	queries []url.Values
 	agents  []string
 	paths   []string
-	mode    string // "", status, garbage, oversize, redirect, slow, failB, empty, noContentA, noContentB, noContent, emptyA
+	mode    string // "", status, garbage, oversize, redirect, slow, failB, empty, noContentA, noContentB, noContent, emptyA, noContentAFailB, failANoContentB
 	a, b    []byte
 }
 
@@ -248,11 +248,15 @@ func (f *fakeGdacs) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	// GDACS answers a search with no events with 204 and no body (quick
 	// 261127-s9w): no Content-Type and no bytes.
-	case (mode == "noContentA" && isA) || (mode == "noContentB" && !isA) || mode == "noContent":
+	case (mode == "noContentA" && isA) || (mode == "noContentB" && !isA) || mode == "noContent" ||
+		(mode == "noContentAFailB" && isA) || (mode == "failANoContentB" && !isA):
 		w.WriteHeader(http.StatusNoContent)
 		return
 	case mode == "emptyA" && isA:
 		body = []byte(`{"type":"FeatureCollection","features":[]}`)
+	case (mode == "noContentAFailB" && !isA) || (mode == "failANoContentB" && isA):
+		http.Error(w, "boom", http.StatusInternalServerError)
+		return
 	case mode == "failB" && !isA:
 		http.Error(w, "boom", http.StatusInternalServerError)
 		return
@@ -666,6 +670,25 @@ func TestGdacsNoContent(t *testing.T) {
 			t.Errorf("result = %+v with %d stored and %d ended, want nothing", res, len(store.rows), len(store.ended))
 		}
 	})
+
+	// An empty answer never covers a real failure of the other request: the
+	// run still fails as a whole and stores nothing (review of quick 261127-s9w).
+	for _, mode := range []string{"noContentAFailB", "failANoContentB"} {
+		t.Run("the fetcher, one 204 and one 500 ("+mode+")", func(t *testing.T) {
+			f := newFakeGdacs(t)
+			f.setMode(mode)
+			store := &fakeHazardStore{}
+			fetch := newGdacsFetcher(testGdacsClient(f.srv.URL, ClientConfig{}, 0),
+				func() hazardStore { return store }, func() time.Time { return gdacsNow })
+			res, err := fetch.Fetch(context.Background(), FeedStatus{})
+			if ErrorClass(err) != "status" {
+				t.Fatalf("err = %v (class %q), want a status error", err, ErrorClass(err))
+			}
+			if res.Stored != 0 || len(store.rows) != 0 || len(store.ended) != 0 {
+				t.Errorf("result = %+v with %d stored and %d ended, want nothing from a failed run", res, len(store.rows), len(store.ended))
+			}
+		})
+	}
 }
 
 // TestGdacsOtherStatusesStillFail is a guard for quick 261127-s9w: it passes
