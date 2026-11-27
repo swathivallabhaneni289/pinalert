@@ -320,7 +320,8 @@ fields):**
     cd "$WT"
     sqlc diff; echo "sqlc diff exit=$?"        # 0 after generate
     git diff --name-only HEAD -- internal/store/sqlc/   # only internal/store/sqlc/official.sql.go
-    test -z "$(gofmt -l internal/official internal/api/handlers)"
+    # gofmt -l . is not clean at HEAD (4 files, none of them ours): check only what this task writes.
+    test -z "$(gofmt -l internal/official internal/store/sqlc internal/api/handlers/official_e2e_test.go)"
     go build ./... && go vet ./internal/official/ ./internal/store/... ./internal/api/handlers/
     env -i PATH="$PATH" HOME="$HOME" TZ=UTC go test ./internal/official/ ./internal/demo/ -count=1 -run 'TestGdacs|TestBuildView|TestHazard|TestSampleView'
     psql -lqt | cut -d'|' -f1 | grep -qw p9_vlu_t1 && { echo "p9_vlu_t1 exists, refusing"; exit 1; }
@@ -414,7 +415,7 @@ Grep gates (comment lines left out):
 **Verify:**
 
     cd "$WT"
-    test -z "$(gofmt -l internal/api/handlers)" && go vet ./internal/api/...
+    test -z "$(gofmt -l internal/api/handlers/official.go internal/api/handlers/official_test.go internal/api/handlers/official_e2e_test.go internal/api/handlers/swagger_test.go docs/docs.go)" && go vet ./internal/api/...
     env -i PATH="$PATH" HOME="$HOME" TZ=UTC go test ./internal/api/handlers/ -count=1 -run 'TestOfficialPinEndFields|TestOfficialRowZeroTimes|Swagger'
     psql -lqt | cut -d'|' -f1 | grep -qw p9_vlu_t2 && { echo "p9_vlu_t2 exists, refusing"; exit 1; }
     createdb p9_vlu_t2
@@ -540,7 +541,10 @@ Grep gates:
     go vet ./web/ && env -i PATH="$PATH" HOME="$HOME" TZ=UTC go test ./web/ -count=1 -run 'Official|Demo|Alerts|Dashes|CheckMark'
     psql -lqt | cut -d'|' -f1 | grep -qw p9_vlu_gate && { echo "p9_vlu_gate exists, refusing"; exit 1; }
     createdb p9_vlu_gate
-    go build ./... && go vet ./... && test -z "$(gofmt -l .)"
+    go build ./... && go vet ./...   # vet is clean at HEAD
+    gofmt -l . | sort   # [HEAD=4 EXPECT==4] the same four files as at HEAD, none written here:
+                        # internal/api/handlers/place_test.go, internal/api/handlers/places_e2e_test.go,
+                        # internal/geocode/photon.go, internal/store/comments_test.go
     node --test web/*.mjs
     env -i PATH="$PATH" HOME="$HOME" TZ=UTC DATABASE_URL='postgres://localhost:5432/p9_vlu_gate?sslmode=disable' \
       go test ./... -p 1 -count=1 > "$SCRATCH/gate.log" 2>&1; echo "exit=$?"   # 0
