@@ -68,6 +68,11 @@ type UpdatesQuerier interface {
 	InsertFollowedPostedAlert(ctx context.Context, arg sqlcgen.InsertFollowedPostedAlertParams) (int64, error)
 	PublicProfilePathsForViewer(ctx context.Context, arg sqlcgen.PublicProfilePathsForViewerParams) ([]sqlcgen.PublicProfilePathsForViewerRow, error)
 	ActiveFollowsAmong(ctx context.Context, arg sqlcgen.ActiveFollowsAmongParams) ([]int64, error)
+	// Quick 261127-kn7: the moderator decisions behind the reader's own rows,
+	// with their messages, one batched read each per page and only when the
+	// page holds a row of that sort (moderatorMessagesForPage).
+	ModeratorMessagesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ModeratorMessagesForReportsRow, error)
+	CommentModeratorMessagesForAccount(ctx context.Context, arg sqlcgen.CommentModeratorMessagesForAccountParams) ([]sqlcgen.CommentModeratorMessagesForAccountRow, error)
 }
 
 var _ UpdatesQuerier = (*sqlcgen.Queries)(nil)
@@ -370,6 +375,12 @@ type UpdateItem struct {
 	// every moderation state when the reader is the author (not for a
 	// finished Rescue report, and not once the report is gone).
 	Area string
+	// ModeratorMessage is the moderator's message on the decision that made
+	// this row (quick 261127-kn7): set only on a row about the reader's own
+	// report while the reader is its author, or on a row about the reader's own
+	// comment, and only when that decision carried one. It is for the person
+	// who posted only, never carries a moderator's name and is never pushed.
+	ModeratorMessage string
 }
 
 // UpdatesPage is one list read: the newest rows, the unread count capped at
@@ -469,6 +480,13 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		return UpdatesPage{}, err
 	}
 
+	// Quick 261127-kn7: the moderator decisions behind the own rows of this
+	// page, read only when the page holds such a row.
+	reportDecisions, commentDecisions, err := s.moderatorMessagesForPage(ctx, accountID, rows)
+	if err != nil {
+		return UpdatesPage{}, err
+	}
+
 	// areaOf is the area a row about rep carries (quick 261119-sps): the stored
 	// name cut by AreaWords, or nothing for a finished Rescue report, whose row
 	// shows no report words either. A row that would carry an area while no
@@ -558,7 +576,7 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 			item.Available = true
 			item.Event = OwnReportLine(kind)
 			switch kind {
-			case UpdateOwnShown, UpdateOwnKept, UpdateOwnRestored:
+			case UpdateOwnShown, UpdateOwnKept, UpdateOwnRestored, UpdateOwnLookedAt:
 				if !unavailable {
 					item.ReportID = row.ReportID
 				}
@@ -599,11 +617,39 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 					ExpiresAt:   rep.ExpiresAt,
 				}, ownRescue)
 				item.Area = areaOf(rep, ownRescue)
+				// Quick 261127-kn7: the message of the decision that made
+				// this row, for the author only.
+				if action := ownKindAction(kind); action != "" {
+					item.ModeratorMessage = pickRowMessage(reportDecisions, *row.ReportID, action, row.CreatedAt)
+				}
 			case ok && !unavailable:
 				// Quick 261119-sps: the area only while the report is not
 				// withheld or gone. item.Available is true on these rows
 				// whatever the state, so it cannot be the test.
 				item.Area = areaOf(rep, finishedRescue)
+			}
+			page.Items = append(page.Items, item)
+			continue
+		}
+		// Quick 261127-kn7 (owner 2026-11-27): a row about the reader's own
+		// comment, written only when a moderator's decision on it carried a
+		// message. One fixed line and the message, whatever the report's
+		// state. While the report exists and is not withheld the row opens it
+		// and shows its category, severity and area; while it is withheld or
+		// gone, none of them. Never the report's words and never the
+		// comment's words. The decisions read are the reader's own comments'
+		// only.
+		if kind.IsOwnComment() {
+			item.Available = true
+			item.Event = OwnCommentLine(kind)
+			if ok && !unavailable {
+				item.ReportID = row.ReportID
+				item.Category = meta.Category
+				item.Severity = meta.Severity
+				item.Area = areaOf(rep, finishedRescue)
+			}
+			if action := ownKindAction(kind); action != "" {
+				item.ModeratorMessage = pickRowMessage(commentDecisions, *row.ReportID, action, row.CreatedAt)
 			}
 			page.Items = append(page.Items, item)
 			continue
@@ -742,4 +788,73 @@ func (s *UpdatesService) MarkRead(ctx context.Context, accountID, upTo int64) (i
 		return 0, fmt.Errorf("service: MarkRead: %w", err)
 	}
 	return n, nil
+}
+
+// ownKindAction is the moderator action whose decision an own row reports
+// (quick 261127-kn7), "" for a row no decision makes (own_review) or any
+// other kind.
+func ownKindAction(k UpdateKind) string {
+	switch k {
+	case UpdateOwnShown, UpdateOwnKept, UpdateOwnLookedAt, UpdateOwnCommentKept:
+		return ModerationActionKeep
+	case UpdateOwnRemoved, UpdateOwnCommentRemoved:
+		return ModerationActionRemove
+	case UpdateOwnRestored:
+		return ModerationActionRestore
+	case UpdateOwnStaysRemoved:
+		return ModerationActionKeepRemoved
+	}
+	return ""
+}
+
+// moderatorMessagesForPage reads the moderator decisions behind the own rows
+// of one page (quick 261127-kn7): one read of the decisions on the reports of
+// the own report rows, made only when the page holds one, and one read of the
+// decisions on the reader's own comments on the reports of the own comment
+// rows, made only when the page holds one.
+func (s *UpdatesService) moderatorMessagesForPage(ctx context.Context, accountID int64, rows []sqlcgen.UpdatesForAccountRow) (reports, comments []decisionMessage, err error) {
+	var reportIDs, commentReportIDs []int64
+	seenR, seenC := map[int64]struct{}{}, map[int64]struct{}{}
+	for _, row := range rows {
+		if row.ReportID == nil {
+			continue
+		}
+		kind := UpdateKind(row.Kind)
+		if ownKindAction(kind) == "" {
+			continue
+		}
+		switch {
+		case kind.IsOwnReport():
+			if _, dup := seenR[*row.ReportID]; !dup {
+				seenR[*row.ReportID] = struct{}{}
+				reportIDs = append(reportIDs, *row.ReportID)
+			}
+		case kind.IsOwnComment():
+			if _, dup := seenC[*row.ReportID]; !dup {
+				seenC[*row.ReportID] = struct{}{}
+				commentReportIDs = append(commentReportIDs, *row.ReportID)
+			}
+		}
+	}
+	if len(reportIDs) > 0 {
+		got, err := s.q.ModeratorMessagesForReports(ctx, reportIDs)
+		if err != nil {
+			return nil, nil, fmt.Errorf("service: List: reading moderator messages: %w", err)
+		}
+		for _, g := range got {
+			reports = append(reports, decisionMessage{ReportID: g.ReportID, Action: g.Action, At: g.CreatedAt, Message: derefString(g.Message)})
+		}
+	}
+	if len(commentReportIDs) > 0 {
+		got, err := s.q.CommentModeratorMessagesForAccount(ctx, sqlcgen.CommentModeratorMessagesForAccountParams{
+			AccountID: accountID, ReportIds: commentReportIDs,
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("service: List: reading comment moderator messages: %w", err)
+		}
+		for _, g := range got {
+			comments = append(comments, decisionMessage{ReportID: g.ReportID, Action: g.Action, At: g.CreatedAt, Message: derefString(g.Message)})
+		}
+	}
+	return reports, comments, nil
 }

@@ -11,7 +11,12 @@
 -- 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: the author
 -- could not tell which report was meant): the report's own description,
 -- category, severity, stored coarse area name and posting time, which the box
--- shows to the author only. Still no coordinate.
+-- shows to the author only. Still no coordinate. Amended 2026-11-27 (owner,
+-- quick 261127-kn7: "yes do both", and a message on every decision):
+-- moderator_message is the newest message a moderator wrote on a remove or
+-- keep_removed decision made after the newest restore of the report (all
+-- decisions when it was never restored), NULL when there is none. Still never
+-- who flagged and never who decided.
 SELECT r.moderation_state, r.removed_reason,
        s.account_id AS author_account_id,
        COALESCE(a.deleted_at IS NOT NULL, false)::bool AS author_deleted,
@@ -19,10 +24,19 @@ SELECT r.moderation_state, r.removed_reason,
                 WHERE q.report_id = r.id AND q.answered_at IS NULL)::bool AS ask_open,
        (SELECT count(*) FROM report_review_asks q
          WHERE q.report_id = r.id)::bigint AS ask_total,
-       r.description, r.category, r.severity, r.area_name, r.created_at
+       r.description, r.category, r.severity, r.area_name, r.created_at,
+       lm.message AS moderator_message
 FROM reports r
 LEFT JOIN sessions s ON s.session_id = r.session_id
 LEFT JOIN accounts a ON a.id = s.account_id
+LEFT JOIN moderation_action_messages lm ON lm.action_id = (
+    SELECT max(x.id)
+    FROM moderation_actions x
+    JOIN moderation_action_messages xm ON xm.action_id = x.id
+    WHERE x.report_id = r.id
+      AND x.action IN ('remove', 'keep_removed')
+      AND x.id > COALESCE((SELECT max(y.id) FROM moderation_actions y
+                            WHERE y.report_id = r.id AND y.action = 'restore'), 0))
 WHERE r.id = sqlc.arg(report_id);
 
 -- name: InsertReviewAsk :exec

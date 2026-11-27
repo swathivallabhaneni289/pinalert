@@ -126,6 +126,12 @@ type CommentModerationQueueRow struct {
 // who flagged each comment for moderators, under the public name rule; still
 // no account id, email or real name.
 //
+// Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+// every decision): a comment Keep or Remove may carry the moderator's message;
+// only then is the writer told, through their own bell row
+// (InsertOwnCommentUpdate), and CommentModeratorMessagesForAccount finds the
+// words for that row.
+//
 // The worker of plan 08-14 and this list skip rows with deleted_at set, because
 // MarkCommentDeleted and BlankAccountComments leave needs_review and the lease
 // columns alone.
@@ -170,6 +176,58 @@ func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([
 	return items, nil
 }
 
+const commentModeratorMessagesForAccount = `-- name: CommentModeratorMessagesForAccount :many
+SELECT c.report_id, a.action, a.created_at, m.message
+FROM comment_moderation_actions a
+JOIN comments c ON c.id = a.comment_id
+LEFT JOIN comment_moderation_action_messages m ON m.action_id = a.id
+WHERE c.account_id = $1
+  AND c.report_id = ANY($2::bigint[])
+ORDER BY c.report_id, a.created_at DESC, a.id DESC
+`
+
+type CommentModeratorMessagesForAccountParams struct {
+	AccountID int64
+	ReportIds []int64
+}
+
+type CommentModeratorMessagesForAccountRow struct {
+	ReportID  int64
+	Action    string
+	CreatedAt time.Time
+	Message   *string
+}
+
+// Quick 261127-kn7: every moderator decision on the given account's own
+// comments on the given reports, with its message (NULL where none), newest
+// first per report. The bell reads it once per page for the writer's own
+// comment rows. Nobody else's comments are read, and no moderator id or name
+// is selected.
+func (q *Queries) CommentModeratorMessagesForAccount(ctx context.Context, arg CommentModeratorMessagesForAccountParams) ([]CommentModeratorMessagesForAccountRow, error) {
+	rows, err := q.db.Query(ctx, commentModeratorMessagesForAccount, arg.AccountID, arg.ReportIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommentModeratorMessagesForAccountRow
+	for rows.Next() {
+		var i CommentModeratorMessagesForAccountRow
+		if err := rows.Scan(
+			&i.ReportID,
+			&i.Action,
+			&i.CreatedAt,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dismissCommentFlags = `-- name: DismissCommentFlags :execrows
 UPDATE comment_flags
 SET dismissed_at = now()
@@ -188,21 +246,71 @@ func (q *Queries) DismissCommentFlags(ctx context.Context, commentID int64) (int
 }
 
 const insertCommentModerationAction = `-- name: InsertCommentModerationAction :exec
-INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
-VALUES ($1, $2, $3)
+WITH action AS (
+    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
+    VALUES ($3, $4, $5)
+    RETURNING id
+)
+INSERT INTO comment_moderation_action_messages (action_id, message, screen)
+SELECT action.id, $1::text, $2::text
+FROM action
+WHERE $1::text IS NOT NULL
 `
 
 type InsertCommentModerationActionParams struct {
+	Message            *string
+	MessageScreen      *string
 	CommentID          int64
 	ModeratorAccountID int64
 	Action             string
 }
 
 // One audit row per Keep or Remove. It holds the comment id, the moderator's
-// account id and the action, never the comment text.
+// account id and the action, never the comment text. Amended 2026-11-27
+// (owner, quick 261127-kn7): when the moderator wrote a message, the same
+// statement writes it with its word check result into
+// comment_moderation_action_messages, keyed by the new audit row.
 func (q *Queries) InsertCommentModerationAction(ctx context.Context, arg InsertCommentModerationActionParams) error {
-	_, err := q.db.Exec(ctx, insertCommentModerationAction, arg.CommentID, arg.ModeratorAccountID, arg.Action)
+	_, err := q.db.Exec(ctx, insertCommentModerationAction,
+		arg.Message,
+		arg.MessageScreen,
+		arg.CommentID,
+		arg.ModeratorAccountID,
+		arg.Action,
+	)
 	return err
+}
+
+const insertOwnCommentUpdate = `-- name: InsertOwnCommentUpdate :execrows
+INSERT INTO updates (account_id, report_id, kind)
+SELECT c.account_id, c.report_id, $1::text
+FROM comments c
+JOIN accounts a ON a.id = c.account_id
+WHERE c.id = $2
+  AND a.deleted_at IS NULL
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
+`
+
+type InsertOwnCommentUpdateParams struct {
+	Kind      string
+	CommentID int64
+}
+
+// Quick 261127-kn7 (owner 2026-11-27): the writer's own bell row about a
+// moderator's decision on their comment (own_comment_kept or
+// own_comment_removed), written only when the decision carries a message. It
+// is written in the decision's transaction, straight to the writer, never
+// queued for a phone, and it holds the comment's report id, never the
+// comment's words. A deleted writer account gets no row. A row of the same
+// kind that is already there moves to now, unread, with a fresh id, like
+// InsertOwnReportUpdate.
+func (q *Queries) InsertOwnCommentUpdate(ctx context.Context, arg InsertOwnCommentUpdateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertOwnCommentUpdate, arg.Kind, arg.CommentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const keepComment = `-- name: KeepComment :execrows

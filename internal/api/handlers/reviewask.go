@@ -51,17 +51,24 @@ type ReviewAskResponse struct {
 	Area string `json:"area,omitempty" example:"Benz Circle"`
 	// Posted is when the report was posted, in the app's short words.
 	Posted string `json:"posted" example:"Posted 2 hours ago"`
+	// ModeratorMessage is a moderator's own words for the person who posted
+	// the report, written on its removal or on keeping it removed. It is shown
+	// only to that person, marked as from a moderator, never carries a
+	// moderator's name and is never in a phone note. Absent while the report
+	// is in review and when there is none.
+	ModeratorMessage string `json:"moderator_message,omitempty" example:"Please say which road is flooded."`
 }
 
 func reviewAskWire(box service.ReviewAskBox, now time.Time) ReviewAskResponse {
 	return ReviewAskResponse{
-		Why:      box.Why,
-		State:    string(box.State),
-		Text:     box.Report.Text,
-		Category: updateCategoryWord(box.Report.Category),
-		Severity: updateSeverityWord(box.Report.Severity),
-		Area:     box.Report.Area,
-		Posted:   "Posted " + profileRelativeTime(box.Report.CreatedAt, now),
+		Why:              box.Why,
+		State:            string(box.State),
+		Text:             box.Report.Text,
+		Category:         updateCategoryWord(box.Report.Category),
+		Severity:         updateSeverityWord(box.Report.Severity),
+		Area:             box.Report.Area,
+		Posted:           "Posted " + profileRelativeTime(box.Report.CreatedAt, now),
+		ModeratorMessage: box.ModeratorMessage,
 	}
 }
 

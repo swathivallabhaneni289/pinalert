@@ -33,8 +33,12 @@ func TestUpdateKindsClosed(t *testing.T) {
 	//
 	// Amended 2026-11-18 (quick 261118-rz6): two more own rows, own_restored and
 	// own_stays_removed, appended after the four, so the count is 15.
-	if len(UpdateKinds) != 15 {
-		t.Errorf("UpdateKinds has %d entries, want 15", len(UpdateKinds))
+	//
+	// Amended 2026-11-27 (owner, quick 261127-kn7): three more rows written only
+	// with a moderator's message, own_looked_at (the seventh own report row)
+	// and the two own comment rows, appended last, so the count is 18.
+	if len(UpdateKinds) != 18 {
+		t.Errorf("UpdateKinds has %d entries, want 18", len(UpdateKinds))
 	}
 	if len(UpdateEventKinds) != 8 {
 		t.Errorf("UpdateEventKinds has %d entries, want 8", len(UpdateEventKinds))
@@ -73,7 +77,8 @@ func TestUpdateKindsClosed(t *testing.T) {
 	// Quick 261117-vvb: the four rows about the reader's own report are stored
 	// kinds, in this order, right after more, and never events.
 	// Amended 2026-11-18 (quick 261118-rz6): six rows, the two new ones last.
-	wantOwn := []UpdateKind{"own_shown", "own_review", "own_kept", "own_removed", "own_restored", "own_stays_removed"}
+	// Amended 2026-11-27 (quick 261127-kn7): seven rows, own_looked_at last.
+	wantOwn := []UpdateKind{"own_shown", "own_review", "own_kept", "own_removed", "own_restored", "own_stays_removed", "own_looked_at"}
 	if len(UpdateOwnKinds) != len(wantOwn) {
 		t.Fatalf("UpdateOwnKinds = %v, want %v", UpdateOwnKinds, wantOwn)
 	}
@@ -86,6 +91,28 @@ func TestUpdateKindsClosed(t *testing.T) {
 		}
 		if OwnReportLine(k) == "" || EventLine(k) != "" {
 			t.Errorf("%q: own line %q and event line %q, want an own line and no event line", k, OwnReportLine(k), EventLine(k))
+		}
+	}
+	// Quick 261127-kn7: the two rows about the reader's own comment, last in
+	// UpdateKinds, valid, own comment rows only, with their own line.
+	wantComment := []UpdateKind{"own_comment_kept", "own_comment_removed"}
+	if len(UpdateOwnCommentKinds) != len(wantComment) {
+		t.Fatalf("UpdateOwnCommentKinds = %v, want %v", UpdateOwnCommentKinds, wantComment)
+	}
+	for i, k := range wantComment {
+		if UpdateOwnCommentKinds[i] != k || !k.Valid() || !k.IsOwnComment() || k.IsOwnReport() || k.IsEvent() {
+			t.Errorf("own comment kind %d = %q: want %q, valid, an own comment row only", i, UpdateOwnCommentKinds[i], k)
+		}
+		if UpdateKinds[16+i] != k {
+			t.Errorf("UpdateKinds[%d] = %q, want %q", 16+i, UpdateKinds[16+i], k)
+		}
+		if OwnCommentLine(k) == "" || OwnReportLine(k) != "" || EventLine(k) != "" {
+			t.Errorf("%q: want an own comment line only", k)
+		}
+	}
+	for _, k := range UpdateOwnKinds {
+		if k.IsOwnComment() || OwnCommentLine(k) != "" {
+			t.Errorf("%q is not a row about the reader's own comment", k)
 		}
 	}
 	for _, k := range append(append([]UpdateKind{}, UpdateEventKinds...), UpdateMore) {

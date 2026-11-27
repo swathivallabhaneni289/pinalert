@@ -3803,3 +3803,201 @@ func TestMigration00028(t *testing.T) {
 		t.Fatalf("goose up at the end: %v", err)
 	}
 }
+
+// TestMigration00029 proves quick 261127-kn7's migration (owner 2026-11-27):
+// two message tables keyed by the two audit tables, each with its length and
+// screen checks, two created_at indexes for History, three more bell kinds and
+// the own row index over nine kinds. The audit tables keep their columns. Up,
+// Down and Up again; Down deletes the rows of the three kinds.
+func TestMigration00029(t *testing.T) {
+	const file = "migrations/00029_add_moderator_messages.sql"
+	contents, err := MigrationsFS.ReadFile(file)
+	if err != nil {
+		t.Fatalf("reading embedded %s: %v", file, err)
+	}
+	text := string(contents)
+	up := strings.Index(text, "+goose Up")
+	down := strings.Index(text, "+goose Down")
+	if up < 0 || down < 0 || down < up {
+		t.Fatalf("%s must carry +goose Up then +goose Down", file)
+	}
+	var code []string
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			code = append(code, line)
+		}
+	}
+	if strings.Contains(strings.ToUpper(strings.Join(code, "\n")), "CONCURRENTLY") {
+		t.Error("migration 00029 must not use CONCURRENTLY: goose runs it inside a transaction")
+	}
+	const old = "'reached_live', 'hidden', 'resolved', 'fading', 'reliable_nearby', 'more', 'comment_on_yours', 'reply_to_yours', 'followed_posted', 'own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed'"
+	const oldOwn = "'own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed'"
+	const added = "'own_looked_at', 'own_comment_kept', 'own_comment_removed'"
+	for _, want := range []string{
+		"CREATE TABLE moderation_action_messages", "action_id BIGINT PRIMARY KEY REFERENCES moderation_actions(id)",
+		"CREATE TABLE comment_moderation_action_messages", "action_id BIGINT PRIMARY KEY REFERENCES comment_moderation_actions(id)",
+		"CONSTRAINT moderation_action_messages_length CHECK (char_length(message) BETWEEN 1 AND 280)",
+		"CONSTRAINT moderation_action_messages_screen_valid CHECK (screen IN ('clear', 'borderline', 'unfinished'))",
+		"CONSTRAINT comment_moderation_action_messages_length CHECK (char_length(message) BETWEEN 1 AND 280)",
+		"CONSTRAINT comment_moderation_action_messages_screen_valid CHECK (screen IN ('clear', 'borderline', 'unfinished'))",
+		"CREATE INDEX idx_moderation_actions_created\n    ON moderation_actions (created_at DESC, id DESC);",
+		"CREATE INDEX idx_comment_moderation_actions_created\n    ON comment_moderation_actions (created_at DESC, id DESC);",
+		"CHECK (kind IN (" + old + ", " + added + "))",
+		"WHERE kind IN (" + oldOwn + ", " + added + ");",
+	} {
+		if !strings.Contains(text[up:down], want) {
+			t.Errorf("migration 00029 Up must contain %q", want)
+		}
+	}
+	if strings.Contains(text[up:down], "ON DELETE") {
+		t.Error("migration 00029 must not use ON DELETE (repo convention)")
+	}
+	for _, want := range []string{
+		"DELETE FROM updates WHERE kind IN (" + added + ");",
+		"CHECK (kind IN (" + old + "))", "WHERE kind IN (" + oldOwn + ");",
+		"DROP INDEX idx_comment_moderation_actions_created;", "DROP INDEX idx_moderation_actions_created;",
+		"DROP TABLE comment_moderation_action_messages;", "DROP TABLE moderation_action_messages;",
+	} {
+		if !strings.Contains(text[down:], want) {
+			t.Errorf("migration 00029 Down must contain %q", want)
+		}
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping the database part of the 00029 migration test")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening database: %v", err)
+	}
+	// Closed by the cleanup below, after it ran: a deferred Close would run
+	// before the cleanup and leave its deletes undone.
+	goose.SetBaseFS(MigrationsFS)
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	version, err := goose.NumericComponent("00029_add_moderator_messages.sql")
+	if err != nil {
+		t.Fatalf("parsing version: %v", err)
+	}
+
+	var a, report, comment, action, caction int64
+	t.Cleanup(func() {
+		_ = goose.Up(db, "migrations")
+		_, _ = db.Exec("DELETE FROM moderation_action_messages WHERE action_id = $1", action)
+		_, _ = db.Exec("DELETE FROM comment_moderation_action_messages WHERE action_id = $1", caction)
+		_, _ = db.Exec("DELETE FROM comment_moderation_actions WHERE comment_id = $1", comment)
+		_, _ = db.Exec("DELETE FROM comments WHERE id = $1", comment)
+		_, _ = db.Exec("DELETE FROM updates WHERE report_id = $1", report)
+		_, _ = db.Exec("DELETE FROM moderation_actions WHERE report_id = $1", report)
+		_, _ = db.Exec("DELETE FROM reports WHERE id = $1", report)
+		_, _ = db.Exec("DELETE FROM sessions WHERE account_id = $1", a)
+		_, _ = db.Exec("DELETE FROM accounts WHERE id = $1", a)
+		_ = db.Close()
+	})
+	count := func(query string, args ...any) (n int) {
+		t.Helper()
+		if err := db.QueryRow(query, args...).Scan(&n); err != nil {
+			t.Fatalf("counting with %q: %v", query, err)
+		}
+		return
+	}
+	shape := func() (tables, indexes int) {
+		tables = count(`SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'
+			AND table_name IN ('moderation_action_messages', 'comment_moderation_action_messages')`)
+		indexes = count(`SELECT count(*) FROM pg_indexes WHERE indexname IN ('idx_moderation_actions_created', 'idx_comment_moderation_actions_created')`)
+		return
+	}
+	auditColumns := func() string {
+		t.Helper()
+		var cols string
+		if err := db.QueryRow(`SELECT string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, ordinal_position)
+			FROM information_schema.columns WHERE table_schema = 'public'
+			AND table_name IN ('moderation_actions', 'comment_moderation_actions')`).Scan(&cols); err != nil {
+			t.Fatalf("reading audit columns: %v", err)
+		}
+		return cols
+	}
+	if tb, i := shape(); tb != 2 || i != 2 {
+		t.Fatalf("after Up: %d of 2 tables, %d of 2 indexes", tb, i)
+	}
+	const wantAudit = "comment_moderation_actions.id,comment_moderation_actions.comment_id,comment_moderation_actions.moderator_account_id,comment_moderation_actions.action,comment_moderation_actions.created_at," +
+		"moderation_actions.id,moderation_actions.report_id,moderation_actions.moderator_account_id,moderation_actions.action,moderation_actions.created_at,moderation_actions.reason"
+	if got := auditColumns(); got != wantAudit {
+		t.Errorf("audit columns = %s, want them unchanged: %s", got, wantAudit)
+	}
+
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00029-a@example.com') RETURNING id`).Scan(&a); err != nil {
+		t.Fatalf("inserting account: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions (session_id, account_id) VALUES ('migration-00029-session', $1)`, a); err != nil {
+		t.Fatalf("inserting session: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO reports
+		(session_id, category, severity, description, latitude, longitude, geohash, created_at, expires_at, moderation_state)
+		VALUES ('migration-00029-session', 'flood', 'low', 'migration test report', 12.9716, 77.5946, 'tdr1v8y',
+		        now() - interval '1 hour', now() + interval '5 hours', 'clear') RETURNING id`).Scan(&report); err != nil {
+		t.Fatalf("inserting report: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body) VALUES ($1, $2, 'migration comment') RETURNING id`, report, a).Scan(&comment); err != nil {
+		t.Fatalf("inserting comment: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO moderation_actions (report_id, moderator_account_id, action) VALUES ($1, $2, 'keep') RETURNING id`, report, a).Scan(&action); err != nil {
+		t.Fatalf("inserting action: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action) VALUES ($1, $2, 'keep') RETURNING id`, comment, a).Scan(&caction); err != nil {
+		t.Fatalf("inserting comment action: %v", err)
+	}
+	for _, tc := range []struct {
+		table string
+		id    int64
+	}{{"moderation_action_messages", action}, {"comment_moderation_action_messages", caction}} {
+		for name, args := range map[string][]any{
+			"an empty message":  {tc.id, "", "clear"},
+			"281 characters":    {tc.id, strings.Repeat("a", 281), "clear"},
+			"an unknown screen": {tc.id, "words", "loud"},
+			"a missing action":  {tc.id + 1000000, "words", "clear"},
+		} {
+			if _, err := db.Exec(`INSERT INTO `+tc.table+` (action_id, message, screen) VALUES ($1, $2, $3)`, args...); err == nil {
+				t.Errorf("%s accepted %s", tc.table, name)
+			}
+		}
+		if _, err := db.Exec(`INSERT INTO `+tc.table+` (action_id, message, screen) VALUES ($1, $2, 'borderline')`, tc.id, strings.Repeat("\U0001F30A", 280)); err != nil {
+			t.Errorf("%s refused 280 characters: %v", tc.table, err)
+		}
+	}
+	for _, kind := range []string{"own_looked_at", "own_comment_kept", "own_comment_removed"} {
+		if _, err := db.Exec(`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, $3)`, a, report, kind); err != nil {
+			t.Errorf("updates refused %s: %v", kind, err)
+		}
+		if _, err := db.Exec(`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, $3)`, a, report, kind); err == nil {
+			t.Errorf("updates took a second %s row for one account and report", kind)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, 'own_moderation')`, a, report); err == nil {
+		t.Error("updates accepted an unknown kind")
+	}
+
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d: %v", version-1, err)
+	}
+	if tb, i := shape(); tb != 0 || i != 0 {
+		t.Errorf("after Down: %d tables, %d indexes still present", tb, i)
+	}
+	if n := count(`SELECT count(*) FROM updates WHERE report_id = $1`, report); n != 0 {
+		t.Errorf("after Down: %d rows of the three kinds, want 0", n)
+	}
+	if got := auditColumns(); got != wantAudit {
+		t.Errorf("after Down: audit columns = %s", got)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up again: %v", err)
+	}
+	if tb, i := shape(); tb != 2 || i != 2 {
+		t.Errorf("after Up again: %d of 2 tables, %d of 2 indexes", tb, i)
+	}
+}

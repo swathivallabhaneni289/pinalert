@@ -452,10 +452,21 @@ type ModerationQueues struct {
 //
 // Without WithModerationTx (the unit tests and the router tests that build no
 // pool) the same steps run on the plain querier with no transaction.
+//
+// Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+// every decision): Keep, Remove, Restore and Keep removed each have a
+// WithMessage form. The moderator's optional message is cleaned and screened
+// before the transaction (never under the row locks), written by the same
+// statement as the audit row, and found by the author's own bell row through
+// the shared transaction time. A Keep with a message on a showing report,
+// which told the author nothing, writes own_looked_at.
 type ModerationService struct {
 	q   ModerationQuerier
 	tx  ModerationTxFunc
 	now func() time.Time
+	// screener checks the moderator's optional message (quick 261127-kn7,
+	// WithModerationScreener). Nil passes everything.
+	screener TextScreener
 }
 
 // ModerationOption configures a ModerationService.
@@ -844,8 +855,12 @@ func (s *ModerationService) inTx(ctx context.Context, fn func(q ModerationQuerie
 
 // act is the shared body of Keep and Remove: the check row lock, the status
 // lookup, the decision, the audit row and the state change inside one
-// transaction, then the re-read, in that order.
-func (s *ModerationService) act(ctx context.Context, id, moderatorID int64, action string, reason RemovalReason) (ModerationRow, error) {
+// transaction, then the re-read, in that order. Amended 2026-11-27 (owner,
+// quick 261127-kn7): message and screen are the moderator's cleaned and
+// screened message (nil for none), written by the same statement as the audit
+// row, and a Keep with a message that would tell the author nothing writes
+// own_looked_at, so the author learns a moderator looked.
+func (s *ModerationService) act(ctx context.Context, id, moderatorID int64, action string, reason RemovalReason, message, screen *string) (ModerationRow, error) {
 	err := s.inTx(ctx, func(q ModerationQuerier) error {
 		if err := q.LockModerationCheck(ctx, id); err != nil {
 			return err
@@ -894,6 +909,7 @@ func (s *ModerationService) act(ctx context.Context, id, moderatorID int64, acti
 		}
 		if err := q.InsertModerationAction(ctx, sqlcgen.InsertModerationActionParams{
 			ReportID: id, ModeratorAccountID: moderatorID, Action: action, Reason: reasonArg,
+			Message: message, MessageScreen: screen,
 		}); err != nil {
 			return err
 		}
@@ -904,7 +920,11 @@ func (s *ModerationService) act(ctx context.Context, id, moderatorID int64, acti
 		} else if err := q.RemoveReport(ctx, sqlcgen.RemoveReportParams{ReportID: id, RemovedReason: string(reason)}); err != nil {
 			return err
 		}
-		if kind := ownUpdateForAction(action, before); kind != "" {
+		kind := ownUpdateForAction(action, before)
+		if kind == "" && action == ModerationActionKeep && message != nil {
+			kind = UpdateOwnLookedAt
+		}
+		if kind != "" {
 			if _, err := q.InsertOwnReportUpdate(ctx, sqlcgen.InsertOwnReportUpdateParams{
 				ReportID: id, Kind: string(kind),
 			}); err != nil {
@@ -962,7 +982,19 @@ func ownUpdateForAction(action string, before sqlcgen.LockReportModerationRow) U
 // Keep clears the automatic flag, dismisses the open people flags and releases
 // a pending report into the normal rules. See the steps on ModerationService.
 func (s *ModerationService) Keep(ctx context.Context, id, moderatorID int64) (ModerationRow, error) {
-	return s.act(ctx, id, moderatorID, ModerationActionKeep, "")
+	return s.KeepWithMessage(ctx, id, moderatorID, "")
+}
+
+// KeepWithMessage is Keep with the moderator's optional message (quick
+// 261127-kn7). The message is cleaned and screened before the transaction:
+// ErrModMessageTooLong, ErrModMessageCharacters or ModMessageRejectedError
+// change nothing. "" is no message and is Keep exactly.
+func (s *ModerationService) KeepWithMessage(ctx context.Context, id, moderatorID int64, message string) (ModerationRow, error) {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return ModerationRow{}, err
+	}
+	return s.act(ctx, id, moderatorID, ModerationActionKeep, "", msg, screen)
 }
 
 // Remove withholds any report from every feed, map, vote and history view. See
@@ -970,10 +1002,22 @@ func (s *ModerationService) Keep(ctx context.Context, id, moderatorID int64) (Mo
 // RemovalReasons, stored on the report and on the audit row; any other reason
 // returns ErrRemovalReasonMissing before anything is read or written.
 func (s *ModerationService) Remove(ctx context.Context, id, moderatorID int64, reason RemovalReason) (ModerationRow, error) {
+	return s.RemoveWithMessage(ctx, id, moderatorID, reason, "")
+}
+
+// RemoveWithMessage is Remove with the moderator's optional message (quick
+// 261127-kn7). The reason is checked first, then the message is cleaned and
+// screened, then the decision runs, so a stale decision still answers 409
+// after a good message.
+func (s *ModerationService) RemoveWithMessage(ctx context.Context, id, moderatorID int64, reason RemovalReason, message string) (ModerationRow, error) {
 	if !reason.ModeratorValid() {
 		return ModerationRow{}, ErrRemovalReasonMissing
 	}
-	return s.act(ctx, id, moderatorID, ModerationActionRemove, reason)
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return ModerationRow{}, err
+	}
+	return s.act(ctx, id, moderatorID, ModerationActionRemove, reason, msg, screen)
 }
 
 // Restore shows a removed report again (quick 261118-rz6, owner 2026-11-18),
@@ -991,7 +1035,18 @@ func (s *ModerationService) Remove(ctx context.Context, id, moderatorID int64, r
 //
 // Then the report is read again as the answer, like Keep and Remove.
 func (s *ModerationService) Restore(ctx context.Context, id, moderatorID int64) (ModerationRow, error) {
-	return s.answerRemoved(ctx, id, moderatorID, ModerationActionRestore)
+	return s.RestoreWithMessage(ctx, id, moderatorID, "")
+}
+
+// RestoreWithMessage is Restore with the moderator's optional message (quick
+// 261127-kn7), cleaned and screened before the transaction; the message rides
+// the author's own_restored row.
+func (s *ModerationService) RestoreWithMessage(ctx context.Context, id, moderatorID int64, message string) (ModerationRow, error) {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return ModerationRow{}, err
+	}
+	return s.answerRemoved(ctx, id, moderatorID, ModerationActionRestore, msg, screen)
 }
 
 // KeepRemoved answers an open ask for review with no (quick 261118-rz6). In
@@ -1002,7 +1057,18 @@ func (s *ModerationService) Restore(ctx context.Context, id, moderatorID int64) 
 // so they may ask again while fewer than 3 asks are used. The report stays
 // removed with its reason.
 func (s *ModerationService) KeepRemoved(ctx context.Context, id, moderatorID int64) (ModerationRow, error) {
-	return s.answerRemoved(ctx, id, moderatorID, ModerationActionKeepRemoved)
+	return s.KeepRemovedWithMessage(ctx, id, moderatorID, "")
+}
+
+// KeepRemovedWithMessage is KeepRemoved with the moderator's optional message
+// (quick 261127-kn7), cleaned and screened before the transaction; the message
+// rides the author's own_stays_removed row and shows in their box.
+func (s *ModerationService) KeepRemovedWithMessage(ctx context.Context, id, moderatorID int64, message string) (ModerationRow, error) {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return ModerationRow{}, err
+	}
+	return s.answerRemoved(ctx, id, moderatorID, ModerationActionKeepRemoved, msg, screen)
 }
 
 // The two answers an open ask gets, as stored on report_review_asks.
@@ -1011,8 +1077,9 @@ const (
 	reviewAskAnswerKeptRemoved = "kept_removed"
 )
 
-// answerRemoved is the shared body of Restore and KeepRemoved.
-func (s *ModerationService) answerRemoved(ctx context.Context, id, moderatorID int64, action string) (ModerationRow, error) {
+// answerRemoved is the shared body of Restore and KeepRemoved. Amended
+// 2026-11-27 (quick 261127-kn7): message and screen ride the audit row.
+func (s *ModerationService) answerRemoved(ctx context.Context, id, moderatorID int64, action string, message, screen *string) (ModerationRow, error) {
 	err := s.inTx(ctx, func(q ModerationQuerier) error {
 		if err := q.LockModerationCheck(ctx, id); err != nil {
 			return err
@@ -1064,6 +1131,7 @@ func (s *ModerationService) answerRemoved(ctx context.Context, id, moderatorID i
 		}
 		if err := q.InsertModerationAction(ctx, sqlcgen.InsertModerationActionParams{
 			ReportID: id, ModeratorAccountID: moderatorID, Action: action,
+			Message: message, MessageScreen: screen,
 		}); err != nil {
 			return err
 		}

@@ -326,6 +326,15 @@
   line-height: var(--line-height-label);
 }
 
+/* Quick 261127-kn7 (owner 2026-11-27): a moderator's message on a row about
+   the reader's own report or comment, whole (one message per row at most). */
+.urow__message {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
 .urow__trust {
   color: var(--color-text-muted);
   font-size: var(--font-size-label);

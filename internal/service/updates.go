@@ -68,13 +68,43 @@ const (
 	// UpdateOwnStaysRemoved says a moderator answered the author's ask for
 	// review by keeping the report removed (quick 261118-rz6).
 	UpdateOwnStaysRemoved UpdateKind = "own_stays_removed"
+	// UpdateOwnLookedAt says a moderator looked at a showing report and kept it,
+	// written only when the Keep carries a message (quick 261127-kn7).
+	UpdateOwnLookedAt UpdateKind = "own_looked_at"
 )
 
-// UpdateOwnKinds is the six rows about the reader's own report, in the order
-// they can first happen.
-var UpdateOwnKinds = []UpdateKind{UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved}
+// The two rows a comment's writer gets about a moderator's decision on their
+// comment, written only when the decision carries a message (quick
+// 261127-kn7, owner 2026-11-27). Like the own report rows they are written
+// straight to the writer, one row per report and kind, bell only, never
+// queued for a phone, and they are in UpdateKinds. Their report id is the
+// comment's report; they never carry the comment's words.
+const (
+	// UpdateOwnCommentKept says a moderator looked at the comment and kept it.
+	UpdateOwnCommentKept UpdateKind = "own_comment_kept"
+	// UpdateOwnCommentRemoved says a moderator removed the comment.
+	UpdateOwnCommentRemoved UpdateKind = "own_comment_removed"
+)
 
-// IsOwnReport reports whether k is one of the six rows about the reader's own
+// UpdateOwnCommentKinds is the two rows about the reader's own comment.
+var UpdateOwnCommentKinds = []UpdateKind{UpdateOwnCommentKept, UpdateOwnCommentRemoved}
+
+// IsOwnComment reports whether k is one of the two rows about the reader's own
+// comment.
+func (k UpdateKind) IsOwnComment() bool {
+	for _, x := range UpdateOwnCommentKinds {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// UpdateOwnKinds is the seven rows about the reader's own report, in the order
+// they can first happen (six until quick 261127-kn7 added own_looked_at last).
+var UpdateOwnKinds = []UpdateKind{UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt}
+
+// IsOwnReport reports whether k is one of the seven rows about the reader's own
 // report.
 func (k UpdateKind) IsOwnReport() bool {
 	for _, x := range UpdateOwnKinds {
@@ -109,16 +139,18 @@ const NotifyFollowsCap = 50
 // follow note (Phase 9, D-09) after them.
 var UpdateEventKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted}
 
-// UpdateKinds is the fifteen kinds a list row can carry: the eight events,
-// the rolled up marker and the six rows about the reader's own report (quick
-// 261117-vvb, quick 261118-rz6). Comment rows never roll up into the marker and do not
+// UpdateKinds is the eighteen kinds a list row can carry: the eight events,
+// the rolled up marker, the seven rows about the reader's own report (quick
+// 261117-vvb, quick 261118-rz6, quick 261127-kn7) and the two rows about the
+// reader's own comment (quick 261127-kn7), with the three of quick 261127-kn7
+// last. Comment rows never roll up into the marker and do not
 // count toward UpdatesHourlyCeiling: the unread unique index of migration
 // 00019 is their only cap (Phase 8 plan 11). The follow note is an ordinary
 // event for the ceiling. The Reliable reporter alert is not: it has its own cap,
 // ReliableHourlyCeiling (review WR-01, quick 261103-jal).
-var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved}
+var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt, UpdateOwnCommentKept, UpdateOwnCommentRemoved}
 
-// Valid reports whether k is one of the fifteen kinds. Comparison is exact.
+// Valid reports whether k is one of the eighteen kinds. Comparison is exact.
 func (k UpdateKind) Valid() bool {
 	for _, x := range UpdateKinds {
 		if x == k {

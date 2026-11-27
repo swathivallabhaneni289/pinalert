@@ -80,6 +80,11 @@ const (
 	// The two rows of quick 261118-rz6 (owner 2026-11-18).
 	OwnRestoredLine     = "Your report is back."
 	OwnStaysRemovedLine = "Your report stays removed."
+	// The three rows of quick 261127-kn7 (owner 2026-11-27), written only when
+	// the decision carries a moderator's message.
+	OwnLookedAtLine       = "A moderator looked at your report and kept it."
+	OwnCommentKeptLine    = "A moderator looked at your comment and kept it."
+	OwnCommentRemovedLine = "A moderator removed your comment."
 )
 
 // OwnReportLine is the one line of a row about the reader's own report, and
@@ -98,6 +103,20 @@ func OwnReportLine(k UpdateKind) string {
 		return OwnRestoredLine
 	case UpdateOwnStaysRemoved:
 		return OwnStaysRemovedLine
+	case UpdateOwnLookedAt:
+		return OwnLookedAtLine
+	}
+	return ""
+}
+
+// OwnCommentLine is the one line of a row about the reader's own comment
+// (quick 261127-kn7), and the empty string for any other kind.
+func OwnCommentLine(k UpdateKind) string {
+	switch k {
+	case UpdateOwnCommentKept:
+		return OwnCommentKeptLine
+	case UpdateOwnCommentRemoved:
+		return OwnCommentRemovedLine
 	}
 	return ""
 }

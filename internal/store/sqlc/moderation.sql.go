@@ -147,7 +147,7 @@ JOIN sessions s ON s.session_id = m.session_id
 JOIN accounts a ON a.id = s.account_id
 WHERE $1::text IS NOT NULL
   AND a.deleted_at IS NULL
-ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed')
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
 DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
 `
 
@@ -328,11 +328,20 @@ func (q *Queries) HideReportForReview(ctx context.Context, arg HideReportForRevi
 }
 
 const insertModerationAction = `-- name: InsertModerationAction :exec
-INSERT INTO moderation_actions (report_id, moderator_account_id, action, reason)
-VALUES ($1, $2, $3, $4)
+WITH action AS (
+    INSERT INTO moderation_actions (report_id, moderator_account_id, action, reason)
+    VALUES ($3, $4, $5, $6)
+    RETURNING id
+)
+INSERT INTO moderation_action_messages (action_id, message, screen)
+SELECT action.id, $1::text, $2::text
+FROM action
+WHERE $1::text IS NOT NULL
 `
 
 type InsertModerationActionParams struct {
+	Message            *string
+	MessageScreen      *string
 	ReportID           int64
 	ModeratorAccountID int64
 	Action             string
@@ -341,9 +350,14 @@ type InsertModerationActionParams struct {
 
 // One audit row per Keep, Remove, Restore or Keep removed. It holds the
 // moderator's account id, the action and, for a Remove, the reason picked
-// (quick 261118-rz6), never report text (T-04-15).
+// (quick 261118-rz6), never report text (T-04-15). Amended 2026-11-27 (owner,
+// quick 261127-kn7): when the moderator wrote a message, the same statement
+// writes it with its word check result into moderation_action_messages, keyed
+// by the new audit row; with no message only the audit row is written.
 func (q *Queries) InsertModerationAction(ctx context.Context, arg InsertModerationActionParams) error {
 	_, err := q.db.Exec(ctx, insertModerationAction,
+		arg.Message,
+		arg.MessageScreen,
 		arg.ReportID,
 		arg.ModeratorAccountID,
 		arg.Action,
@@ -397,6 +411,12 @@ type InsertModerationCheckParams struct {
 // ModerationNamesForReports reads who posted and who flagged, for moderators
 // only, under the public name rule; still no session id, email or account id
 // is selected.
+//
+// Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+// every decision): InsertModerationAction also writes the moderator's optional
+// message, the own row inserts name the nine own kinds of 00029, and
+// ModeratorMessagesForReports reads the decisions of the author's reports so
+// each own bell row can show the message of its own decision.
 // One statement serves both writers: the pending row that the background
 // worker will pick up (a check that did not finish at submit) and the done
 // borderline row written inline when the check finished at submit and wants a
@@ -423,7 +443,7 @@ JOIN sessions s ON s.session_id = r.session_id
 JOIN accounts a ON a.id = s.account_id
 WHERE r.id = $2
   AND a.deleted_at IS NULL
-ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed')
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
 DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
 `
 
@@ -834,6 +854,51 @@ func (q *Queries) ModerationStatusForReport(ctx context.Context, reportID int64)
 		&i.InPending,
 	)
 	return i, err
+}
+
+const moderatorMessagesForReports = `-- name: ModeratorMessagesForReports :many
+SELECT a.report_id, a.action, a.created_at, m.message
+FROM moderation_actions a
+LEFT JOIN moderation_action_messages m ON m.action_id = a.id
+WHERE a.report_id = ANY($1::bigint[])
+ORDER BY a.report_id, a.created_at DESC, a.id DESC
+`
+
+type ModeratorMessagesForReportsRow struct {
+	ReportID  int64
+	Action    string
+	CreatedAt time.Time
+	Message   *string
+}
+
+// Quick 261127-kn7 (owner 2026-11-27): every moderator decision on the given
+// reports with its message, NULL where none was written, newest first per
+// report. The bell reads it once per page for the author's own rows and shows
+// on each row the message of the decision written in the same transaction
+// (the same created_at). No moderator id or name is selected.
+func (q *Queries) ModeratorMessagesForReports(ctx context.Context, reportIds []int64) ([]ModeratorMessagesForReportsRow, error) {
+	rows, err := q.db.Query(ctx, moderatorMessagesForReports, reportIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModeratorMessagesForReportsRow
+	for rows.Next() {
+		var i ModeratorMessagesForReportsRow
+		if err := rows.Scan(
+			&i.ReportID,
+			&i.Action,
+			&i.CreatedAt,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pendingQueue = `-- name: PendingQueue :many

@@ -301,40 +301,51 @@ type modActionJSON struct {
 	Report modRowJSON `json:"report"`
 }
 
-// maxModRemoveBodyBytes caps the Remove body, which is one reason slug.
-const maxModRemoveBodyBytes = 1024
+// maxModMessageBodyBytes caps every decision body (quick 261127-kn7): a
+// reason slug, a seen_action and a message of up to 280 code points, which
+// in emoji is over 1024 bytes. It replaced maxModRemoveBodyBytes (1024).
+const maxModMessageBodyBytes = 4096
 
 // modRemoveRequest is the Remove body (quick 261118-rz6): one of the five
 // reasons a moderator picks, spam, abusive, false, dangerous or other.
 //
 // Amended 2026-11-24 (quick 261124-v8n): SeenAction is the last_action_id the
-// screen showed for the report, optional; see modSeenRequest.
+// screen showed for the report, optional; see modDecisionRequest.
+//
+// Amended 2026-11-27 (owner, quick 261127-kn7): Message is the moderator's
+// optional message for the person who posted the report, "" for none.
 type modRemoveRequest struct {
 	Reason     string `json:"reason"`
 	SeenAction *int64 `json:"seen_action"`
+	Message    string `json:"message"`
 }
 
-// modSeenRequest is the optional body of Keep, Restore and Keep removed and of
-// the comment Keep and Remove (quick 261124-v8n): the last_action_id the
+// modDecisionRequest is the optional body of Keep, Restore and Keep removed
+// and of the comment Keep and Remove (quick 261124-v8n): the last_action_id the
 // screen showed for the item. With it, a decision another moderator recorded
 // since is answered 409 and nothing changes. No body, or an empty object, keeps
 // the behaviour of an older page.
-type modSeenRequest struct {
+//
+// Amended 2026-11-27 (owner, quick 261127-kn7): it replaced modSeenRequest and
+// carries the moderator's optional message, "" for none.
+type modDecisionRequest struct {
 	SeenAction *int64 `json:"seen_action"`
+	Message    string `json:"message"`
 }
 
-// modSeen reads the optional modSeenRequest body and answers 400 itself for a
-// body that is not one. It returns the context to act with.
-func modSeen(w http.ResponseWriter, r *http.Request) (context.Context, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxModRemoveBodyBytes)
+// modDecision reads the optional modDecisionRequest body and answers 400
+// itself for a body that is not one. It returns the context to act with and
+// the message.
+func modDecision(w http.ResponseWriter, r *http.Request) (context.Context, string, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxModMessageBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	var req modSeenRequest
+	var req modDecisionRequest
 	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		writeFieldError(w, http.StatusBadRequest, "body", "Request body is malformed.")
-		return nil, false
+		return nil, "", false
 	}
-	return withSeen(r.Context(), req.SeenAction), true
+	return withSeen(r.Context(), req.SeenAction), req.Message, true
 }
 
 // withSeen puts a sent seen_action into ctx for the service.
@@ -346,32 +357,55 @@ func withSeen(ctx context.Context, seen *int64) context.Context {
 }
 
 // modRemoveReason reads the Remove body and answers 400 itself for a body that
-// is missing or malformed, or a reason that is not one of the five.
-func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalReason, context.Context, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxModRemoveBodyBytes)
+// is missing or malformed, or a reason that is not one of the five. It returns
+// the message too (quick 261127-kn7).
+func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalReason, context.Context, string, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxModMessageBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	var req modRemoveRequest
 	if err := dec.Decode(&req); err != nil {
 		writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
-		return "", nil, false
+		return "", nil, "", false
 	}
 	reason := service.RemovalReason(req.Reason)
 	if !reason.ModeratorValid() {
 		writeFieldError(w, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
-		return "", nil, false
+		return "", nil, "", false
 	}
-	return reason, withSeen(r.Context(), req.SeenAction), true
+	return reason, withSeen(r.Context(), req.SeenAction), req.Message, true
 }
 
-// modAct is the shared body of the report POST handlers. act is svc.Keep,
-// svc.Remove, svc.Restore or svc.KeepRemoved, logErr writes the one log line
-// of the calling handler for an error that is neither a 404 nor a 409, and
-// withReason reads the Remove body's reason first (quick 261118-rz6). Amended
-// 2026-11-24 (quick 261124-v8n): the other actions read the optional
-// modSeenRequest body, and every action passes the seen_action it carries on to
-// the service, which answers 409 when another decision was recorded since.
-func modAct(logErr func(error), withReason bool, act func(ctx context.Context, id, moderatorID int64, reason service.RemovalReason) (service.ModerationRow, error)) http.HandlerFunc {
+// writeModMessageError answers a refused moderator message (quick
+// 261127-kn7): 400 on field message for a message too long or with bad
+// characters, 422 with the comment sentence for a message the word check
+// refused. It reports whether err was one of them.
+func writeModMessageError(w http.ResponseWriter, err error) bool {
+	var rejected service.ModMessageRejectedError
+	switch {
+	case errors.Is(err, service.ErrModMessageTooLong):
+		writeFieldError(w, http.StatusBadRequest, "message", service.ModMessageTooLongMessage)
+	case errors.Is(err, service.ErrModMessageCharacters):
+		writeFieldError(w, http.StatusBadRequest, "message", service.ModMessageCharactersMessage)
+	case errors.As(err, &rejected):
+		writeFieldError(w, http.StatusUnprocessableEntity, "message", service.RejectMessage(rejected.Reason))
+	default:
+		return false
+	}
+	return true
+}
+
+// modAct is the shared body of the report POST handlers. act is
+// svc.KeepWithMessage, svc.RemoveWithMessage, svc.RestoreWithMessage or
+// svc.KeepRemovedWithMessage, logErr writes the one log line of the calling
+// handler for an error that is neither a 404 nor a 409, and withReason reads
+// the Remove body's reason first (quick 261118-rz6). Amended 2026-11-24 (quick
+// 261124-v8n): the other actions read the optional body, and every action
+// passes the seen_action it carries on to the service, which answers 409 when
+// another decision was recorded since. Amended 2026-11-27 (owner, quick
+// 261127-kn7): every action passes the moderator's message on too, and a
+// refused message answers 400 or 422 on field message with nothing changed.
+func modAct(logErr func(error), withReason bool, act func(ctx context.Context, id, moderatorID int64, reason service.RemovalReason, message string) (service.ModerationRow, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := modGuard(w, r, http.MethodPost)
 		if !ok {
@@ -383,15 +417,19 @@ func modAct(logErr func(error), withReason bool, act func(ctx context.Context, i
 		}
 		var reason service.RemovalReason
 		var ctx context.Context
+		var message string
 		if withReason {
-			if reason, ctx, ok = modRemoveReason(w, r); !ok {
+			if reason, ctx, message, ok = modRemoveReason(w, r); !ok {
 				return
 			}
-		} else if ctx, ok = modSeen(w, r); !ok {
+		} else if ctx, message, ok = modDecision(w, r); !ok {
 			return
 		}
-		row, err := act(ctx, id, acc.ID, reason)
+		row, err := act(ctx, id, acc.ID, reason, message)
 		if err != nil {
+			if writeModMessageError(w, err) {
+				return
+			}
 			switch {
 			case errors.Is(err, service.ErrRemovalReasonMissing):
 				writeFieldError(w, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
@@ -410,35 +448,35 @@ func modAct(logErr func(error), withReason bool, act func(ctx context.Context, i
 }
 
 // noReason adapts an action that takes no reason to modAct.
-func noReason(act func(ctx context.Context, id, moderatorID int64) (service.ModerationRow, error)) func(ctx context.Context, id, moderatorID int64, _ service.RemovalReason) (service.ModerationRow, error) {
-	return func(ctx context.Context, id, moderatorID int64, _ service.RemovalReason) (service.ModerationRow, error) {
-		return act(ctx, id, moderatorID)
+func noReason(act func(ctx context.Context, id, moderatorID int64, message string) (service.ModerationRow, error)) func(ctx context.Context, id, moderatorID int64, _ service.RemovalReason, message string) (service.ModerationRow, error) {
+	return func(ctx context.Context, id, moderatorID int64, _ service.RemovalReason, message string) (service.ModerationRow, error) {
+		return act(ctx, id, moderatorID, message)
 	}
 }
 
 // ModerationKeep produces the handler of POST /api/moderation/reports/{id}/keep.
 func ModerationKeep(svc *service.ModerationService) http.HandlerFunc {
-	return modAct(func(err error) { log.Printf("handlers: ModerationKeep: %v", err) }, false, noReason(svc.Keep))
+	return modAct(func(err error) { log.Printf("handlers: ModerationKeep: %v", err) }, false, noReason(svc.KeepWithMessage))
 }
 
 // ModerationRemove produces the handler of POST /api/moderation/reports/{id}/remove.
 // Since quick 261118-rz6 its body must name one of the five reasons, else 400.
 func ModerationRemove(svc *service.ModerationService) http.HandlerFunc {
-	return modAct(func(err error) { log.Printf("handlers: ModerationRemove: %v", err) }, true, svc.Remove)
+	return modAct(func(err error) { log.Printf("handlers: ModerationRemove: %v", err) }, true, svc.RemoveWithMessage)
 }
 
 // ModerationRestore produces the handler of POST
 // /api/moderation/reports/{id}/restore (quick 261118-rz6): a removed report is
 // shown again; any other answers 409.
 func ModerationRestore(svc *service.ModerationService) http.HandlerFunc {
-	return modAct(func(err error) { log.Printf("handlers: ModerationRestore: %v", err) }, false, noReason(svc.Restore))
+	return modAct(func(err error) { log.Printf("handlers: ModerationRestore: %v", err) }, false, noReason(svc.RestoreWithMessage))
 }
 
 // ModerationKeepRemoved produces the handler of POST
 // /api/moderation/reports/{id}/keep-removed (quick 261118-rz6): an open ask
 // for review is answered no; a report with no open ask answers 409.
 func ModerationKeepRemoved(svc *service.ModerationService) http.HandlerFunc {
-	return modAct(func(err error) { log.Printf("handlers: ModerationKeepRemoved: %v", err) }, false, noReason(svc.KeepRemoved))
+	return modAct(func(err error) { log.Printf("handlers: ModerationKeepRemoved: %v", err) }, false, noReason(svc.KeepRemovedWithMessage))
 }
 
 // ModerationReport produces the handler of GET /api/moderation/reports/{id}:
@@ -545,8 +583,10 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 }
 
 // modCommentAct is the shared body of the two comment POST handlers. act is
-// svc.Keep or svc.Remove and action names the act in the answer.
-func modCommentAct(logErr func(error), action string, act func(ctx context.Context, moderatorID, commentID int64) error) http.HandlerFunc {
+// svc.KeepWithMessage or svc.RemoveWithMessage and action names the act in
+// the answer. Amended 2026-11-27 (owner, quick 261127-kn7): the body may carry
+// the moderator's message, and a refused one answers 400 or 422 on message.
+func modCommentAct(logErr func(error), action string, act func(ctx context.Context, moderatorID, commentID int64, message string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := modGuard(w, r, http.MethodPost)
 		if !ok {
@@ -556,11 +596,14 @@ func modCommentAct(logErr func(error), action string, act func(ctx context.Conte
 		if !ok {
 			return
 		}
-		ctx, ok := modSeen(w, r)
+		ctx, message, ok := modDecision(w, r)
 		if !ok {
 			return
 		}
-		if err := act(ctx, acc.ID, id); err != nil {
+		if err := act(ctx, acc.ID, id, message); err != nil {
+			if writeModMessageError(w, err) {
+				return
+			}
 			switch {
 			case errors.Is(err, service.ErrCommentGone):
 				writeFieldError(w, http.StatusNotFound, "id", service.ModCommentNotFoundMessage)
@@ -580,12 +623,12 @@ func modCommentAct(logErr func(error), action string, act func(ctx context.Conte
 // /api/moderation/comments/{id}/keep.
 func ModerationCommentKeep(svc *service.CommentModerationService) http.HandlerFunc {
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentKeep: %v", err) },
-		service.ModerationActionKeep, svc.Keep)
+		service.ModerationActionKeep, svc.KeepWithMessage)
 }
 
 // ModerationCommentRemove produces the handler of POST
 // /api/moderation/comments/{id}/remove.
 func ModerationCommentRemove(svc *service.CommentModerationService) http.HandlerFunc {
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentRemove: %v", err) },
-		service.ModerationActionRemove, svc.Remove)
+		service.ModerationActionRemove, svc.RemoveWithMessage)
 }

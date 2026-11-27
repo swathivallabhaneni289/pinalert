@@ -45,7 +45,7 @@ type UpdateWire struct {
 	// ID orders the list and is what the read mark sends back as up_to.
 	ID int64 `json:"id" example:"41"`
 	// Kind is the closed kind of the row.
-	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed" example:"reached_live"`
+	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed,own_looked_at,own_comment_kept,own_comment_removed" example:"reached_live"`
 	// ReportID is the report the row opens. It is absent for the rolled up row
 	// and for a report that is no longer available, so a row never links to a
 	// report the reader may not open.
@@ -92,6 +92,12 @@ type UpdateWire struct {
 	// MoreCount is how many changes the rolled up row stands for. Only that row
 	// carries it.
 	MoreCount int `json:"more_count,omitempty" example:"4"`
+	// ModeratorMessage is a moderator's own words for the person who posted
+	// the report or wrote the comment, on a row about a moderator's decision on
+	// it. It is shown only to that person, marked as from a moderator, never
+	// carries a moderator's name and is never in a phone note. Absent when the
+	// decision had none.
+	ModeratorMessage string `json:"moderator_message,omitempty" example:"Please say which road is flooded."`
 }
 
 // UpdatesResponse is the answer of GET /updates: the unread count capped at 99
@@ -234,6 +240,11 @@ func updateRowLabel(item service.UpdateItem, now time.Time) string {
 		}
 		parts = append(parts, what+".")
 	}
+	// Quick 261127-kn7: the moderator's message, after the category sentence
+	// and before the time.
+	if item.ModeratorMessage != "" {
+		parts = append(parts, sentence(service.ModeratorMessagePrefix+item.ModeratorMessage))
+	}
 	if s := sentence(item.Trust); s != "" {
 		parts = append(parts, s)
 	}
@@ -245,23 +256,24 @@ func updateRowLabel(item service.UpdateItem, now time.Time) string {
 // service row or the page tables; nothing is composed from a request.
 func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 	return UpdateWire{
-		ID:             item.ID,
-		Kind:           string(item.Kind),
-		ReportID:       item.ReportID,
-		ReviewReportID: item.ReviewReportID,
-		Available:      item.Available,
-		Unread:         item.Unread,
-		Event:          item.Event,
-		ReportLine:     item.ReportLine,
-		Category:       updateCategoryWord(item.Category),
-		Severity:       updateSeverityWord(item.Severity),
-		SeverityLevel:  updateSeverityLevel(item.Severity),
-		Area:           item.Area,
-		Trust:          item.Trust,
-		When:           profileRelativeTime(item.CreatedAt, now),
-		Label:          updateRowLabel(item, now),
-		CreatedAt:      item.CreatedAt.UTC(),
-		MoreCount:      item.MoreCount,
+		ID:               item.ID,
+		Kind:             string(item.Kind),
+		ReportID:         item.ReportID,
+		ReviewReportID:   item.ReviewReportID,
+		Available:        item.Available,
+		Unread:           item.Unread,
+		Event:            item.Event,
+		ReportLine:       item.ReportLine,
+		Category:         updateCategoryWord(item.Category),
+		Severity:         updateSeverityWord(item.Severity),
+		SeverityLevel:    updateSeverityLevel(item.Severity),
+		Area:             item.Area,
+		Trust:            item.Trust,
+		When:             profileRelativeTime(item.CreatedAt, now),
+		Label:            updateRowLabel(item, now),
+		CreatedAt:        item.CreatedAt.UTC(),
+		MoreCount:        item.MoreCount,
+		ModeratorMessage: item.ModeratorMessage,
 	}
 }
 
