@@ -711,6 +711,11 @@ func TestOfficialAlertsTextIsLarger(t *testing.T) {
 	})
 	p16MustDecl(t, ".official-detail + .official-detail", officialRule(t, "", ".official-detail + .official-detail"),
 		map[string]string{"margin-top": "var(--space-md)"})
+	// Review fix: the 20px notice icon is centred on the first body line.
+	p16MustDecl(t, ".official-notice__icon", officialRule(t, "", ".official-notice__icon"), map[string]string{
+		"width": "20px", "height": "20px",
+		"margin-top": "calc((var(--font-size-body) * var(--line-height-body) - 20px) / 2)",
+	})
 	// The phone card's area line keeps the text colour and takes the base size.
 	p16MustDecl(t, "phone .official-card .official-row__area",
 		officialRule(t, "@media (max-width: 899.98px)", ".official-card .official-row__area"),

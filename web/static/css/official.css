@@ -79,10 +79,14 @@
   line-height: var(--line-height-body);
 }
 
+/* The top margin centres the 20px icon on the first 16px body line: half of the
+   line height minus the icon, so it stays centred at 200 percent text (the
+   trust.css glyph pattern, quick 261127-lax review fix). */
 .official-notice__icon {
   flex: none;
   width: 20px;
   height: 20px;
+  margin-top: calc((var(--font-size-body) * var(--line-height-body) - 20px) / 2);
   background-color: var(--color-tone-caution);
   -webkit-mask-image: url("/static/icons/circle-alert.svg");
   mask-image: url("/static/icons/circle-alert.svg");
