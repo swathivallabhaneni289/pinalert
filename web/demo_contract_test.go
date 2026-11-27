@@ -167,8 +167,10 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	// section also"): report-page.js loads right after trust.js, as on the real
 	// Nearby page, so a sample report opens the real report page. The Share and
 	// star scripts join the ban list: the Demo has no Share and no stars.
+	// comments.js loads right after report-page.js (Task 2), as on the real
+	// Nearby page, so the report page carries the sample and practice comments.
 	want := []string{"api-base.js", "app.js", "official-banner.js", "votes.js", "visibility.js", "trust.js",
-		"report-page.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
+		"report-page.js", "comments.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
 		"map-tools.js", "app-bar.js", "demo.js"}
 	var local []string
 	for _, n := range names {
@@ -199,7 +201,10 @@ func TestDemoPageHasNoAccountAndNoStorageWrites(t *testing.T) {
 	page := p13ReadTemplate(t, "demo.html.tmpl")
 	p13MustNotContain(t, "demo page", page, "data-account-id", "AccountID", ".Email")
 
-	for _, name := range []string{"api-base.js", "demo.js"} {
+	// Amended 2026-11-27 (owner, quick 261127-03h): the storage scan also
+	// covers comments.js and report-page.js, the two real scripts the Demo page
+	// now loads for the report page.
+	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustNotContain(t, name, code, "localStorage", "sessionStorage", "indexedDB", "IndexedDB",
 			"lowLastPosition", "document.cookie", "navigator.geolocation", "serviceWorker")
@@ -267,10 +272,13 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 func TestApiBaseSeam(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-03h): report-page.js, which the
 	// Demo page now loads, reads the history through the same seam.
-	for _, name := range []string{"app.js", "votes.js", "ended-nearby.js", "report-page.js"} {
+	// comments.js joins too (Task 2): every comments call goes through it, so
+	// it holds no literal /api/reports or /api/comments path either.
+	for _, name := range []string{"app.js", "votes.js", "ended-nearby.js", "report-page.js", "comments.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustContain(t, name, code, "PinalertApiBase", "'/api'")
 		p13MustNotContain(t, name, code, "'/api/reports", `"/api/reports`)
+		p13MustNotContain(t, name, code, "'/api/comments", `"/api/comments`)
 	}
 	base := p13ReadStatic(t, "static/js/api-base.js")
 	p13MustContain(t, "api-base.js", base, "PinalertApiBase", "PinalertDemoPage", "data-api-base", "data-demo", "'/api'")

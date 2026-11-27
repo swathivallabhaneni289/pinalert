@@ -43,6 +43,17 @@
 // text short (research Pitfall 7, review W2). The box stops every key event at
 // the form so Leaflet's keyboard handling and map.js never see typing
 // (research Pitfall 9).
+//
+// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+// section also"): the Demo page builds these comments too, through the Demo's
+// two seams. Every call goes to apiBase() + '/reports/{id}/comments' or
+// apiBase() + '/comments/{id}/{verb}', which is /api on every real page and the
+// visit's sandbox path on the Demo page (window.PinalertApiBase, set by
+// api-base.js). A page marked data-demo="1" with no usable base fails closed:
+// nothing is sent and the section shows its error line. On the Demo page
+// (isDemoPage) Flag and Block are never offered, as the Demo has no route for
+// either; the box, Reply, Like and Delete are unchanged. The profile page has
+// no base and no data-demo, so it stays on /api.
 window.PinalertComments = (function () {
   'use strict';
 
@@ -126,6 +137,53 @@ window.PinalertComments = (function () {
   var MENU_NAME = 'Comment options';
   var STATUS_NO_CONTENT = 204;
   var TOAST_MS = 4000;
+
+  // The base of every comments call: '/api' on every real page, the visit's
+  // sandbox path on the Demo page (api-base.js sets window.PinalertApiBase).
+  // The same rule as votes.js and report-page.js, fail closed included (Phase 5
+  // review fix CR-B02): when api-base.js did not run, the base is read from the
+  // page with the same check, and a page marked data-demo="1" with no usable
+  // base answers null, so nothing is sent, never to the real /api.
+  var SAFE_BASE = /^\/(?!\/)[A-Za-z\d\/_-]*$/;
+
+  function pageCarrier(attr) {
+    var shell = typeof document.getElementById === 'function' ? document.getElementById('app-shell') : null;
+    if (shell && typeof shell.getAttribute === 'function' && shell.getAttribute(attr) !== null) {
+      return shell;
+    }
+    if (typeof document.querySelector !== 'function') {
+      return null;
+    }
+    try {
+      return document.querySelector('main[' + attr + ']');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function apiBase() {
+    var base = window.PinalertApiBase;
+    if (typeof base === 'string' && base !== '') {
+      return base;
+    }
+    var carrier = pageCarrier('data-api-base');
+    var own = carrier ? carrier.getAttribute('data-api-base') : null;
+    if (typeof own === 'string' && SAFE_BASE.test(own) && own.replace(/\/+$/, '') !== '') {
+      return own.replace(/\/+$/, '');
+    }
+    var demo = pageCarrier('data-demo');
+    return demo && demo.getAttribute('data-demo') === '1' ? null : '/api';
+  }
+
+  // isDemoPage is true on the Demo page, even when api-base.js failed to load:
+  // the flag it sets, or the page carrier's own data-demo="1".
+  function isDemoPage() {
+    if (window.PinalertDemoPage === true) {
+      return true;
+    }
+    var demo = pageCarrier('data-demo');
+    return !!(demo && demo.getAttribute('data-demo') === '1');
+  }
 
   var seqId = 0;
 
@@ -303,6 +361,9 @@ window.PinalertComments = (function () {
     // a finished report served past the 7 days only so its profile can show
     // it. The server refuses Flag and Block there, so neither is offered.
     var readOnly = false;
+    // demoPage is read once (quick 261127-03h): on the Demo page Flag and
+    // Block are never offered, as the Demo has no route for either.
+    var demoPage = isDemoPage();
     var total = typeof report.comment_count === 'number' ? report.comment_count : 0;
     var lastFeedCount = total;
     var more = false;
@@ -818,7 +879,7 @@ window.PinalertComments = (function () {
       } else {
         rec.del.removeAttribute('aria-disabled');
       }
-      rec.flag.hidden = mine || held || data.is_own === true || VIEW_ONLY || readOnly;
+      rec.flag.hidden = mine || held || data.is_own === true || VIEW_ONLY || readOnly || demoPage;
       var sent = rec.flagSent || data.viewer_flagged === true;
       if (sent) {
         rec.flag.setAttribute('aria-disabled', 'true');
@@ -840,7 +901,7 @@ window.PinalertComments = (function () {
       // neither Flag nor Block, as the server refuses both there.
       var named = blockName(data);
       var placeholder = data.deleted === true || data.removed === true || data.hidden === true;
-      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '' || VIEW_ONLY || readOnly;
+      rec.block.hidden = placeholder || mine || held || data.is_own === true || named === '' || VIEW_ONLY || readOnly || demoPage;
       rec.block.setAttribute('aria-label', named === '' ? BLOCK_LABEL : BLOCK_LABEL + ' ' + named);
       if (rec.blockBusy) {
         rec.block.setAttribute('aria-disabled', 'true');
@@ -1073,7 +1134,8 @@ window.PinalertComments = (function () {
     }
 
     function commentPath(rec, verb) {
-      return '/api/comments/' + encodeURIComponent(rec.id) + '/' + verb;
+      var base = apiBase();
+      return base === null ? null : base + '/comments/' + encodeURIComponent(rec.id) + '/' + verb;
     }
 
     function onLike(rec) {
@@ -1730,7 +1792,17 @@ window.PinalertComments = (function () {
     // aborted promise never settles (WebKit) or whose body stalls after the
     // headers still ends at COMMENTS_TIMEOUT_MS, and Post, Like, Delete and
     // Show more come back. The limit is cleared only once the body has come.
+    //
+    // A null path (a Demo page with no usable base) sends nothing and answers
+    // like a failed network call, before any timer is started, so the section
+    // shows its error line and the typed words stay (quick 261127-03h).
     function request(method, path, payload) {
+      if (path === null) {
+        return {
+          promise: Promise.reject(new TypeError('comments: no usable API base on this page')),
+          abort: function () {}
+        };
+      }
       var limit = Pinalert.requestTimeout(COMMENTS_TIMEOUT_MS, 'comments');
       var opts = {
         method: method,
@@ -1762,14 +1834,24 @@ window.PinalertComments = (function () {
       } };
     }
 
+    // listPath, threadPath and commentPath build on apiBase(); each is null on
+    // a Demo page with no usable base, and request() then sends nothing.
     function listPath(after) {
-      var path = '/api/reports/' + encodeURIComponent(reportId) + '/comments';
+      var base = apiBase();
+      if (base === null) {
+        return null;
+      }
+      var path = base + '/reports/' + encodeURIComponent(reportId) + '/comments';
       return after ? path + '?after=' + encodeURIComponent(String(after)) : path;
     }
 
     // threadPath reads one thread's replies after the last one read (SK-01).
     function threadPath(rootId, after) {
-      var path = '/api/reports/' + encodeURIComponent(reportId) + '/comments?replies_of=' + encodeURIComponent(String(rootId));
+      var base = apiBase();
+      if (base === null) {
+        return null;
+      }
+      var path = base + '/reports/' + encodeURIComponent(reportId) + '/comments?replies_of=' + encodeURIComponent(String(rootId));
       return after ? path + '&reply_after=' + encodeURIComponent(String(after)) : path;
     }
 

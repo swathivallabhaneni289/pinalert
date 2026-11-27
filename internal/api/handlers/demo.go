@@ -29,10 +29,11 @@
 // under a report is an ordinary 404.
 //
 // Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
-// section also"): the Demo now has the report page, so its history route is
-// registered too (demo_comments.go), served by the real ReportTimeline handler
-// over the world. Share, a comment's Flag and Block, and Mute still have no Demo
-// route and answer chi's plain 404.
+// section also"): the Demo now has the report page, so its history route and
+// its comment routes (the list, a post, like, unlike and delete) are
+// registered too (demo_comments.go), served by the real handlers or the real
+// service over the world as the visitor. Share, a comment's Flag and Block,
+// and Mute still have no Demo route and answer chi's plain 404.
 package handlers
 
 import (
@@ -110,6 +111,9 @@ var demoVoteRoutes = []struct {
 //	POST /api/v/{visit}/reports
 //	POST /api/v/{visit}/reports/{id}/confirm | dispute | resolve | reopen | unresolve
 //	GET  /api/v/{visit}/reports/{id}/timeline
+//	GET  /api/v/{visit}/reports/{id}/comments
+//	POST /api/v/{visit}/reports/{id}/comments
+//	POST /api/v/{visit}/comments/{id}/like | unlike | delete
 //
 // The POST routes sit behind the per IP write limiter. Reads are not limited: a
 // page polls while a practice report climbs.
@@ -156,6 +160,13 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 	r.With(limiter.Middleware()).Post("/api/v/{visit}/reports", demoSubmit(store))
 	for _, v := range demoVoteRoutes {
 		r.With(limiter.Middleware()).Post("/api/v/{visit}/reports/{id}/"+v.action, demoVote(store, v.kind, v.value))
+	}
+	// The comment routes (quick 261127-03h), one by one, never a wildcard: no
+	// flag, block-author or share route exists under /demo.
+	r.Get("/api/v/{visit}/reports/{id}/comments", demoListComments(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/reports/{id}/comments", demoPostComment(store))
+	for _, verb := range []string{"like", "unlike", "delete"} {
+		r.With(limiter.Middleware()).Post("/api/v/{visit}/comments/{id}/"+verb, demoCommentAction(store, verb))
 	}
 	return r
 }
