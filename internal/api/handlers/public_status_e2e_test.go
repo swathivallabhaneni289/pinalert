@@ -557,6 +557,9 @@ func TestSjiSharePageWordsByState(t *testing.T) {
 		{"finished rescue needed", p804Make(t, pool, "critical", "rescue_needed", "clear", 8*time.Hour, -2*time.Hour), 200, "Rescue needed report", "Ended", false},
 		{"removed", p804Make(t, pool, "medium", "flood", "removed", 20*time.Minute, 2*time.Hour), 410, service.PublicRemovedTitle, "", false},
 		{"held by the text check", p804Make(t, pool, "low", "flood", "pending", 5*time.Minute, time.Hour), 404, service.PublicUnavailableTitle, "", false},
+		// Review fix (quick 261127-sji): a Critical report the text check has not
+		// answered yet is shown at once, so its words show too, like the signed in page.
+		{"critical waiting for the text check", p804Make(t, pool, "critical", "flood", "pending", 5*time.Minute, time.Hour), 200, "Flood report", "Active", true},
 		{"hidden for review", p804Make(t, pool, "low", "flood", "review", 5*time.Minute, time.Hour), 404, service.PublicUnavailableTitle, "", false},
 		{"too old", p804Make(t, pool, "low", "flood", "clear", 10*24*time.Hour, -9*24*time.Hour), 404, service.PublicUnavailableTitle, "", false},
 	}

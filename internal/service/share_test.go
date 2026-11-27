@@ -584,6 +584,9 @@ func TestSjiPublicWordsMatchSignedInReader(t *testing.T) {
 		{"deleted author", goneReport, service.PublicActive, shareSecretWords},
 		{"finished rescue needed", rig.report(t, "critical", "rescue_needed", "clear", 8*time.Hour, -2*time.Hour), service.PublicEnded, ""},
 		{"held by the text check", rig.report(t, "low", "flood", "pending", 5*time.Minute, time.Hour), service.PublicUnavailable, ""},
+		// Review fix (quick 261127-sji): a Critical report the text check has not
+		// answered yet is shown at once, words included, like the signed in page.
+		{"critical waiting for the text check", rig.report(t, "critical", "flood", "pending", 5*time.Minute, time.Hour), service.PublicActive, shareSecretWords},
 		{"hidden for review", rig.report(t, "low", "flood", "review", 5*time.Minute, time.Hour), service.PublicUnavailable, ""},
 		{"removed", rig.report(t, "low", "flood", "removed", 5*time.Minute, time.Hour), service.PublicRemoved, ""},
 		{"too old", rig.report(t, "low", "flood", "clear", 10*24*time.Hour, -9*24*time.Hour), service.PublicUnavailable, ""},

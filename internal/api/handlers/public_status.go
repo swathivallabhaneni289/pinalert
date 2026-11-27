@@ -4,8 +4,8 @@
 // no script, no session and no cookie. It shows the category and the rough
 // area, whether the report is active, disputed, resolved or ended, the server's
 // own confirmed or disputed sentence, the severity, and when. It never shows
-// the reporter's words, a name, a comment, a distance, a map or the exact spot,
-// because the view model below has no field that could hold one.
+// a name, a comment, a distance, a map or the exact spot, because the view
+// model below has no field that could hold one.
 //
 // Amended 2026-11-27 (owner, quick 261127-sji): the page now shows the
 // reporter's words, the view model's Words field, as one paragraph in the body,
@@ -43,9 +43,9 @@ const publicStatusOGImagePath = "/icons/app-512.png"
 const publicStatusRetryAfter = "60"
 
 // publicStatusViewModel is exactly what the public page template reads. It has
-// no field for a description, a coordinate, a distance, a username, a comment
-// or the trust facts, so none of them can reach the page (T-08-19). Every
-// string is escaped by html/template, attributes included (T-08-16).
+// no field for a coordinate, a distance, a username, a comment or the trust
+// facts, so none of them can reach the page (T-08-19). Every string is escaped
+// by html/template, attributes included (T-08-16).
 //
 // Amended 2026-11-27 (owner, quick 261127-sji): Words carries the reporter's
 // words, a plain string the template prints once in the body, never in the

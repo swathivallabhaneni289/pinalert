@@ -11,8 +11,7 @@ package service
 // states, and it never calls the area lookup, so the public route can never
 // spend the geocoder budget.
 //
-// Nothing here reads or returns the reporter's words, a coordinate, a name or a
-// reporter tag. The status words are the trust block's own sentences, taken
+// Nothing here returns a coordinate, a name or a reporter tag. The status words are the trust block's own sentences, taken
 // from the ReportView the app already builds, never recounted.
 //
 // Amended 2026-11-27 (owner, quick 261127-sji): PublicStatus now returns the
@@ -299,8 +298,11 @@ func (s *ShareService) PublicStatus(ctx context.Context, token string) (PublicSt
 	}
 	// The words of the view the signed in page reads (quick 261127-sji). The
 	// default branch below returns unavailableStatus, so an unlisted view still
-	// carries none.
-	out.Words = view.Description
+	// carries none. An approximate view never carries words, the same second
+	// guard reportViewToResponse keeps (review fix, quick 261127-sji).
+	if !view.Approximate {
+		out.Words = view.Description
+	}
 
 	switch view.View {
 	case FeedViewActive:
