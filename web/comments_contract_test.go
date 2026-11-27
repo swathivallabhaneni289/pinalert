@@ -515,19 +515,41 @@ func TestComposerOverLimitColour(t *testing.T) {
 // scrolls the window or the page (other files pin the same, for the iPhone
 // clipping) and never calls scrollIntoView. The room it keeps is the box's
 // scroll-margin-bottom, and comments.css adds no position rule for it.
+//
+// Amended 2026-11-27 (quick 261127-lp0, review): a sticky box is pinned like a
+// fixed one and left to the browser. Reply focuses plainly on every host and
+// reveals two frames later (afterCaretScroll), after WebKit's caret scroll.
+// While the person types, a new line in the field reveals the box at once
+// (revealComposer(true)), and so does the keyboard opening. autosize holds the
+// box's height while it measures, so WebKit no longer clamps a scroller at its
+// end. While the keyboard covers the scroller, an empty block after the box
+// gives the scroll room, and it goes on blur and close.
 func TestComposerRevealScrollsItsOwnBox(t *testing.T) {
 	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
-	reveal := commentInnerFunction(t, js, "revealComposer()")
+	reveal := commentInnerFunction(t, js, "revealComposer(instant)")
 	p13MustContain(t, "revealComposer", reveal,
 		"composerScroller()", "scrollTo(", "calm ? 'auto' : 'smooth'", "visualViewport", "scrollMarginBottom",
 		"(prefers-reduced-motion: reduce)")
 	p13MustContain(t, "composerScroller", commentInnerFunction(t, js, "composerScroller()"),
-		"form.hidden", "formStyle.position === 'fixed'", "n.scrollHeight > n.clientHeight", "n !== document.body")
-	// Where revealComposer will scroll, the focus asks the browser not to:
-	// WebKit's caret reveal a frame later stopped the smooth reveal short in
-	// the live look.
-	p13Ordered(t, commentInnerFunction(t, js, "startReply(rec)"), "startReply",
-		"if (composerScroller()) {", "input.focus({ preventScroll: true });", "input.focus();", "revealComposer();")
+		"form.hidden", "formStyle.position === 'fixed'", "formStyle.position === 'sticky'", "n.scrollHeight > n.clientHeight", "n !== document.body")
+	// The focus is plain, so a phone keeps its own lift above the keyboard,
+	// and the reveal waits two frames: WebKit's caret reveal a frame after
+	// the focus stopped a smooth reveal short in the live look.
+	start := commentInnerFunction(t, js, "startReply(rec)")
+	p13Ordered(t, start, "startReply", "input.focus();", "onInput();", "afterCaretScroll(revealComposer);")
+	if strings.Contains(start, "preventScroll") {
+		t.Error("startReply focuses with preventScroll; the browser must keep its own scroll and its lift above the keyboard")
+	}
+	p13Ordered(t, commentInnerFunction(t, js, "afterCaretScroll(fn)"), "afterCaretScroll",
+		"typeof window.requestAnimationFrame !== 'function'",
+		"window.requestAnimationFrame(function () {\n        window.requestAnimationFrame(function () {\n          fn();")
+	p13Ordered(t, commentInnerFunction(t, js, "autosize()"), "autosize",
+		"form.style.minHeight = form.offsetHeight + 'px';", "input.style.height = 'auto';", "form.style.minHeight = held;")
+	p13MustContain(t, "revealComposer", reveal, "setKeyboardRoom(document.activeElement === input ?", "instant === true")
+	p13MustContain(t, "setKeyboardRoom", commentInnerFunction(t, js, "setKeyboardRoom(px)"),
+		"form.parentNode.insertBefore(keyboardRoom, form.nextSibling);", "keyboardRoom.setAttribute('aria-hidden', 'true');",
+		"keyboardRoom.parentNode.removeChild(keyboardRoom);")
+	p13MustContain(t, "watchViewport", commentInnerFunction(t, js, "watchViewport(on)"), "setKeyboardRoom(0);")
 	for _, gone := range []string{"scrollIntoView", "scrollingElement"} {
 		if strings.Contains(js, gone) {
 			t.Errorf("comments.js calls %s; the box scrolls only its own scroller", gone)
@@ -537,10 +559,10 @@ func TestComposerRevealScrollsItsOwnBox(t *testing.T) {
 		t.Errorf("comments.js scrolls the page (%q); revealComposer scrolls only its own scroller", m)
 	}
 	for _, c := range []struct{ fn, want string }{
-		{"startReply(rec)", "revealComposer()"},
+		{"startReply(rec)", "afterCaretScroll(revealComposer)"},
 		{"showComposerError(words)", "revealComposer()"},
-		{"onInput()", "revealComposer()"},
-		{"onViewportResize()", "revealComposer()"},
+		{"onInput()", "if (counterShown || grew) {\n        revealComposer(true);"},
+		{"onViewportResize()", "revealComposer(true)"},
 		{"close()", "watchViewport(false)"},
 	} {
 		p13MustContain(t, c.fn, commentInnerFunction(t, js, c.fn), c.want)
