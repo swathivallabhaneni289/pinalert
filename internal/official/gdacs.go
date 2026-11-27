@@ -7,10 +7,16 @@ package official
 // two small requests per refresh:
 //
 //	A: Orange and Red events of the last 14 days (cyclone, flood, earthquake,
-//	   volcano, wildfire), of which only the ones GDACS marks current are kept.
+//	   volcano, wildfire).
 //	B: any level of earthquake, cyclone and flood in the last 3 days, of which
 //	   only the points inside the South Asia box are kept, so a Green M4.8
 //	   earthquake near the reader still shows.
+//
+// Both keep current and not current events. The two lists are merged once per
+// event and then split by GDACS's iscurrent: current copies are stored, and
+// not current copies go to the end query, which marks a stored row ended and
+// stores nothing new (quick 261127-vlu). iscurrent is GDACS's end signal;
+// todate is not an end.
 //
 // Droughts are dropped: a drought is one point for a multi country area, which
 // would draw a misleading pin.
@@ -80,7 +86,9 @@ const (
 	GdacsTimeout = 40 * time.Second
 	// GdacsMinGap is the shortest time between two refreshes of the GDACS feed.
 	GdacsMinGap = 15 * time.Minute
-	// GdacsEndedKeep is how long a pin and a row stay after the hazard's end date.
+	// GdacsEndedKeep is how long a hazard stays after the refresher last saw
+	// it: a current one that no search returns any more, and an ended one after
+	// GDACS was seen marking it not current (quick 261127-vlu).
 	GdacsEndedKeep = 48 * time.Hour
 
 	gdacsPageSize     = 100
@@ -106,7 +114,9 @@ func InSouthAsiaBox(lat, lon float64) bool {
 }
 
 // Hazard is one GDACS event as stored. The point is the event's centroid; the
-// polygon behind it is never fetched.
+// polygon behind it is never fetched. ToDate is GDACS's latest data date, which
+// moves on while the event lasts (for an earthquake it is the moment it
+// happened); it is not an end. IsCurrent is GDACS's own end signal.
 type Hazard struct {
 	EventType    string
 	EventID      int64
@@ -284,32 +294,12 @@ func parseGdacsTime(s string) time.Time {
 	return time.Time{}
 }
 
-// filterGdacsA keeps what request A is for: events GDACS marks current, never a
-// drought.
+// filterGdacsA keeps what request A is for: every event but a drought, current
+// or not. splitCurrent then tells the two apart (quick 261127-vlu).
 func filterGdacsA(hs []Hazard) []Hazard {
 	out := make([]Hazard, 0, len(hs))
 	for _, h := range hs {
-		if h.EventType != "DR" && h.IsCurrent {
-			out = append(out, h)
-		}
-	}
-	return out
-}
-
-// endedGdacsA lists the events request A marks not current, never a drought, that
-// the kept list does not hold.
-func endedGdacsA(a, kept []Hazard) []Hazard {
-	type key struct {
-		t  string
-		id int64
-	}
-	in := make(map[key]bool, len(kept))
-	for _, h := range kept {
-		in[key{h.EventType, h.EventID}] = true
-	}
-	var out []Hazard
-	for _, h := range a {
-		if h.EventType != "DR" && !h.IsCurrent && !in[key{h.EventType, h.EventID}] {
+		if h.EventType != "DR" {
 			out = append(out, h)
 		}
 	}
@@ -317,8 +307,7 @@ func endedGdacsA(a, kept []Hazard) []Hazard {
 }
 
 // filterGdacsB keeps what request B is for: points inside the South Asia box,
-// never a drought. Whether an event is current is stored as it is, so a row
-// that stopped being current is updated and leaves the map.
+// never a drought. A not current copy is ended by splitCurrent, never stored.
 func filterGdacsB(hs []Hazard) []Hazard {
 	out := make([]Hazard, 0, len(hs))
 	for _, h := range hs {
@@ -353,6 +342,20 @@ func mergeHazards(lists ...[]Hazard) []Hazard {
 		}
 	}
 	return out
+}
+
+// splitCurrent splits the merged copies by GDACS's iscurrent, keeping order:
+// current ones are stored, not current ones are ended. This is the only place
+// an event is judged ended (quick 261127-vlu).
+func splitCurrent(merged []Hazard) (current, ended []Hazard) {
+	for _, h := range merged {
+		if h.IsCurrent {
+			current = append(current, h)
+		} else {
+			ended = append(ended, h)
+		}
+	}
+	return current, ended
 }
 
 // SearchRequest is one SEARCH call: the event types, the days it covers (UTC
@@ -471,12 +474,13 @@ func (c *GdacsClient) searchSafely(ctx context.Context, req SearchRequest) (hs [
 // GdacsResult is what one refresh read: the hazards worth storing and how many
 // raw features the two answers held.
 type GdacsResult struct {
+	// Hazards are the merged copies GDACS marks current, the only ones stored.
 	Hazards []Hazard
 	Seen    int
-	// Ended are the events request A returned marked not current and that are
-	// not in Hazards. A row stored for one is marked not current, so it leaves
-	// the map also when request B does not return it (WR-S03 of the Phase 5
-	// review). Nothing new is stored for them.
+	// Ended are the merged copies, from request A or B, that GDACS marks not
+	// current. A row stored for one is marked not current and leaves the map
+	// (WR-S03 of the Phase 5 review). Nothing new is stored for them (quick
+	// 261127-vlu).
 	Ended []Hazard
 }
 
@@ -530,11 +534,11 @@ func (c *GdacsClient) FetchHazards(ctx context.Context, now time.Time) (GdacsRes
 	if firstErr != nil {
 		return GdacsResult{}, firstErr
 	}
-	merged := mergeHazards(filterGdacsA(a), filterGdacsB(b))
+	current, ended := splitCurrent(mergeHazards(filterGdacsA(a), filterGdacsB(b)))
 	return GdacsResult{
-		Hazards: merged,
+		Hazards: current,
 		Seen:    len(a) + len(b),
-		Ended:   endedGdacsA(a, merged),
+		Ended:   ended,
 	}, nil
 }
 
@@ -619,7 +623,8 @@ func (s pgHazards) upsert(ctx context.Context, h Hazard, now time.Time) error {
 }
 
 // end marks a stored row of the event not current. A row that is not stored
-// stays not stored.
+// stays not stored. The end query is the only writer of is_current false, and
+// it sets last_seen_at once.
 func (s pgHazards) end(ctx context.Context, h Hazard, now time.Time) error {
 	return s.q.EndOfficialHazard(ctx, sqlcgen.EndOfficialHazardParams{EventType: h.EventType, EventID: h.EventID, Now: now})
 }

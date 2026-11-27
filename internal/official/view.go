@@ -22,7 +22,8 @@ import (
 )
 
 // Group kinds, in the order the page draws them. GroupEnded is always last:
-// it holds the GDACS events whose end has passed (quick 261127-jwe).
+// it holds the GDACS events that GDACS no longer marks current (quick
+// 261127-jwe, amended by quick 261127-vlu).
 const (
 	GroupReader    = "reader"
 	GroupHome      = "home"
@@ -77,7 +78,12 @@ type StoredAlert struct {
 // StoredHazard is one GDACS event as the view reads it (plan 05-21). DistrictCode
 // is the district the event's point falls in, found by the caller from the
 // boundary data, or 0 when the point is in none. A zero FromDate or ToDate
-// means GDACS sent none. ReportURL is empty unless it passed SafeGdacsURL.
+// means GDACS sent none. ToDate is GDACS's latest data date, not an end.
+// ReportURL is empty unless it passed SafeGdacsURL.
+//
+// IsCurrent is GDACS's own flag; a zero IsCurrent reads as ended, the safe
+// side. LastSeenAt is when the refresher last saw the event; for an ended row
+// it is when the refresher saw GDACS end it (quick 261127-vlu).
 type StoredHazard struct {
 	ID           int64
 	EventType    string
@@ -88,9 +94,37 @@ type StoredHazard struct {
 	Lat, Lon     float64
 	FromDate     time.Time
 	ToDate       time.Time
+	IsCurrent    bool
+	LastSeenAt   time.Time
 	SeverityText string
 	ReportURL    string
 	DistrictCode int
+}
+
+// HazardEndLine is the right side of a GDACS event's time line. Ended is true
+// when GDACS no longer marks the event current, and At is then when that was
+// seen. For a current event At is GDACS's date while it is ahead (Until),
+// Ongoing is true once it has passed for every kind but an earthquake, and
+// both are empty for an earthquake, which is a moment.
+type HazardEndLine struct {
+	Ended   bool
+	Ongoing bool
+	At      time.Time
+}
+
+// HazardEnd is the one rule for the right side of a GDACS event's time line,
+// read by the page rows and the map pins alike (quick 261127-vlu). An event is
+// ended only by GDACS's flag, never by its todate.
+func HazardEnd(h StoredHazard, now time.Time) HazardEndLine {
+	switch {
+	case !h.IsCurrent:
+		return HazardEndLine{Ended: true, At: h.LastSeenAt}
+	case !h.ToDate.IsZero() && h.ToDate.After(now):
+		return HazardEndLine{At: h.ToDate}
+	case h.EventType == "EQ":
+		return HazardEndLine{}
+	}
+	return HazardEndLine{Ongoing: true}
 }
 
 // Area is where a person is, in our own boundary data names. DistrictCodes can
@@ -167,11 +201,16 @@ type Row struct {
 	ExpiresAt            time.Time
 	ExpiresInferred      bool
 	GroupedCount         int
-	// Ended is a GDACS row whose end date has passed. It stays listed (D-12),
-	// in the Recently ended group after every live group (quick 261127-jwe),
-	// and it is not in force, so Count leaves it out (WR-S04 of the Phase 5
-	// review).
-	Ended   bool
+	// Ended is a GDACS row that GDACS no longer marks current (quick
+	// 261127-vlu). It stays listed (D-12), in the Recently ended group after
+	// every live group (quick 261127-jwe), and it is not in force, so Count
+	// leaves it out (WR-S04 of the Phase 5 review). Its ExpiresAt is when the
+	// refresher saw GDACS end it.
+	Ended bool
+	// Ongoing is a current GDACS event whose GDACS date has passed, other than
+	// an earthquake; ExpiresAt is then zero. It is false for every SACHET row
+	// (quick 261127-vlu).
+	Ongoing bool
 	Details Details
 }
 
@@ -313,9 +352,10 @@ func BuildView(in ViewInput) View {
 	// district. They are rows and nothing more: they are kept out of the banner
 	// pick below and never reach the phone alerts (D-12, ROBUST-06).
 	//
-	// A placed hazard whose end has passed is not in force, so it never goes
-	// into an area group: listing it under "In force now" would say it is.
-	// It goes to the ended list, drawn as one last group (quick 261127-jwe).
+	// A placed hazard that GDACS no longer marks current is not in force, so
+	// it never goes into an area group: listing it under "In force now" would
+	// say it is. It goes to the ended list, drawn as one last group (quick
+	// 261127-jwe). Its todate never decides this (quick 261127-vlu).
 	// The split comes before the empty section check below, so an area group
 	// whose only rows had ended is left out, label and all.
 	hazardRows := map[*section][]entry{}
@@ -452,7 +492,8 @@ func sortEntries(out []entry) {
 }
 
 // sortEnded puts the ended events in display order: the latest end first, then
-// by id, highest first (quick 261127-jwe).
+// by id, highest first (quick 261127-jwe). The end is when the refresher saw
+// GDACS end the event (quick 261127-vlu).
 func sortEnded(out []entry) {
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i].row, out[j].row
@@ -480,6 +521,7 @@ func hazardEntry(h StoredHazard, now time.Time) entry {
 	if headline == "" {
 		headline = HazardWord(h.EventType)
 	}
+	end := HazardEnd(h, now)
 	return entry{
 		row: Row{
 			ID:           h.ID,
@@ -491,9 +533,10 @@ func hazardEntry(h StoredHazard, now time.Time) entry {
 			AreaText:     areaText(h.Country),
 			Issuer:       "GDACS",
 			IssuedAt:     h.FromDate,
-			ExpiresAt:    h.ToDate,
+			ExpiresAt:    end.At,
 			GroupedCount: 1,
-			Ended:        !h.ToDate.IsZero() && !h.ToDate.After(now),
+			Ended:        end.Ended,
+			Ongoing:      end.Ongoing,
 			Details: Details{
 				Description: h.SeverityText,
 				Areas:       h.Country,

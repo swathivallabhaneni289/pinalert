@@ -145,9 +145,12 @@ func TestGdacsFilters(t *testing.T) {
 	a := parseGdacsFixture(t, "gdacs_search_a.json")
 	b := parseGdacsFixture(t, "gdacs_search_b.json")
 
+	// Amended 2026-11-27 (quick 261127-vlu): A keeps every event but a drought,
+	// current or not. The merged copies are then split by iscurrent, and a not
+	// current one is ended, never stored (see TestGdacsEndedA).
 	keptA := filterGdacsA(a)
-	if got := strings.Join(hazardKeys(keptA), ","); got != "TC:1001345,TC:1001338" {
-		t.Errorf("A kept %s, want only the two current cyclones (the non current earthquake and cyclone and the drought go)", got)
+	if got := strings.Join(hazardKeys(keptA), ","); got != "TC:1001345,TC:1001338,EQ:1573141,TC:1001335" {
+		t.Errorf("A kept %s, want every event but the drought, current or not", got)
 	}
 	keptB := filterGdacsB(b)
 	if got := strings.Join(hazardKeys(keptB), ","); got != "TC:1001345,EQ:1574196,EQ:1574148,EQ:1573845" {
@@ -160,8 +163,8 @@ func TestGdacsFilters(t *testing.T) {
 	}
 
 	merged := mergeHazards(keptA, keptB)
-	if got := strings.Join(hazardKeys(merged), ","); got != "TC:1001345,TC:1001338,EQ:1574196,EQ:1574148,EQ:1573845" {
-		t.Errorf("merged = %s, want five hazards with the cyclone in both lists once", got)
+	if got := strings.Join(hazardKeys(merged), ","); got != "TC:1001345,TC:1001338,EQ:1573141,TC:1001335,EQ:1574196,EQ:1574148,EQ:1573845" {
+		t.Errorf("merged = %s, want seven hazards with the cyclone in both lists once", got)
 	}
 
 	t.Run("a repeat keeps the later modification", func(t *testing.T) {
@@ -534,13 +537,50 @@ func (s *fakeHazardStore) end(_ context.Context, h Hazard, _ time.Time) error {
 
 // TestGdacsEndedA pins WR-S03 of the Phase 5 review: the events request A marks
 // not current, droughts aside, are handed on to be marked not current.
+//
+// Amended 2026-11-27 (quick 261127-vlu): the copies of A and B are merged
+// first (the later modified copy wins) and then split by iscurrent. Every not
+// current copy, from A or B, goes to the end query, and only current copies
+// are stored, so nothing else writes is_current false.
 func TestGdacsEndedA(t *testing.T) {
 	a := parseGdacsFixture(t, "gdacs_search_a.json")
 	b := parseGdacsFixture(t, "gdacs_search_b.json")
-	kept := mergeHazards(filterGdacsA(a), filterGdacsB(b))
-	if got := strings.Join(hazardKeys(endedGdacsA(a, kept)), ","); got != "EQ:1573141,TC:1001335" {
+	current, ended := splitCurrent(mergeHazards(filterGdacsA(a), filterGdacsB(b)))
+	if got := strings.Join(hazardKeys(current), ","); got != "TC:1001345,TC:1001338,EQ:1574196,EQ:1574148,EQ:1573845" {
+		t.Errorf("current = %s, want the five current events", got)
+	}
+	if got := strings.Join(hazardKeys(ended), ","); got != "EQ:1573141,TC:1001335" {
 		t.Errorf("ended = %s, want the non current earthquake and cyclone of request A", got)
 	}
+
+	split := func(a, b []Hazard) (string, string) {
+		c, e := splitCurrent(mergeHazards(filterGdacsA(a), filterGdacsB(b)))
+		return strings.Join(hazardKeys(c), ","), strings.Join(hazardKeys(e), ",")
+	}
+	inBox := func(id int64, current bool, modified time.Time) Hazard {
+		return Hazard{EventType: "EQ", EventID: id, Lat: 20, Lon: 78, IsCurrent: current, DateModified: modified}
+	}
+
+	t.Run("a B event in the box that B marks not current is ended, never current", func(t *testing.T) {
+		c, e := split(nil, []Hazard{inBox(7, false, gdacsNow)})
+		if c != "" || e != "EQ:7" {
+			t.Errorf("current %q ended %q, want none current and EQ:7 ended", c, e)
+		}
+	})
+
+	t.Run("a later not current B copy ends an event A calls current", func(t *testing.T) {
+		c, e := split([]Hazard{inBox(8, true, gdacsNow)}, []Hazard{inBox(8, false, gdacsNow.Add(time.Hour))})
+		if c != "" || e != "EQ:8" {
+			t.Errorf("current %q ended %q, want EQ:8 ended", c, e)
+		}
+	})
+
+	t.Run("a later current copy keeps the event current", func(t *testing.T) {
+		c, e := split([]Hazard{inBox(9, false, gdacsNow)}, []Hazard{inBox(9, true, gdacsNow.Add(time.Hour))})
+		if c != "EQ:9" || e != "" {
+			t.Errorf("current %q ended %q, want EQ:9 current", c, e)
+		}
+	})
 }
 
 // TestGdacsFetcher: the fetcher stores the kept hazards, counts the raw
@@ -558,6 +598,16 @@ func TestGdacsFetcher(t *testing.T) {
 	}
 	if res.ItemsSeen != 13 || res.Fetched != 13 || res.Stored != 5 || len(store.rows) != 5 {
 		t.Errorf("result = %+v with %d rows stored, want 13 seen, 5 stored", res, len(store.rows))
+	}
+	// Quick 261127-vlu: only current copies are stored, and the two not
+	// current events of A are ended.
+	for _, h := range store.rows {
+		if !h.IsCurrent {
+			t.Errorf("a not current event was stored: %s %d", h.EventType, h.EventID)
+		}
+	}
+	if got := strings.Join(hazardKeys(store.ended), ","); got != "EQ:1573141,TC:1001335" {
+		t.Errorf("ended = %s, want EQ:1573141,TC:1001335", got)
 	}
 
 	t.Run("an empty week is a clean success, not an anomaly", func(t *testing.T) {

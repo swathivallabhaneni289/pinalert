@@ -223,9 +223,11 @@ SET episode_id = EXCLUDED.episode_id,
     last_seen_at = EXCLUDED.last_seen_at;
 
 -- name: EndOfficialHazard :exec
--- Request A marked a stored event not current and request B did not return it:
+-- GDACS marked a stored event not current (the merged copy of request A or B):
 -- the row leaves the map now (WR-S03 of the Phase 5 review). A row that is not
--- stored is not made.
+-- stored is not made. It is the only writer of is_current false, and it sets
+-- last_seen_at once, so that is when the event was seen to end (quick
+-- 261127-vlu).
 UPDATE official_hazards
 SET is_current = false,
     last_seen_at = sqlc.arg(now)::timestamptz
@@ -234,23 +236,27 @@ WHERE event_type = sqlc.arg(event_type)::text
   AND is_current;
 
 -- name: CurrentOfficialHazards :many
--- The hazards a pin may be drawn for: marked current by GDACS and not ended
--- before ended_after (the caller passes now minus the 48 hour keep). A hazard
--- with no end date counts as ended when it was last seen before ended_after,
--- so a row GDACS stopped mentioning cannot stay on the map for ever.
+-- The hazards a pin may be drawn for: marked current by GDACS and last seen by
+-- the refresher after seen_after (the caller passes now minus the 48 hour
+-- keep), so a row GDACS stopped mentioning cannot stay on the map for ever.
+-- to_date is GDACS's latest data date, which moves on while an event lasts;
+-- it is not an end and is never read here (quick 261127-vlu).
 SELECT *
 FROM official_hazards
 WHERE is_current
-  AND COALESCE(to_date, last_seen_at) > sqlc.arg(ended_after)::timestamptz
+  AND last_seen_at > sqlc.arg(seen_after)::timestamptz
 ORDER BY id;
 
 -- name: OfficialHazardsInBox :many
--- The same current hazards whose point lies inside a bounding box. The view
+-- The hazards last seen after seen_after whose point lies inside a bounding
+-- box: the current ones and the recently ended ones. An ended row's
+-- last_seen_at is the refresh that saw GDACS end it (EndOfficialHazard sets it
+-- once), so it stays listed for 48 hours from then. The view tells the two
+-- apart by is_current. to_date is never read here (quick 261127-vlu). The view
 -- then tests the district in Go, so the box only has to be a cheap first cut.
 SELECT *
 FROM official_hazards
-WHERE is_current
-  AND COALESCE(to_date, last_seen_at) > sqlc.arg(ended_after)::timestamptz
+WHERE last_seen_at > sqlc.arg(seen_after)::timestamptz
   AND latitude BETWEEN sqlc.arg(min_lat)::float8 AND sqlc.arg(max_lat)::float8
   AND longitude BETWEEN sqlc.arg(min_lon)::float8 AND sqlc.arg(max_lon)::float8
 ORDER BY id;

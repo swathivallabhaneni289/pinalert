@@ -314,8 +314,9 @@ func (s *Service) kickFeed(feed Feed) {
 	}()
 }
 
-// hazardsNear reads the current GDACS hazards around the reader's and the home
-// districts. Each district's bounding box is a cheap first cut in SQL; the point
+// hazardsNear reads the GDACS hazards around the reader's and the home
+// districts that the refresher saw in the last 48 hours: the current ones and
+// the recently ended ones, told apart by IsCurrent (quick 261127-vlu). Each district's bounding box is a cheap first cut in SQL; the point
 // is then placed on a district in Go, and only hazards that land in one of the
 // wanted districts are returned, once each.
 func (s *Service) hazardsNear(ctx context.Context, now time.Time, areasWanted ...*Area) ([]StoredHazard, error) {
@@ -336,8 +337,8 @@ func (s *Service) hazardsNear(ctx context.Context, now time.Time, areasWanted ..
 			continue
 		}
 		rows, err := s.q.OfficialHazardsInBox(ctx, sqlcgen.OfficialHazardsInBoxParams{
-			EndedAfter: now.Add(-GdacsEndedKeep),
-			MinLat:     d.BBox[1], MaxLat: d.BBox[3],
+			SeenAfter: now.Add(-GdacsEndedKeep),
+			MinLat:    d.BBox[1], MaxLat: d.BBox[3],
 			MinLon: d.BBox[0], MaxLon: d.BBox[2],
 		})
 		if err != nil {
@@ -371,6 +372,8 @@ func (s *Service) storedHazard(r sqlcgen.OfficialHazard) StoredHazard {
 		Country:      r.Country,
 		Lat:          r.Latitude,
 		Lon:          r.Longitude,
+		IsCurrent:    r.IsCurrent,
+		LastSeenAt:   r.LastSeenAt.UTC(),
 		SeverityText: r.SeverityText,
 		ReportURL:    SafeGdacsURL(r.ReportUrl),
 	}
@@ -388,16 +391,21 @@ func (s *Service) storedHazard(r sqlcgen.OfficialHazard) StoredHazard {
 
 // PinsView is the answer to "which GDACS hazards may the map draw". Pins is empty
 // unless State is fresh, so an old hazard is never drawn as current (ROBUST-05,
-// ALERT-04). AgeSeconds is nil for a feed that never succeeded.
+// ALERT-04). AgeSeconds is nil for a feed that never succeeded. Pins holds only
+// current events: GDACS marks them current and a search returned them in the
+// last 48 hours. Now is the server clock the answer was built at, so the end
+// line of each pin is worked out on the server (quick 261127-vlu).
 type PinsView struct {
 	State      FreshState
 	AgeSeconds *int64
 	Pins       []StoredHazard
+	Now        time.Time
 }
 
-// Pins answers for the map. The hazards are the current ones: marked current by
-// GDACS and not ended more than GdacsEndedKeep ago. It needs no reader position:
-// the pins are the same for everyone.
+// Pins answers for the map. The hazards are the current ones: GDACS marks them
+// current and a search returned them in the last GdacsEndedKeep. Their todate
+// is never read for this. It needs no reader position: the pins are the same
+// for everyone.
 func (s *Service) Pins(ctx context.Context) (PinsView, error) {
 	now := s.now()
 	st, err := s.refresher.Status(ctx, FeedGdacs)
@@ -405,7 +413,7 @@ func (s *Service) Pins(ctx context.Context) (PinsView, error) {
 		return PinsView{}, err
 	}
 	state, age := State(st.LastSuccessAt, now)
-	out := PinsView{State: state, Pins: []StoredHazard{}}
+	out := PinsView{State: state, Pins: []StoredHazard{}, Now: now}
 	if st.LastSuccessAt != nil && !st.LastSuccessAt.IsZero() {
 		secs := int64(age / time.Second)
 		out.AgeSeconds = &secs

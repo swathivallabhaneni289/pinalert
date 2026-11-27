@@ -579,18 +579,25 @@ type seededHazard struct {
 	to        *time.Time // nil stores no end date
 	current   bool
 	reportURL string
+	// lastSeen is when the refresher last saw the event; zero means now
+	// (amended 2026-11-27, quick 261127-vlu: the keep reads it).
+	lastSeen time.Time
 }
 
 func seedPinHazard(t *testing.T, pool *pgxpool.Pool, h seededHazard) int64 {
 	t.Helper()
 	now := time.Now().UTC()
+	seen := now
+	if !h.lastSeen.IsZero() {
+		seen = h.lastSeen
+	}
 	var id int64
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO official_hazards (event_type, event_id, name, alert_level, country, latitude, longitude,
 		     from_date, to_date, is_current, severity_text, report_url, first_seen_at, last_seen_at)
 		 VALUES ($1, $2, $3, $4, 'India', $5, $6, $7, $8, $9, 'Magnitude 5.0M', $10, $11, $11)
 		 RETURNING id`,
-		h.eventType, h.eventID, h.name, h.level, h.lat, h.lon, now.Add(-12*time.Hour), h.to, h.current, h.reportURL, now,
+		h.eventType, h.eventID, h.name, h.level, h.lat, h.lon, now.Add(-12*time.Hour), h.to, h.current, h.reportURL, seen,
 	).Scan(&id); err != nil {
 		t.Fatalf("seeding hazard %s %d: %v", h.eventType, h.eventID, err)
 	}
@@ -611,7 +618,10 @@ func TestOfficialPinsRoute(t *testing.T) {
 		lat: 16.4, lon: 81.8, to: in(time.Hour), current: true, reportURL: "https://www.gdacs.org/report.aspx?eventid=1&eventtype=TC"})
 	ended := seedPinHazard(t, pool, seededHazard{eventType: "EQ", eventID: 2, level: "Orange", name: "Earthquake in India",
 		lat: 28.6, lon: 77.2, to: in(-time.Hour), current: true, reportURL: "https://www.gdacs.org/report.aspx?eventid=2"})
-	seedPinHazard(t, pool, seededHazard{eventType: "EQ", eventID: 3, level: "Green", name: "ended three days ago",
+	// Amended 2026-11-27 (quick 261127-vlu): GDACS's todate is not an end. The
+	// EQ dated three days ago is current and last seen now, so it is a pin.
+	// The TC last seen 49 hours ago is not, whatever its todate says.
+	old := seedPinHazard(t, pool, seededHazard{eventType: "EQ", eventID: 3, level: "Green", name: "date three days ago",
 		lat: 20, lon: 78, to: in(-72 * time.Hour), current: true})
 	seedPinHazard(t, pool, seededHazard{eventType: "FL", eventID: 4, level: "Green", name: "not current",
 		lat: 20, lon: 78, to: in(time.Hour), current: false})
@@ -619,6 +629,8 @@ func TestOfficialPinsRoute(t *testing.T) {
 		lat: 15, lon: 80, to: in(2 * time.Hour), current: true, reportURL: "https://www.gdacs.org.evil.example/x"})
 	open := seedPinHazard(t, pool, seededHazard{eventType: "WF", eventID: 6, level: "Green", name: "no end date",
 		lat: 22, lon: 79, to: nil, current: true})
+	seedPinHazard(t, pool, seededHazard{eventType: "TC", eventID: 7, level: "Orange", name: "last seen 49 hours ago",
+		lat: 21, lon: 79, to: in(24 * time.Hour), current: true, lastSeen: now.Add(-49 * time.Hour)})
 
 	resp, got, raw := getPins(t, client, srv.URL)
 	if resp.StatusCode != http.StatusOK {
@@ -634,9 +646,9 @@ func TestOfficialPinsRoute(t *testing.T) {
 	for _, p := range got.Pins {
 		ids = append(ids, p.ID)
 	}
-	if len(ids) != 4 || ids[0] != red || ids[1] != ended || ids[2] != evil || ids[3] != open {
-		t.Fatalf("pin ids = %v, want [%d %d %d %d]: the current ones, the one that ended an hour ago kept, the one that ended three days ago, the not current one dropped",
-			ids, red, ended, evil, open)
+	if len(ids) != 5 || ids[0] != red || ids[1] != ended || ids[2] != old || ids[3] != evil || ids[4] != open {
+		t.Fatalf("pin ids = %v, want [%d %d %d %d %d]: the five current ones seen lately, the not current one and the one last seen 49 hours ago dropped",
+			ids, red, ended, old, evil, open)
 	}
 
 	p := got.Pins[0]
@@ -652,13 +664,13 @@ func TestOfficialPinsRoute(t *testing.T) {
 	} else if _, err := time.Parse(time.RFC3339, *p.ToDate); err != nil {
 		t.Errorf("to_date %q: %v", *p.ToDate, err)
 	}
-	if got.Pins[2].ReportURL != "" {
-		t.Errorf("a look alike link came back as %q, want it empty", got.Pins[2].ReportURL)
+	if got.Pins[3].ReportURL != "" {
+		t.Errorf("a look alike link came back as %q, want it empty", got.Pins[3].ReportURL)
 	}
-	if got.Pins[3].ToDate != nil {
-		t.Errorf("a hazard with no end date has to_date %q, want null", *got.Pins[3].ToDate)
+	if got.Pins[4].ToDate != nil {
+		t.Errorf("a hazard with no end date has to_date %q, want null", *got.Pins[4].ToDate)
 	}
-	if got.Pins[1].HazardWord != "Earthquake" || got.Pins[1].AlertLevel != "orange" || got.Pins[3].HazardWord != "Wildfire" {
+	if got.Pins[1].HazardWord != "Earthquake" || got.Pins[1].AlertLevel != "orange" || got.Pins[4].HazardWord != "Wildfire" {
 		t.Errorf("pins = %+v", got.Pins)
 	}
 

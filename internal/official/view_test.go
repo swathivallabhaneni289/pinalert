@@ -727,6 +727,12 @@ func hazardStatus(ago time.Duration) FeedStatus {
 
 // testHazard is a Red earthquake whose point is in district 749 unless mut
 // changes it.
+//
+// Amended 2026-11-27 (quick 261127-vlu): a default hazard is a live event,
+// marked current by GDACS and last seen now. Its todate passed an hour ago,
+// which for an earthquake is the moment it happened, so it reads live with
+// nothing on the right of the time line. A case that means ended sets
+// IsCurrent false and LastSeenAt to the time GDACS was seen ending it.
 func testHazard(id int64, mut func(*StoredHazard)) StoredHazard {
 	h := StoredHazard{
 		ID:           id,
@@ -739,6 +745,8 @@ func testHazard(id int64, mut func(*StoredHazard)) StoredHazard {
 		Lon:          80.6,
 		FromDate:     viewNow.Add(-3 * time.Hour),
 		ToDate:       viewNow.Add(-time.Hour),
+		IsCurrent:    true,
+		LastSeenAt:   viewNow,
 		SeverityText: "Magnitude 6.1M, Depth:10km",
 		ReportURL:    "https://www.gdacs.org/report.aspx?eventid=1&eventtype=EQ",
 		DistrictCode: 749,
@@ -823,9 +831,13 @@ func TestBuildViewHazardRows(t *testing.T) {
 		t.Errorf("orange row = %+v", orange)
 	}
 
+	// Amended 2026-11-27 (quick 261127-vlu): hazard 6 is ended because GDACS no
+	// longer marks it current, not because its todate passed.
 	t.Run("an ended hazard is in the ended group, not in an area group", func(t *testing.T) {
 		in2 := in
-		in2.Hazards = append(append([]StoredHazard{}, in.Hazards...), testHazard(6, nil))
+		in2.Hazards = append(append([]StoredHazard{}, in.Hazards...), testHazard(6, func(h *StoredHazard) {
+			h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-time.Hour)
+		}))
 		v2 := BuildView(in2)
 		if got := strings.Join(groupKinds(v2), ","); got != "reader,home,ended" {
 			t.Fatalf("groups = %s, want reader, home, then ended", got)
@@ -903,8 +915,11 @@ func TestBuildViewHazardRows(t *testing.T) {
 }
 
 // TestBuildViewEndedHazardListedNotCounted pins WR-S04 of the Phase 5 review: a
-// GDACS hazard in the reader's district whose end date has passed is still
-// listed (D-12), marked ended, and left out of the in force count.
+// GDACS hazard in the reader's district that GDACS no longer marks current is
+// still listed (D-12), marked ended, and left out of the in force count.
+//
+// Amended 2026-11-27 (quick 261127-vlu): hazard 1 is ended by GDACS's flag,
+// seen 30 hours ago, not by a todate 30 hours ago.
 func TestBuildViewEndedHazardListedNotCounted(t *testing.T) {
 	in := ViewInput{
 		Now:          viewNow,
@@ -912,7 +927,7 @@ func TestBuildViewEndedHazardListedNotCounted(t *testing.T) {
 		HazardStatus: hazardStatus(5 * time.Minute),
 		Reader:       readerArea(),
 		Hazards: []StoredHazard{
-			testHazard(1, func(h *StoredHazard) { h.ToDate = viewNow.Add(-30 * time.Hour) }),
+			testHazard(1, func(h *StoredHazard) { h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-30*time.Hour) }),
 			testHazard(2, func(h *StoredHazard) { h.ToDate = viewNow.Add(6 * time.Hour) }),
 			testHazard(3, func(h *StoredHazard) { h.ToDate = time.Time{} }),
 		},
@@ -930,7 +945,7 @@ func TestBuildViewEndedHazardListedNotCounted(t *testing.T) {
 		t.Fatalf("%d rows listed, want all three hazards", listed)
 	}
 	if !ended[1] || ended[2] || ended[3] {
-		t.Errorf("ended marks = %v, want only the hazard that ended 30 hours ago", ended)
+		t.Errorf("ended marks = %v, want only the hazard GDACS ended 30 hours ago", ended)
 	}
 	if v.Count != 2 {
 		t.Errorf("Count = %d, want 2: the ended hazard is not in force", v.Count)
@@ -952,6 +967,10 @@ func TestBuildViewEndedHazardListedNotCounted(t *testing.T) {
 // hazard whose end has passed is never listed in an area group (that would say
 // it is in force). It goes to one last group, Recently ended, latest end first,
 // and Count, the districts line and the banner are the same as without it.
+//
+// Amended 2026-11-27 (quick 261127-vlu): the ended hazards are the ones GDACS
+// no longer marks current, and their end is the time that was seen
+// (LastSeenAt), so the order stays [12 11 13].
 func TestBuildViewEndedHazardsAfterLiveGroups(t *testing.T) {
 	live := []StoredHazard{
 		testHazard(10, func(h *StoredHazard) {
@@ -960,13 +979,13 @@ func TestBuildViewEndedHazardsAfterLiveGroups(t *testing.T) {
 		}),
 	}
 	ended := []StoredHazard{
-		testHazard(11, func(h *StoredHazard) { h.ToDate = viewNow.Add(-2 * time.Hour) }),
+		testHazard(11, func(h *StoredHazard) { h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-2*time.Hour) }),
 		testHazard(12, func(h *StoredHazard) {
 			h.AlertLevel, h.EventType, h.Name = "Green", "FL", "Flood in India"
 			h.DistrictCode = 506
-			h.ToDate = viewNow.Add(-30 * time.Minute)
+			h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-30*time.Minute)
 		}),
-		testHazard(13, func(h *StoredHazard) { h.ToDate = viewNow.Add(-5 * time.Hour) }),
+		testHazard(13, func(h *StoredHazard) { h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-5*time.Hour) }),
 	}
 	base := ViewInput{
 		Now:          viewNow,
@@ -1021,8 +1040,8 @@ func TestBuildViewEndedHazardsAfterLiveGroups(t *testing.T) {
 	t.Run("two ended hazards with the same end come highest id first", func(t *testing.T) {
 		in2 := base
 		in2.Hazards = []StoredHazard{
-			testHazard(21, func(h *StoredHazard) { h.ToDate = viewNow.Add(-time.Hour) }),
-			testHazard(22, func(h *StoredHazard) { h.ToDate = viewNow.Add(-time.Hour) }),
+			testHazard(21, func(h *StoredHazard) { h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-time.Hour) }),
+			testHazard(22, func(h *StoredHazard) { h.IsCurrent, h.LastSeenAt = false, viewNow.Add(-time.Hour) }),
 		}
 		v2 := BuildView(in2)
 		last := v2.Groups[len(v2.Groups)-1]
@@ -1127,8 +1146,9 @@ func TestHazardsNeverRaiseBanner(t *testing.T) {
 	}
 	v := BuildView(in)
 	// Amended 2026-10-29 by the Phase 5 review fix (WR-S04): the rows listed
-	// are counted from the groups, because hazards that ended (these ended an
-	// hour ago) are listed but not in Count.
+	// are counted from the groups, because hazards that ended are listed but
+	// not in Count. Amended 2026-11-27 (quick 261127-vlu): these two are live
+	// now (GDACS marks them current), and the checks are unchanged.
 	if n := listedRows(v); n != 2 {
 		t.Fatalf("%d rows listed, want the two hazard rows", n)
 	}
@@ -1149,4 +1169,100 @@ func TestHazardsNeverRaiseBanner(t *testing.T) {
 	if v.Banner == nil || v.Banner.AlertID != 9 {
 		t.Fatalf("banner = %+v, want the SACHET alert even when the hazard is newer", v.Banner)
 	}
+}
+
+// TestHazardEndedOnlyWhenGdacsSaysSo pins quick 261127-vlu. GDACS's todate is
+// the date of its latest data, not an end: for a flood or a cyclone it moves on
+// while the event lasts, and for an earthquake it is the moment it happened. An
+// event is ended only when GDACS no longer marks it current. A current event is
+// listed in force with Until while GDACS's date is ahead, then Ongoing, or
+// nothing for an earthquake. An ended one reads Ended at the time GDACS was
+// seen ending it.
+func TestHazardEndedOnlyWhenGdacsSaysSo(t *testing.T) {
+	flood := testHazard(1, func(h *StoredHazard) {
+		h.EventType, h.Name, h.AlertLevel = "FL", "Flood in India", "Orange"
+		h.FromDate, h.ToDate = viewNow.Add(-10*24*time.Hour), viewNow.Add(-3*24*time.Hour)
+	})
+	quake := testHazard(2, func(h *StoredHazard) {
+		h.FromDate, h.ToDate = viewNow.Add(-3*time.Hour), viewNow.Add(-3*time.Hour)
+	})
+	tomorrow := viewNow.Add(24 * time.Hour)
+	cyclone := testHazard(3, func(h *StoredHazard) {
+		h.EventType, h.Name = "TC", "Tropical Cyclone ARNAB-26"
+		h.ToDate = tomorrow
+	})
+	endedAt := viewNow.Add(-2 * time.Hour)
+	endedFlood := testHazard(4, func(h *StoredHazard) {
+		h.EventType, h.Name, h.AlertLevel = "FL", "Flood in India", "Green"
+		h.ToDate = tomorrow
+		h.IsCurrent, h.LastSeenAt = false, endedAt
+	})
+	v := BuildView(ViewInput{
+		Now:          viewNow,
+		Status:       viewStatus(4 * time.Minute),
+		HazardStatus: hazardStatus(5 * time.Minute),
+		Reader:       readerArea(),
+		Hazards:      []StoredHazard{flood, quake, cyclone, endedFlood},
+	})
+	if got := strings.Join(groupKinds(v), ","); got != "reader,ended" {
+		t.Fatalf("groups = %s, want reader then ended", got)
+	}
+	rows := map[int64]Row{}
+	for _, r := range v.Groups[0].Rows {
+		rows[r.ID] = r
+		if r.Ended {
+			t.Errorf("reader row %d is Ended: GDACS still marks it current", r.ID)
+		}
+	}
+	if len(rows) != 3 {
+		t.Fatalf("reader rows = %v, want the flood, the earthquake and the cyclone", rowIDs(v.Groups[0]))
+	}
+	if r := rows[1]; !r.Ongoing || !r.ExpiresAt.IsZero() {
+		t.Errorf("flood with a GDACS date 3 days ago: ongoing %v expires %v, want Ongoing and no time", r.Ongoing, r.ExpiresAt)
+	}
+	if r := rows[2]; r.Ongoing || !r.ExpiresAt.IsZero() {
+		t.Errorf("earthquake: ongoing %v expires %v, want nothing on the right", r.Ongoing, r.ExpiresAt)
+	}
+	if r := rows[3]; r.Ongoing || !r.ExpiresAt.Equal(tomorrow) {
+		t.Errorf("cyclone with a date tomorrow: ongoing %v expires %v, want Until %v", r.Ongoing, r.ExpiresAt, tomorrow)
+	}
+	ended := v.Groups[1]
+	if got := fmt.Sprint(rowIDs(ended)); got != "[4]" {
+		t.Fatalf("ended rows = %s, want only the flood GDACS ended", got)
+	}
+	if r := ended.Rows[0]; !r.Ended || r.Ongoing || !r.ExpiresAt.Equal(endedAt) {
+		t.Errorf("ended flood: ended %v ongoing %v at %v, want Ended at %v (when it was seen ending, not its todate)",
+			r.Ended, r.Ongoing, r.ExpiresAt, endedAt)
+	}
+	if v.Count != 3 {
+		t.Errorf("Count = %d, want 3: the three current events", v.Count)
+	}
+
+	t.Run("HazardEnd", func(t *testing.T) {
+		ahead, passed := viewNow.Add(time.Hour), viewNow.Add(-time.Hour)
+		for _, c := range []struct {
+			name string
+			h    StoredHazard
+			want HazardEndLine
+		}{
+			{"current, date ahead", StoredHazard{EventType: "FL", IsCurrent: true, ToDate: ahead}, HazardEndLine{At: ahead}},
+			{"current earthquake, date ahead", StoredHazard{EventType: "EQ", IsCurrent: true, ToDate: ahead}, HazardEndLine{At: ahead}},
+			{"current flood, date passed", StoredHazard{EventType: "FL", IsCurrent: true, ToDate: passed}, HazardEndLine{Ongoing: true}},
+			{"current cyclone, date passed", StoredHazard{EventType: "TC", IsCurrent: true, ToDate: passed}, HazardEndLine{Ongoing: true}},
+			{"current drought, date passed", StoredHazard{EventType: "DR", IsCurrent: true, ToDate: passed}, HazardEndLine{Ongoing: true}},
+			{"current wildfire, no date", StoredHazard{EventType: "WF", IsCurrent: true}, HazardEndLine{Ongoing: true}},
+			{"current volcano, no date", StoredHazard{EventType: "VO", IsCurrent: true}, HazardEndLine{Ongoing: true}},
+			{"current earthquake, date passed", StoredHazard{EventType: "EQ", IsCurrent: true, ToDate: passed}, HazardEndLine{}},
+			{"current earthquake, no date", StoredHazard{EventType: "EQ", IsCurrent: true}, HazardEndLine{}},
+			{"current, date exactly now", StoredHazard{EventType: "FL", IsCurrent: true, ToDate: viewNow}, HazardEndLine{Ongoing: true}},
+			{"not current, date ahead", StoredHazard{EventType: "TC", ToDate: ahead, LastSeenAt: passed}, HazardEndLine{Ended: true, At: passed}},
+			{"not current, date passed", StoredHazard{EventType: "EQ", ToDate: passed, LastSeenAt: endedAt}, HazardEndLine{Ended: true, At: endedAt}},
+			{"zero hazard reads ended", StoredHazard{}, HazardEndLine{Ended: true}},
+		} {
+			got := HazardEnd(c.h, viewNow)
+			if got.Ended != c.want.Ended || got.Ongoing != c.want.Ongoing || !got.At.Equal(c.want.At) {
+				t.Errorf("%s: HazardEnd = %+v, want %+v", c.name, got, c.want)
+			}
+		}
+	})
 }
