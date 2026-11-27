@@ -370,8 +370,16 @@ func TestTrustDisclosure(t *testing.T) {
 	}
 
 	one := jsFunctionBody(t, trust, "closeOneLevel()")
+	// Amended 2026-11-27 (quick 261127-lp0): after the locked page guard,
+	// closeOneLevel stands aside while focus is inside an element marked
+	// data-escape-first (an open comment More menu, the comment box while it
+	// holds a reply), so the innermost open thing closes first. The check reads
+	// the focused element's closest marked ancestor, and comes before the
+	// Being checked line and every popup step.
 	p13Ordered(t, one, "closeOneLevel", "'report-modal'", "'account-menu'", "'data-modal-open'",
-		"PinalertVotes.cancelResolveConfirm(", "closeRowPanel(")
+		"'[data-escape-first]'", "closeCheckLine()", "PinalertVotes.cancelResolveConfirm(", "closeRowPanel(")
+	p13MustContain(t, "closeOneLevel", one,
+		"typeof active.closest === 'function' && active.closest('[data-escape-first]')")
 	p13MustContain(t, "closeOneLevel", one, "surfaceIsDisplayed(")
 	// P4-A5: any form that locks the page owns its own Escape.
 	p13MustContain(t, "closeOneLevel", one, "document.documentElement.hasAttribute('data-modal-open')")
@@ -399,7 +407,7 @@ func TestTrustDisclosure(t *testing.T) {
 	// confirmation is cancelled only for focus inside the owner, and the popup
 	// panel closes before the popup does.
 	level := jsFunctionBody(t, code, "closeOneLevel()")
-	p13Ordered(t, level, "closeOneLevel popup branch", "'report-modal'", "'account-menu'", "'data-modal-open'", "openPopupEl()",
+	p13Ordered(t, level, "closeOneLevel popup branch", "'report-modal'", "'account-menu'", "'data-modal-open'", "'[data-escape-first]'", "openPopupEl()",
 		"isPopupMarker(", "PinalertVotes.cancelResolveConfirm(", "closePopupLevel(", "closeRowPanel(")
 	p13MustContain(t, "closeOneLevel popup branch", level, "var focusInside", "document.body", "surfaceIsDisplayed(")
 

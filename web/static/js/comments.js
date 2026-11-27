@@ -54,6 +54,19 @@
 // (isDemoPage) Flag and Block are never offered, as the Demo has no route for
 // either; the box, Reply, Like and Delete are unchanged. The profile page has
 // no base and no data-demo, so it stays on /api.
+//
+// Amended 2026-11-27 (quick 261127-lp0): Escape closes the innermost open
+// thing first. trust.js listens for Escape on the whole page in the capture
+// phase, so it runs before any handler here, and it closed the laptop panel
+// or the phone report page while a More menu or a reply was open. Now an open
+// More menu, and the box while it holds a reply, carry the attribute
+// data-escape-first (ESCAPE_FIRST), and trust.js stands aside while focus is
+// inside a marked element. The marker is set and removed in the same
+// functions that open and close the menu (openMenu, closeMenu) and the reply
+// (startReply, clearReplyTarget), and every control it covers has its own
+// Escape: the menu's items, the text field, Cancel reply and Post. So the
+// first Escape closes the menu or drops the reply, and the next reaches the
+// panel.
 window.PinalertComments = (function () {
   'use strict';
 
@@ -137,6 +150,10 @@ window.PinalertComments = (function () {
   var MENU_NAME = 'Comment options';
   var STATUS_NO_CONTENT = 204;
   var TOAST_MS = 4000;
+  // Quick 261127-lp0: an open More menu and the box while it holds a reply
+  // carry this attribute, and trust.js leaves Escape to them while focus is
+  // inside.
+  var ESCAPE_FIRST = 'data-escape-first';
 
   // The base of every comments call: '/api' on every real page, the visit's
   // sandbox path on the Demo page (api-base.js sets window.PinalertApiBase).
@@ -1006,6 +1023,7 @@ window.PinalertComments = (function () {
         return;
       }
       rec.menu.hidden = false;
+      rec.menu.setAttribute(ESCAPE_FIRST, '');
       rec.more.setAttribute('aria-expanded', 'true');
       menuOpenFor = rec;
       placeMenu(rec);
@@ -1020,6 +1038,7 @@ window.PinalertComments = (function () {
       }
       menuOpenFor = null;
       rec.menu.hidden = true;
+      rec.menu.removeAttribute(ESCAPE_FIRST);
       rec.menu.removeAttribute('data-above');
       rec.more.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', onOutsidePress, true);
@@ -1061,7 +1080,11 @@ window.PinalertComments = (function () {
           }
           break;
         case 'Escape':
-          // Escape closes the menu only, never the window or the panel around it.
+          // Escape closes the menu only and puts focus back on More, never the
+          // window or the panel around it. The open menu carries ESCAPE_FIRST,
+          // so trust.js's page wide Escape stands aside and this case runs;
+          // the next Escape, with focus on More, closes the panel (quick
+          // 261127-lp0).
           evt.preventDefault();
           evt.stopPropagation();
           closeMenu(true);
@@ -2143,6 +2166,7 @@ window.PinalertComments = (function () {
       input.value = mention !== '' && value.indexOf(mention) === 0 ? value : mention + value;
       writeText(replyingName, replyTarget.shown);
       replying.hidden = false;
+      form.setAttribute(ESCAPE_FIRST, '');
       input.setAttribute('aria-label', 'Reply to ' + replyTarget.shown);
       input.focus();
       if (input.setSelectionRange) {
@@ -2164,6 +2188,7 @@ window.PinalertComments = (function () {
       }
       replyTarget = null;
       replying.hidden = true;
+      form.removeAttribute(ESCAPE_FIRST);
       input.setAttribute('aria-label', ASK_LABEL);
       onInput();
       if (refocus) {
@@ -2296,6 +2321,18 @@ window.PinalertComments = (function () {
       form.addEventListener(type, function (evt) {
         evt.stopPropagation();
       });
+    });
+    // While the box holds a reply it carries ESCAPE_FIRST, so trust.js leaves
+    // Escape to it. The text field drops the reply on its own (below, and it
+    // stops the key before the form); an Escape on Cancel reply or on Post
+    // drops it here, so the key is never dead (quick 261127-lp0). Cancel hides
+    // with its row, so focus goes to the field from there.
+    form.addEventListener('keydown', function (evt) {
+      if (evt.key !== 'Escape' || !replyTarget || (evt.target !== cancel && evt.target !== post)) {
+        return;
+      }
+      evt.preventDefault();
+      clearReplyTarget(evt.target === cancel);
     });
     input.addEventListener('keydown', function (evt) {
       evt.stopPropagation();

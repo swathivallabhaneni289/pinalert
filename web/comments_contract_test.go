@@ -373,3 +373,75 @@ func TestCommentBlockIsAButton(t *testing.T) {
 		}
 	}
 }
+
+// commentInnerFunction returns the body of a function declared inside create()
+// in comments.js, at four spaces, cut at the next four space function.
+// jsFunctionBody cuts only at a two space function, so it would run on past
+// the end of a nested one.
+func commentInnerFunction(t *testing.T, text, name string) string {
+	t.Helper()
+	const nested = "\n    function "
+	idx := strings.Index(text, nested+name)
+	if idx == -1 {
+		t.Fatalf("comments.js has no nested function %q", name)
+	}
+	rest := text[idx+1:]
+	if next := strings.Index(rest, nested); next != -1 {
+		return rest[:next]
+	}
+	return rest
+}
+
+// TestCommentEscapeFirstMarker (quick 261127-lp0) pins the Escape order inside
+// the report panel. trust.js's one capture phase Escape stands aside while
+// focus is inside an element marked data-escape-first, and comments.js marks
+// an open More menu and the box while it holds a reply. The marker is set and
+// removed in the same functions that open and close each, so it can never
+// outlive its handler and leave Escape dead. An Escape on Cancel reply or on
+// Post drops the reply too, since only the text field handled it before.
+// comment_escape_test.mjs runs the real scripts together and checks the order.
+func TestCommentEscapeFirstMarker(t *testing.T) {
+	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
+	trust := p13CodeLines(p13ReadStatic(t, "static/js/trust.js"))
+
+	const literal = "data-escape-first"
+	p13MustContain(t, "comments.js", js, "var ESCAPE_FIRST = '"+literal+"';")
+	p13MustContain(t, "trust.js", trust, "active.closest('["+literal+"]')")
+	if n := strings.Count(js, "'"+literal+"'"); n != 1 {
+		t.Errorf("comments.js names '%s' %d times, want once, in ESCAPE_FIRST", literal, n)
+	}
+
+	for _, c := range []struct{ fn, want string }{
+		{"openMenu(rec, last)", "rec.menu.setAttribute(ESCAPE_FIRST, '')"},
+		{"closeMenu(restoreFocus)", "rec.menu.removeAttribute(ESCAPE_FIRST)"},
+		{"startReply(rec)", "form.setAttribute(ESCAPE_FIRST, '')"},
+		{"clearReplyTarget(refocus)", "form.removeAttribute(ESCAPE_FIRST)"},
+	} {
+		p13MustContain(t, c.fn, commentInnerFunction(t, js, c.fn), c.want)
+	}
+	// The marker is written nowhere else.
+	if n := strings.Count(js, "setAttribute(ESCAPE_FIRST"); n != 2 {
+		t.Errorf("comments.js sets ESCAPE_FIRST %d times, want 2 (openMenu, startReply)", n)
+	}
+	if n := strings.Count(js, "removeAttribute(ESCAPE_FIRST"); n != 2 {
+		t.Errorf("comments.js removes ESCAPE_FIRST %d times, want 2 (closeMenu, clearReplyTarget)", n)
+	}
+	// The menu marker is set once the menu shows, before focus moves into it.
+	p13Ordered(t, commentInnerFunction(t, js, "openMenu(rec, last)"), "openMenu",
+		"rec.menu.hidden = false", "rec.menu.setAttribute(ESCAPE_FIRST, '')", ".focus()")
+
+	// Escape on Cancel reply or on Post drops the reply, and uses the key.
+	const guard = "evt.key !== 'Escape' || !replyTarget || (evt.target !== cancel && evt.target !== post)"
+	at := strings.Index(js, guard)
+	if at == -1 {
+		t.Fatalf("comments.js has no box level Escape for Cancel reply and Post (%q)", guard)
+	}
+	listener := js[at:]
+	if end := strings.Index(listener, "});"); end != -1 {
+		listener = listener[:end]
+	}
+	p13Ordered(t, listener, "comments.js the box's Escape", "return;", "evt.preventDefault();", "clearReplyTarget(evt.target === cancel)")
+	if !strings.HasSuffix(js[:at], "form.addEventListener('keydown', function (evt) {\n      if (") {
+		t.Errorf("comments.js: the box level Escape guard is not the first line of a form keydown listener")
+	}
+}
