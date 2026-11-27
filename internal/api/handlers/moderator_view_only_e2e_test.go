@@ -388,6 +388,9 @@ func TestV8nEveryPageRendersForANoUsernameModerator(t *testing.T) {
 		{"/api/people/" + v8nAuthorHandle + "/reports", http.StatusOK},
 		{"/api/moderation/queue", http.StatusOK},
 		{"/api/moderation/comments", http.StatusOK},
+		// Amended 2026-11-27 (owner, quick 261127-kn7): History opens for a no
+		// username moderator too.
+		{"/api/moderation/history", http.StatusOK},
 		{"/api/moderation/reports/" + id, http.StatusOK},
 		// The Low data view is last: it makes the browser remember it.
 		{"/low", http.StatusOK},

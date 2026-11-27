@@ -37,6 +37,8 @@ func TestServerCopyModeration(t *testing.T) {
 		service.ModMessageTooLongMessage, service.ModMessageCharactersMessage,
 		service.ModeratorMessagePrefix, service.OwnLookedAtLine,
 		service.OwnCommentKeptLine, service.OwnCommentRemovedLine,
+		// Amended 2026-11-27 (quick 261127-kn7): the History day line.
+		service.ModHistoryDayMessage,
 	}
 	for _, s := range all {
 		assertServerCopy(t, s)

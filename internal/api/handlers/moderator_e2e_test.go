@@ -262,6 +262,10 @@ func TestModeratorRoutesIndistinguishableFrom404(t *testing.T) {
 		{"/api/moderation/reports/1/keep", []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut}},
 		{"/api/moderation/reports/1/remove", []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut}},
 		{"/api/moderation/reports/abc", []string{http.MethodGet, http.MethodPost}},
+		// Amended 2026-11-27 (owner, quick 261127-kn7): the History read answers
+		// everyone else the same plain not found.
+		{"/api/moderation/history", all},
+		{"/api/moderation/history?day=2026-11-01", []string{http.MethodGet, http.MethodPost}},
 	}
 	visitors := []struct {
 		name   string

@@ -1257,6 +1257,9 @@ func NewRouter(deps Deps) *chi.Mux {
 	// The comment side (Phase 8 plan 13). The comment service resolved above is
 	// the notifier, so Keep of a held comment tells its recipient once.
 	commentModeration := service.NewCommentModerationService(deps.Sessions, deps.CommentModerationTx, comments, commentModerationOpts...)
+	// Quick 261127-kn7: the moderator's History by day, read from the two
+	// audit tables.
+	history := service.NewDecisionHistoryService(deps.Sessions)
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireModerator(deps.Sessions, deps.ModeratorEmails))
@@ -1272,6 +1275,7 @@ func NewRouter(deps Deps) *chi.Mux {
 		r.Handle("/api/moderation/comments", handlers.ModerationComments(commentModeration))
 		r.Handle("/api/moderation/comments/{id}/keep", handlers.ModerationCommentKeep(commentModeration))
 		r.Handle("/api/moderation/comments/{id}/remove", handlers.ModerationCommentRemove(commentModeration))
+		r.Handle("/api/moderation/history", handlers.ModerationHistory(history))
 		// Phase 9 plan 15 (D-14): the tapped ratings tool. The rights check is this
 		// group's requireModerator; the service methods check none.
 		r.Handle("/api/moderation/people/{username}/ratings", handlers.ModerationRatingsList(deps.Ratings))

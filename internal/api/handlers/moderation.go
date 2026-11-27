@@ -632,3 +632,73 @@ func ModerationCommentRemove(svc *service.CommentModerationService) http.Handler
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentRemove: %v", err) },
 		service.ModerationActionRemove, svc.RemoveWithMessage)
 }
+
+// modDecisionJSON is one decision of History (quick 261127-kn7), for
+// moderators only. key is the decision's own number (the audit row id times
+// 2, plus 1 for a comment decision); item_id is the report or comment id;
+// item_last_action_id is the newest decision on the item now, sent back as
+// seen_action. No key names an email, a session, an account or a flagger.
+type modDecisionJSON struct {
+	Key              int64     `json:"key"`
+	Item             string    `json:"item"`
+	ItemID           int64     `json:"item_id"`
+	ReportID         int64     `json:"report_id"`
+	Category         string    `json:"category"`
+	Severity         string    `json:"severity,omitempty"`
+	Words            string    `json:"words"`
+	ItemAt           time.Time `json:"item_at"`
+	State            string    `json:"state"`
+	Action           string    `json:"action"`
+	Reason           string    `json:"reason,omitempty"`
+	Message          string    `json:"message,omitempty"`
+	MessageScreen    string    `json:"message_screen,omitempty"`
+	DecidedBy        string    `json:"decided_by,omitempty"`
+	At               time.Time `json:"at"`
+	ItemLastActionID int64     `json:"item_last_action_id"`
+}
+
+// modHistoryJSON is the answer of GET /api/moderation/history (quick
+// 261127-kn7): one India day of decisions, newest first, at most
+// service.DecisionHistoryLimit, with the day's whole count, today and the
+// first day with a decision (absent when there is none).
+type modHistoryJSON struct {
+	Day       string            `json:"day"`
+	Today     string            `json:"today"`
+	FirstDay  string            `json:"first_day,omitempty"`
+	Decisions []modDecisionJSON `json:"decisions"`
+	Count     int64             `json:"count"`
+}
+
+// ModerationHistory produces the handler of GET /api/moderation/history
+// (quick 261127-kn7, owner 2026-11-27): ?day=YYYY-MM-DD, or today in India
+// time without it. A day that is not a whole day up to today answers 400 on
+// field day. Everyone but a moderator gets the group's plain 404.
+func ModerationHistory(svc *service.DecisionHistoryService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := modGuard(w, r, http.MethodGet); !ok {
+			return
+		}
+		h, err := svc.History(r.Context(), r.URL.Query().Get("day"))
+		if err != nil {
+			if errors.Is(err, service.ErrHistoryDay) {
+				writeFieldError(w, http.StatusBadRequest, "day", service.ModHistoryDayMessage)
+				return
+			}
+			log.Printf("handlers: ModerationHistory: %v", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		out := modHistoryJSON{Day: h.Day, Today: h.Today, FirstDay: h.FirstDay, Count: h.Count,
+			Decisions: make([]modDecisionJSON, 0, len(h.Decisions))}
+		for _, d := range h.Decisions {
+			out.Decisions = append(out.Decisions, modDecisionJSON{
+				Key: d.Key, Item: d.Item, ItemID: d.ItemID, ReportID: d.ReportID,
+				Category: string(d.Category), Severity: string(d.Severity), Words: d.Words,
+				ItemAt: d.ItemAt.UTC(), State: d.State, Action: d.Action, Reason: string(d.Reason),
+				Message: d.Message, MessageScreen: d.MessageScreen, DecidedBy: d.DecidedBy,
+				At: d.At.UTC(), ItemLastActionID: d.ItemLastActionID,
+			})
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
+}
