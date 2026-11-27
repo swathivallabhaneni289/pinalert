@@ -9,6 +9,7 @@ package official
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -440,5 +441,148 @@ func TestAlertsListHazardsFromTheDatabase(t *testing.T) {
 	pins, err = e.svc.Pins(ctx)
 	if err != nil || pins.State != StateStale || len(pins.Pins) != 0 || pins.AgeSeconds == nil || *pins.AgeSeconds != 7200 {
 		t.Fatalf("stale pins = %+v, %v; want stale, 7200 seconds and no pins", pins, err)
+	}
+}
+
+// TestGdacsRefreshNoContentA pins quick 261127-s9w against a real database:
+// request A answers 204 No Content (no Orange or Red event anywhere in 14 days,
+// as on 2026-11-27) and request B answers its fixture. The refresh succeeds,
+// stores what B found and records a success for the gdacs row.
+func TestGdacsRefreshNoContentA(t *testing.T) {
+	e := newGdacsEnv(t)
+	ctx := context.Background()
+	e.srv.setMode("noContentA")
+
+	res, err := e.refresh(t)
+	if err != nil {
+		t.Fatalf("refresh: %v (class %s)", err, ErrorClass(err))
+	}
+	if res.Skipped || res.ItemsSeen != 8 || res.Fetched != 8 || res.Stored != 4 {
+		t.Fatalf("result = %+v, want 8 seen and 4 stored", res)
+	}
+	if e.srv.hits() != 2 {
+		t.Errorf("%d requests, want 2", e.srv.hits())
+	}
+	if n := e.count(t, `SELECT count(*) FROM official_hazards`); n != 4 {
+		t.Errorf("%d hazards stored, want the 4 in box points of B", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM official_hazards WHERE event_type = 'TC' AND event_id = 1001338`); n != 0 {
+		t.Errorf("TC 1001338, which only A returns, was stored")
+	}
+	st, err := e.r.Status(ctx, FeedGdacs)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if st.LastSuccessAt == nil || !st.LastSuccessAt.Equal(e.clk.now()) || st.ItemsSeen != 8 || st.LastError != "" || st.ConsecutiveFailures != 0 {
+		t.Errorf("gdacs status = %+v, want a success now with 8 items", st)
+	}
+	if s, _ := e.r.Status(ctx, FeedSachet); s.LastAttemptAt != nil || s.LastSuccessAt != nil {
+		t.Errorf("a GDACS refresh touched the sachet row: %+v", s)
+	}
+}
+
+// TestGdacsRefreshAllNoContent is the test copy's state on 2026-11-27: a gdacs
+// feed that never succeeded, and both requests answer 204. That is a check that
+// found nothing, so it is a success with zero rows (quick 261127-s9w).
+func TestGdacsRefreshAllNoContent(t *testing.T) {
+	e := newGdacsEnv(t)
+	e.srv.setMode("noContent")
+
+	res, err := e.refresh(t)
+	if err != nil {
+		t.Fatalf("refresh: %v (class %s)", err, ErrorClass(err))
+	}
+	if res.Skipped || res.ItemsSeen != 0 || res.Stored != 0 {
+		t.Fatalf("result = %+v, want a run that saw and stored nothing", res)
+	}
+	if n := e.count(t, `SELECT count(*) FROM official_hazards`); n != 0 {
+		t.Errorf("%d hazards stored, want none", n)
+	}
+	st, err := e.r.Status(context.Background(), FeedGdacs)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if st.LastSuccessAt == nil || !st.LastSuccessAt.Equal(e.clk.now()) || st.LastError != "" || st.ConsecutiveFailures != 0 {
+		t.Errorf("gdacs status = %+v, want a success now", st)
+	}
+}
+
+// TestGdacsNoContentLikeEmptyList shows that a 204 from request A leaves the
+// table and the status row exactly as a 200 with an empty features list does
+// (quick 261127-s9w). Nothing is deleted and nothing is ended by A: a row only A
+// returned keeps its last_seen_at and leaves the map by its own end plus the 48
+// hour keep.
+func TestGdacsNoContentLikeEmptyList(t *testing.T) {
+	ctx := context.Background()
+	run := func(mode string) (string, *gdacsEnv, time.Time, time.Time) {
+		e := newGdacsEnv(t)
+		if res, err := e.refresh(t); err != nil || res.Stored != 5 {
+			t.Fatalf("%s: first refresh = %+v, %v; want 5 stored", mode, res, err)
+		}
+		first := e.clk.now()
+		e.srv.setMode(mode)
+		if _, err := e.refresh(t); err != nil {
+			t.Fatalf("%s: second refresh: %v (class %s)", mode, err, ErrorClass(err))
+		}
+		second := e.clk.now()
+
+		var sb strings.Builder
+		rows, err := e.pool.Query(ctx, `SELECT event_type, event_id, is_current, alert_level, name, first_seen_at, last_seen_at
+			FROM official_hazards ORDER BY event_type, event_id`)
+		if err != nil {
+			t.Fatalf("%s: reading hazards: %v", mode, err)
+		}
+		for rows.Next() {
+			var (
+				typ, level, name string
+				id               int64
+				current          bool
+				firstSeen, last  time.Time
+			)
+			if err := rows.Scan(&typ, &id, &current, &level, &name, &firstSeen, &last); err != nil {
+				t.Fatalf("%s: scanning a hazard: %v", mode, err)
+			}
+			fmt.Fprintf(&sb, "%s %d %v %s %q %s %s\n", typ, id, current, level, name,
+				firstSeen.UTC().Format(time.RFC3339Nano), last.UTC().Format(time.RFC3339Nano))
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("%s: reading hazards: %v", mode, err)
+		}
+		rows.Close()
+		st, err := e.r.Status(ctx, FeedGdacs)
+		if err != nil {
+			t.Fatalf("%s: Status: %v", mode, err)
+		}
+		success := "never"
+		if st.LastSuccessAt != nil {
+			success = st.LastSuccessAt.UTC().Format(time.RFC3339Nano)
+		}
+		fmt.Fprintf(&sb, "status %s %d %q %d\n", success, st.ItemsSeen, st.LastError, st.ConsecutiveFailures)
+		return sb.String(), e, first, second
+	}
+
+	// Each env truncates the same database, so the first snapshot is taken in
+	// full before the second env is built.
+	emptyList, _, _, _ := run("emptyA")
+	noContent, e, first, second := run("noContentA")
+	if noContent != emptyList {
+		t.Errorf("a 204 from A left\n%s\nbut a 200 with an empty list left\n%s", noContent, emptyList)
+	}
+
+	if n := e.count(t, `SELECT count(*) FROM official_hazards`); n != 5 {
+		t.Errorf("%d rows after the 204, want still 5", n)
+	}
+	onlyA := e.hazard(t, "TC", 1001338)
+	if !onlyA.IsCurrent || !onlyA.LastSeenAt.Equal(first) {
+		t.Errorf("TC 1001338 = current %v, last seen %v; want still current and last seen at the first refresh %v",
+			onlyA.IsCurrent, onlyA.LastSeenAt, first)
+	}
+	for _, id := range []struct {
+		t  string
+		id int64
+	}{{"TC", 1001345}, {"EQ", 1574196}, {"EQ", 1574148}, {"EQ", 1573845}} {
+		if h := e.hazard(t, id.t, id.id); !h.LastSeenAt.Equal(second) {
+			t.Errorf("%s %d last seen %v, want the second refresh %v", id.t, id.id, h.LastSeenAt, second)
+		}
 	}
 }

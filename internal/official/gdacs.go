@@ -37,6 +37,11 @@ package official
 // stored as untrusted text: control characters removed and every field cut to a
 // length cap, and a report link is kept only when it starts with
 // https://www.gdacs.org/.
+//
+// Amended 2026-11-27 (quick 261127-s9w): GDACS answers a SEARCH that finds no
+// events with 204 No Content and no body. Search reads that as zero hazards, a
+// search that found nothing, and not as a failure. Every other status but 200
+// is still a status error.
 
 import (
 	"bytes"
@@ -405,7 +410,9 @@ func gdacsErr(err error) error {
 }
 
 // Search makes one bounded SEARCH call and parses the answer. It does no
-// filtering.
+// filtering. A 204 No Content is GDACS's answer for a search with no events:
+// it is zero hazards and no error, and no body is read. Every other status but
+// 200 is a status failure.
 func (c *GdacsClient) Search(ctx context.Context, req SearchRequest) ([]Hazard, error) {
 	q := url.Values{}
 	q.Set("eventlist", strings.Join(req.EventTypes, ";"))
@@ -429,6 +436,9 @@ func (c *GdacsClient) Search(ctx context.Context, req SearchRequest) ([]Hazard, 
 		return nil, gdacsErr(transportError(err))
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return []Hazard{}, nil
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, gdacsErr(&fetchError{class: "status", status: resp.StatusCode, msg: fmt.Sprintf("status %d", resp.StatusCode)})
 	}
@@ -473,7 +483,8 @@ type GdacsResult struct {
 // FetchHazards runs request A and request B at the given time, at the same time
 // as each other, filters, drops droughts and joins the two lists once per event.
 // If either request fails the whole call fails and returns no hazards, so a
-// refresh never claims a check that half of it did not make. The error returned
+// refresh never claims a check that half of it did not make. A 204 No Content
+// is not a failure: it is a request that found nothing. The error returned
 // is the first one that happened, and at that moment the other request is
 // cancelled, so the call returns at the failure and does not wait for the other
 // request's timeout. Both requests are always finished with before it returns.
