@@ -2,6 +2,7 @@ package web
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -240,9 +241,11 @@ func TestOfficialAlertsLaptopGridAndPhoneCard(t *testing.T) {
 		"display": "grid", "grid-template-columns": officialLaptopColumns, "gap": "var(--space-md)", "align-items": "center",
 		"padding": "var(--space-md) var(--space-lg)", "min-height": "var(--touch-target-min)",
 	})
+	// Amended 2026-11-27 (owner, quick 261127-lax): the column heads are the
+	// 14px label size, still uppercase, so nothing on the page is under 14px.
 	p16MustDecl(t, ".official-columns", officialRule(t, "", ".official-columns"), map[string]string{
 		"display": "grid", "grid-template-columns": officialLaptopColumns,
-		"padding": "var(--space-sm) var(--space-lg)", "font-size": "var(--font-size-caption)", "text-transform": "uppercase",
+		"padding": "var(--space-sm) var(--space-lg)", "font-size": "var(--font-size-label)", "text-transform": "uppercase",
 	})
 
 	const phone = "@media (max-width: 899.98px)"
@@ -579,11 +582,15 @@ func TestOfficialStateBoxesAreCalm(t *testing.T) {
 	p16MustDecl(t, "laptop notice", officialRule(t, laptop, ".official-notice:not([hidden])"), map[string]string{
 		"margin": "var(--space-md) var(--space-lg) 0",
 	})
-	for _, head := range []string{".official-notice__title", ".official-notice__line"} {
-		p16MustDecl(t, head, officialRule(t, "", head), map[string]string{
-			"color": "var(--color-text)", "font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-regular)",
-		})
-	}
+	// Amended 2026-11-27 (owner, quick 261127-lax): the amber box's title is
+	// the state box title size (16px) and its line the state box line size
+	// (14px), both regular in the text colour.
+	p16MustDecl(t, ".official-notice__title", officialRule(t, "", ".official-notice__title"), map[string]string{
+		"color": "var(--color-text)", "font-size": "var(--font-size-body)", "font-weight": "var(--font-weight-regular)",
+	})
+	p16MustDecl(t, ".official-notice__line", officialRule(t, "", ".official-notice__line"), map[string]string{
+		"color": "var(--color-text)", "font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-regular)",
+	})
 	p16MustDecl(t, ".official-notice__line", officialRule(t, "", ".official-notice__line"), map[string]string{
 		"margin-top": "var(--space-xs)",
 	})
@@ -634,5 +641,163 @@ func TestOfficialRecentlyEndedSection(t *testing.T) {
 		if words := regexp.MustCompile(`>\s*[^<\s][^<]*<`).FindString(body); words != "" {
 			t.Errorf("%s: the Recently ended section holds words %q; the script writes its title", name, words)
 		}
+	}
+}
+
+// TestOfficialAlertsTextIsLarger pins quick 261127-lax (owner, 2026-11-27,
+// looking at the redesigned page: "i see the alerts now and looks good but can
+// you increase the size of the text"). The page moves onto the scale of the
+// app's most readable screens: the card headline is the list card title size
+// (18px semibold), the body lines (area, issuer, the details labels and text,
+// the stale notice and the unavailable box title) are 16px, and the secondary
+// lines stay at 14px, the floor for everything on the page, because the phone
+// footer must keep Issued and Until on one line and the laptop columns are
+// pinned widths. Every size comes with its paired line height, and the 12px
+// caption size is gone from official.css.
+func TestOfficialAlertsTextIsLarger(t *testing.T) {
+	// 1. The token sizes, read from main.css at a 16px root.
+	root := p16Rule(t, p16ParseCSS("static/css/main.css", p16ReadStatic(t, "static/css/main.css")), "", ":root").Decls
+	tokenPx := map[string]float64{}
+	for _, name := range []string{"caption", "label", "body", "heading", "display"} {
+		raw := root["--font-size-"+name]
+		rem, err := strconv.ParseFloat(strings.TrimSuffix(raw, "rem"), 64)
+		if err != nil || !strings.HasSuffix(raw, "rem") {
+			t.Fatalf("main.css --font-size-%s is %q, want a rem value", name, raw)
+		}
+		tokenPx[name] = rem * 16
+	}
+	sizeToken := regexp.MustCompile(`^var\(--font-size-([a-z]+)\)$`)
+	px := func(label, value string) (string, float64) {
+		t.Helper()
+		m := sizeToken.FindStringSubmatch(value)
+		if m == nil {
+			t.Errorf("%s: font-size %q is not one of the five size tokens", label, value)
+			return "", 0
+		}
+		size, ok := tokenPx[m[1]]
+		if !ok {
+			t.Errorf("%s: font-size %q is not one of the five size tokens", label, value)
+			return "", 0
+		}
+		return m[1], size
+	}
+
+	// 2. The exact sizes of the lines that grew.
+	type pin struct {
+		head, size, weight string
+	}
+	for _, p := range []pin{
+		{".official-row__headline", "heading", "semibold"},
+		{".official-row__area", "body", ""},
+		{".official-row__issuer", "body", ""},
+		{".official-detail__label", "body", "semibold"},
+		{".official-detail__text", "body", ""},
+		{".official-notice:not([hidden])", "body", ""},
+		{".official-notice__title", "body", "regular"},
+		{".official-notice__line", "label", "regular"},
+		{".official-columns", "label", "semibold"},
+	} {
+		want := map[string]string{
+			"font-size":   "var(--font-size-" + p.size + ")",
+			"line-height": "var(--line-height-" + p.size + ")",
+		}
+		if p.weight != "" {
+			want["font-weight"] = "var(--font-weight-" + p.weight + ")"
+		}
+		p16MustDecl(t, p.head, officialRule(t, "", p.head), want)
+	}
+	p16MustDecl(t, ".official-columns", officialRule(t, "", ".official-columns"), map[string]string{
+		"text-transform": "uppercase", "letter-spacing": "0.04em",
+	})
+	p16MustDecl(t, ".official-detail + .official-detail", officialRule(t, "", ".official-detail + .official-detail"),
+		map[string]string{"margin-top": "var(--space-md)"})
+	// The phone card's area line keeps the text colour and takes the base size.
+	p16MustDecl(t, "phone .official-card .official-row__area",
+		officialRule(t, "@media (max-width: 899.98px)", ".official-card .official-row__area"),
+		map[string]string{"color": "var(--color-text)"})
+
+	// 3. The floors hold in every rule that names the element, at top level and
+	// in every media block, descendant heads such as the phone card's
+	// ".official-card .official-row__area" included.
+	rules := p16ParseCSS(officialSheet, p16ReadStatic(t, officialSheet))
+	floors := map[string]float64{
+		".official-row__headline": 18,
+	}
+	for _, head := range []string{".official-row__area", ".official-row__issuer", ".official-detail__label",
+		".official-detail__text", ".official-notice:not([hidden])", ".official-notice__title", ".official-state h2"} {
+		floors[head] = 16
+	}
+	for _, head := range []string{".official-status", ".official-row__issued", ".official-row__until",
+		".official-row__grouped", ".official-chip", ".official-badge", ".official-tag", ".official-group__label",
+		".official-detail__note", ".official-gdacs", ".official-attribution", ".official-notice__line",
+		".official-state p", ".official-columns"} {
+		floors[head] = 14
+	}
+	for head, floor := range floors {
+		matched := 0
+		for _, r := range rules {
+			names := false
+			for _, part := range p16HeadParts(r.Head) {
+				if part == head || strings.HasSuffix(part, " "+head) {
+					names = true
+					break
+				}
+			}
+			if !names {
+				continue
+			}
+			matched++
+			value, has := r.Decls["font-size"]
+			if !has {
+				continue
+			}
+			label := r.Head
+			if r.Media != "" {
+				label = r.Media + " " + r.Head
+			}
+			if _, size := px(label, value); size < floor {
+				t.Errorf("%s: font-size %s is %.0fpx, want at least %.0fpx for %s", label, value, size, floor, head)
+			}
+		}
+		if matched == 0 {
+			t.Errorf("official.css: no rule names %q", head)
+		}
+	}
+	demoTag := p31mRule(t, "static/css/demo.css", "", ".demo-tag")
+	if _, size := px("demo.css .demo-tag", demoTag.Decls["font-size"]); size < 14 {
+		t.Errorf("demo.css .demo-tag: font-size is %.0fpx, want at least 14px", size)
+	}
+
+	// 4. The whole sheet: nothing under 14px, and every size with its paired
+	// line height.
+	sized := 0
+	for _, r := range rules {
+		value, has := r.Decls["font-size"]
+		if !has {
+			continue
+		}
+		sized++
+		label := r.Head
+		if r.Media != "" {
+			label = r.Media + " " + r.Head
+		}
+		name, size := px(label, value)
+		if name == "" {
+			continue
+		}
+		if size < 14 {
+			t.Errorf("%s: font-size %s is %.0fpx, nothing on the page is under 14px", label, value, size)
+		}
+		if got, want := r.Decls["line-height"], "var(--line-height-"+name+")"; got != want {
+			t.Errorf("%s: line-height is %q, want %q to pair with %s", label, got, want, value)
+		}
+	}
+	if sized < 10 {
+		t.Errorf("official.css: %d rules set a font-size, want at least 10", sized)
+	}
+
+	// 5. The 12px caption size is not used anywhere in official.css.
+	if strings.Contains(stripCSSComments(p16ReadStatic(t, officialSheet)), "--font-size-caption") {
+		t.Errorf("official.css uses the 12px caption size; nothing on the page is under 14px")
 	}
 }

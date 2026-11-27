@@ -27,6 +27,14 @@
  * share the amber notice look; empty, no area and error share the profile box
  * (.person-reports__state, copied here as .official-state because person.css
  * is not loaded on this page). Nothing on the page is centred.
+ *
+ * Quick 261127-lax (owner, 2026-11-27: "can you increase the size of the
+ * text"): the card headline is the list card title size, 18px semibold, as on
+ * the feed rows, and the body lines (the area, the issuer, the details labels
+ * and text, the stale notice and the unavailable box title) are 16px. The
+ * secondary lines stay 14px, because the phone footer keeps Issued and Until
+ * on one line and the laptop columns are pinned widths. The column heads move
+ * from the 12px caption size to 14px, so nothing on the page is under 14px.
  */
 
 /* ---- Hidden answers to the shared display rules --------------------------- */
@@ -67,8 +75,8 @@
   border-radius: 8px;
   background: var(--color-severity-medium-bg);
   color: var(--color-text);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .official-notice__icon {
@@ -91,8 +99,16 @@
 }
 
 /* The unavailable box (quick 261126-wsp): the amber notice with a title and a
-   line, both the notice's own type in the text colour, never muted. */
-.official-notice__title,
+   line, both in the text colour, never muted. The title is the state box
+   title size and the line the state box line size (quick 261127-lax). */
+.official-notice__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+}
+
 .official-notice__line {
   margin: 0;
   color: var(--color-text);
@@ -168,8 +184,8 @@
   padding: var(--space-sm) var(--space-lg);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -236,11 +252,19 @@
 }
 
 .official-row__headline {
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
-.official-row__area,
+.official-row__area {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
 .official-row__grouped {
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
@@ -253,8 +277,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-xs);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .official-row__issuer-name {
@@ -422,18 +446,20 @@
 }
 
 .official-detail + .official-detail {
-  margin-top: var(--space-12);
+  margin-top: var(--space-md);
 }
 
 .official-detail__label {
   margin: 0;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
 }
 
 .official-detail__text {
   margin: var(--space-xs) 0 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }
 
@@ -568,8 +594,6 @@
 
   .official-card .official-row__area {
     color: var(--color-text);
-    font-size: var(--font-size-body);
-    line-height: var(--line-height-body);
   }
 
   .official-card .official-row__issuer {
