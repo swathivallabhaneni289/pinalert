@@ -72,14 +72,22 @@ func TestPolicyAndReadmeSharedPageFields(t *testing.T) {
 	if strings.Contains(keeps, "only the report's kind, a rough area, its state in one short sentence and when") {
 		t.Errorf("the Policy's share line still leaves out the severity, the count and the pick")
 	}
+	// Amended 2026-11-27 (owner, quick 261127-sji): the page now shows the
+	// reporter's words, so the Policy's share line, the README and the template
+	// pin say so; the link preview still carries none of them.
+	if strings.Contains(keeps, "can see only the report's kind and severity, a rough area, what is happening for a Critical report") {
+		t.Errorf("the Policy's share line still leaves out the reporter's words")
+	}
 	r08tMust(t, "the Policy's share line", keeps,
-		"Anyone with the link can see only the report's kind and severity, a rough area, what is happening for a Critical report, its state and how many people confirmed it in one short sentence, and when.")
+		"Anyone with the link can see only the report's kind and severity, a rough area, the reporter's words, what is happening for a Critical report, its state and how many people confirmed it in one short sentence, and when.")
 	readme := strings.Join(strings.Fields(r08tReadRepo(t, "../README.md")), " ")
 	r08tMust(t, "README.md", readme,
-		"The public page shows only the category and severity, a rough area, what is happening for a Critical report, whether it is still active, disputed, resolved or ended with how many people confirmed it, and when.")
-	// The page itself still shows those three, so the words stay true.
+		"The public page shows only the category and severity, a rough area, the reporter's words, what is happening for a Critical report, whether it is still active, disputed, resolved or ended with how many people confirmed it, and when.",
+		"none of the reporter's words")
+	// The page itself still shows those three, and now the words, so the
+	// sentences stay true.
 	page := p13ReadTemplate(t, "share_status.html.tmpl")
-	r08tMust(t, "share_status.html.tmpl", page, "{{.SeverityWord}}", "{{.Happening}}", "{{.Sentence}}")
+	r08tMust(t, "share_status.html.tmpl", page, "{{.SeverityWord}}", "{{.Happening}}", "{{.Sentence}}", "{{.Words}}")
 }
 
 // TestPanelComposerPinnedToPanelBottom (WR-T01): D-02, sketch 008 and UI-SPEC
