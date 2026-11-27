@@ -12,11 +12,12 @@
 // "As of" with its time; the stale notice and the unavailable line are fixed
 // sentences with no age in them.
 //
-// Since quick 261127-jwe a GDACS event whose end has passed is never drawn
-// under "In force now": the server sends it in one last group of kind ended,
-// and the page draws that group in its own section after the main one, under
-// the server's label, latest end first. The main title, its count, the
-// districts line and the main list hold live rows only.
+// Since quick 261127-jwe a GDACS event that GDACS no longer marks current
+// (quick 261127-vlu) is never drawn under "In force now": the server sends it
+// in one last group of kind ended, and the page draws that group in its own
+// section after the main one, under the server's label, latest end first. The
+// main title, its count, the districts line and the main list hold live rows
+// only.
 //
 // Honesty (T-34-17, T-05-47). The sentence that says no official alert is in
 // force is written in exactly one place, behind exactly one test: the state is
@@ -75,8 +76,9 @@
   var titleEl = document.getElementById('official-title');
   var districtsEl = document.getElementById('official-districts');
   var listEl = document.getElementById('official-list');
-  // The section of GDACS events whose end has passed, drawn after every live
-  // group (quick 261127-jwe). Its title is the server's label for that group.
+  // The section of GDACS events GDACS no longer marks current, drawn after
+  // every live group (quick 261127-jwe). Its title is the server's label for
+  // that group.
   var endedEl = document.getElementById('official-ended');
   var endedTitleEl = document.getElementById('official-ended-title');
   var endedListEl = document.getElementById('official-ended-list');
@@ -563,8 +565,8 @@
     if (row.original_language_only) {
       alert.appendChild(make('span', 'official-tag', 'Original language'));
     }
-    // A GDACS row whose end has passed is listed, marked Ended, and not counted
-    // as in force (WR-S04).
+    // A GDACS row that GDACS no longer marks current is listed, marked Ended,
+    // and not counted as in force (WR-S04, quick 261127-vlu).
     var ended = row.ended === true;
     if (ended) {
       alert.appendChild(make('span', 'official-tag', 'Ended'));
@@ -773,9 +775,9 @@
   }
 
   // splitEnded parts an answer by group kind (quick 261127-jwe): live holds
-  // every group but the ended one, ended holds the group of GDACS events whose
-  // end has passed, and label is that group's server label. The server places
-  // every row; the script only routes by kind.
+  // every group but the ended one, ended holds the group of GDACS events GDACS
+  // no longer marks current, and label is that group's server label. The
+  // server places every row; the script only routes by kind.
   function splitEnded(view) {
     var live = [];
     var ended = [];

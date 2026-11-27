@@ -45,8 +45,8 @@ type OfficialAlertsResponse struct {
 	// answer of "no alerts".
 	AreaKnown bool `json:"area_known" example:"true"`
 	// Groups are drawn in this order: reader, home, state, unplaced, then ended
-	// (GDACS events whose end has passed, latest end first). A group
-	// with no rows is left out. Empty when the state is unavailable.
+	// (GDACS events GDACS no longer marks current, latest end first). A
+	// group with no rows is left out. Empty when the state is unavailable.
 	Groups []OfficialGroupResponse `json:"groups"`
 	// Count is the number of rows in force: a grouped row counts once, and an
 	// ended row is not counted.

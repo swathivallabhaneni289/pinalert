@@ -837,8 +837,8 @@ definitions:
       groups:
         description: |-
           Groups are drawn in this order: reader, home, state, unplaced, then ended
-          (GDACS events whose end has passed, latest end first). A group
-          with no rows is left out. Empty when the state is unavailable.
+          (GDACS events GDACS no longer marks current, latest end first). A
+          group with no rows is left out. Empty when the state is unavailable.
         items:
           $ref: '#/definitions/handlers.OfficialGroupResponse'
         type: array

@@ -5164,7 +5164,7 @@
                     "example": "Krishna district"
                 },
                 "groups": {
-                    "description": "Groups are drawn in this order: reader, home, state, unplaced, then ended\n(GDACS events whose end has passed, latest end first). A group\nwith no rows is left out. Empty when the state is unavailable.",
+                    "description": "Groups are drawn in this order: reader, home, state, unplaced, then ended\n(GDACS events GDACS no longer marks current, latest end first). A\ngroup with no rows is left out. Empty when the state is unavailable.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/handlers.OfficialGroupResponse"
