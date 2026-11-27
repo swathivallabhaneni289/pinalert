@@ -645,7 +645,9 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		// and shows its category, severity and area; while it is withheld or
 		// gone, none of them. Never the report's words and never the
 		// comment's words. The decisions read are the reader's own comments'
-		// only.
+		// only. Amended 2026-11-27 (owner, quick 261127-qub): a Remove always
+		// writes own_comment_removed, with its Why line; a Keep only with a
+		// message.
 		if kind.IsOwnComment() {
 			item.Available = true
 			item.Event = OwnCommentLine(kind)

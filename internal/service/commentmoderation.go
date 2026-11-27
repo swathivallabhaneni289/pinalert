@@ -309,7 +309,8 @@ func ownCommentUpdateFor(action string, hasMessage bool) UpdateKind {
 // writer get their own bell row, in the same transaction (ownCommentUpdateFor).
 // Amended 2026-11-27 (owner, quick 261127-qub): reason is the moderator's
 // reason of a Remove, stored on the comment and on the audit row; a Keep
-// passes "" and its audit row carries none.
+// passes "" and its audit row carries none. A Remove now always gives the
+// writer their own bell row; a Keep only with a message.
 func (s *CommentModerationService) act(ctx context.Context, moderatorID, commentID int64, action string, reason RemovalReason, message, screen *string) (wasHeld bool, err error) {
 	err = s.inTx(ctx, func(q CommentModerationQuerier) error {
 		wasHeld = false
