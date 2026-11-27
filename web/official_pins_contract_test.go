@@ -131,21 +131,28 @@ func TestOfficialPinDistinctFromCrowdAndDemo(t *testing.T) {
 }
 
 // TestOfficialPinCard pins UI-SPEC 3b and P5-C14: the card carries the GDACS
-// badge, the level word, the title, the Hazard, Issued, Until and Issued by
-// lines, the severity text, the honesty line and the credit, and one outlined
-// 44px link that opens a gdacs.org page in a new tab. It builds no vote, trust,
-// Flag or Mute part.
+// plate, the level word, the title, the Issued and end time line, the severity
+// text, the honesty line and the credit, and one outlined 44px link that opens a
+// gdacs.org page in a new tab. It builds no vote, trust, Flag or Mute part.
+//
+// Amended 2026-11-27 (owner, quick 261127-tm1): the card read as a stack of same
+// weight lines. A filled plate, a small copy of the pin, replaces the outlined
+// badge with its shield; the Hazard and Issued by GDACS lines are gone; an end
+// that has passed reads Ended with an Ended tag, never Until; no end reads
+// Ongoing. The honesty, link and textContent pins are unchanged.
 func TestOfficialPinCard(t *testing.T) {
 	code := p19Code(t, officialPinsScript)
 	card := jsFunctionBody(t, code, "buildCard(pin)")
 	p13MustContain(t, "buildCard", card,
-		"official-card__badge", "'GDACS'", "official-card__chip",
-		"official-card__title", "'Hazard'", "'Issued '", "'Until '", "'Issued by GDACS'",
+		"official-card__plate", "'GDACS'", "official-card__chip", "official-card__tag", "'Ended'",
+		"official-card__title", "'Issued '", "'Until '", "'Ended '", "'Ongoing'",
 		"Automatic estimate. Follow your state disaster management authority.",
 		"Global Disaster Alert and Coordination System, GDACS",
 		"Open GDACS page", "'_blank'", "noopener noreferrer", "safeGdacsLink(", "make(")
 	p13MustContain(t, "official-pins.js make", jsFunctionBody(t, code, "make(tag, className, text)"), "textContent")
-	p13MustNotContain(t, "buildCard", card, "innerHTML", "createElement('button')", "createElement('input')")
+	p13MustNotContain(t, "buildCard", card, "'Hazard'", "'Issued by GDACS'", "official-card__badge",
+		"innerHTML", "createElement('button')", "createElement('input')", "make('button'", "make('input'")
+	p13MustNotContain(t, "official-pins.js", code, "function line(")
 	// The three level words come from one table the pin name and the chip share.
 	p13MustContain(t, "official-pins.js level words", code, "'Red'", "'Orange'", "'Green'")
 
@@ -162,6 +169,10 @@ func TestOfficialPinCard(t *testing.T) {
 	p13MustContain(t, "safeGdacsLink", link, "GDACS_PREFIX", "indexOf(")
 	p13MustContain(t, "official-pins.js", code, "var GDACS_PREFIX = 'https://www.gdacs.org/';")
 
+	// The old badge and line classes are gone from the stylesheet.
+	p13MustNotContain(t, "official-pins.css", p19Code(t, officialPinsCSS),
+		"official-card__badge", "official-card__line", "official-card__label")
+
 	// The look: the link is an outlined 44px button, never underlined text.
 	rule := officialPinRule(t, ".official-card__link")
 	if !pxOrToken(rule.Decls["min-height"]) {
@@ -173,17 +184,57 @@ func TestOfficialPinCard(t *testing.T) {
 	if !strings.Contains(rule.Decls["border"], "1px solid") {
 		t.Errorf(".official-card__link border = %q, want an outline", rule.Decls["border"])
 	}
+	if rule.Decls["display"] != "flex" {
+		t.Errorf(".official-card__link display = %q, want flex (one full width button)", rule.Decls["display"])
+	}
 	head := officialPinRule(t, ".official-card__head")
-	if head.Decls["background"] != "var(--color-surface)" {
-		t.Errorf(".official-card__head background = %q, want var(--color-surface)", head.Decls["background"])
+	for _, prop := range []string{"background", "background-color"} {
+		if v, ok := head.Decls[prop]; ok {
+			t.Errorf(".official-card__head %s = %q, want none (the grey band is gone)", prop, v)
+		}
+	}
+	plate := officialPinRule(t, ".official-card__plate")
+	for prop, want := range map[string]string{
+		"border-radius": "4px",
+		"min-height":    "28px",
+		"background":    "var(--color-text)",
+		"color":         "var(--color-bg)",
+	} {
+		if plate.Decls[prop] != want {
+			t.Errorf(".official-card__plate %s = %q, want %q (a small copy of the pin)", prop, plate.Decls[prop], want)
+		}
+	}
+	for _, sel := range []string{".official-card__chip", ".official-card__tag"} {
+		r := officialPinRule(t, sel)
+		if r.Decls["min-height"] != "24px" || r.Decls["border-radius"] != "4px" {
+			t.Errorf("%s min-height %q radius %q, want 24px and 4px", sel, r.Decls["min-height"], r.Decls["border-radius"])
+		}
+	}
+	tag := officialPinRule(t, ".official-card__tag")
+	if tag.Decls["border"] != "1px solid var(--color-text)" {
+		t.Errorf(".official-card__tag border = %q, want 1px solid var(--color-text)", tag.Decls["border"])
 	}
 	credit := officialPinRule(t, ".official-card__credit")
 	if credit.Decls["color"] != "var(--color-text-muted)" {
 		t.Errorf(".official-card__credit colour = %q, want the muted token", credit.Decls["color"])
 	}
-	badge := officialPinRule(t, ".official-card__badge")
-	if badge.Decls["border-radius"] != "4px" || badge.Decls["min-height"] != "24px" {
-		t.Errorf(".official-card__badge radius %q min-height %q, want 4px and 24px", badge.Decls["border-radius"], badge.Decls["min-height"])
+	honesty := officialPinRule(t, ".official-card__honesty")
+	if c, ok := honesty.Decls["color"]; ok && c != "var(--color-text)" {
+		t.Errorf(".official-card__honesty colour = %q, want the text colour, never muted", c)
+	}
+
+	// Forced colours: the plate stays solid with a Canvas glyph, and the chip
+	// icon takes the system colour over its tone.
+	all := p16AllCSS(t)
+	if r, ok := f3cForcedRule(all, "official-pins.css", ".official-card__plate"); !ok ||
+		r.Decls["forced-color-adjust"] != "none" || r.Decls["background"] != "CanvasText" || r.Decls["color"] != "Canvas" {
+		t.Errorf("forced colours .official-card__plate = %v, want forced-color-adjust none, background CanvasText, color Canvas", r.Decls)
+	}
+	if r, ok := f3cForcedRule(all, "official-pins.css", ".official-card__plate .official-card__glyph"); !ok || r.Decls["background-color"] != "Canvas" {
+		t.Errorf("forced colours .official-card__plate .official-card__glyph = %v, want background-color Canvas", r.Decls)
+	}
+	if r, ok := f3cForcedRule(all, "official-pins.css", ".official-card__chip .official-card__chip-icon"); !ok || r.Decls["background-color"] != "CanvasText" {
+		t.Errorf("forced colours .official-card__chip .official-card__chip-icon = %v, want background-color CanvasText", r.Decls)
 	}
 }
 
@@ -265,45 +316,55 @@ func TestOfficialPinsAreLinked(t *testing.T) {
 // TestOfficialCardSpacingBeatsPopupReset pins the Phase 5 review fix WR-T03
 // (added 2026-10-29): the GDACS card is Leaflet popup content on the phone and
 // the laptop, where trust.css's ".leaflet-container .leaflet-popup-content p"
-// (two classes and an element) and Leaflet's own ".leaflet-popup-content p"
-// zero every paragraph margin. The card's spacing rules carry three classes, as
-// trust.css asks of every popup spacing rule, so the 4px under each line and
-// the 12px above the honesty line survive. The honesty override comes after
-// the shared rule.
+// and Leaflet's own ".leaflet-popup-content p" zero every paragraph margin.
+//
+// Amended 2026-11-27 (owner, quick 261127-tm1): the card's spacing now comes
+// only from flex gap and padding, which the reset cannot reach, and every text
+// margin is 0, so the old three class margin rules are gone. The laptop head
+// keeps 48px clear of the close X; the phone detail pane zeroes the side
+// padding because the sheet's content margin gives the gutters.
 func TestOfficialCardSpacingBeatsPopupReset(t *testing.T) {
-	const prefix = ".leaflet-container .official-card "
-	for _, part := range []string{"line", "detail", "honesty", "credit"} {
-		head := prefix + ".official-card__" + part
-		if got := strings.Count(head, "."); got < 3 {
-			t.Fatalf("%s carries %d classes, want at least 3", head, got)
-		}
-		r := officialPinRule(t, head)
-		if r.Decls["margin"] != "0 0 var(--space-xs)" {
-			t.Errorf("%s margin = %q, want 0 0 var(--space-xs)", head, r.Decls["margin"])
+	want := func(r p16CSSRule, prop, value string) {
+		t.Helper()
+		if r.Decls[prop] != value {
+			t.Errorf("%s %s = %q, want %q", r.Head, prop, r.Decls[prop], value)
 		}
 	}
-	honesty := officialPinRule(t, prefix+".official-card__honesty")
-	if honesty.Decls["margin-top"] != "var(--space-12)" {
-		t.Errorf("the honesty line margin-top = %q, want var(--space-12)", honesty.Decls["margin-top"])
+	card := officialPinRule(t, ".official-card")
+	want(card, "display", "flex")
+	want(card, "flex-direction", "column")
+	want(card, "gap", "var(--space-12)")
+	want(card, "padding", "var(--space-md)")
+	want(officialPinRule(t, ".official-card__body"), "gap", "var(--space-xs)")
+	foot := officialPinRule(t, ".official-card__foot")
+	want(foot, "gap", "var(--space-12)")
+	want(foot, "margin-top", "var(--space-xs)")
+	when := officialPinRule(t, ".official-card__when")
+	want(when, "padding-top", "var(--space-12)")
+	if !strings.Contains(when.Decls["border-top"], "1px solid") {
+		t.Errorf(".official-card__when border-top = %q, want a 1px hairline", when.Decls["border-top"])
 	}
-	var sharedIndex, honestyIndex = -1, -1
+	want(p31mRule(t, officialPinsCSS, "@media (min-width: 900px)", ".official-card__head"), "padding-right", "var(--space-2xl)")
+	want(p31mRule(t, officialPinsCSS, "@media (max-width: 899.98px)", ".leaflet-container .leaflet-detail-pane .official-card"),
+		"padding", "var(--space-md) 0 0")
+
+	texts := []string{".official-card__kind", ".official-card__detail", ".official-card__issued",
+		".official-card__until", ".official-card__honesty", ".official-card__credit"}
 	for _, r := range p16ParseCSS(officialPinsCSS, p16ReadStatic(t, officialPinsCSS)) {
-		if r.Media != "" {
-			continue
-		}
 		for _, part := range p16HeadParts(r.Head) {
-			if part != prefix+".official-card__honesty" {
-				continue
+			if strings.HasPrefix(part, ".leaflet-container .official-card .official-card__") {
+				t.Errorf("%q: the three class margin rules are gone, spacing comes from gap", part)
 			}
-			if _, ok := r.Decls["margin"]; ok {
-				sharedIndex = r.Index
-			}
-			if _, ok := r.Decls["margin-top"]; ok {
-				honestyIndex = r.Index
+			for _, text := range texts {
+				if !strings.HasSuffix(part, text) {
+					continue
+				}
+				for _, prop := range []string{"margin", "margin-top", "margin-bottom"} {
+					if v, ok := r.Decls[prop]; ok && v != "0" {
+						t.Errorf("%q %s = %q, want 0 (the popup reset would undo it)", part, prop, v)
+					}
+				}
 			}
 		}
-	}
-	if sharedIndex == -1 || honestyIndex == -1 || honestyIndex < sharedIndex {
-		t.Errorf("the honesty margin-top rule (%d) must come after the shared margin rule (%d)", honestyIndex, sharedIndex)
 	}
 }

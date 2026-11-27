@@ -16,12 +16,14 @@
  *
  * The card opens in the same containers as a crowd report (the Leaflet popup on
  * the laptop, the full screen detail sheet of phone.css on a phone). It has no
- * vote, trust, Flag or Mute part. Its one action is an outlined 44px link to the
- * GDACS page, never underlined text.
+ * vote, trust, Flag or Mute part. Its one action is still an outlined 44px link
+ * to the GDACS page, never underlined text. The card's spacing comes from flex
+ * gap and padding (quick 261127-tm1).
  *
- * Tokens only: no new hue. The 28px and 24px heights, the 20px and 16px glyphs and
- * the 96px marker box width are the named literals of the UI-SPEC table. Loads
- * after phone.css so the card wins over the detail pane rules where they meet.
+ * Tokens only: no new hue. The 28px and 24px heights, the 32px head row, the
+ * 20px and 16px glyphs and the 96px marker box width are the named literals of
+ * the UI-SPEC table. Loads after phone.css so the card wins over the detail pane
+ * rules where they meet.
  */
 
 /* ---- The marker box --------------------------------------------------------- */
@@ -113,13 +115,20 @@
 
 /* ---- The card --------------------------------------------------------------- */
 
+/* Four blocks in one flex column: the head row, the alert block, the time line
+   and the foot. Every text margin is 0, so the popup reset of trust.css and
+   Leaflet cannot change the spacing; it comes only from gap and padding. */
 .official-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
   box-sizing: border-box;
+  padding: var(--space-md);
+  background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .official-card:focus,
@@ -131,21 +140,38 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-12) var(--space-md);
-  background: var(--color-surface);
+  gap: var(--space-xs) var(--space-sm);
+  min-height: 32px;
 }
 
-.official-card__badge {
+/* The plate is a small copy of the pin: the hazard glyph and the word GDACS in
+   the page colour on the text colour, so the card reads as GDACS by shape and
+   word before anything else. */
+.official-card__plate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: 4px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-label);
+  line-height: 1;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.official-card__chip,
+.official-card__tag {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
   box-sizing: border-box;
   min-height: 24px;
   padding: 0 var(--space-sm);
-  border: 1px solid var(--color-text);
   border-radius: 4px;
-  background: var(--color-bg);
   color: var(--color-text);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
@@ -153,7 +179,12 @@
   white-space: nowrap;
 }
 
-.official-card__badge-icon,
+/* Ended, once the end time has passed: the outlined tag of the alerts page. */
+.official-card__tag {
+  border: 1px solid var(--color-text);
+  background: var(--color-bg);
+}
+
 .official-card__chip-icon {
   flex: none;
   width: 16px;
@@ -165,26 +196,6 @@
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
-}
-
-.official-card__badge-icon {
-  -webkit-mask-image: url("/static/icons/shield-check.svg");
-  mask-image: url("/static/icons/shield-check.svg");
-}
-
-.official-card__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  box-sizing: border-box;
-  min-height: 24px;
-  padding: 0 var(--space-sm);
-  border-radius: 4px;
-  color: var(--color-text);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
 }
 
 .official-card__chip--extreme {
@@ -220,75 +231,84 @@
   mask-image: url("/static/icons/circle-alert.svg");
 }
 
+/* The alert block: the name, the kind word when the name lacks it, and the
+   detail text GDACS sent. */
 .official-card__body {
-  padding: var(--space-12) var(--space-md) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
 }
 
 .official-card__title {
-  margin: 0 0 var(--space-sm);
+  margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-body);
-  line-height: var(--line-height-heading);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
-.official-card__line,
-.official-card__detail,
+.official-card__kind,
+.official-card__detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The time line over a hairline: Issued on the left, the end on the right. When
+   both do not fit, the end drops whole onto the next line. */
+.official-card__when {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.official-card__issued,
+.official-card__until {
+  margin: 0;
+}
+
+/* The foot: the honesty line in the text colour, the button, the quiet credit. */
+.official-card__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-xs);
+}
+
 .official-card__honesty,
 .official-card__credit {
-  margin: 0 0 var(--space-xs);
+  margin: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   overflow-wrap: anywhere;
-}
-
-.official-card__label {
-  font-weight: var(--font-weight-semibold);
-}
-
-.official-card__honesty {
-  margin-top: var(--space-12);
-  color: var(--color-text);
 }
 
 .official-card__credit {
   color: var(--color-text-muted);
 }
 
-/* The card is Leaflet popup content on the phone and the laptop, where
-   trust.css's ".leaflet-container .leaflet-popup-content p" and Leaflet's own
-   ".leaflet-popup-content p" zero every paragraph margin and outrank the one
-   class rules above. These carry three classes, as trust.css asks of popup
-   spacing rules, so the 4px under each line and the 12px that sets the honesty
-   line apart hold (Phase 5 review fix WR-T03, 2026-10-29). */
-.leaflet-container .official-card .official-card__line,
-.leaflet-container .official-card .official-card__detail,
-.leaflet-container .official-card .official-card__honesty,
-.leaflet-container .official-card .official-card__credit {
-  margin: 0 0 var(--space-xs);
-}
-
-.leaflet-container .official-card .official-card__honesty {
-  margin-top: var(--space-12);
-}
-
-/* The one action: an outlined 44px link, never underlined text. */
+/* The one action: an outlined 44px link across the card, never underlined text. */
 .official-card__link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   min-height: var(--touch-target-min);
-  margin-top: var(--space-md);
   padding: 0 var(--space-md);
   border: 1px solid var(--color-text);
   border-radius: 8px;
   background: transparent;
   color: var(--color-text);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
+  text-align: center;
   text-decoration: none;
 }
 
@@ -308,12 +328,21 @@
   background: var(--color-border);
 }
 
-/* The laptop popup keeps its close button at the top right inside the card, so
-   the header band leaves room for it. On a phone the Back anchor floats over the
-   map strip above the sheet and needs none. */
+/* The laptop popup keeps its close X at the top right inside the card, so the
+   head row leaves room for it. On a phone the Back anchor floats over the map
+   strip above the sheet and the card has none. */
 @media (min-width: 900px) {
   .official-card__head {
-    padding-right: calc(var(--touch-target-min) + var(--space-sm));
+    padding-right: var(--space-2xl);
+  }
+}
+
+/* On a phone the detail sheet's content margin in phone.css gives the side
+   gutters and the foot, as for the crowd card, so the card keeps only its top
+   padding. */
+@media (max-width: 899.98px) {
+  .leaflet-container .leaflet-detail-pane .official-card {
+    padding: var(--space-md) 0 0;
   }
 }
 
@@ -334,16 +363,35 @@
     color: Canvas;
   }
 
-  .official-card__badge,
+  .official-card__plate {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+
   .official-card__chip,
+  .official-card__tag,
   .official-card__link {
     border-color: CanvasText;
   }
 
+  .official-card__when {
+    border-top-color: CanvasText;
+  }
+
   .official-card__glyph,
-  .official-card__badge-icon,
   .official-card__chip-icon {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  /* The tone colours of the chip icons outrank the grouped rule above. */
+  .official-card__chip .official-card__chip-icon {
+    background-color: CanvasText;
+  }
+
+  /* The plate is CanvasText, so its glyph takes Canvas or it would vanish. */
+  .official-card__plate .official-card__glyph {
+    background-color: Canvas;
   }
 }

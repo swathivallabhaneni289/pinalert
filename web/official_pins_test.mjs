@@ -11,9 +11,11 @@
 //     answer that is not shaped like the route's draw nothing and clear what was
 //     drawn before, so an old hazard is never shown as current;
 //   - the card: Enter, Space and a tap on a marker call PinalertMap.openCard
-//     with the card node; the card holds the GDACS badge, the level chip word,
-//     the title, Hazard, Issued, Until, Issued by GDACS, the severity text, the
-//     honesty line and the credit, and no vote, trust, Flag or Mute part;
+//     with the card node; the card holds the plate (the hazard glyph and the
+//     word GDACS), the level chip, an Ended tag once ended, the title, the kind
+//     word when the name lacks it, the severity text, Issued and Until, Ended or
+//     Ongoing, the honesty line, the button and the credit, and no vote, trust,
+//     Flag or Mute part (amended 2026-11-27, owner, quick 261127-tm1);
 //   - the link (T-05-115): Open GDACS page is drawn only for a link that starts
 //     with https://www.gdacs.org/ and opens in a new tab with noopener
 //     noreferrer; an http link, a javascript link and a look alike host drop it;
@@ -392,28 +394,42 @@ test('Enter, Space and a tap open the card through PinalertMap.openCard', async 
   assert.ok(hasClass(opened.node, 'official-card'));
 });
 
-test('the card holds the badge, the chip, the title, the lines, the honesty line and the credit', async () => {
+// Amended 2026-11-27 (owner, quick 261127-tm1): the card read as a stack of same
+// weight lines. A plate, a small copy of the pin, replaces the outlined badge;
+// the Hazard and Issued by GDACS lines are gone; Issued and the end sit on one
+// time line; the honesty line, the button and the credit close the card.
+test('the card holds the plate, the chip, the title, the time line, the honesty line, the button and the credit', async () => {
   const layer = await open(fresh([pin()]));
   fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
   const card = layer.cards[0].node;
   const text = textOf(card);
-  assert.match(text, /GDACS/);
-  assert.equal(byClass(card, 'official-card__badge').length, 1);
+  const plate = byClass(card, 'official-card__plate');
+  assert.equal(plate.length, 1);
+  assert.equal(plate[0].textContent, 'GDACS');
+  const head = byClass(card, 'official-card__head')[0];
+  assert.ok(hasClass(head.children[0], 'official-card__plate'), 'the plate opens the head row');
   const chip = byClass(card, 'official-card__chip')[0];
   assert.equal(chip.textContent, 'Red');
   assert.ok(hasClass(chip, 'official-card__chip--extreme'));
+  assert.equal(byClass(card, 'official-card__tag').length, 0, 'no Ended tag before the end');
   assert.equal(byClass(card, 'official-card__title')[0].textContent, 'Earthquake in Vanuatu Islands');
-  assert.match(text, /Hazard\s*Earthquake/);
+  assert.equal(byClass(card, 'official-card__kind').length, 0, 'the name already says Earthquake');
+  assert.doesNotMatch(text, /Hazard/);
+  assert.doesNotMatch(text, /Issued by GDACS/);
   assert.match(text, /Issued 3 hours ago/);
   // Amended 2026-10-29 by the Phase 5 review fix (WR-T02): the clock joins the
   // minute and am or pm with a no break space (U+00A0), never a plain space.
   assert.match(text, /Until .*\d:\d\d\u00a0[ap]m/);
   assert.doesNotMatch(text, /\d:\d\d [ap]m/);
-  assert.match(text, /Issued by GDACS/);
+  assert.match(byClass(card, 'official-card__until')[0].textContent, /^Until .*\d:\d\d\u00a0[ap]m$/);
   assert.match(text, /Magnitude 6\.5M, Depth 10 km/);
   assert.match(text, /Automatic estimate\. Follow your state disaster management authority\./);
   assert.match(text, /Global Disaster Alert and Coordination System, GDACS/);
   assert.match(text, /Open GDACS page/);
+  const honestyAt = text.indexOf('Automatic estimate');
+  const buttonAt = text.indexOf('Open GDACS page');
+  const creditAt = text.indexOf('Global Disaster Alert');
+  assert.ok(honestyAt < buttonAt && buttonAt < creditAt, 'the honesty line, then the button, then the credit');
 });
 
 test('the level chip word and class follow the level: Red extreme, Orange severe, Green neutral', async () => {
@@ -431,13 +447,52 @@ test('the level chip word and class follow the level: Red extreme, Orange severe
   });
 });
 
-test('Issued and Until are left out when GDACS sent no date, and the severity line when it sent no text', async () => {
+// Amended 2026-11-27 (owner, quick 261127-tm1): with no end date the end reads
+// Ongoing; the Issued by GDACS line is gone.
+test('Issued is left out and the end reads Ongoing when GDACS sent no date, and the severity line is left out when it sent no text', async () => {
   const layer = await open(fresh([pin({ from_date: null, to_date: null, severity_text: '' })]));
   fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
-  const text = textOf(layer.cards[0].node);
-  assert.doesNotMatch(text, /Issued \d|Issued just|Until/);
-  assert.match(text, /Issued by GDACS/);
+  const card = layer.cards[0].node;
+  const text = textOf(card);
+  assert.doesNotMatch(text, /Issued/);
+  assert.doesNotMatch(text, /Until/);
+  assert.doesNotMatch(text, /Ended/);
+  assert.equal(byClass(card, 'official-card__tag').length, 0);
+  assert.equal(byClass(card, 'official-card__until')[0].textContent, 'Ongoing');
   assert.doesNotMatch(text, /Magnitude/);
+});
+
+test('an ended event shows the Ended tag and an Ended time, never Until', async () => {
+  const layer = await open(fresh([pin({ to_date: hoursAgo(5) })]));
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  const card = layer.cards[0].node;
+  const tags = byClass(card, 'official-card__tag');
+  assert.equal(tags.length, 1);
+  assert.equal(tags[0].textContent, 'Ended');
+  assert.match(byClass(card, 'official-card__until')[0].textContent, /^Ended .*\d:\d\d\u00a0[ap]m$/);
+  assert.doesNotMatch(textOf(card), /Until/);
+});
+
+test('the kind word shows only when the name lacks it: Merapi reads Volcano', async () => {
+  const layer = await open(fresh([
+    pin({ event_type: 'VO', name: 'Merapi' }),
+    pin({ id: 8, event_type: 'TC', name: 'Tropical Cyclone ARNAB-26' })
+  ]));
+  const [merapi, cyclone] = markersOf(layer);
+  fire(merapi.el, 'keydown', { key: 'Enter' });
+  fire(cyclone.el, 'keydown', { key: 'Enter' });
+  const kind = byClass(layer.cards[0].node, 'official-card__kind');
+  assert.equal(kind.length, 1);
+  assert.equal(kind[0].textContent, 'Volcano');
+  assert.equal(byClass(layer.cards[1].node, 'official-card__kind').length, 0);
+});
+
+test('a wildfire named without the word reads Wildfire', async () => {
+  const layer = await open(fresh([pin({ event_type: 'WF', name: 'Forest fires in Brazil' })]));
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  const kind = byClass(layer.cards[0].node, 'official-card__kind');
+  assert.equal(kind.length, 1);
+  assert.equal(kind[0].textContent, 'Wildfire');
 });
 
 test('the card has no vote, trust, Flag, Mute, count or rating part', async () => {
