@@ -1104,6 +1104,15 @@
   line-height: var(--line-height-body);
 }
 
+/* Quick 261127-kn7 review: WebKit does not count a date box as
+   :focus-visible while one of its date parts has focus, so the house ring of
+   main.css never drew on it. A text box shows the ring on any focus anyway,
+   so :focus gives the same ring here. */
+.mod-history-day input:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 /* A History card's message line: one line, cut with an ellipsis. */
 .mod-card__message {
   overflow: hidden;

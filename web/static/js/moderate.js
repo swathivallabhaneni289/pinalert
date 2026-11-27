@@ -360,7 +360,15 @@
   var historyToday = '';
   var historyFirstDay = '';
   var historyLoaded = false;
-  var historyLoading = false;
+  // Amended 2026-11-27 (quick 261127-kn7 review): historyLoading is the
+  // promise of the read on its way (null when none is), so a route that finds
+  // one running routes again once it settles. historyAsked is the day that
+  // read asked for ('' for today) and historyAskSeq its number: only the
+  // answer of the last read counts, and Previous day and Next day step from
+  // the day asked for while it runs.
+  var historyLoading = null;
+  var historyAsked = '';
+  var historyAskSeq = 0;
   var historyStale = false;
   var historyFound = null;
   var historyReading = false;
@@ -1945,20 +1953,48 @@
     }
   }
 
+  // Amended 2026-11-27 (quick 261127-kn7 review): the line goes after the
+  // buttons each time it is shown, and messageRefused then moves it under the
+  // message field (placeRowError), so a refused message is said next to the
+  // field that gets focus.
   function showRowError(entry, message) {
     if (!entry.error) {
       entry.error = document.createElement('p');
       entry.error.className = 'inline-error mod-row__error';
       entry.error.setAttribute('role', 'alert');
-      var after = entry.actions;
-      if (after && after.parentNode === entry.row) {
-        entry.row.insertBefore(entry.error, after.nextSibling);
-      } else {
-        entry.row.appendChild(entry.error);
-      }
     }
+    var after = entry.actions;
+    placeRowError(entry, after && after.parentNode === entry.row ? after : null);
     Pinalert.setText(entry.error, message);
     entry.error.hidden = false;
+  }
+
+  // placeRowError puts an item's line right after one of its parts, or last
+  // in the item without one.
+  function placeRowError(entry, after) {
+    if (after && after.parentNode) {
+      after.parentNode.insertBefore(entry.error, after.nextSibling);
+    } else {
+      entry.row.appendChild(entry.error);
+    }
+  }
+
+  // showRefusedUnderField moves the line of a refused message under the
+  // message field and gives the field focus (quick 261127-kn7 review: after
+  // the buttons, a phone often had it below the screen).
+  function showRefusedUnderField(entry) {
+    if (!entry.messageField) {
+      return;
+    }
+    if (entry.error) {
+      placeRowError(entry, entry.messageField.el);
+    }
+    entry.messageField.input.focus();
+    // On a small screen the line can still sit just under the bottom edge
+    // once the field has focus, so it is brought into view too.
+    if (entry.error && typeof entry.error.scrollIntoView === 'function') {
+      entry.error.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   // dropReport lowers the count of each list that held the report, once per
@@ -2058,7 +2094,12 @@
     // Quick 261127-kn7: every decision makes History stale. A decision from a
     // History item leaves every other loaded list, draws the item again from
     // the answer and reads History again; it never moves on.
+    // Amended 2026-11-27 (quick 261127-kn7 review): any other decision drops
+    // the Find answer a History item was drawn from, so its card reads Find
+    // again; a decision from the History item keeps the answer it got. When
+    // History is read again, the item's place in the day is put right.
     historyStale = true;
+    historyFound = null;
     if (entry.slug === 'history' && entry.history) {
       var key = entry.history.key;
       dropReport(entry.id, entry.lists);
@@ -2066,7 +2107,9 @@
       if (isShowing('history', key)) {
         render('history', key, { focus: 'heading' });
       }
-      loadHistory(historyDay);
+      loadHistory(historyDay).then(function () {
+        refreshHistoryPlace(key);
+      });
       return;
     }
     // The view moves only while the decided item is still the one on screen:
@@ -2200,9 +2243,7 @@
       closeRemoveConfirm(false);
     }
     showRowError(entry, words);
-    if (entry.messageField) {
-      entry.messageField.input.focus();
-    }
+    showRefusedUnderField(entry);
   }
 
   // sendFailed answers any other failure: in the box with focus on Remove
@@ -2417,8 +2458,9 @@
       entry.error = document.createElement('p');
       entry.error.className = 'inline-error mod-row__error';
       entry.error.setAttribute('role', 'alert');
-      entry.row.insertBefore(entry.error, entry.actions.nextSibling);
     }
+    // Quick 261127-kn7 review: after the buttons each time, as showRowError.
+    placeRowError(entry, entry.actions);
     Pinalert.setText(entry.error, message);
     entry.error.hidden = false;
   }
@@ -2446,10 +2488,15 @@
         renderCommentCount();
       }
       Pinalert.showToast('Comment ' + entry.id + (action === 'remove' ? ' removed.' : ' kept.'), null, TOAST_MS);
-      if (isShowing('history', entry.history.key)) {
-        render('history', entry.history.key, { focus: 'heading' });
+      var historyKey = entry.history.key;
+      if (isShowing('history', historyKey)) {
+        render('history', historyKey, { focus: 'heading' });
       }
-      loadHistory(historyDay);
+      // Quick 261127-kn7 review: the item's place in the day is put right
+      // when History is read again.
+      loadHistory(historyDay).then(function () {
+        refreshHistoryPlace(historyKey);
+      });
       return;
     }
     var index = itemIndex('comments', entry.id);
@@ -2501,11 +2548,9 @@
         refreshAfterHandled();
       } else if (refused !== '') {
         // Quick 261127-kn7: the server's line on the item, the words kept and
-        // focus on the textarea.
+        // focus on the textarea, the line under the field.
         commentActionFailed(entry, refused);
-        if (entry.messageField) {
-          entry.messageField.input.focus();
-        }
+        showRefusedUnderField(entry);
       } else {
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
       }
@@ -3047,16 +3092,29 @@
   // the server (the first day with a decision, or today when there is none,
   // and today), and turns Previous day off on the first day and Next day off
   // on today.
+  // Amended 2026-11-27 (quick 261127-kn7 review): the day is the one asked
+  // for while a read runs, and the box is left alone while it has focus, so a
+  // moderator typing a date part by part keeps what they type (the box is put
+  // right when it loses focus).
   function setHistoryDayControls() {
     if (!historyUi) {
       return;
     }
     var min = isDay(historyFirstDay) ? historyFirstDay : historyToday;
-    historyUi.input.value = historyDay;
+    var day = historyTargetDay();
+    if (document.activeElement !== historyUi.input) {
+      historyUi.input.value = day;
+    }
     historyUi.input.setAttribute('min', min);
     historyUi.input.setAttribute('max', historyToday);
-    setButtonOff(historyUi.prev, !isDay(historyDay) || historyDay <= min);
-    setButtonOff(historyUi.next, !isDay(historyDay) || historyDay >= historyToday);
+    setButtonOff(historyUi.prev, !isDay(day) || day <= min);
+    setButtonOff(historyUi.next, !isDay(day) || day >= historyToday);
+  }
+
+  // historyTargetDay is the day asked for while a read runs, else the day
+  // shown.
+  function historyTargetDay() {
+    return historyLoading && isDay(historyAsked) ? historyAsked : historyDay;
   }
 
   // renderHistoryCards draws the cards of the day, the count, the cap line
@@ -3101,8 +3159,12 @@
     historyUi.error.hidden = true;
     renderHistoryCards();
     setHistoryDayControls();
-    if (current.part === 'history' && readAddress().day !== historyDay) {
-      writeAddress('history', current.item, 'replace');
+    // Amended 2026-11-27 (quick 261127-kn7 review): while the list waits for
+    // this read before it routes again, the item the address names stays in
+    // it, so Forward to an item keeps the item.
+    var addr = readAddress();
+    if (current.part === 'history' && addr.day !== historyDay) {
+      writeAddress('history', current.item !== null ? current.item : addr.item, 'replace');
     }
   }
 
@@ -3119,40 +3181,69 @@
 
   // loadHistory reads one day (today without a whole day). A 400 on a day
   // (a future day) reads today instead, once.
+  // Amended 2026-11-27 (quick 261127-kn7 review): only the answer of the last
+  // read counts. An earlier read's answer is dropped and its promise settles
+  // with the last read's, so whoever waits on it sees the day asked last.
   function loadHistory(day, retried) {
     if (!historyUi) {
       return Promise.resolve(false);
     }
-    historyLoading = true;
+    historyAskSeq += 1;
+    var seq = historyAskSeq;
+    historyAsked = isDay(day) ? day : '';
     var url = HISTORY_URL + (isDay(day) ? '?day=' + day : '');
-    return apiRequest('GET', url, REQUEST_TIMEOUT_MS).then(function (res) {
-      historyLoading = false;
+    var superseded = function () {
+      return historyLoading || Promise.resolve(historyLoaded);
+    };
+    var read = apiRequest('GET', url, REQUEST_TIMEOUT_MS).then(function (res) {
+      if (seq !== historyAskSeq) {
+        return superseded();
+      }
       if (res.ok && res.body && Array.isArray(res.body.decisions)) {
+        historyLoading = null;
         applyHistory(res.body);
         return true;
       }
       if (res.status === 400 && isDay(day) && retried !== true) {
         return loadHistory('', true);
       }
+      historyLoading = null;
       historyFailed(HISTORY_FAILED_MESSAGE);
       return false;
     }, function () {
-      historyLoading = false;
+      if (seq !== historyAskSeq) {
+        return superseded();
+      }
+      historyLoading = null;
       historyFailed(FIND_OFFLINE_MESSAGE);
       return false;
     });
+    historyLoading = read;
+    setHistoryDayControls();
+    return read;
   }
 
   // goDay opens another day from the date box or the two buttons. A day that
   // is not a whole day between the limits puts the box back to the shown day.
   // The address is replaced, so Back leaves History as it leaves any part.
-  function goDay(day) {
+  // Amended 2026-11-27 (quick 261127-kn7 review): a browser fires change on
+  // every date part typed, so while the box has focus a value that is not a
+  // day in range (a year half typed, a part cleared) is left alone, and the
+  // box is put right when it loses focus. A day equal to the one asked for
+  // reads nothing.
+  function dayInRange(day) {
     var min = isDay(historyFirstDay) ? historyFirstDay : historyToday;
-    if (!isDay(day) || day < min || day > historyToday) {
-      setHistoryDayControls();
+    return isDay(day) && day >= min && day <= historyToday;
+  }
+
+  function goDay(day) {
+    if (!dayInRange(day)) {
+      if (document.activeElement !== historyUi.input) {
+        setHistoryDayControls();
+      }
       return;
     }
-    if (day === historyDay) {
+    if (day === historyTargetDay()) {
       return;
     }
     historyFound = null;
@@ -3163,12 +3254,29 @@
     goDay(historyUi.input.value);
   }
 
+  // onHistoryDayBlur opens a whole day in range the box holds when it loses
+  // focus (whichever of change and blur comes first), and puts any other
+  // value back to the day asked for or shown.
+  function onHistoryDayBlur() {
+    var value = historyUi.input.value;
+    var target = historyTargetDay();
+    if (value === target) {
+      return;
+    }
+    if (dayInRange(value)) {
+      goDay(value);
+      return;
+    }
+    historyUi.input.value = target;
+    setHistoryDayControls();
+  }
+
   function onHistoryStep(step) {
     var button = step < 0 ? historyUi.prev : historyUi.next;
     if (button.getAttribute('aria-disabled') === 'true') {
       return;
     }
-    goDay(shiftDay(historyDay, step));
+    goDay(shiftDay(historyTargetDay(), step));
   }
 
   // openHistoryItem opens a History item. A report reads its Find answer
@@ -3233,6 +3341,19 @@
       entry = buildHistoryRow(d);
     }
     return { entry: entry, place: placeLine(at, historyData.length) };
+  }
+
+  // refreshHistoryPlace writes the "N of M" of a History item still on
+  // screen from the day read last (quick 261127-kn7 review), and touches
+  // nothing else, so focus and typed words stay.
+  function refreshHistoryPlace(key) {
+    if (!isShowing('history', key)) {
+      return;
+    }
+    var at = itemIndex('history', key);
+    if (at !== -1) {
+      Pinalert.setText(itemPlace, placeLine(at, historyData.length));
+    }
   }
 
   // reloadHistoryItem reads History and the item again after Already
@@ -3605,15 +3726,18 @@
     // answer first.
     if (part === 'history' && historyUi) {
       var needRead = !historyLoaded || (addr.day !== '' && addr.day !== historyDay) || historyStale;
+      // Amended 2026-11-27 (quick 261127-kn7 review): a read already on its
+      // way for this day is waited for, and the address is routed again when
+      // it settles (Forward to an item while a decision's read runs opens the
+      // item).
       if (needRead && !historyRerouting) {
         render('history', null, { focus: 'keep' });
-        if (!historyLoading) {
-          loadHistory(addr.day).then(function () {
-            historyRerouting = true;
-            route(mode);
-            historyRerouting = false;
-          });
-        }
+        var reading = historyLoading && (addr.day === '' || addr.day === historyAsked) ? historyLoading : loadHistory(addr.day);
+        reading.then(function () {
+          historyRerouting = true;
+          route(mode);
+          historyRerouting = false;
+        });
         return;
       }
       if (item !== null) {
@@ -3841,6 +3965,9 @@
   // Quick 261127-kn7: a change in the History date box opens that day.
   if (historyUi) {
     historyUi.input.addEventListener('change', onHistoryDayChange);
+    // Amended 2026-11-27 (quick 261127-kn7 review): and leaving it puts a
+    // half typed value right.
+    historyUi.input.addEventListener('blur', onHistoryDayBlur);
   }
   findForm.addEventListener('submit', onFindSubmit);
   if (ratingsUi) {

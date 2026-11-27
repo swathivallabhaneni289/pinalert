@@ -471,8 +471,10 @@ func TestModerateTransportAndNoPolling(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-kn7): one more, the delegated
 	// input listener of the message fields: 9.
 	// Amended 2026-11-27 (quick 261127-kn7): and the History date box's change: 10.
-	if n := strings.Count(js, "addEventListener("); n != 10 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 10", n)
+	// Amended 2026-11-27 (quick 261127-kn7 review): and its blur, which puts a
+	// half typed date right: 11.
+	if n := strings.Count(js, "addEventListener("); n != 11 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
 	}
 	if n := strings.Count(js, "window.addEventListener("); n != 1 || !strings.Contains(js, "window.addEventListener('popstate', onPopState)") {
 		t.Errorf("window.addEventListener( occurs %d times, want exactly the one popstate listener", n)
@@ -1203,8 +1205,9 @@ func TestModerateCommentsSection(t *testing.T) {
 	// width query (TestModerateTransportAndNoPolling).
 	// Amended 2026-11-27 (quick 261127-kn7): 9, with the message input listener.
 	// And 10 with the History date box's change listener.
-	if n := strings.Count(js, "addEventListener("); n != 10 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 10", n)
+	// And 11 with its blur listener (quick 261127-kn7 review).
+	if n := strings.Count(js, "addEventListener("); n != 11 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
 	}
 	p426WantNone(t, "moderate.js", js, "innerHTML", "setInterval")
 

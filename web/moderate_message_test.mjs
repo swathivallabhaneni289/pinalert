@@ -566,3 +566,29 @@ test('kn7: a 422 on Keep or on a comment button shows the line on the item and k
   assert.equal(fieldOf(env).value, '<b>words</b>');
   assert.equal(env.doc.activeElement, fieldOf(env));
 });
+
+// Quick 261127-kn7 review: a refused message is said right under the field
+// that gets focus, not after the buttons, where a phone often had it below
+// the screen. Any other failure stays after the buttons.
+test('kn7 review: a refused message puts the line under the field; another failure puts it after the buttons', async () => {
+  const line = 'A message can be up to 280 letters.';
+  for (const [part, slug, selector] of [['people', 'people', 'button[data-mod-action="keep"]'], ['comments', 'comments', 'button[data-mod-comment-action="keep"]']]) {
+    const env = await open(part, slug);
+    typeIn(fieldOf(env), 'Long words');
+    env.item().querySelector(selector).click();
+    fail(env, 400, line);
+    await flush();
+    const error = env.item().querySelector('.mod-row__error');
+    const fieldBox = fieldOf(env).parentNode;
+    assert.ok(fieldBox.nextSibling === error, part + ': the line sits right under the field');
+    assert.equal(env.doc.activeElement, fieldOf(env));
+    assert.equal(error.getAttribute('role'), 'alert');
+
+    env.item().querySelector(selector).click();
+    env.answer(env.fetches.length - 1, 500, {});
+    await flush();
+    const actions = env.item().querySelector(selector).parentNode;
+    assert.ok(actions.nextSibling === env.item().querySelector('.mod-row__error'), part + ': any other failure is after the buttons');
+    assert.equal(env.item().querySelectorAll('.mod-row__error').length, 1, 'one line only');
+  }
+});

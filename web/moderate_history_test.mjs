@@ -414,6 +414,140 @@ test('kn7: Previous day reads the day before and replaces the address; a bad dat
   assert.ok(at(env, '/api/moderation/history?day=2026-11-21') >= 0, 'a whole day in range opens');
 });
 
+// Quick 261127-kn7 review: a browser fires change on every date part typed,
+// so while the box has focus a half typed value is left alone, only the last
+// read counts, and leaving the box puts it right.
+test('kn7 review: typing in the date box part by part keeps the typing, and the last day typed wins', async () => {
+  const env = await openHistory();
+  const input = env.doc.byId['mod-history-day'];
+  input.focus();
+  const before = env.fetches.length;
+  for (const partial of ['0002-11-27', '0020-11-27', '0202-11-27', '']) {
+    input.value = partial;
+    input.fire('change');
+    assert.equal(input.value, partial, 'a half typed value stays while the box has focus');
+  }
+  assert.equal(env.fetches.length, before, 'a half typed value reads nothing');
+
+  input.value = '2026-11-21';
+  input.fire('change');
+  input.value = '2026-11-25';
+  input.fire('change');
+  const first = at(env, '/api/moderation/history?day=2026-11-21');
+  const last = at(env, '/api/moderation/history?day=2026-11-25');
+  assert.ok(first >= 0 && last > first);
+  env.answer(last, 200, { ...DAY, day: '2026-11-25', count: 1, decisions: [decision(7)] });
+  await flush();
+  env.answer(first, 200, { ...DAY, day: '2026-11-21', count: 2, decisions: [decision(5), decision(4)] });
+  await flush();
+  assert.equal(env.cards('history').length, 1, 'the earlier answer, landing last, is dropped');
+  assert.equal(env.location.search, '?part=history&day=2026-11-25');
+  assert.equal(input.value, '2026-11-25');
+
+  input.value = '2026-11';
+  input.fire('change');
+  assert.equal(input.value, '2026-11');
+  env.doc.activeElement = null;
+  input.fire('blur');
+  assert.equal(input.value, '2026-11-25', 'leaving the box puts the day shown back');
+
+  // A whole day still in the box when it loses focus opens, whichever of
+  // change and blur a browser fires first.
+  input.focus();
+  input.value = '2026-11-23';
+  env.doc.activeElement = null;
+  input.fire('blur');
+  assert.ok(at(env, '/api/moderation/history?day=2026-11-23') >= 0);
+});
+
+test('kn7 review: two quick taps on Previous day ask for two days back, and only the last answer is drawn', async () => {
+  const env = await openHistory();
+  env.doc.byId['mod-history-prev'].click();
+  env.doc.byId['mod-history-prev'].click();
+  const one = at(env, '/api/moderation/history?day=2026-11-26');
+  const two = at(env, '/api/moderation/history?day=2026-11-25');
+  assert.ok(one >= 0 && two > one, 'the second tap steps from the day asked for');
+  assert.equal(env.doc.byId['mod-history-day'].value, '2026-11-25', 'the box shows the day asked for');
+  env.answer(two, 200, { ...DAY, day: '2026-11-25', count: 0, decisions: [] });
+  await flush();
+  env.answer(one, 200, { ...DAY, day: '2026-11-26', count: 1, decisions: [decision(7)] });
+  await flush();
+  assert.equal(env.location.search, '?part=history&day=2026-11-25');
+  assert.equal(env.cards('history').length, 0);
+  assert.equal(env.doc.byId['mod-empty-history'].hidden, false);
+});
+
+test('kn7 review: Forward to an item while History is read again opens the item, with its place right', async () => {
+  const env = await openHistory();
+  env.card('history', 1).click();
+  env.answer(at(env, '/api/moderation/reports/3'), 200, { report: report(3, { last_action_id: 18 }), lists: [] });
+  await flush();
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '2 of 3');
+  const item = env.item();
+  button(item, 'remove').click();
+  env.reasons[0].click();
+  env.go.click();
+  env.answer(env.fetches.length - 1, 200, { report: report(3, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', last_action_id: 30 }) });
+  await flush();
+  const reread = at(env, '/api/moderation/history?day=2026-11-27');
+  // Back and Forward before the read lands.
+  env.history.back();
+  await flush();
+  assert.equal(env.view(), 'part');
+  env.history.forward();
+  await flush();
+  assert.equal(env.location.search, '?part=history&day=2026-11-27&item=18');
+  const more = { ...DAY, count: 4, decisions: [decision(30, { action: 'remove', reason: 'spam' }), ...DAY.decisions] };
+  env.answer(reread, 200, more);
+  await flush();
+  assert.equal(env.location.search, '?part=history&day=2026-11-27&item=18', 'the item stays in the address');
+  assert.equal(env.view(), 'item', 'and opens');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '3 of 4');
+
+  // A decision from the item, read again, puts the place right without a
+  // new draw: the words typed stay.
+  const env2 = await openHistory();
+  env2.card('history', 1).click();
+  env2.answer(at(env2, '/api/moderation/reports/3'), 200, { report: report(3, { last_action_id: 18 }), lists: [] });
+  await flush();
+  button(env2.item(), 'remove').click();
+  env2.reasons[0].click();
+  env2.go.click();
+  env2.answer(env2.fetches.length - 1, 200, { report: report(3, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', last_action_id: 30 }) });
+  await flush();
+  const field = env2.item().querySelector('textarea[data-mod-message]');
+  field.value = 'Back up soon.';
+  env2.answer(at(env2, '/api/moderation/history?day=2026-11-27'), 200, more);
+  await flush();
+  assert.equal(env2.doc.byId['mod-item-place'].textContent, '3 of 4');
+  assert.equal(env2.item().querySelector('textarea[data-mod-message]').value, 'Back up soon.');
+});
+
+test('kn7 review: a decision made elsewhere makes a History report card read Find again', async () => {
+  const env = await openHistory();
+  env.card('history', 1).click();
+  env.answer(at(env, '/api/moderation/reports/3'), 200, { report: report(3, { last_action_id: 18 }), lists: ['flagged'] });
+  await flush();
+  env.history.back();
+  await flush();
+  // Report 3 is removed from Flagged by people.
+  env.rows.people.click();
+  await flush();
+  env.card('people', 0).click();
+  await flush();
+  button(env.item(), 'remove').click();
+  env.reasons[0].click();
+  env.go.click();
+  env.answer(env.fetches.length - 1, 200, { report: report(3, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', last_action_id: 30 }) });
+  await flush();
+  env.rows.history.click();
+  env.answer(at(env, '/api/moderation/history?day=2026-11-27'), 200, DAY);
+  await flush();
+  const finds = env.fetches.filter((f) => f.url === '/api/moderation/reports/3').length;
+  env.card('history', 1).click();
+  assert.equal(env.fetches.filter((f) => f.url === '/api/moderation/reports/3').length, finds + 1, 'Find is read again');
+});
+
 test('kn7: a failed read keeps the shown day and says so; the cap line shows at 100', async () => {
   const env = await openHistory();
   env.doc.byId['mod-history-prev'].click();

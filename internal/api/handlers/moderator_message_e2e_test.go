@@ -390,22 +390,93 @@ func TestKn7NobodyElseSeesTheMessage(t *testing.T) {
 	e := kn7Setup(t)
 	kn7Decide(t, e, e.mod1, kn7ReportPath(e.report, "remove"),
 		kn7Body(t, map[string]any{"reason": "false", "message": kn7Words}), http.StatusOK)
+	kn7NoOtherSees(t, e, kn7Words, map[string]*http.Client{"reader": e.reader, "walker": e.walker, "signed out": kn7SignedOut(t)}, nil)
+	if n := v8nCount(t, e.pool, `SELECT count(*) FROM push_outbox o JOIN accounts a ON a.id = o.account_id WHERE a.email = $1`, v8nAuthorEmail); n != 0 {
+		t.Errorf("%d phone rows for the author, want 0", n)
+	}
+}
+
+// kn7 check modes of one client in kn7NoOtherSees.
+const (
+	// kn7All: no page or answer holds the words or the moderator_message key.
+	kn7All = ""
+	// kn7OwnRows: the client has a message of its own, so its own updates may
+	// hold the key, never these words; public paths hold neither.
+	kn7OwnRows = "own rows"
+	// kn7PublicOnly: the words are the client's own, so only the public paths
+	// are read, and they hold neither.
+	kn7PublicOnly = "public only"
+)
+
+// kn7NoOtherSees reads every page and answer a message could leak on as each
+// client and fails on the words or the key, as modes says for each client
+// (kn7All when it is not named). The review ask box answers 404 (401 signed
+// out) for every client. Amended 2026-11-27 (quick 261127-kn7 review): taken
+// out of TestKn7NobodyElseSeesTheMessage so the checks also run while the
+// report is showing.
+func kn7NoOtherSees(t *testing.T, e *kn7Env, words string, clients map[string]*http.Client, modes map[string]string) {
+	t.Helper()
 	id := strconv.FormatInt(e.report, 10)
-	for name, c := range map[string]*http.Client{"reader": e.reader, "walker": e.walker, "signed out": kn7SignedOut(t)} {
-		for _, p := range []string{"/api/updates", "/profile?part=updates", "/", "/?report=" + id,
-			"/api/reports/" + id + "/comments", "/u/" + v8nAuthorHandle, "/api/people/" + v8nAuthorHandle + "/reports"} {
+	public := []string{"/", "/?report=" + id, "/api/reports/" + id + "/comments", "/u/" + v8nAuthorHandle, "/api/people/" + v8nAuthorHandle + "/reports"}
+	private := []string{"/api/updates", "/profile?part=updates"}
+	for name, c := range clients {
+		mode := modes[name]
+		for _, p := range public {
 			body := kn7Page(t, e, c, p)
-			if strings.Contains(body, kn7Words) || strings.Contains(body, "moderator_message") {
+			if strings.Contains(body, words) || strings.Contains(body, "moderator_message") {
 				t.Errorf("GET %s as the %s holds the message", p, name)
+			}
+		}
+		if mode != kn7PublicOnly {
+			for _, p := range private {
+				body := kn7Page(t, e, c, p)
+				if strings.Contains(body, words) || (mode == kn7All && strings.Contains(body, "moderator_message")) {
+					t.Errorf("GET %s as the %s holds the message", p, name)
+				}
 			}
 		}
 		if status, _ := kn7Box(t, e, c, e.report); status != http.StatusNotFound && status != http.StatusUnauthorized {
 			t.Errorf("the box as the %s answered %d, want 404 (or 401 signed out)", name, status)
 		}
 	}
-	if n := v8nCount(t, e.pool, `SELECT count(*) FROM push_outbox o JOIN accounts a ON a.id = o.account_id WHERE a.email = $1`, v8nAuthorEmail); n != 0 {
-		t.Errorf("%d phone rows for the author, want 0", n)
+}
+
+// TestKn7NobodyElseSeesAMessageOnAShowingReport (quick 261127-kn7 review): a
+// removed report shows on no public page, so the checks above could not fail
+// there. Here the report stays up: after a report Keep with a message and a
+// comment Keep with a message, the public pages show the report and the
+// comment (so a leak would be seen) and hold neither message, as the reader,
+// the walker, the author where it is not theirs, and a signed out client.
+func TestKn7NobodyElseSeesAMessageOnAShowingReport(t *testing.T) {
+	e := kn7Setup(t)
+	const commentWords = "Your comment stays up, thanks."
+	p20Status(t, "flag", p20Flag(t, e.walker, e.srv.URL, e.report, "spam", ""), http.StatusCreated)
+	kn7Decide(t, e, e.mod1, kn7ReportPath(e.report, "keep"), kn7Body(t, map[string]any{"message": kn7Words}), http.StatusOK)
+	kn7FlagComment(t, e, e.walker, e.comment)
+	kn7Decide(t, e, e.mod2, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": commentWords}), http.StatusOK)
+
+	// The messages were stored and reached the two who posted, so the checks
+	// below are about the right rows.
+	if r := kn7Row(kn7Rows(t, e, e.author), "own_looked_at", e.report); r == nil || r["moderator_message"] != kn7Words {
+		t.Fatalf("the author's own_looked_at = %v", r)
 	}
+	if r := kn7Row(kn7Rows(t, e, e.reader), "own_comment_kept", e.report); r == nil || r["moderator_message"] != commentWords {
+		t.Fatalf("the writer's own_comment_kept = %v", r)
+	}
+	// The report and the comment are public, so a leak would show here.
+	id := strconv.FormatInt(e.report, 10)
+	if body := kn7Page(t, e, e.walker, "/api/people/"+v8nAuthorHandle+"/reports"); !strings.Contains(body, p20Desc) {
+		t.Fatalf("the author's public reports do not show the report: %s", body)
+	}
+	if body := kn7Page(t, e, e.walker, "/api/reports/"+id+"/comments"); !strings.Contains(body, "The water is knee deep here") {
+		t.Fatalf("the comments do not show the kept comment: %s", body)
+	}
+
+	// The reader wrote the comment and the author posted the report: each has
+	// a message of their own, never the other's; on public pages neither shows.
+	everyone := map[string]*http.Client{"reader": e.reader, "author": e.author, "walker": e.walker, "signed out": kn7SignedOut(t)}
+	kn7NoOtherSees(t, e, kn7Words, everyone, map[string]string{"reader": kn7OwnRows, "author": kn7PublicOnly})
+	kn7NoOtherSees(t, e, commentWords, everyone, map[string]string{"reader": kn7PublicOnly, "author": kn7OwnRows})
 }
 
 // kn7FlagComment flags one comment as the walker or the target.

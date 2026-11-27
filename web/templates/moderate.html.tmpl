@@ -199,7 +199,7 @@
       </div>
     </div>
 
-    {{/* The box that asks before Remove all by one rater: a native dialog built like the Delete box of Settings (#settings-delete-confirm). The title takes the first focus, no button is outlined on open, there is no close X, and only Cancel and Remove all answer it. It sits inside main so the page script reaches its buttons. Amended 2026-11-27 (owner, quick 261127-kn7: a message on every decision): an optional message field for the person who posted sits between the reasons and the buttons, with its counter and an error line; it takes the item's words when the box opens, and the box stays open until the server answers. */}}
+    {{/* The box that asks before Remove all by one rater: a native dialog built like the Delete box of Settings (#settings-delete-confirm). The title takes the first focus, no button is outlined on open, there is no close X, and only Cancel and Remove all answer it. It sits inside main so the page script reaches its buttons. */}}
     <dialog id="mod-ratings-confirm" class="logout-confirm" aria-labelledby="mod-ratings-confirm-title" aria-describedby="mod-ratings-confirm-text">
       <div class="logout-confirm__body">
         <h2 class="logout-confirm__title" id="mod-ratings-confirm-title" tabindex="-1"></h2>
@@ -214,7 +214,7 @@
       </div>
     </dialog>
 
-    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. */}}
+    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. Amended 2026-11-27 (owner, quick 261127-kn7: a message on every decision): an optional message field for the person who posted sits between the reasons and the buttons, with its counter and an error line; it takes the item's words when the box opens, and the box stays open until the server answers. Moved here 2026-11-27 (quick 261127-kn7 review) from the ratings box note, which it was written on by mistake. */}}
     <dialog id="mod-remove-confirm" class="logout-confirm" aria-labelledby="mod-remove-title">
       <div class="logout-confirm__body">
         <h2 class="logout-confirm__title" id="mod-remove-title" tabindex="-1">Why remove?</h2>
