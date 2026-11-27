@@ -42,6 +42,13 @@ package demo
 // Several reports share one resolved place. They are spread by invented offsets
 // (metres and a bearing, written in the table below) so the pins do not sit on
 // top of each other. The offsets are not claims about any street.
+//
+// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+// section also"): four sample reports also hold short, calm comments from
+// pretend neighbours, one reply thread and some thumbs up likes, posted
+// through the real CommentService.Post and Like with the world clock set into
+// the past, like the votes. The comments, replies and likes are made up, and
+// the usernames are role or place handles, never anyone's name.
 
 import (
 	"context"
@@ -187,6 +194,7 @@ func Seed(w *World) error {
 	defer w.SetClockOffset(0)
 	ctx := context.Background()
 	voters := int64(0)
+	ids := make([]int64, len(seedReports))
 
 	for n, sr := range seedReports {
 		lat, lon := offsetPoint(sr.place.lat, sr.place.lon, sr.metres, sr.bearing)
@@ -213,6 +221,7 @@ func Seed(w *World) error {
 		if err != nil {
 			return fmt.Errorf("demo seed: report %d (%s): %w", n, sr.place.name, err)
 		}
+		ids[n] = res.Report.ID
 
 		cast := 0
 		vote := func(value service.VoteValue) error {
@@ -239,6 +248,133 @@ func Seed(w *World) error {
 		for i := 0; i < sr.disputes; i++ {
 			if err := vote(service.VoteDispute); err != nil {
 				return fmt.Errorf("demo seed: dispute %d on report %d (%s): %w", i+1, n, sr.place.name, err)
+			}
+		}
+	}
+	return seedTheComments(ctx, w, ids)
+}
+
+// SeedCommenterAccountBase is the first of the pretend neighbours who comment
+// on the sample reports (quick 261127-03h). The reporter of the first sample
+// report comments too, under its own seed reporter account.
+const SeedCommenterAccountBase int64 = 1_000_000_400
+
+// seedHandles are the usernames of the accounts that comment in the sample:
+// role or place handles, never a person's name. Each passes
+// service.ClassifyUsername as usable and the built in word check as clear
+// (TestSeedHandlesAreUsable).
+var seedHandles = map[int64]string{
+	SeedCommenterAccountBase + 1: "budameru_watch",
+	SeedCommenterAccountBase + 2: "relief_volunteer",
+	SeedCommenterAccountBase + 3: "upper_floor_family",
+	SeedCommenterAccountBase + 4: "payakapuram_local",
+	SeedCommenterAccountBase + 5: "canal_side_home",
+	SeedReporterAccountBase + 0:  "singhnagar_updates",
+}
+
+// seedComment is one sample comment: the seed report it is on (an index into
+// seedReports), its key, its author, how many minutes after the report it was
+// written, the key of the comment it answers ("" for a top level comment), its
+// words and the accounts that liked it. A reply starts with @ and the answered
+// handle and a space, as the real box writes it.
+type seedComment struct {
+	report  int
+	key     string
+	author  int64
+	minutes int
+	answers string
+	words   string
+	likers  []int64
+}
+
+const (
+	seedBudameru     = SeedCommenterAccountBase + 1
+	seedVolunteer    = SeedCommenterAccountBase + 2
+	seedUpperFloor   = SeedCommenterAccountBase + 3
+	seedPayakapuram  = SeedCommenterAccountBase + 4
+	seedCanalSide    = SeedCommenterAccountBase + 5
+	seedSinghReports = SeedReporterAccountBase + 0
+)
+
+// seedComments is the sample's comments, in the order they are posted: 7 top
+// level comments and 3 replies on four sample reports, with 13 likes. Report 0
+// shows "Comments 4" with A's thread folded behind "View 2 replies" (A2
+// answers A1 and joins A's thread) and the reporter's Reporter tag. Report 10
+// is the Ended report: both comments were written while it was open and now
+// read as closed. The Disputed report has none.
+var seedComments = []seedComment{
+	{0, "A", seedBudameru, 6, "",
+		"Same on our side of the main road. The ground floor shops are under water now.",
+		[]int64{seedVolunteer, seedUpperFloor, seedPayakapuram}},
+	{0, "A1", seedSinghReports, 9, "A",
+		"@budameru_watch Thank you. It is still rising here, so we moved the older people upstairs.",
+		[]int64{seedBudameru}},
+	{0, "A2", seedVolunteer, 12, "A1",
+		"@singhnagar_updates A boat team is coming along the higher road. Keep a light on at the window.",
+		[]int64{seedSinghReports, seedUpperFloor}},
+	{0, "B", seedUpperFloor, 14, "",
+		"We are on the second floor with drinking water and can take in one more family.",
+		[]int64{seedBudameru}},
+	{2, "C", seedVolunteer, 5, "",
+		"Reached the hall a few minutes ago. Mats are ready and the queue is moving well.",
+		[]int64{seedCanalSide, seedPayakapuram}},
+	{2, "D", seedCanalSide, 8, "",
+		"Is there space for an older person who cannot climb stairs?",
+		nil},
+	{2, "D1", seedVolunteer, 10, "D",
+		"@canal_side_home Yes, the hall is on the ground floor and there is a ramp at the side door.",
+		[]int64{seedCanalSide}},
+	{1, "E", seedPayakapuram, 10, "",
+		"Two wheelers are turning back near the bank. Walking through is not safe either.",
+		[]int64{seedBudameru}},
+	{10, "F", seedBudameru, 20, "",
+		"Water is down to the ankle now. The lane is passable on foot.",
+		[]int64{seedCanalSide, seedUpperFloor}},
+	{10, "G", seedUpperFloor, 40, "",
+		"Thank you for the update. We are going back to check the house.",
+		nil},
+}
+
+// seedTheComments names the commenting accounts, then posts the sample
+// comments in table order through the real CommentService.Post, replies with
+// ReplyTo set to the answered comment, and then the likes through the real
+// Like. Each runs with the world clock at the report's own post time plus the
+// comment's minutes, so every comment and like happened while its report was
+// open. ids holds the id of each seeded report. A refusal is returned naming
+// the report and the key.
+func seedTheComments(ctx context.Context, w *World, ids []int64) error {
+	for account, name := range seedHandles {
+		w.q.SetUsername(account, name)
+	}
+	byKey := make(map[string]int64, len(seedComments))
+	for _, c := range seedComments {
+		at := -seedReports[c.report].ago + time.Duration(c.minutes)*time.Minute
+		w.SetClockOffset(at)
+		in := service.CommentInput{
+			ReportID:    ids[c.report],
+			AccountID:   c.author,
+			HasUsername: true,
+			Words:       c.words,
+		}
+		if c.answers != "" {
+			answered, ok := byKey[c.answers]
+			if !ok {
+				return fmt.Errorf("demo seed: comment %s on report %d answers %s, which is not posted yet", c.key, c.report, c.answers)
+			}
+			in.ReplyTo = &answered
+		}
+		view, err := w.Comments.Post(ctx, in)
+		if err != nil {
+			return fmt.Errorf("demo seed: comment %s on report %d: %w", c.key, c.report, err)
+		}
+		byKey[c.key] = view.ID
+	}
+	for _, c := range seedComments {
+		at := -seedReports[c.report].ago + time.Duration(c.minutes)*time.Minute
+		w.SetClockOffset(at)
+		for _, liker := range c.likers {
+			if _, err := w.Comments.Like(ctx, byKey[c.key], liker); err != nil {
+				return fmt.Errorf("demo seed: like on comment %s of report %d: %w", c.key, c.report, err)
 			}
 		}
 	}

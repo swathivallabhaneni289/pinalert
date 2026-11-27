@@ -12,7 +12,9 @@
 //     only rows whose server field confirmed_by_people is true;
 //   - the count line reads "{N} reports, {R} km" under the Show choice;
 //   - each empty state is chosen by the Show choice;
-//   - a link to a finished report leaves Nearby once, for My activity.
+//   - a link to a finished report leaves Nearby once, for My activity, except
+//     on the Demo, which stays put with the not available line (quick 261127-03h
+//     review).
 //
 // Run it with: node --test web/feed_groups_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -118,8 +120,10 @@ const PAGE_IDS = [
 
 // load evaluates the scripts against a Nearby page. replaced keeps the
 // addresses the page was sent to with location.replace. modBack, when given,
-// is what mod-back.js would have set (quick 261126-vx7).
-function load({ search = '', modBack } = {}) {
+// is what mod-back.js would have set (quick 261126-vx7). With demo the page is
+// the Demo (window.PinalertDemoPage, as api-base.js sets it), and toasts keeps
+// the lines Pinalert.showToast was asked to show.
+function load({ search = '', modBack, demo = false } = {}) {
   const doc = {
     activeElement: null,
     byId: {},
@@ -151,6 +155,9 @@ function load({ search = '', modBack } = {}) {
     matchMedia: () => ({ matches: false, addEventListener() {} })
   };
   if (modBack !== undefined) { window.PinalertModBack = modBack; }
+  if (demo) {
+    window.PinalertDemoPage = true;
+  }
   const sandbox = {
     window,
     document: doc,
@@ -172,7 +179,9 @@ function load({ search = '', modBack } = {}) {
   vm.runInContext(read('show-menu.js'), sandbox);
   sandbox.PinalertShowMenu = window.PinalertShowMenu;
   vm.runInContext(read('feed.js'), sandbox);
-  return { Pinalert: window.Pinalert, doc, replaced, el: (id) => doc.byId[id] };
+  const toasts = [];
+  window.Pinalert.showToast = (message) => { toasts.push(message); };
+  return { Pinalert: window.Pinalert, doc, replaced, toasts, el: (id) => doc.byId[id] };
 }
 
 const NOW = '2026-10-16T10:00:00Z';
@@ -379,4 +388,23 @@ test('a link to an active or disputed report stays on Nearby', () => {
   const disputed = load();
   show(disputed, SAMPLE, { focus: { status: 'ok', report: report(2, 'disputed') } });
   assert.deepEqual(disputed.replaced, []);
+});
+
+// Added 2026-11-27 (quick 261127-03h review): a Demo address that names a
+// finished report used to send the visitor to the real /profile, then to the
+// sign in page, carrying a pretend world id.
+test('on the Demo a link to a finished report stays in the Demo with the not available line', () => {
+  for (const view of ['resolved', 'past']) {
+    const m = load({ demo: true });
+    show(m, SAMPLE, { focus: { status: 'ok', report: report(11, view) } });
+    assert.deepEqual(m.replaced, [], view + ': the Demo never leaves for My activity');
+    assert.deepEqual(m.toasts, ["That report isn't available."], view + ': one not available line');
+    m.Pinalert.redraw();
+    assert.equal(m.toasts.length, 1, view + ': later answers for the same link say nothing more');
+  }
+
+  const real = load();
+  show(real, SAMPLE, { focus: { status: 'ok', report: report(11, 'resolved') } });
+  assert.deepEqual(real.replaced, ['/profile?part=ended&report=11&from=link'], 'the real Nearby still leaves');
+  assert.deepEqual(real.toasts, []);
 });

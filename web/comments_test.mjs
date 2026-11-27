@@ -143,7 +143,13 @@ const flush = async () => { for (let i = 0; i < 30; i += 1) { await Promise.reso
 
 // Amended 2026-11-24 (quick 261124-v8n): readOnly marks the root element
 // data-read-only, as a moderator account's page is drawn.
-function load({ online = true, visible = true, ignoreAbort = false, readOnly = false } = {}) {
+//
+// Amended 2026-11-27 (owner, quick 261127-03h): demo runs the section as the
+// Demo page does, with window.PinalertApiBase set to a visit's sandbox base and
+// window.PinalertDemoPage true. demoCarrier is the fail closed form: the page
+// shell says data-demo="1" but no script set a base and the shell has none.
+const DEMO_BASE = '/demo/api/v/AbCdEfGhIjKlMnOpQrStUv';
+function load({ online = true, visible = true, ignoreAbort = false, readOnly = false, demo = false, demoCarrier = false } = {}) {
   const doc = {
     activeElement: null,
     visibilityState: visible ? 'visible' : 'hidden',
@@ -208,6 +214,15 @@ function load({ online = true, visible = true, ignoreAbort = false, readOnly = f
     clearInterval(id) { timers.list = timers.list.filter((t) => t.id !== id); },
     console
   };
+  if (demo) {
+    sandbox.PinalertApiBase = DEMO_BASE;
+    sandbox.PinalertDemoPage = true;
+  }
+  if (demoCarrier) {
+    const shell = new FakeEl(doc, 'div');
+    shell.setAttribute('data-demo', '1');
+    doc.getElementById = (id) => (id === 'app-shell' ? shell : null);
+  }
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(limitSource, sandbox);
@@ -2372,4 +2387,111 @@ test('v8n: a normal page keeps every control', async () => {
   assert.equal(replyButton(li).hidden, false);
   assert.equal(likeButton(li).hidden, false);
   assert.equal(moreButton(li).hidden, false);
+});
+
+// ---- quick 261127-03h (owner 2026-11-27: "we should have the comment section
+// also"): the comments on the Demo page. Every call goes to the visit's sandbox
+// base, Flag and Block are never offered (the Demo has no route for either),
+// the box, Reply, Like and Delete stay, and a Demo page with no usable base
+// sends nothing at all (fail closed, CR-B02). The real page's cases above stay
+// as they are. ----
+
+test('03h: on the Demo page the list, a post, a like, an unlike and a delete go to the Demo base', async () => {
+  const env = load({ demo: true });
+  const boxes = addBoxes(env);
+  const page = await start(env, [cm(1), cm(2, { author: 'demo_visitor', is_own: true, can_delete: true })]);
+  assert.equal(env.fetches[0].address, DEMO_BASE + '/reports/r1/comments', 'the list');
+  assert.equal(env.fetches[0].opts.method, 'GET');
+
+  type(page, 'Water is at the second step now');
+  page.input.fire('keydown', { key: 'Enter' });
+  const post = posts(env)[0];
+  assert.equal(post.address, DEMO_BASE + '/reports/r1/comments', 'a post');
+  post.reply(201, cm(3, { author: 'demo_visitor', is_own: true, can_delete: true, words: 'Water is at the second step now' }));
+  await flush();
+
+  const [other, own] = page.items();
+  likeButton(other).fire('click');
+  assert.equal(lastFetch(env).address, DEMO_BASE + '/comments/1/like', 'a like');
+  lastFetch(env).reply(200, { likes: 1, viewer_liked: true });
+  await flush();
+  likeButton(other).fire('click');
+  assert.equal(lastFetch(env).address, DEMO_BASE + '/comments/1/unlike', 'an unlike');
+  lastFetch(env).reply(200, { likes: 0, viewer_liked: false });
+  await flush();
+
+  deleteButton(own).fire('click');
+  assert.equal(boxes.box.open, true, 'the Delete box asks first');
+  boxes.yes.fire('click');
+  assert.equal(lastFetch(env).address, DEMO_BASE + '/comments/2/delete', 'a delete');
+  assert.equal(lastFetch(env).opts.method, 'POST');
+  for (const call of env.fetches) {
+    assert.equal(call.address.startsWith('/api/'), false, 'nothing goes to the real /api: ' + call.address);
+  }
+});
+
+test('03h: on the Demo page someone else\'s comment has no Flag, no Block and no More', async () => {
+  const env = load({ demo: true });
+  const page = await start(env, [cm(1), cm(2, { author: 'relief_volunteer', likes: 2 })]);
+  for (const li of page.items()) {
+    assert.equal(flagButton(li).hidden, true, 'no Flag');
+    assert.equal(blockButton(li).hidden, true, 'no Block');
+    assert.equal(moreButton(li).hidden, true, 'no More with nothing in it');
+  }
+  // A poll rewrites the actions and they stay hidden.
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1), cm(2, { author: 'relief_volunteer', likes: 2 })]));
+  await flush();
+  assert.equal(flagButton(page.items()[0]).hidden, true, 'still no Flag after a poll');
+  assert.equal(blockButton(page.items()[0]).hidden, true, 'still no Block after a poll');
+});
+
+test('03h: on the Demo page your own comment has More with Delete only, and Reply, Like and the box stay', async () => {
+  const env = load({ demo: true });
+  const page = await start(env, [cm(1), cm(2, { author: 'demo_visitor', is_own: true, can_delete: true })]);
+  const [other, own] = page.items();
+  assert.equal(moreButton(own).hidden, false, 'More on your own comment');
+  assert.equal(deleteButton(own).hidden, false, 'it holds Delete');
+  assert.equal(flagButton(own).hidden, true, 'and no Flag');
+  assert.equal(blockButton(own).hidden, true, 'and no Block');
+  assert.equal(page.form.hidden, false, 'the box is there');
+  assert.equal(replyButton(other).hidden, false, 'Reply is there');
+  assert.equal(likeButton(other).hidden, false, 'Like is there');
+  assert.equal(likeButton(own).hidden, false, 'Like on your own comment too');
+});
+
+test('03h: the data-demo carrier alone hides Flag and Block', async () => {
+  const env = load({ demoCarrier: true });
+  env.sandbox.PinalertApiBase = DEMO_BASE;
+  const page = await start(env, [cm(1)]);
+  assert.equal(env.fetches[0].address, DEMO_BASE + '/reports/r1/comments');
+  assert.equal(flagButton(page.items()[0]).hidden, true, 'no Flag');
+  assert.equal(blockButton(page.items()[0]).hidden, true, 'no Block');
+});
+
+test('03h: a Demo page with no usable base sends no request at all', async () => {
+  const env = load({ demoCarrier: true });
+  const mount = new FakeEl(env.doc, 'div');
+  const view = env.Comments.create(report(), mount);
+  view.open();
+  await flush();
+  assert.equal(env.fetches.length, 0, 'nothing is sent, never to /api');
+  assert.equal(find(view.el, 'comments__error').hidden, false, 'the error line shows');
+  assert.equal(find(view.el, 'comments__error-line').textContent, 'Check your connection and try again.');
+  find(view.el, 'comments__retry').fire('click');
+  await flush();
+  assert.equal(env.fetches.length, 0, 'Try again sends nothing either');
+  env.advance(30000);
+  await flush();
+  assert.equal(env.fetches.length, 0, 'the poll sends nothing');
+  view.close();
+});
+
+test('03h: with no Demo flag, Flag and Block still show', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  assert.equal(env.fetches[0].address, '/api/reports/r1/comments', 'the real page stays on /api');
+  assert.equal(flagButton(page.items()[0]).hidden, false, 'Flag');
+  assert.equal(blockButton(page.items()[0]).hidden, false, 'Block');
+  assert.equal(moreButton(page.items()[0]).hidden, false, 'More');
 });

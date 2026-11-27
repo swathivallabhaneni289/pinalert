@@ -33,9 +33,23 @@ func TestReportPageReusesTrustBlock(t *testing.T) {
 	}
 	// The page is created right after the vote block, where its Share button
 	// joins the actions group, and guarded, so a failed
-	// report-page.js load leaves the card without it (WR-W04), and the Demo,
-	// which has no history route, never builds one.
+	// report-page.js load leaves the card without it (WR-W04).
+	//
+	// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+	// section also"): the Demo has its own history and comment routes now, so
+	// the Demo builds the page too. The page line names window.PinalertReportPage
+	// and no Demo guard; Mute and Flag keep theirs.
 	p13MustContain(t, "map.js", mapJS, "window.PinalertReportPage", "!window.PinalertDemoPage")
+	pageLine := ""
+	for _, line := range strings.Split(mapJS, "\n") {
+		if strings.Contains(line, "var page =") {
+			pageLine = line
+			break
+		}
+	}
+	if !strings.Contains(pageLine, "window.PinalertReportPage") || strings.Contains(pageLine, "PinalertDemoPage") {
+		t.Errorf("map.js page line = %q, want it to name window.PinalertReportPage and no Demo guard", pageLine)
+	}
 	p13Ordered(t, mapJS, "buildPopupCard",
 		"PinalertVotes.createVoteBlock(", "PinalertReportPage.create(", "body.appendChild(page.el)")
 }

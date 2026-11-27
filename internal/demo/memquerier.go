@@ -10,6 +10,12 @@
 // through a real database and compares the answers, so the twin cannot drift
 // silently.
 //
+// Amended 2026-11-27 (owner, quick 261127-03h: "we should have the comment
+// section also"): the twin also mirrors the comment queries of the real
+// CommentService and the vote log of the real TimelineService (memcomments.go),
+// so the report page's comments and history run on the same rules.
+// TestDemoCommentParityWithSQL guards those the same way.
+//
 // Nothing here opens a connection or writes a table. Synthetic account ids
 // (world.go) never reach a row anywhere else.
 package demo
@@ -33,7 +39,13 @@ const MaxReportsPerWorld = 40
 // MaxVotesPerWorld is the vote ceiling of one world.
 const MaxVotesPerWorld = 400
 
-// ErrWorldFull is returned when an insert would pass one of the two ceilings.
+// MaxCommentsPerWorld is the comment ceiling of one world (quick 261127-03h,
+// the same memory guard as T-05-12). The ten sample comments leave fifty for
+// the visitor. Likes need no ceiling of their own: at run time only the
+// visitor likes, one like per comment, so they are bounded by this one.
+const MaxCommentsPerWorld = 60
+
+// ErrWorldFull is returned when an insert would pass one of the ceilings.
 // The insert changes nothing.
 var ErrWorldFull = errors.New("demo: this practice map is full, reload the page to start again")
 
@@ -110,21 +122,44 @@ type memVote struct {
 // database clock (the NearbyReports expiry edge and the vote column default)
 // this twin reads it, and where a query takes the instant as a parameter it
 // uses the parameter, exactly as the SQL does.
+//
+// The comment state (quick 261127-03h) is the comment rows, the like pairs and
+// the usernames of the accounts that have one. Every account the twin is asked
+// about exists; one with a name has the username screen clear and one without
+// has neither, as the accounts_username_screen_valid check of migration 00014
+// says. The Demo has no blocks, no flags, no mutes and no deleted accounts.
 type memQuerier struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	reports  []memReport
-	votes    []memVote
-	sessions map[string]int64
-	lastRep  int64
-	lastVote int64
+	mu          sync.Mutex
+	now         func() time.Time
+	reports     []memReport
+	votes       []memVote
+	sessions    map[string]int64
+	lastRep     int64
+	lastVote    int64
+	comments    []memComment
+	likes       map[memLike]struct{}
+	names       map[int64]string
+	lastComment int64
 }
 
 var _ service.Querier = (*memQuerier)(nil)
 var _ service.VotingQuerier = (*memQuerier)(nil)
 
 func newMemQuerier(now func() time.Time) *memQuerier {
-	return &memQuerier{now: now, sessions: make(map[string]int64)}
+	return &memQuerier{
+		now:      now,
+		sessions: make(map[string]int64),
+		likes:    make(map[memLike]struct{}),
+		names:    make(map[int64]string),
+	}
+}
+
+// SetUsername gives accountID the username name, the in memory version of an
+// accounts row with a username whose screen is clear.
+func (m *memQuerier) SetUsername(accountID int64, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.names[accountID] = name
 }
 
 // BindSession records that sessionID belongs to accountID, the in memory
@@ -414,6 +449,12 @@ func (m *memQuerier) PublicProfilePathsForViewer(_ context.Context, _ sqlcgen.Pu
 // per existing requested report with its moderation state and display only
 // written time. The Demo has no flags and no mutes, so both viewer booleans
 // are false.
+//
+// Amended 2026-11-27 (quick 261127-03h): comment_count is the report's
+// comments that are clear and not deleted, at every level, the same number for
+// every viewer, viewer 0 included (the Demo has no blocks), and
+// viewer_commented is true when the viewer has such a comment on it. Only
+// mute.js reads the viewer_follows it feeds, and the Demo does not load it.
 func (m *memQuerier) ReportExtrasForReports(_ context.Context, arg sqlcgen.ReportExtrasForReportsParams) ([]sqlcgen.ReportExtrasForReportsRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -421,10 +462,13 @@ func (m *memQuerier) ReportExtrasForReports(_ context.Context, arg sqlcgen.Repor
 	var out []sqlcgen.ReportExtrasForReportsRow
 	for _, r := range m.reports {
 		if _, ok := want[r.id]; ok {
+			count, commented := m.commentCountLocked(r.id, arg.ViewerAccountID)
 			out = append(out, sqlcgen.ReportExtrasForReportsRow{
 				ReportID:        r.id,
 				ModerationState: r.p.ModerationState,
 				ClientWrittenAt: r.p.ClientWrittenAt,
+				CommentCount:    count,
+				ViewerCommented: commented,
 			})
 		}
 	}

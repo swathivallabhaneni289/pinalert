@@ -1156,8 +1156,11 @@ window.PinalertMap = (function () {
     // group right after the vote block, and the history and the comments mount
     // are one node appended last in the body. A failed report-page.js load
     // leaves the card without the page rather than stopping the map after its
-    // first pin (WR-W04). The Demo has no history route, so it gets no page.
-    var page = window.PinalertReportPage && !window.PinalertDemoPage ? PinalertReportPage.create(report) : null;
+    // first pin (WR-W04). Amended 2026-11-27 (owner, quick 261127-03h): the
+    // Demo page builds the page too, reading the history and the comments from
+    // the visit's own Demo routes through the API base; report-page.js keeps
+    // Share hidden there.
+    var page = window.PinalertReportPage ? PinalertReportPage.create(report) : null;
     if (page) {
       actions.appendChild(page.share);
     }
@@ -1191,8 +1194,8 @@ window.PinalertMap = (function () {
     // The laptop bubble's one new row (Phase 8 plan 07, D-18 A): Open report,
     // with the server's comment count. It comes before the page node, which stays
     // the last child (research Pitfall 5b), and it is hidden in the detail pane.
-    // Only a card with a page has one, so the Demo and a failed report-page.js
-    // load get none.
+    // Only a card with a page has one, so a failed report-page.js load gets
+    // none. The Demo page has one too since quick 261127-03h.
     var openReport = page ? buildOpenReportRow(report.id) : null;
     if (openReport) {
       body.appendChild(openReport.el);

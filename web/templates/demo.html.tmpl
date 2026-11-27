@@ -33,6 +33,18 @@
   of the visit. data-posted, data-confirmed and data-voted say which steps
   this visit already did, so a page loaded again within the visit starts from
   there (quick 261126-x3r review).
+
+  The report page (quick 261127-03h, owner 2026-11-27: "we should have the
+  comment section also"): report-page.js and its stylesheets load as on the
+  real page, so a sample report opens the real report page, full screen on the
+  phone and beside the map on the laptop through the bubble's Open full report
+  row, with the trust block and "What happened so far" read from the visit's
+  own Demo route through the API base. comments.js and comments.css load too,
+  with the comment Delete box, so the visitor can read the sample comments and
+  post, reply, like, unlike and delete their own practice comments, all inside
+  the visit's world. Share, Flag, Block, Mute and the stars
+  stay out: their scripts, stylesheets, windows, the Block box and the rate
+  host are not on this page, and the Demo has no route for any of them.
 */}}
 <!DOCTYPE html>
 <html lang="en">
@@ -46,6 +58,9 @@
   <link rel="stylesheet" href="/static/css/modal-map.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/feed.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/trust.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/report-page.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/comments.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/report-panel.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
@@ -230,6 +245,9 @@
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
+  {{/* Quick 261127-03h: the comment-delete-confirm box, as on the real page (comment_delete_confirm.html.tmpl). comments.js opens it and its Delete button is the only thing that sends a delete of the visitor's own practice comment. A direct child of body. The Block box is not on this page. */}}
+  {{template "comment_delete_confirm"}}
+
   {{template "app_bottombar" .}}
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -247,6 +265,8 @@
   <script src="/static/js/votes.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/visibility.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/trust.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/report-page.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/comments.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/report-form.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/sheet.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/map.js?v={{.AssetVersion}}" defer></script>

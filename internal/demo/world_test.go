@@ -175,7 +175,9 @@ func TestWorldsAreIndependent(t *testing.T) {
 }
 
 func TestSyntheticAccountIdsAreFarFromRealOnes(t *testing.T) {
-	for name, id := range map[string]int64{"visitor": VisitorAccountID, "neighbour": NeighbourAccountBase, "seed reporter": SeedReporterAccountBase, "seed voter": SeedVoterAccountBase} {
+	// Amended 2026-11-27 (owner, quick 261127-03h): the seed commenters' base
+	// joins the map.
+	for name, id := range map[string]int64{"visitor": VisitorAccountID, "neighbour": NeighbourAccountBase, "seed reporter": SeedReporterAccountBase, "seed voter": SeedVoterAccountBase, "seed commenter": SeedCommenterAccountBase} {
 		if id < 1_000_000_000 {
 			t.Fatalf("%s account id %d is within reach of a real account id", name, id)
 		}

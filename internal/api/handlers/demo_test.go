@@ -123,6 +123,25 @@ func TestDemoRoutesRejectBadVisit(t *testing.T) {
 	if rec.Code != http.StatusNotFound || decodeDemoErr(t, rec).Error.Field != "visit" {
 		t.Fatalf("vote on an unknown visit = %d %s, want 404 on field visit", rec.Code, rec.Body.String())
 	}
+
+	// Amended 2026-11-27 (owner, quick 261127-03h): the report page routes
+	// answer the same 404 on field visit for an unknown visit: the history, the
+	// comment list and a post, and like, unlike and delete (POST only, as they
+	// are registered).
+	unknown := "/demo/api/v/AAAAAAAAAAAAAAAAAAAAAA"
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, unknown + "/reports/1/timeline", ""},
+		{http.MethodGet, unknown + "/reports/1/comments", ""},
+		{http.MethodPost, unknown + "/reports/1/comments", `{"words":"Water is rising near the bridge"}`},
+		{http.MethodPost, unknown + "/comments/1/like", ""},
+		{http.MethodPost, unknown + "/comments/1/unlike", ""},
+		{http.MethodPost, unknown + "/comments/1/delete", ""},
+	} {
+		rec := demoServe(h, c.method, c.path, c.body)
+		if rec.Code != http.StatusNotFound || decodeDemoErr(t, rec).Error.Field != "visit" {
+			t.Fatalf("%s %s = %d %s, want 404 on field visit", c.method, c.path, rec.Code, rec.Body.String())
+		}
+	}
 }
 
 func TestDemoStrictJSON(t *testing.T) {
@@ -173,6 +192,18 @@ func TestDemoNoFlagOrMuteRoutes(t *testing.T) {
 				t.Fatalf("POST %s = %d, want 404: the Demo has no such route", action, rec.Code)
 			}
 		})
+	}
+	// Amended 2026-11-27 (owner, quick 261127-03h): the report page in the Demo
+	// has comments, but a comment's Flag and Block and a report's Share have no
+	// Demo route and answer chi's plain 404, never a field error.
+	for _, p := range []string{"/comments/1/flag", "/comments/1/block-author", "/reports/1/share"} {
+		rec := demoServe(h, http.MethodPost, "/demo/api/v/"+visit+p, `{}`)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("POST %s = %d, want 404: the Demo has no such route", p, rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), `"field"`) {
+			t.Fatalf("POST %s answered a field error %s, want the router's plain 404", p, rec.Body.String())
+		}
 	}
 	// The five vote words that do exist are not 404 for a good body.
 	for _, action := range []string{"confirm", "dispute", "resolve", "reopen", "unresolve"} {
@@ -252,5 +283,66 @@ func TestDemoSubmitRefusesMissingCoordinates(t *testing.T) {
 	}
 	if rec := demoServe(h, http.MethodPost, path, demoPracticeBody); rec.Code != http.StatusCreated {
 		t.Fatalf("practice post after the refusals = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// demoFullSentence is the 429 sentence of a world that passed a ceiling.
+const demoFullSentence = "This Demo is full. Reload the page to start again."
+
+// demoCommentCount reads the comment count of one report from its Demo list.
+func demoCommentCount(t *testing.T, h http.Handler, visit string, reportID string) int {
+	t.Helper()
+	rec := demoServe(h, http.MethodGet, "/demo/api/v/"+visit+"/reports/"+reportID+"/comments", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET Demo comments = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		CommentCount *int `json:"comment_count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.CommentCount == nil {
+		t.Fatalf("decoding the Demo comment list %s: %v", rec.Body.String(), err)
+	}
+	return *out.CommentCount
+}
+
+// TestDemoCommentWorldFull pins the comment ceiling of one world (quick
+// 261127-03h, T-03h-05): practice comments are taken until the world holds
+// demo.MaxCommentsPerWorld, then a post answers 429 on field comment with the
+// Demo's full sentence and stores nothing. It posts until the refusal rather
+// than a fixed number, because the seeded world may already hold sample
+// comments.
+func TestDemoCommentWorldFull(t *testing.T) {
+	h, visit := newDemoHandlerRouter(t, demoGenerousWrites)
+	path := "/demo/api/v/" + visit + "/reports/1/comments"
+	var full *httptest.ResponseRecorder
+	posted := 0
+	for i := 0; i <= demo.MaxCommentsPerWorld; i++ {
+		rec := demoServe(h, http.MethodPost, path, `{"words":"Water is rising near the bridge"}`)
+		if rec.Code == http.StatusTooManyRequests {
+			full = rec
+			break
+		}
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("practice comment %d = %d %s, want 201 until the world is full", i+1, rec.Code, rec.Body.String())
+		}
+		posted++
+	}
+	if full == nil {
+		t.Fatalf("%d practice comments were all taken, want a 429 by then", demo.MaxCommentsPerWorld+1)
+	}
+	if posted == 0 {
+		t.Fatal("the first practice comment was refused, want the ceiling to leave room")
+	}
+	e := decodeDemoErr(t, full)
+	if e.Error.Field != "comment" || e.Error.Message != demoFullSentence {
+		t.Fatalf("the full answer = %+v, want field comment and the full sentence", e.Error)
+	}
+	before := demoCommentCount(t, h, visit, "1")
+	rec := demoServe(h, http.MethodPost, path, `{"words":"Water is rising near the bridge"}`)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("a post on a full world = %d, want 429 again", rec.Code)
+	}
+	if after := demoCommentCount(t, h, visit, "1"); after != before {
+		t.Fatalf("a refused post changed the comment count from %d to %d", before, after)
 	}
 }

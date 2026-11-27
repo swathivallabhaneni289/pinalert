@@ -2,12 +2,14 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"pinalert/internal/moderation"
 	"pinalert/internal/service"
 )
 
@@ -25,6 +27,10 @@ const (
 	SeedVoterAccountBase int64 = 1_000_000_300
 )
 
+// VisitorUsername is the visitor's username in every world (quick 261127-03h).
+// The visitor's own comments show it, never "You" (Phase 8 D-02).
+const VisitorUsername = "demo_visitor"
+
 // VisitorSessionPrefix starts every session id a world uses. The session of an
 // account is the prefix plus its decimal id (SessionFor), so it can never equal
 // the random session id of a real visitor.
@@ -34,10 +40,23 @@ const VisitorSessionPrefix = "demo-"
 // on the in memory querier with no text screener and no change notifier: the
 // practice text is checked by the local prefilter only and goes to no vendor,
 // and no phone alert is ever queued from a Demo.
+//
+// Timeline is the real history service of the report page (quick 261127-03h),
+// over the same querier and the same Reports, on the world clock, so "What
+// happened so far" is the real replay of the world's own vote log.
+//
+// Comments is the real comment service over the same querier, on the world
+// clock, with the built in word check as its only screener (never the
+// router's, which is the OpenAI client when its key is set: a practice comment
+// goes to no vendor), no change notifier and no profile opener. The twin's
+// InsertCommentUpdate writes nothing, so no bell row or phone note can come
+// from a Demo comment either.
 type World struct {
-	ID      string
-	Reports *service.ReportService
-	Votes   *service.VotingService
+	ID       string
+	Reports  *service.ReportService
+	Votes    *service.VotingService
+	Timeline *service.TimelineService
+	Comments *service.CommentService
 
 	q      *memQuerier
 	wall   func() time.Time
@@ -72,7 +91,77 @@ func NewWorld(id string, wallNow func() time.Time) *World {
 	w.q = newMemQuerier(w.Now)
 	w.Reports = service.NewReportService(w.q, service.WithReportClock(w.Now))
 	w.Votes = service.NewVotingService(w.q, service.WithVotingClock(w.Now))
+	w.Timeline = service.NewTimelineService(w.q, w.Reports, service.WithTimelineClock(w.Now))
+	w.q.SetUsername(VisitorAccountID, VisitorUsername)
+	w.Comments = service.NewCommentService(w.q,
+		service.WithCommentScreener(commentScreener()),
+		service.WithCommentClock(w.Now))
 	return w
+}
+
+// commentScreener is the only screener a world's comments ever get: the built
+// in word check, whatever OPENAI_API_KEY says. If the word lists ever fail to
+// compile, the screener answers that error, so a comment is held (seen by the
+// visitor alone), never let through unchecked.
+func commentScreener() service.TextScreener {
+	s, err := moderation.DefaultWordListScreener()
+	if err != nil || s == nil {
+		if err == nil {
+			err = errors.New("demo: the built in word check is missing")
+		}
+		return failingScreener{err: err}
+	}
+	return s
+}
+
+// failingScreener answers every text with its error.
+type failingScreener struct{ err error }
+
+func (f failingScreener) Screen(context.Context, string) (moderation.Result, error) {
+	return moderation.Result{}, f.err
+}
+
+// PostComment posts the visitor's comment, or reply when replyTo names the
+// comment answered, through the real CommentService.Post: the 280 letter rule,
+// the report check (closed comments on an ended report), the word check. The
+// account is always the visitor's, whatever the caller has in mind, as Vote
+// does. Neighbour votes that have fallen due are applied first.
+func (w *World) PostComment(ctx context.Context, reportID int64, words string, replyTo *int64) (service.CommentView, error) {
+	if err := w.ApplyDue(ctx); err != nil {
+		return service.CommentView{}, err
+	}
+	return w.Comments.Post(ctx, service.CommentInput{
+		ReportID:    reportID,
+		AccountID:   VisitorAccountID,
+		HasUsername: true,
+		Words:       words,
+		ReplyTo:     replyTo,
+	})
+}
+
+// LikeComment adds the visitor's like to a comment through the real Like.
+func (w *World) LikeComment(ctx context.Context, commentID int64) (service.LikeState, error) {
+	if err := w.ApplyDue(ctx); err != nil {
+		return service.LikeState{}, err
+	}
+	return w.Comments.Like(ctx, commentID, VisitorAccountID)
+}
+
+// UnlikeComment takes the visitor's like back through the real Unlike.
+func (w *World) UnlikeComment(ctx context.Context, commentID int64) (service.LikeState, error) {
+	if err := w.ApplyDue(ctx); err != nil {
+		return service.LikeState{}, err
+	}
+	return w.Comments.Unlike(ctx, commentID, VisitorAccountID)
+}
+
+// DeleteComment deletes the visitor's own comment through the real Delete;
+// someone else's answers the real ErrCommentNotYours.
+func (w *World) DeleteComment(ctx context.Context, commentID int64) error {
+	if err := w.ApplyDue(ctx); err != nil {
+		return err
+	}
+	return w.Comments.Delete(ctx, commentID, VisitorAccountID)
 }
 
 // Now is the world clock: the wall clock plus the offset. It takes no lock the

@@ -108,7 +108,13 @@ const flush = async () => { for (let i = 0; i < 20; i += 1) { await Promise.reso
 
 // load evaluates report-page.js in a sandbox. fetches keeps every request with
 // the hooks to answer it; timers is the fake clock.
-function load({ online = true, visible = true, share = false, comments = false } = {}) {
+//
+// Amended 2026-11-27 (owner, quick 261127-03h): demo runs the page as the Demo
+// page does, with window.PinalertApiBase set to a visit's sandbox base and
+// window.PinalertDemoPage true. demoCarrier is the fail closed case: the page
+// shell says data-demo="1" but no script set a base and the shell has none.
+const DEMO_BASE = '/demo/api/v/AbCdEfGhIjKlMnOpQrStUv';
+function load({ online = true, visible = true, share = false, comments = false, demo = false, demoCarrier = false } = {}) {
   const doc = {
     activeElement: null,
     visibilityState: visible ? 'visible' : 'hidden',
@@ -166,6 +172,15 @@ function load({ online = true, visible = true, share = false, comments = false }
   Object.assign(sandbox, clock);
   if (share) {
     sandbox.PinalertShare = { calls: [], open(arg) { this.calls.push(arg); } };
+  }
+  if (demo) {
+    sandbox.PinalertApiBase = DEMO_BASE;
+    sandbox.PinalertDemoPage = true;
+  }
+  if (demoCarrier) {
+    const shell = new FakeEl(doc, 'div');
+    shell.setAttribute('data-demo', '1');
+    doc.getElementById = (id) => (id === 'app-shell' ? shell : null);
   }
   if (comments) {
     // Amended 2026-10-29 by Phase 8 plan 16 (D-02): a fake comments module, so
@@ -583,4 +598,44 @@ test('IN-B06: the history refreshes when the tab comes back, and not after close
   assert.equal(env.fetches.length, before + 1, 'the history is asked for again');
   page.close();
   assert.equal((env.doc.listeners.visibilitychange || []).length, 0, 'the listener is removed on close');
+});
+
+// ---- quick 261127-03h (owner 2026-11-27): the report page on the Demo page.
+// The history goes to the visit's sandbox base, Share never shows, and a Demo
+// page with no usable base sends nothing (fail closed, CR-B02). ----
+
+test('03h: on the Demo page the history goes to the Demo base', async () => {
+  const env = load({ demo: true });
+  const page = openHosted(env);
+  assert.equal(env.fetches.length, 1);
+  assert.equal(env.fetches[0].address, DEMO_BASE + '/reports/r1/timeline');
+  env.fetches[0].reply(200, eventsBody);
+  await flush();
+  assert.equal(findAll(page.el, 'report-timeline__row').length, 3);
+});
+
+test('03h: Share stays hidden on the Demo page even with the Share script', () => {
+  const env = load({ demo: true, share: true });
+  const page = openHosted(env);
+  assert.equal(page.share.hidden, true, 'no Share on the Demo page');
+  page.update(report({ trust: { confirmed_places: 2, disputed_places: 0 } }));
+  assert.equal(page.share.hidden, true, 'still none after an update');
+  // The carrier alone says Demo too.
+  const carrierOnly = load({ demoCarrier: true, share: true });
+  carrierOnly.sandbox.PinalertApiBase = DEMO_BASE;
+  const other = openHosted(carrierOnly);
+  assert.equal(other.share.hidden, true, 'data-demo="1" alone hides Share');
+});
+
+test('03h: a Demo page with no usable base sends no request and shows the error block', async () => {
+  const env = load({ demoCarrier: true });
+  const page = openHosted(env);
+  assert.equal(env.fetches.length, 0, 'nothing is sent, never to /api');
+  const errorBlock = find(page.el, 'report-timeline__error');
+  assert.equal(errorBlock.hidden, false);
+  assert.equal(find(errorBlock, 'report-timeline__error-line').textContent, 'Check your connection and try again.');
+  find(errorBlock, 'report-page__retry').fire('click');
+  assert.equal(env.fetches.length, 0, 'Try again sends nothing either');
+  env.advance(30000);
+  assert.equal(env.fetches.length, 0, 'the poll sends nothing');
 });
