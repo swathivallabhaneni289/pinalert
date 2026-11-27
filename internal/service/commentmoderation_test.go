@@ -323,10 +323,13 @@ func TestCommentRemove(t *testing.T) {
 	reply := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.carol, ParentID: root, Body: "a shown reply"})
 	lone := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.bob, Body: "alone", State: "pending"})
 
-	if err := m.svc.Remove(ctx, m.moderator, root); err != nil {
+	// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one of
+	// the five reasons, so every Remove in this file passes one and still
+	// reaches the path it pins.
+	if err := m.svc.Remove(ctx, m.moderator, root, service.RemovalSpam); err != nil {
 		t.Fatalf("Remove root: %v", err)
 	}
-	if err := m.svc.Remove(ctx, m.moderator, lone); err != nil {
+	if err := m.svc.Remove(ctx, m.moderator, lone, service.RemovalSpam); err != nil {
 		t.Fatalf("Remove held: %v", err)
 	}
 	for _, id := range []int64{root, lone} {
@@ -381,7 +384,7 @@ func TestCommentRemove(t *testing.T) {
 		if name == "again" {
 			want = service.ErrAlreadyHandled
 		}
-		if err := m.svc.Remove(ctx, m.moderator, id); !errors.Is(err, want) {
+		if err := m.svc.Remove(ctx, m.moderator, id, service.RemovalSpam); !errors.Is(err, want) {
 			t.Errorf("Remove of %s = %v, want %v", name, err, want)
 		}
 	}
@@ -407,7 +410,7 @@ func TestCommentModerationAuditInTx(t *testing.T) {
 		rep := m.open(t)
 		c := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice})
 		m.flagBy(t, c, m.bob, "spam")
-		if err := m.svc.Remove(ctx, m.moderator, c); err != nil {
+		if err := m.svc.Remove(ctx, m.moderator, c, service.RemovalSpam); err != nil {
 			t.Fatalf("Remove: %v", err)
 		}
 		var who int64
@@ -436,7 +439,7 @@ func TestCommentModerationAuditInTx(t *testing.T) {
 
 		for name, act := range map[string]func() error{
 			"Keep":   func() error { return svc.Keep(ctx, m.moderator, held) },
-			"Remove": func() error { return svc.Remove(ctx, m.moderator, held) },
+			"Remove": func() error { return svc.Remove(ctx, m.moderator, held, service.RemovalSpam) },
 		} {
 			if err := act(); err == nil {
 				t.Fatalf("%s with a failing audit insert returned nil", name)

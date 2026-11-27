@@ -525,13 +525,15 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 	// reaches the walker only.
 	reply := kn7PostComment(t, e, e.walker, "I saw it too", e.comment)
 	kn7FlagComment(t, e, e.target, reply)
-	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), kn7Body(t, map[string]any{"message": replyWords}), http.StatusOK)
+	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), kn7Body(t, map[string]any{"reason": "abusive", "message": replyWords}), http.StatusOK)
 	if got := kn7RowsOfKind(kn7Rows(t, e, e.walker), "own_comment_removed"); len(got) != 1 || got[0]["moderator_message"] != replyWords {
 		t.Errorf("the walker's own_comment_removed = %v", got)
 	}
 
 	// A Remove needs no flag: a kept comment can still be removed.
-	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), kn7Body(t, map[string]any{"message": removeWords}), http.StatusOK)
+	// Amended 2026-11-27 (owner, quick 261127-qub): every comment Remove here
+	// carries one of the five reasons, which the route needs now.
+	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), kn7Body(t, map[string]any{"reason": "spam", "message": removeWords}), http.StatusOK)
 	r = kn7Row(kn7Rows(t, e, e.reader), "own_comment_removed", e.report)
 	if r == nil || r["moderator_message"] != removeWords || r["event"] != service.OwnCommentRemovedLine {
 		t.Errorf("the writer's own_comment_removed = %v", r)
@@ -564,7 +566,7 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 	// false: no row); either way the row carries no message.
 	plain := kn7PostComment(t, e, e.target, "Another view", 0)
 	kn7FlagComment(t, e, e.walker, plain)
-	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{}`, http.StatusOK)
+	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{"reason":"other"}`, http.StatusOK)
 	want := 0
 	if service.CommentRemoveTellsWriterWithoutMessage {
 		want = 1
@@ -594,7 +596,9 @@ func TestKn7CommentMessageRules(t *testing.T) {
 	path := kn7CommentPath(e.comment, "remove")
 	audit := func() int { return v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_actions`) }
 
-	status, raw := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, path, kn7Body(t, map[string]any{"message": strings.Repeat("a", 281)}))
+	// Amended 2026-11-27 (owner, quick 261127-qub): the comment Remove bodies
+	// carry a reason, so they still answer on message and not on reason.
+	status, raw := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, path, kn7Body(t, map[string]any{"reason": "spam", "message": strings.Repeat("a", 281)}))
 	p20WantFieldRaw(t, "281 letters", status, raw, http.StatusBadRequest, "message", service.ModMessageTooLongMessage)
 	e.scr.set("reject")
 	status, raw = v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": "some words"}))
@@ -603,7 +607,7 @@ func TestKn7CommentMessageRules(t *testing.T) {
 		t.Fatal("a refused comment message wrote an audit row")
 	}
 	e.scr.set("clear")
-	kn7Decide(t, e, e.mod1, path, kn7Body(t, map[string]any{"message": strings.Repeat("\U0001F30A", 280)}), http.StatusOK)
+	kn7Decide(t, e, e.mod1, path, kn7Body(t, map[string]any{"reason": "spam", "message": strings.Repeat("\U0001F30A", 280)}), http.StatusOK)
 	if audit() != 1 || v8nCount(t, e.pool, `SELECT count(*) FROM comment_moderation_action_messages`) != 1 {
 		t.Error("the 280 emoji message was not stored")
 	}

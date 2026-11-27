@@ -793,8 +793,15 @@ func TestV8nTwoModeratorsOneComment(t *testing.T) {
 			e.srv.URL+"/api/comments/"+strconv.FormatInt(id, 10)+"/flag", `{"reasons":["spam"]}`), http.StatusCreated)
 	}
 	act := func(c *http.Client, id int64, action string, seen int64) int {
+		// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one
+		// of the five reasons, so a Remove sends one and still reaches the 200 or
+		// 409 pinned here; a Keep sends none, its route refuses the key.
+		reason := ""
+		if action == "remove" {
+			reason = `"reason":"spam",`
+		}
 		status, _ := v8nDo(t, c, e.srv.URL, http.MethodPost, "/api/moderation/comments/"+strconv.FormatInt(id, 10)+"/"+action,
-			`{"seen_action":`+strconv.FormatInt(seen, 10)+`}`)
+			`{`+reason+`"seen_action":`+strconv.FormatInt(seen, 10)+`}`)
 		return status
 	}
 	flagComment(e.comment)

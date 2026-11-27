@@ -622,12 +622,21 @@ test('kn7: a comment card opens with no request; a kept comment offers Remove co
   const remove = item.querySelector('button[data-mod-comment-action="remove"]');
   assert.ok(remove);
   item.querySelector('textarea[data-mod-message]').value = 'Please be kind.';
+  // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the Why
+  // remove? box and sends nothing; its Remove sends the reason with the item's
+  // seen_action and words.
   remove.click();
+  assert.equal(env.fetches.length, before, 'Remove comment alone sends nothing');
+  assert.equal(env.box.open, true);
+  assert.equal(env.boxInput.value, 'Please be kind.');
+  env.reasons[1].click();
+  env.go.click();
   const sent = env.fetches[env.fetches.length - 1];
   assert.equal(sent.url, '/api/moderation/comments/31/remove');
-  assert.deepEqual(bodyOf(sent), { seen_action: 5, message: 'Please be kind.' });
+  assert.deepEqual(bodyOf(sent), { seen_action: 5, reason: 'abusive', message: 'Please be kind.' });
   env.answer(env.fetches.length - 1, 200, { id: 31, action: 'remove' });
   await flush();
+  assert.equal(env.box.open, false, 'a 200 closes the box');
   assert.equal(env.item().querySelector('button[data-mod-comment-action="remove"]'), null, 'a comment just removed has no button');
 
   env.history.back();
@@ -635,6 +644,20 @@ test('kn7: a comment card opens with no request; a kept comment offers Remove co
   env.card('history', 3).click();
   assert.equal(env.item().querySelector('.mod-row__text').textContent, 'Comment deleted');
   assert.equal(env.item().querySelectorAll('button').length, 0);
+});
+
+// Quick 261127-qub (owner 2026-11-27): a comment Remove carries its reason,
+// shown on its card line and under Why it was removed on its item, as a
+// report Remove's is.
+test('qub: a comment Remove shows its reason on the card and under Why it was removed', async () => {
+  const env = await openHistory({ ...DAY, count: 1, decisions: [decision(15, { item: 'comment', item_id: 32, words: 'Rude words', state: 'removed', action: 'remove', reason: 'abusive', decided_by: 'Asha' })] });
+  const card = env.card('history', 0);
+  assert.equal(card.querySelector('.mod-card__signal').textContent, 'Removed by Asha · Abusive');
+  card.click();
+  const why = env.item().querySelector('.mod-tags[aria-label="Why it was removed"]');
+  assert.ok(why, 'the item has the Why it was removed labels');
+  assert.equal(why.textContent, 'Abusive');
+  assert.equal(env.item().querySelector('button[data-mod-comment-action="remove"]'), null, 'a removed comment has no button');
 });
 
 test('kn7: a reload on an item address draws it after the read; an unknown key shows the gone line', async () => {

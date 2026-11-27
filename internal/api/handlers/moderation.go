@@ -314,6 +314,10 @@ const maxModMessageBodyBytes = 4096
 //
 // Amended 2026-11-27 (owner, quick 261127-kn7): Message is the moderator's
 // optional message for the person who posted the report, "" for none.
+//
+// Amended 2026-11-27 (owner, quick 261127-qub): it is the comment Remove body
+// too, with the same five reasons and the same answers; Message is then for
+// the comment's writer.
 type modRemoveRequest struct {
 	Reason     string `json:"reason"`
 	SeenAction *int64 `json:"seen_action"`
@@ -328,6 +332,10 @@ type modRemoveRequest struct {
 //
 // Amended 2026-11-27 (owner, quick 261127-kn7): it replaced modSeenRequest and
 // carries the moderator's optional message, "" for none.
+//
+// Amended 2026-11-27 (owner, quick 261127-qub): the comment Remove reads
+// modRemoveRequest now; this is the comment Keep body only on the comment
+// side, and it still refuses a reason key.
 type modDecisionRequest struct {
 	SeenAction *int64 `json:"seen_action"`
 	Message    string `json:"message"`
@@ -586,7 +594,12 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 // svc.KeepWithMessage or svc.RemoveWithMessage and action names the act in
 // the answer. Amended 2026-11-27 (owner, quick 261127-kn7): the body may carry
 // the moderator's message, and a refused one answers 400 or 422 on message.
-func modCommentAct(logErr func(error), action string, act func(ctx context.Context, moderatorID, commentID int64, message string) error) http.HandlerFunc {
+// Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
+// removed that"): withReason reads the body with modRemoveReason, as modAct
+// does for a report Remove, so a comment Remove without one of the five
+// reasons answers 400 on field reason and changes nothing. The order stays
+// the guard (404), the id, the body, then the service.
+func modCommentAct(logErr func(error), action string, withReason bool, act func(ctx context.Context, moderatorID, commentID int64, reason service.RemovalReason, message string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := modGuard(w, r, http.MethodPost)
 		if !ok {
@@ -596,15 +609,23 @@ func modCommentAct(logErr func(error), action string, act func(ctx context.Conte
 		if !ok {
 			return
 		}
-		ctx, message, ok := modDecision(w, r)
-		if !ok {
+		var reason service.RemovalReason
+		var ctx context.Context
+		var message string
+		if withReason {
+			if reason, ctx, message, ok = modRemoveReason(w, r); !ok {
+				return
+			}
+		} else if ctx, message, ok = modDecision(w, r); !ok {
 			return
 		}
-		if err := act(ctx, acc.ID, id, message); err != nil {
+		if err := act(ctx, acc.ID, id, reason, message); err != nil {
 			if writeModMessageError(w, err) {
 				return
 			}
 			switch {
+			case errors.Is(err, service.ErrRemovalReasonMissing):
+				writeFieldError(w, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
 			case errors.Is(err, service.ErrCommentGone):
 				writeFieldError(w, http.StatusNotFound, "id", service.ModCommentNotFoundMessage)
 			case errors.Is(err, service.ErrAlreadyHandled):
@@ -623,14 +644,17 @@ func modCommentAct(logErr func(error), action string, act func(ctx context.Conte
 // /api/moderation/comments/{id}/keep.
 func ModerationCommentKeep(svc *service.CommentModerationService) http.HandlerFunc {
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentKeep: %v", err) },
-		service.ModerationActionKeep, svc.KeepWithMessage)
+		service.ModerationActionKeep, false,
+		func(ctx context.Context, moderatorID, commentID int64, _ service.RemovalReason, message string) error {
+			return svc.KeepWithMessage(ctx, moderatorID, commentID, message)
+		})
 }
 
 // ModerationCommentRemove produces the handler of POST
 // /api/moderation/comments/{id}/remove.
 func ModerationCommentRemove(svc *service.CommentModerationService) http.HandlerFunc {
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentRemove: %v", err) },
-		service.ModerationActionRemove, svc.RemoveWithMessage)
+		service.ModerationActionRemove, true, svc.RemoveWithMessage)
 }
 
 // modDecisionJSON is one decision of History (quick 261127-kn7), for

@@ -247,8 +247,8 @@ func (q *Queries) DismissCommentFlags(ctx context.Context, commentID int64) (int
 
 const insertCommentModerationAction = `-- name: InsertCommentModerationAction :exec
 WITH action AS (
-    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
-    VALUES ($3, $4, $5)
+    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action, reason)
+    VALUES ($3, $4, $5, $6)
     RETURNING id
 )
 INSERT INTO comment_moderation_action_messages (action_id, message, screen)
@@ -263,13 +263,16 @@ type InsertCommentModerationActionParams struct {
 	CommentID          int64
 	ModeratorAccountID int64
 	Action             string
+	Reason             *string
 }
 
 // One audit row per Keep or Remove. It holds the comment id, the moderator's
 // account id and the action, never the comment text. Amended 2026-11-27
 // (owner, quick 261127-kn7): when the moderator wrote a message, the same
 // statement writes it with its word check result into
-// comment_moderation_action_messages, keyed by the new audit row.
+// comment_moderation_action_messages, keyed by the new audit row. Amended
+// 2026-11-27 (owner, quick 261127-qub): a Remove also stores the reason the
+// moderator picked; a Keep stores none.
 func (q *Queries) InsertCommentModerationAction(ctx context.Context, arg InsertCommentModerationActionParams) error {
 	_, err := q.db.Exec(ctx, insertCommentModerationAction,
 		arg.Message,
@@ -277,6 +280,7 @@ func (q *Queries) InsertCommentModerationAction(ctx context.Context, arg InsertC
 		arg.CommentID,
 		arg.ModeratorAccountID,
 		arg.Action,
+		arg.Reason,
 	)
 	return err
 }
@@ -428,19 +432,28 @@ func (q *Queries) LockCommentForModeration(ctx context.Context, commentID int64)
 const removeComment = `-- name: RemoveComment :execrows
 UPDATE comments
 SET moderation_state = 'removed',
+    removed_reason  = $1::text,
     needs_review    = false,
     next_attempt_at = NULL,
     lease_until     = NULL
-WHERE id = $1
+WHERE id = $2
   AND deleted_at IS NULL
   AND moderation_state <> 'removed'
 `
 
+type RemoveCommentParams struct {
+	RemovedReason string
+	CommentID     int64
+}
+
 // Remove: the comment is withdrawn for everyone (the list reads it as the
 // removed placeholder when replies are shown under it). The review mark, the
 // due time and the lease are cleared so the worker never claims it again.
-func (q *Queries) RemoveComment(ctx context.Context, commentID int64) (int64, error) {
-	result, err := q.db.Exec(ctx, removeComment, commentID)
+// Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
+// removed that"): the moderator's reason is stored with it, as RemoveReport
+// does. Comments have no Restore, so nothing clears it.
+func (q *Queries) RemoveComment(ctx context.Context, arg RemoveCommentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeComment, arg.RemovedReason, arg.CommentID)
 	if err != nil {
 		return 0, err
 	}

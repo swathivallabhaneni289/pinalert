@@ -91,8 +91,12 @@ WHERE id = sqlc.arg(comment_id)
 -- Remove: the comment is withdrawn for everyone (the list reads it as the
 -- removed placeholder when replies are shown under it). The review mark, the
 -- due time and the lease are cleared so the worker never claims it again.
+-- Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
+-- removed that"): the moderator's reason is stored with it, as RemoveReport
+-- does. Comments have no Restore, so nothing clears it.
 UPDATE comments
 SET moderation_state = 'removed',
+    removed_reason  = sqlc.arg(removed_reason)::text,
     needs_review    = false,
     next_attempt_at = NULL,
     lease_until     = NULL
@@ -113,10 +117,12 @@ WHERE comment_id = sqlc.arg(comment_id)
 -- account id and the action, never the comment text. Amended 2026-11-27
 -- (owner, quick 261127-kn7): when the moderator wrote a message, the same
 -- statement writes it with its word check result into
--- comment_moderation_action_messages, keyed by the new audit row.
+-- comment_moderation_action_messages, keyed by the new audit row. Amended
+-- 2026-11-27 (owner, quick 261127-qub): a Remove also stores the reason the
+-- moderator picked; a Keep stores none.
 WITH action AS (
-    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
-    VALUES (sqlc.arg(comment_id), sqlc.arg(moderator_account_id), sqlc.arg(action))
+    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action, reason)
+    VALUES (sqlc.arg(comment_id), sqlc.arg(moderator_account_id), sqlc.arg(action), sqlc.narg(reason))
     RETURNING id
 )
 INSERT INTO comment_moderation_action_messages (action_id, message, screen)

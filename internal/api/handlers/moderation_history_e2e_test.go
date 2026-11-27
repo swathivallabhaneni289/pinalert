@@ -66,7 +66,9 @@ func TestKn7HistoryListsEveryDecisionByDay(t *testing.T) {
 	kn7Decide(t, e, e.mod2, kn7ReportPath(e.report, "restore"), `{}`, http.StatusOK)
 	kn7FlagComment(t, e, e.walker, e.comment)
 	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "keep"), kn7Body(t, map[string]any{"message": "It stays."}), http.StatusOK)
-	kn7Decide(t, e, e.mod2, kn7CommentPath(e.comment, "remove"), `{}`, http.StatusOK)
+	// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs a
+	// reason.
+	kn7Decide(t, e, e.mod2, kn7CommentPath(e.comment, "remove"), `{"reason":"spam"}`, http.StatusOK)
 
 	for action, at := range map[string]time.Time{
 		"keep":         kn7India(t, early, 12, 0, 0),

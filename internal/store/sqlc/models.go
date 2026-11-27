@@ -96,6 +96,7 @@ type Comment struct {
 	Scores          []byte
 	Model           *string
 	CheckedAt       pgtype.Timestamptz
+	RemovedReason   *string
 }
 
 type CommentFlag struct {
@@ -120,6 +121,7 @@ type CommentModerationAction struct {
 	ModeratorAccountID int64
 	Action             string
 	CreatedAt          time.Time
+	Reason             *string
 }
 
 type CommentModerationActionMessage struct {

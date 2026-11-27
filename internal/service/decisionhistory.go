@@ -183,10 +183,12 @@ func (s *DecisionHistoryService) History(ctx context.Context, day string) (Moder
 		if c.Deleted {
 			state = DecisionStateDeleted
 		}
+		// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove carries
+		// its reason too, "" for a Keep and for a Remove made before 00030.
 		out.Decisions = append(out.Decisions, ModerationDecision{
 			Key: c.ID*2 + 1, Item: DecisionItemComment, ItemID: c.CommentID, ReportID: c.ReportID,
 			Category: Category(c.Category), Words: c.Body, ItemAt: c.ItemAt, State: state, Action: c.Action,
-			Message: derefString(c.Message), MessageScreen: derefString(c.MessageScreen),
+			Reason: RemovalReason(derefString(c.Reason)), Message: derefString(c.Message), MessageScreen: derefString(c.MessageScreen),
 			DecidedBy: derefString(c.DecidedBy), At: c.CreatedAt, ItemLastActionID: c.ItemLastActionID,
 		})
 	}

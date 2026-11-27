@@ -301,8 +301,10 @@ func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
 		t.Error("the report's author got the writer's row")
 	}
 
+	// Amended 2026-11-27 (owner, quick 261127-qub): a comment Remove needs one
+	// of the five reasons.
 	removed := flagged()
-	if err := cms.RemoveWithMessage(ctx, r.mod, removed, "Please be kind."); err != nil {
+	if err := cms.RemoveWithMessage(ctx, r.mod, removed, RemovalAbusive, "Please be kind."); err != nil {
 		t.Fatalf("RemoveWithMessage: %v", err)
 	}
 	it, ok = r.bell(t, r.other, UpdateOwnCommentRemoved, report)
@@ -317,7 +319,7 @@ func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
 	if err := cms.Keep(ctx, r.mod, flagged()); err != nil {
 		t.Fatalf("Keep: %v", err)
 	}
-	if err := cms.RemoveWithMessage(ctx, r.mod, flagged(), " "); err != nil {
+	if err := cms.RemoveWithMessage(ctx, r.mod, flagged(), RemovalAbusive, " "); err != nil {
 		t.Fatalf("Remove with no message: %v", err)
 	}
 	// The owner's open choice: with CommentRemoveTellsWriterWithoutMessage on, the
@@ -334,7 +336,7 @@ func TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage(t *testing.T) {
 	r.scr.outcome = "reject"
 	refused := flagged()
 	before := r.count(t, `SELECT count(*) FROM comment_moderation_actions`)
-	if err := cms.RemoveWithMessage(ctx, r.mod, refused, "bad words"); !errors.Is(err, ErrModMessageRejected) {
+	if err := cms.RemoveWithMessage(ctx, r.mod, refused, RemovalAbusive, "bad words"); !errors.Is(err, ErrModMessageRejected) {
 		t.Fatalf("err = %v, want rejected", err)
 	}
 	if n := r.count(t, `SELECT count(*) FROM comment_moderation_actions`); n != before {
