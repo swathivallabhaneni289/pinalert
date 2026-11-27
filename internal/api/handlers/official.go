@@ -44,10 +44,12 @@ type OfficialAlertsResponse struct {
 	// account has no home area; groups is then empty and that is not an
 	// answer of "no alerts".
 	AreaKnown bool `json:"area_known" example:"true"`
-	// Groups are drawn in this order: reader, home, state, unplaced. A group
+	// Groups are drawn in this order: reader, home, state, unplaced, then ended
+	// (GDACS events whose end has passed, latest end first). A group
 	// with no rows is left out. Empty when the state is unavailable.
 	Groups []OfficialGroupResponse `json:"groups"`
-	// Count is the number of rows across all groups; a grouped row counts once.
+	// Count is the number of rows in force: a grouped row counts once, and an
+	// ended row is not counted.
 	Count int `json:"count" example:"3"`
 	// DistrictsLine names the districts the page covers, for example
 	// "Krishna, NTR, Guntur and 4 more".
@@ -69,7 +71,7 @@ type OfficialAlertsResponse struct {
 
 // OfficialGroupResponse is one labelled section of rows.
 type OfficialGroupResponse struct {
-	Kind  string                `json:"kind" enums:"reader,home,state,unplaced" example:"reader"`
+	Kind  string                `json:"kind" enums:"reader,home,state,unplaced,ended" example:"reader"`
 	Label string                `json:"label" example:"Where you are: Krishna district"`
 	Rows  []OfficialRowResponse `json:"rows"`
 }

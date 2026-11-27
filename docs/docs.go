@@ -5161,7 +5161,7 @@ const docTemplate = `{
                     "x-nullable": true
                 },
                 "count": {
-                    "description": "Count is the number of rows across all groups; a grouped row counts once.",
+                    "description": "Count is the number of rows in force: a grouped row counts once, and an\nended row is not counted.",
                     "type": "integer",
                     "example": 3
                 },
@@ -5171,7 +5171,7 @@ const docTemplate = `{
                     "example": "Krishna district"
                 },
                 "groups": {
-                    "description": "Groups are drawn in this order: reader, home, state, unplaced. A group\nwith no rows is left out. Empty when the state is unavailable.",
+                    "description": "Groups are drawn in this order: reader, home, state, unplaced, then ended\n(GDACS events whose end has passed, latest end first). A group\nwith no rows is left out. Empty when the state is unavailable.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/handlers.OfficialGroupResponse"
@@ -5298,7 +5298,8 @@ const docTemplate = `{
                         "reader",
                         "home",
                         "state",
-                        "unplaced"
+                        "unplaced",
+                        "ended"
                     ],
                     "example": "reader"
                 },

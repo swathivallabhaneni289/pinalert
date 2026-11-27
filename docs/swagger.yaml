@@ -823,8 +823,9 @@ definitions:
           the reader's own area.
         x-nullable: true
       count:
-        description: Count is the number of rows across all groups; a grouped row
-          counts once.
+        description: |-
+          Count is the number of rows in force: a grouped row counts once, and an
+          ended row is not counted.
         example: 3
         type: integer
       districts_line:
@@ -835,7 +836,8 @@ definitions:
         type: string
       groups:
         description: |-
-          Groups are drawn in this order: reader, home, state, unplaced. A group
+          Groups are drawn in this order: reader, home, state, unplaced, then ended
+          (GDACS events whose end has passed, latest end first). A group
           with no rows is left out. Empty when the state is unavailable.
         items:
           $ref: '#/definitions/handlers.OfficialGroupResponse'
@@ -947,6 +949,7 @@ definitions:
         - home
         - state
         - unplaced
+        - ended
         example: reader
         type: string
       label:

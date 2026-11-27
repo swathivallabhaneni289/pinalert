@@ -406,8 +406,12 @@ func TestAlertsListHazardsFromTheDatabase(t *testing.T) {
 	if v.HazardState != StateFresh {
 		t.Fatalf("hazard state = %q", v.HazardState)
 	}
-	if len(v.Groups) != 1 || v.Groups[0].Kind != GroupReader || len(v.Groups[0].Rows) != 1 || v.Groups[0].Rows[0].LevelWord != "Red" {
-		t.Fatalf("groups = %+v, want one reader group holding the one Red hazard", v.Groups)
+	// Amended 2026-11-27 (quick 261127-jwe): hazard 1 ended an hour ago, and an
+	// ended event is listed in its own Recently ended group, never in the
+	// reader's group.
+	if len(v.Groups) != 1 || v.Groups[0].Kind != GroupEnded || v.Groups[0].Label != "Recently ended" ||
+		len(v.Groups[0].Rows) != 1 || v.Groups[0].Rows[0].LevelWord != "Red" || !v.Groups[0].Rows[0].Ended {
+		t.Fatalf("groups = %+v, want one Recently ended group holding the one ended Red hazard", v.Groups)
 	}
 	if v.Banner != nil {
 		t.Errorf("banner = %+v, want none", *v.Banner)

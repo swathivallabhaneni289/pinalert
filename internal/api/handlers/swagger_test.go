@@ -1135,7 +1135,9 @@ func TestSwaggerOfficialAlerts(t *testing.T) {
 	p14AssertPropKeys(t, props, "handlers.OfficialBannerResponse",
 		[]string{"level", "level_word", "event_phrase", "area", "more", "alert_id", "demo"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialAlertsResponse", "state"), []string{"fresh", "stale", "unavailable"})
-	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialGroupResponse", "kind"), []string{"reader", "home", "state", "unplaced"})
+	// Amended 2026-11-27 (quick 261127-jwe): a GDACS event whose end has passed
+	// is listed in its own last group, kind ended, never in an area group.
+	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialGroupResponse", "kind"), []string{"reader", "home", "state", "unplaced", "ended"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialAlertsResponse", "hazards_state"), []string{"fresh", "stale", "unavailable"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialRowResponse", "source"), []string{"sachet", "gdacs"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialRowResponse", "level"),

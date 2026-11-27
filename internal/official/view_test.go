@@ -749,7 +749,13 @@ func testHazard(id int64, mut func(*StoredHazard)) StoredHazard {
 	return h
 }
 
+// Amended 2026-11-27 (quick 261127-jwe): testHazard's events ended an hour ago,
+// and an ended event now goes to its own Recently ended group, so the three
+// listed hazards get a future end here. The test keeps pinning placement by
+// district and the sort by level for live rows; Count is the live row count,
+// and one subtest pins that an ended hazard is in the ended group.
 func TestBuildViewHazardRows(t *testing.T) {
+	future := viewNow.Add(5 * time.Hour)
 	in := ViewInput{
 		Now:          viewNow,
 		Status:       viewStatus(4 * time.Minute),
@@ -757,14 +763,16 @@ func TestBuildViewHazardRows(t *testing.T) {
 		Reader:       readerArea(),
 		Home:         homeAreaGuntur(),
 		Hazards: []StoredHazard{
-			testHazard(1, nil),
+			testHazard(1, func(h *StoredHazard) { h.ToDate = future }),
 			testHazard(2, func(h *StoredHazard) {
 				h.AlertLevel, h.EventType, h.Name = "Orange", "TC", "Tropical Cyclone ARNAB-26"
 				h.DistrictCode = 506
+				h.ToDate = future
 			}),
 			testHazard(3, func(h *StoredHazard) {
 				h.AlertLevel, h.EventType, h.Name = "Green", "FL", "Flood in India"
 				h.DistrictCode = 749
+				h.ToDate = future
 			}),
 			testHazard(4, func(h *StoredHazard) { h.DistrictCode = 600 }), // another district
 			testHazard(5, func(h *StoredHazard) { h.DistrictCode = 0 }),   // outside every district
@@ -784,13 +792,13 @@ func TestBuildViewHazardRows(t *testing.T) {
 		t.Errorf("home rows = %v, want the Orange cyclone", got)
 	}
 	// Amended 2026-10-29 by the Phase 5 review fix (WR-S04): the old case read
-	// Count for the rows listed; the test hazards ended an hour ago, so they are
-	// still listed but no longer counted as in force.
+	// Count for the rows listed. Amended 2026-11-27 (quick 261127-jwe): the
+	// listed hazards are live now, so Count is the three live rows.
 	if n := listedRows(v); n != 3 {
 		t.Errorf("%d rows listed, want 3 (the two elsewhere are not listed)", n)
 	}
-	if v.Count != 0 {
-		t.Errorf("Count = %d, want 0: every listed hazard ended an hour ago", v.Count)
+	if v.Count != 3 {
+		t.Errorf("Count = %d, want 3: the three listed hazards are live", v.Count)
 	}
 
 	red := v.Groups[0].Rows[0]
@@ -814,6 +822,21 @@ func TestBuildViewHazardRows(t *testing.T) {
 	if orange := v.Groups[1].Rows[0]; orange.Level != "severe" || orange.LevelWord != "Orange" || orange.Source != "gdacs" {
 		t.Errorf("orange row = %+v", orange)
 	}
+
+	t.Run("an ended hazard is in the ended group, not in an area group", func(t *testing.T) {
+		in2 := in
+		in2.Hazards = append(append([]StoredHazard{}, in.Hazards...), testHazard(6, nil))
+		v2 := BuildView(in2)
+		if got := strings.Join(groupKinds(v2), ","); got != "reader,home,ended" {
+			t.Fatalf("groups = %s, want reader, home, then ended", got)
+		}
+		if got := fmt.Sprint(rowIDs(v2.Groups[2])); got != "[6]" || !v2.Groups[2].Rows[0].Ended {
+			t.Errorf("ended group rows = %s, want the ended hazard 6", got)
+		}
+		if v2.Count != 3 {
+			t.Errorf("Count = %d, want 3: the ended hazard is not counted", v2.Count)
+		}
+	})
 
 	t.Run("a hazard with no name still has a headline", func(t *testing.T) {
 		in2 := in
@@ -912,6 +935,155 @@ func TestBuildViewEndedHazardListedNotCounted(t *testing.T) {
 	if v.Count != 2 {
 		t.Errorf("Count = %d, want 2: the ended hazard is not in force", v.Count)
 	}
+	// Quick 261127-jwe: the ended hazard is in the Recently ended group, the
+	// two live ones in the reader's group.
+	if got := strings.Join(groupKinds(v), ","); got != "reader,ended" {
+		t.Fatalf("groups = %s, want reader then ended", got)
+	}
+	if got := fmt.Sprint(rowIDs(v.Groups[0])); got != "[2 3]" && got != "[3 2]" {
+		t.Errorf("reader rows = %s, want hazards 2 and 3", got)
+	}
+	if got := fmt.Sprint(rowIDs(v.Groups[1])); got != "[1]" {
+		t.Errorf("ended rows = %s, want hazard 1", got)
+	}
+}
+
+// TestBuildViewEndedHazardsAfterLiveGroups pins quick 261127-jwe: a GDACS
+// hazard whose end has passed is never listed in an area group (that would say
+// it is in force). It goes to one last group, Recently ended, latest end first,
+// and Count, the districts line and the banner are the same as without it.
+func TestBuildViewEndedHazardsAfterLiveGroups(t *testing.T) {
+	live := []StoredHazard{
+		testHazard(10, func(h *StoredHazard) {
+			h.AlertLevel, h.EventType, h.Name = "Orange", "TC", "Tropical Cyclone ARNAB-26"
+			h.ToDate = viewNow.Add(4 * time.Hour)
+		}),
+	}
+	ended := []StoredHazard{
+		testHazard(11, func(h *StoredHazard) { h.ToDate = viewNow.Add(-2 * time.Hour) }),
+		testHazard(12, func(h *StoredHazard) {
+			h.AlertLevel, h.EventType, h.Name = "Green", "FL", "Flood in India"
+			h.DistrictCode = 506
+			h.ToDate = viewNow.Add(-30 * time.Minute)
+		}),
+		testHazard(13, func(h *StoredHazard) { h.ToDate = viewNow.Add(-5 * time.Hour) }),
+	}
+	base := ViewInput{
+		Now:          viewNow,
+		Status:       viewStatus(4 * time.Minute),
+		HazardStatus: hazardStatus(5 * time.Minute),
+		Reader:       readerArea(),
+		Home:         homeAreaGuntur(),
+		Alerts:       []StoredAlert{testAlert(1, withSeverity("Severe"))},
+	}
+	in := base
+	in.Hazards = append(append([]StoredHazard{}, live...), ended...)
+	v := BuildView(in)
+
+	if got := strings.Join(groupKinds(v), ","); got != "reader,ended" {
+		t.Fatalf("groups = %s, want reader then ended: the home group held only an ended row", got)
+	}
+	reader := v.Groups[0]
+	if got := fmt.Sprint(rowIDs(reader)); got != "[1 10]" {
+		t.Errorf("reader rows = %s, want the Severe alert then the live Orange hazard, nothing else", got)
+	}
+	for _, r := range reader.Rows {
+		if r.Ended {
+			t.Errorf("reader row %d is ended", r.ID)
+		}
+	}
+	endedGroup := v.Groups[1]
+	if endedGroup.Kind != GroupEnded || endedGroup.Label != "Recently ended" {
+		t.Errorf("ended group = %q %q, want ended, Recently ended", endedGroup.Kind, endedGroup.Label)
+	}
+	if got := fmt.Sprint(rowIDs(endedGroup)); got != "[12 11 13]" {
+		t.Errorf("ended rows = %s, want latest end first: [12 11 13]", got)
+	}
+	for _, r := range endedGroup.Rows {
+		if !r.Ended || r.Source != sourceGdacs {
+			t.Errorf("ended group row %+v is not an ended GDACS row", r)
+		}
+	}
+
+	without := base
+	without.Hazards = live
+	w := BuildView(without)
+	if v.Count != w.Count || v.Count != 2 {
+		t.Errorf("Count = %d, without the ended hazards %d, want both 2", v.Count, w.Count)
+	}
+	if v.DistrictsLine != w.DistrictsLine {
+		t.Errorf("DistrictsLine = %q, without the ended hazards %q", v.DistrictsLine, w.DistrictsLine)
+	}
+	if v.Banner == nil || w.Banner == nil || *v.Banner != *w.Banner {
+		t.Errorf("banner = %+v, without the ended hazards %+v, want the same Severe alert", v.Banner, w.Banner)
+	}
+
+	t.Run("two ended hazards with the same end come highest id first", func(t *testing.T) {
+		in2 := base
+		in2.Hazards = []StoredHazard{
+			testHazard(21, func(h *StoredHazard) { h.ToDate = viewNow.Add(-time.Hour) }),
+			testHazard(22, func(h *StoredHazard) { h.ToDate = viewNow.Add(-time.Hour) }),
+		}
+		v2 := BuildView(in2)
+		last := v2.Groups[len(v2.Groups)-1]
+		if last.Kind != GroupEnded || fmt.Sprint(rowIDs(last)) != "[22 21]" {
+			t.Errorf("last group %q rows %v, want ended [22 21]", last.Kind, rowIDs(last))
+		}
+	})
+
+	t.Run("every hazard ended", func(t *testing.T) {
+		in2 := base
+		in2.Alerts = nil
+		in2.Hazards = ended
+		v2 := BuildView(in2)
+		if got := strings.Join(groupKinds(v2), ","); got != "ended" {
+			t.Errorf("groups = %s, want ended only", got)
+		}
+		if v2.Count != 0 {
+			t.Errorf("Count = %d, want 0", v2.Count)
+		}
+	})
+
+	t.Run("SACHET stale with GDACS fresh keeps ended last", func(t *testing.T) {
+		in2 := in
+		in2.Status = viewStatus(2 * time.Hour)
+		v2 := BuildView(in2)
+		if v2.State != StateStale {
+			t.Fatalf("state %q, want stale", v2.State)
+		}
+		if got := strings.Join(groupKinds(v2), ","); got != "reader,ended" {
+			t.Errorf("groups = %s, want reader then ended", got)
+		}
+	})
+
+	t.Run("SACHET unavailable with GDACS fresh", func(t *testing.T) {
+		in2 := in
+		in2.Status = FeedStatus{Feed: FeedSachet}
+		v2 := BuildView(in2)
+		if v2.State != StateUnavailable {
+			t.Fatalf("state %q, want unavailable", v2.State)
+		}
+		if got := strings.Join(groupKinds(v2), ","); got != "reader,ended" {
+			t.Fatalf("groups = %s, want reader then ended", got)
+		}
+		if got := fmt.Sprint(rowIDs(v2.Groups[0])); got != "[10]" {
+			t.Errorf("reader rows = %s, want the live hazard only", got)
+		}
+	})
+
+	t.Run("GDACS not fresh lists no ended group", func(t *testing.T) {
+		in2 := in
+		in2.HazardStatus = hazardStatus(2 * time.Hour)
+		v2 := BuildView(in2)
+		for _, g := range v2.Groups {
+			if g.Kind == GroupEnded {
+				t.Errorf("an ended group while GDACS is stale: %+v", g)
+			}
+		}
+		if got := strings.Join(groupKinds(v2), ","); got != "reader" {
+			t.Errorf("groups = %s, want the SACHET alert's reader group only", got)
+		}
+	})
 }
 
 // TestBuildViewHazardsByTheirOwnFreshness pins IN-S05 of the Phase 5 review: a
