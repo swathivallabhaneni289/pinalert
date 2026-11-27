@@ -647,8 +647,9 @@ func TestOfficialRecentlyEndedSection(t *testing.T) {
 // TestOfficialAlertsTextIsLarger pins quick 261127-lax (owner, 2026-11-27,
 // looking at the redesigned page: "i see the alerts now and looks good but can
 // you increase the size of the text"). The page moves onto the scale of the
-// app's most readable screens: the card headline is the list card title size
-// (18px semibold), the body lines (area, issuer, the details labels and text,
+// app's most readable screens: the card headline is 16px semibold (it was the
+// 18px list card title size until the owner asked on 2026-11-27 to "reduce the
+// size a little"), the body lines (area, issuer, the details labels and text,
 // the stale notice and the unavailable box title) are 16px, and the secondary
 // lines stay at 14px, the floor for everything on the page, because the phone
 // footer must keep Issued and Until on one line and the laptop columns are
@@ -687,7 +688,9 @@ func TestOfficialAlertsTextIsLarger(t *testing.T) {
 		head, size, weight string
 	}
 	for _, p := range []pin{
-		{".official-row__headline", "heading", "semibold"},
+		// Amended 2026-11-27 (owner, "reduce the size a little"): the card
+		// headline is 16px semibold, no longer the 18px heading size.
+		{".official-row__headline", "body", "semibold"},
 		{".official-row__area", "body", ""},
 		{".official-row__issuer", "body", ""},
 		{".official-detail__label", "body", "semibold"},
@@ -725,8 +728,10 @@ func TestOfficialAlertsTextIsLarger(t *testing.T) {
 	// in every media block, descendant heads such as the phone card's
 	// ".official-card .official-row__area" included.
 	rules := p16ParseCSS(officialSheet, p16ReadStatic(t, officialSheet))
+	// Amended 2026-11-27 (owner, "reduce the size a little"): the headline
+	// floor is 16px, as for the body lines.
 	floors := map[string]float64{
-		".official-row__headline": 18,
+		".official-row__headline": 16,
 	}
 	for _, head := range []string{".official-row__area", ".official-row__issuer", ".official-detail__label",
 		".official-detail__text", ".official-notice:not([hidden])", ".official-notice__title", ".official-state h2"} {
