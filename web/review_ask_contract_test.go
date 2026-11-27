@@ -137,8 +137,10 @@ func TestReviewAskServerWords(t *testing.T) {
 		t.Errorf("the Policy sentence appears %d times, want 1", n)
 	}
 	// Amended 2026-11-27 (owner, quick 261127-kn7): the message and record
-	// sentences follow it in the same paragraph.
-	p421InOrder(t, "the Policy moderation part", legal, "<h3>What moderators can do</h3>", "whether a moderator removed it or the late automatic check did. "+sentence+" Moderators may add a short message to any decision on a report or comment.", "Moderators keep a record of their decisions.</p>")
+	// sentences follow it in the same paragraph. Amended 2026-11-27 (owner,
+	// quick 261127-qub): the paragraph now closes with the sentence that a
+	// removed comment's writer is told why.
+	p421InOrder(t, "the Policy moderation part", legal, "<h3>What moderators can do</h3>", "whether a moderator removed it or the late automatic check did. "+sentence+" Moderators may add a short message to any decision on a report or comment.", "Moderators keep a record of their decisions. When a moderator removes a comment, the bell tells its writer why.</p>")
 }
 
 // TestReviewAskNoDashes: no en or em dash in any file quick 261118-rz6 wrote or

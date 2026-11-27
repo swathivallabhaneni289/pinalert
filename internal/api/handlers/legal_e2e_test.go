@@ -288,6 +288,9 @@ func TestLegalPagesRender(t *testing.T) {
 		// short message to any decision, and moderators keep a record of their
 		// decisions.
 		"Moderators may add a short message to any decision on a report or comment. Only the person who posted the report or comment, and moderators, can read it. It reaches that person in the bell, never on their phone. Moderators keep a record of their decisions.",
+		// Amended 2026-11-27 (owner, quick 261127-qub, "yes" to telling the
+		// writer): a removed comment's writer is told why in the bell.
+		"Moderators keep a record of their decisions. When a moderator removes a comment, the bell tells its writer why.",
 		"Flags you send, and their reasons. When the page already knows where you are, a flag also keeps a rough square about 150 metres wide, never your exact spot.",
 		// Amended 2026-11-23 (owner at check 12: "yes build it", quick
 		// 261123-k2n): a zero Chrome renders the built in word check, so the

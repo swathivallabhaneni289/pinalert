@@ -503,7 +503,7 @@ a list drawn before it came back (review fix, same day).
 | A moderator answered an ask with Keep removed (`own_stays_removed`, since 2026-11-18) | Your report stays removed. | The author's box while it is still removed, else nothing |
 | A moderator kept a showing report with a message (`own_looked_at`, since 2026-11-27) | A moderator looked at your report and kept it. | The report, while it is available |
 | A moderator kept the reader's comment with a message (`own_comment_kept`, since 2026-11-27) | A moderator looked at your comment and kept it. | The report, while it is available |
-| A moderator removed the reader's comment with a message (`own_comment_removed`, since 2026-11-27) | A moderator removed your comment. | The report, while it is available |
+| A moderator removed the reader's comment ~~with a message~~ (`own_comment_removed`, since 2026-11-27; on every Remove since 2026-11-27, quick 261127-qub, with "Why: ..." and any message) | A moderator removed your comment. | The report, while it is available |
 
 Amended 2026-11-27 (owner, quick 261127-kn7): the three rows above carry the moderator's
 message, and so does any own row whose decision had one (see Messages to the author and History).
@@ -609,7 +609,9 @@ and "in the history we should be able to change the date, day or year".
   Keep with a message would otherwise tell the author nothing (a showing report);
   `own_comment_kept` "A moderator looked at your comment and kept it." and `own_comment_removed`
   "A moderator removed your comment." for a comment's writer. They are written in the decision's
-  transaction and only when the decision carries a message.
+  transaction and only when the decision carries a message. Amended 2026-11-27 (owner, quick
+  261127-qub): `own_comment_removed` is written on every comment Remove, with the reason line
+  "Why: Spam" (the review box's words) before any message.
 - **The bell row rule.** A row shows the message of the decision whose action matches the row's
   kind and whose time equals the row's time exactly. The decision, its message and the row share
   one transaction time, also when the row moves to now on a repeat, so a row the late text check
@@ -617,10 +619,13 @@ and "in the history we should be able to change the date, day or year".
 - **The box rule.** While the report is removed, the review ask box shows the newest message on a
   remove or keep removed decision made after the newest Restore. A Keep removed with no message
   keeps showing the removal's message.
-- **A comment's writer** is told only through a message. A comment decision with no message tells
+- ~~**A comment's writer** is told only through a message. A comment decision with no message tells
   the writer nothing, as before, because the Policy promises a bell note only to a report's
   author; `CommentRemoveTellsWriterWithoutMessage` in `internal/service/commentmoderation.go` is
-  the one switch if the owner wants every comment removal told.
+  the one switch if the owner wants every comment removal told.~~ Amended 2026-11-27 (owner,
+  quick 261127-qub, "yes"): `CommentRemoveTellsWriterWithoutMessage` is on. Every comment Remove
+  tells the writer, with its reason; a comment Keep tells the writer only with a message. The
+  Policy says a removed comment's writer is told why.
 - **History.** A row after Removed on the moderator screen, with no count: it is a record, not
   work to do. `GET /api/moderation/history?day=YYYY-MM-DD` (moderators only, the plain 404 for
   everyone else, never cached) lists every decision of one India day (Asia/Kolkata, a fixed
@@ -687,7 +692,12 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   `TestModerateComments`).
 - Amended 2026-11-27 (owner, quick 261127-kn7): a comment Keep or Remove may carry a moderator's
   message, and only then is the writer told, through `own_comment_kept` or `own_comment_removed`
-  with the words. Without a message the writer is told nothing, as before.
+  with the words. Without a message the writer is told nothing, as before. Amended 2026-11-27
+  (owner, quick 261127-qub: "multiple choice of why i removed that"): a comment Remove opens the
+  Why remove? box and needs one of the five reasons (spam, abusive, false, dangerous, other),
+  stored on the audit row (`comment_moderation_actions.reason`) and on the comment
+  (`comments.removed_reason`, migration 00030), and the writer is always told, with "Why: ..." and
+  any message. A Keep still tells the writer only with a message.
 - A comment's author is shown only by a username whose screen word is clear. A name that could not
   be judged reads New member. A deleted account reads Deleted account, and deleting an account
   blanks its comments and removes the likes and flags it gave (`TestDeleteAccountComments`).
