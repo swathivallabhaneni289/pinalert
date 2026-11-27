@@ -133,7 +133,9 @@ func seedSharedReport(t *testing.T, pool *pgxpool.Pool, label string) string {
 		SessionID: session,
 		Category:  "flood",
 		Severity:  "low",
-		// A marker the page must never show.
+		// A marker. Amended 2026-11-27 (owner, quick 261127-sji): the page now
+		// shows the words; these tests check the cookie, the headers and the
+		// log, not the words.
 		Description: "share route private words " + label,
 		Latitude:    16.5062,
 		Longitude:   80.6480,

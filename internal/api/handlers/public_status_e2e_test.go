@@ -26,7 +26,10 @@ import (
 
 const (
 	p804Base = "https://pinalert.example"
-	// p804Secret is the reporter's description. It must never reach the page.
+	// p804Secret is the reporter's description.
+	//
+	// Amended 2026-11-27 (owner, quick 261127-sji): the words now reach the page
+	// body, as one paragraph, and never the head.
 	p804Secret = "p804 private words about the boat behind the school"
 )
 
@@ -205,9 +208,21 @@ func TestSharePageShowsOnlyAllowedFields(t *testing.T) {
 			t.Errorf("the page does not show %q", want)
 		}
 	}
+	// Amended 2026-11-27 (owner, quick 261127-sji): the reporter's words left
+	// the banned list. The body holds them exactly once, inside the words
+	// paragraph, and the head holds none of them.
+	if got := strings.Count(page.body, p804Secret); got != 1 {
+		t.Errorf("the page holds the reporter's words %d times, want 1", got)
+	}
+	if !strings.Contains(page.body, `<p class="public-words">`+p804Secret+`</p>`) {
+		t.Errorf("the reporter's words are not inside the words paragraph")
+	}
+	if head, _, ok := strings.Cut(page.body, "</head>"); !ok || strings.Contains(head, "boat behind the school") {
+		t.Errorf("the head holds the reporter's words (or has no </head>)")
+	}
 	lower := strings.ToLower(page.body)
 	for _, banned := range []string{
-		p804Secret, "boat behind the school", "16.5062", "80.6480", "16.50", "80.64",
+		"16.5062", "80.6480", "16.50", "80.64",
 		"p804reporter", strings.ToLower(email), "verified", "<script", "still happening",
 		"comment", "km away", "latitude", "longitude",
 	} {
@@ -304,8 +319,13 @@ func TestSharePageStates(t *testing.T) {
 					t.Errorf("the page shows %q", banned)
 				}
 			}
-			if strings.Contains(page.body, p804Secret) {
-				t.Errorf("the page shows the reporter's words")
+			// Amended 2026-11-27 (owner, quick 261127-sji): a shown state now
+			// carries the words (TestSjiSharePageWordsByState covers those); a
+			// state that is not 200 must hold neither the words nor the paragraph.
+			if s.status != http.StatusOK {
+				if strings.Contains(page.body, p804Secret) || strings.Contains(page.body, `class="public-words"`) {
+					t.Errorf("the %d page shows the reporter's words", s.status)
+				}
 			}
 		})
 	}
@@ -398,7 +418,9 @@ func TestSharePageRateLimited(t *testing.T) {
 			t.Errorf("the refusal page does not show %q", want)
 		}
 	}
-	for _, banned := range []string{"Severity", "Posted", "Flood report"} {
+	// Amended 2026-11-27 (owner, quick 261127-sji): the refusal page also holds
+	// none of the reporter's words and no words paragraph.
+	for _, banned := range []string{"Severity", "Posted", "Flood report", p804Secret, "public-words"} {
 		if strings.Contains(second.body, banned) {
 			t.Errorf("the refusal page shows %q", banned)
 		}
@@ -421,5 +443,154 @@ func TestSharePageNoLimitWithoutClientIPHeader(t *testing.T) {
 		if page.status != http.StatusOK {
 			t.Fatalf("GET %d = %d, want 200: with no CLIENT_IP_HEADER every request is admitted", i+1, page.status)
 		}
+	}
+}
+
+// p804WordsRE reads the words paragraph. p804TitleRE reads the title tag.
+var (
+	p804WordsRE = regexp.MustCompile(`<p class="public-words">([^<]*)</p>`)
+	p804TitleRE = regexp.MustCompile(`<title>([^<]*)</title>`)
+)
+
+// TestSjiSharePageShowsTheWordsEscaped (owner, quick 261127-sji, 2026-11-27):
+// the shared page shows the reporter's words as one escaped paragraph, after the
+// h1 and before the status box, and the link preview carries none of them and
+// no count.
+func TestSjiSharePageShowsTheWordsEscaped(t *testing.T) {
+	const words = `sji water is <b>knee deep</b> & "Ring Road" is shut`
+	base, pool := p804Server(t, nil)
+	rep := p804Make(t, pool, "medium", "flood", "clear", 12*time.Minute, 2*time.Hour)
+	testutil.MustExec(t, pool, `UPDATE reports SET description = $1, area_name = 'Benz Circle' WHERE id = $2`, words, rep.id)
+
+	page := p804Get(t, base, "/r/"+rep.token, "", nil)
+	if page.status != http.StatusOK {
+		t.Fatalf("GET /r/<token> = %d: %s", page.status, page.body)
+	}
+	p804CheckHeaders(t, "escaped words", page)
+
+	all := p804WordsRE.FindAllStringSubmatch(page.body, -1)
+	if len(all) != 1 {
+		t.Fatalf("the page has %d words paragraphs, want 1: %s", len(all), page.body)
+	}
+	if got := html.UnescapeString(all[0][1]); got != words {
+		t.Errorf("the words paragraph reads %q, want %q", got, words)
+	}
+	if strings.Contains(page.body, "<b>") {
+		t.Errorf("the reporter's <b> reached the page as markup")
+	}
+	at := strings.Index(page.body, `<p class="public-words">`)
+	headEnd := strings.Index(page.body, "</head>")
+	h1 := strings.Index(page.body, `<h1 class="public-title">`)
+	box := strings.Index(page.body, `class="public-box"`)
+	if headEnd < 0 || h1 < 0 || box < 0 || !(headEnd < at && h1 < at && at < box) {
+		t.Errorf("the words paragraph is at %d; want after </head> (%d) and the h1 (%d), before the box (%d)", at, headEnd, h1, box)
+	}
+
+	head := page.body[:headEnd]
+	for _, banned := range []string{"knee deep", "Ring Road"} {
+		if strings.Contains(head, banned) {
+			t.Errorf("the head holds %q", banned)
+		}
+	}
+	meta := p804Meta(page.body)
+	title := p804H1(t, page.body)
+	if meta["og:title"] != title || title != "Flood report near Benz Circle" {
+		t.Errorf("og:title = %q, h1 = %q, want both Flood report near Benz Circle", meta["og:title"], title)
+	}
+	if meta["og:description"] != service.ShareFixedLine {
+		t.Errorf("og:description = %q, want %q", meta["og:description"], service.ShareFixedLine)
+	}
+	tm := p804TitleRE.FindStringSubmatch(page.body)
+	if tm == nil || html.UnescapeString(tm[1]) != title+" · Pinalert" {
+		t.Errorf("the title tag = %v, want %q", tm, title+" · Pinalert")
+	}
+	for _, name := range []string{"og:title", "og:description"} {
+		if strings.ContainsAny(meta[name], "0123456789") {
+			t.Errorf("%s = %q holds a digit", name, meta[name])
+		}
+	}
+	for _, banned := range []string{"twitter:", `name="description"`} {
+		if strings.Contains(page.body, banned) {
+			t.Errorf("the page holds %q", banned)
+		}
+	}
+}
+
+// TestSjiSharePageWordsByState (owner, quick 261127-sji, 2026-11-27): the words
+// show only where the signed in report page shows them to any signed in reader.
+// A finished Rescue report shows the page with no words paragraph; removed,
+// held, hidden for review and too old show no words at all; a report whose
+// author deleted their account keeps its words and shows no trace of the account.
+func TestSjiSharePageWordsByState(t *testing.T) {
+	base, pool := p804Server(t, nil)
+	ctx := context.Background()
+
+	disputed := p804Make(t, pool, "medium", "road_blocked", "clear", 20*time.Minute, 2*time.Hour)
+	p804Vote(t, pool, disputed.id, p804Voter(t, pool), "content", "dispute", "tdr1v8y", 5*time.Minute)
+	p804Vote(t, pool, disputed.id, p804Voter(t, pool), "content", "dispute", "tdr1vc3", 4*time.Minute)
+	resolved := p804Make(t, pool, "medium", "flood", "clear", 90*time.Minute, 2*time.Hour)
+	p804Vote(t, pool, resolved.id, resolved.reporter, "resolution", "resolve", "tdr1v8y", 40*time.Minute)
+
+	gone := p804Make(t, pool, "medium", "flood", "clear", 10*time.Minute, 2*time.Hour)
+	var goneEmail string
+	if err := pool.QueryRow(ctx, `SELECT email FROM accounts WHERE id = $1`, gone.reporter).Scan(&goneEmail); err != nil {
+		t.Fatalf("reading the author's email: %v", err)
+	}
+	if err := service.NewAccountDeletionService(sqlcgen.New(pool), nil).DeleteAccount(ctx, gone.reporter); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		rep    p804Report
+		status int
+		h1     string
+		chip   string
+		words  bool
+	}{
+		{"active", p804Make(t, pool, "medium", "flood", "clear", 12*time.Minute, 2*time.Hour), 200, "Flood report", "Active", true},
+		{"disputed", disputed, 200, "Road blocked report", "Disputed", true},
+		{"resolved", resolved, 200, "Flood report", "Resolved", true},
+		{"ended", p804Make(t, pool, "medium", "flood", "clear", 8*time.Hour, -2*time.Hour), 200, "Flood report", "Ended", true},
+		{"live rescue needed", p804Make(t, pool, "critical", "rescue_needed", "clear", 10*time.Minute, 2*time.Hour), 200, "Rescue needed report", "Active", true},
+		{"deleted author", gone, 200, "Flood report", "Active", true},
+		{"finished rescue needed", p804Make(t, pool, "critical", "rescue_needed", "clear", 8*time.Hour, -2*time.Hour), 200, "Rescue needed report", "Ended", false},
+		{"removed", p804Make(t, pool, "medium", "flood", "removed", 20*time.Minute, 2*time.Hour), 410, service.PublicRemovedTitle, "", false},
+		{"held by the text check", p804Make(t, pool, "low", "flood", "pending", 5*time.Minute, time.Hour), 404, service.PublicUnavailableTitle, "", false},
+		// Review fix (quick 261127-sji): a Critical report the text check has not
+		// answered yet is shown at once, so its words show too, like the signed in page.
+		{"critical waiting for the text check", p804Make(t, pool, "critical", "flood", "pending", 5*time.Minute, time.Hour), 200, "Flood report", "Active", true},
+		{"hidden for review", p804Make(t, pool, "low", "flood", "review", 5*time.Minute, time.Hour), 404, service.PublicUnavailableTitle, "", false},
+		{"too old", p804Make(t, pool, "low", "flood", "clear", 10*24*time.Hour, -9*24*time.Hour), 404, service.PublicUnavailableTitle, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			page := p804Get(t, base, "/r/"+c.rep.token, "", nil)
+			if page.status != c.status {
+				t.Fatalf("status = %d, want %d: %s", page.status, c.status, page.body)
+			}
+			p804CheckHeaders(t, c.name, page)
+			if h1 := p804H1(t, page.body); !strings.HasPrefix(h1, c.h1) {
+				t.Errorf("h1 = %q, want it to start with %q", h1, c.h1)
+			}
+			if c.chip != "" && !strings.Contains(page.body, `<span class="public-chip">`+c.chip+`</span>`) {
+				t.Errorf("the page has no %s chip", c.chip)
+			}
+			if c.words {
+				if got := strings.Count(page.body, p804Secret); got != 1 {
+					t.Errorf("the page holds the words %d times, want 1", got)
+				}
+				if !strings.Contains(page.body, `<p class="public-words">`+p804Secret+`</p>`) {
+					t.Errorf("the words are not inside the words paragraph")
+				}
+			} else {
+				if strings.Contains(page.body, p804Secret) || strings.Contains(page.body, `class="public-words"`) {
+					t.Errorf("the page shows the reporter's words")
+				}
+			}
+			if c.rep.id == gone.id && strings.Contains(strings.ToLower(page.body), strings.ToLower(goneEmail)) {
+				t.Errorf("the page holds the deleted author's old email")
+			}
+		})
 	}
 }

@@ -516,12 +516,117 @@ func TestPublicStatusStates(t *testing.T) {
 
 // assertNoPrivateFields fails when a status holds the reporter's words or a
 // coordinate anywhere in its printed form.
+//
+// Amended 2026-11-27 (owner, quick 261127-sji): the status now carries the
+// reporter's words in Words only. The check prints a copy with Words set to "",
+// so the words can live only in that one field and a coordinate lives nowhere.
 func assertNoPrivateFields(t *testing.T, st service.PublicStatus) {
 	t.Helper()
+	st.Words = ""
 	printed := fmt.Sprintf("%+v", st)
 	for _, bad := range []string{"gate", "9999912345", "16.5062", "80.648"} {
 		if strings.Contains(printed, bad) {
 			t.Errorf("status %q holds %q", printed, bad)
 		}
+	}
+}
+
+// TestSjiPublicWordsMatchSignedInReader (owner, quick 261127-sji, 2026-11-27):
+// the shared page shows the reporter's words exactly where the signed in report
+// page shows them to a fresh signed in reader. The parity rule: Words equals the
+// Focus view's Description when Focus is ok, and "" otherwise. A finished Rescue
+// report has none (CoarsenFinishedRescue), a held, review hidden, removed or too
+// old report has none, and a report whose author deleted their account keeps its
+// words with no name (Option A, owner 2026-10-18).
+func TestSjiPublicWordsMatchSignedInReader(t *testing.T) {
+	ctx := context.Background()
+	rig := newShareRig(t)
+	svc := rig.service()
+	reader := rig.voter(t)
+
+	// The deleted author: a fresh account whose report is stored, then the
+	// account is deleted.
+	const goneEmail = "sji-gone-author@example.com"
+	const goneSession = "sji-gone-author-session"
+	gone := testutil.SeedReporterAccount(t, rig.pool, goneEmail, goneSession)
+	now := time.Now()
+	goneReport := testutil.InsertStoredReport(t, rig.pool, testutil.StoredReport{
+		SessionID:   goneSession,
+		Category:    "flood",
+		Severity:    "medium",
+		Description: shareSecretWords,
+		Latitude:    16.5062,
+		Longitude:   80.6480,
+		CreatedAt:   now.Add(-10 * time.Minute),
+		ExpiresAt:   now.Add(2 * time.Hour),
+	})
+	if err := service.NewAccountDeletionService(sqlcgen.New(rig.pool), nil).DeleteAccount(ctx, gone); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+
+	disputed := rig.report(t, "medium", "road_blocked", "clear", 20*time.Minute, 2*time.Hour)
+	rig.vote(t, disputed, rig.voter(t), "content", "dispute", "tdr1v8y", 5*time.Minute)
+	rig.vote(t, disputed, rig.voter(t), "content", "dispute", "tdr1vc3", 4*time.Minute)
+	resolved := rig.report(t, "medium", "flood", "clear", 90*time.Minute, 2*time.Hour)
+	rig.vote(t, resolved, rig.reporter, "resolution", "resolve", "tdr1v8y", 40*time.Minute)
+
+	cases := []struct {
+		name  string
+		id    int64
+		state service.PublicState
+		want  string
+	}{
+		{"active", rig.report(t, "medium", "flood", "clear", 12*time.Minute, 2*time.Hour), service.PublicActive, shareSecretWords},
+		{"disputed", disputed, service.PublicDisputed, shareSecretWords},
+		{"resolved", resolved, service.PublicResolved, shareSecretWords},
+		{"ended", rig.report(t, "medium", "flood", "clear", 8*time.Hour, -2*time.Hour), service.PublicEnded, shareSecretWords},
+		{"live rescue needed", rig.report(t, "critical", "rescue_needed", "clear", 10*time.Minute, 2*time.Hour), service.PublicActive, shareSecretWords},
+		{"deleted author", goneReport, service.PublicActive, shareSecretWords},
+		{"finished rescue needed", rig.report(t, "critical", "rescue_needed", "clear", 8*time.Hour, -2*time.Hour), service.PublicEnded, ""},
+		{"held by the text check", rig.report(t, "low", "flood", "pending", 5*time.Minute, time.Hour), service.PublicUnavailable, ""},
+		// Review fix (quick 261127-sji): a Critical report the text check has not
+		// answered yet is shown at once, words included, like the signed in page.
+		{"critical waiting for the text check", rig.report(t, "critical", "flood", "pending", 5*time.Minute, time.Hour), service.PublicActive, shareSecretWords},
+		{"hidden for review", rig.report(t, "low", "flood", "review", 5*time.Minute, time.Hour), service.PublicUnavailable, ""},
+		{"removed", rig.report(t, "low", "flood", "removed", 5*time.Minute, time.Hour), service.PublicRemoved, ""},
+		{"too old", rig.report(t, "low", "flood", "clear", 10*24*time.Hour, -9*24*time.Hour), service.PublicUnavailable, ""},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			token := padToken(fmt.Sprintf("Sji%02d", i))
+			rig.setToken(t, c.id, token)
+			st, err := svc.PublicStatus(ctx, token)
+			if err != nil {
+				t.Fatalf("PublicStatus: %v", err)
+			}
+			assertNoPrivateFields(t, st)
+			if st.State != c.state {
+				t.Errorf("State = %q, want %q", st.State, c.state)
+			}
+
+			focus, err := rig.reports.Focus(ctx, service.FocusQuery{ReportID: c.id, ViewerAccountID: reader})
+			if err != nil {
+				t.Fatalf("Focus: %v", err)
+			}
+			parity := ""
+			if focus.Status == service.FocusOK && focus.View != nil {
+				parity = focus.View.Description
+			}
+			if st.Words != parity {
+				t.Errorf("Words = %q, the signed in reader sees %q", st.Words, parity)
+			}
+			if st.Words != c.want {
+				t.Errorf("Words = %q, want %q", st.Words, c.want)
+			}
+
+			if c.id == goneReport {
+				printed := fmt.Sprintf("%+v", st)
+				for _, bad := range []string{goneEmail, goneSession} {
+					if strings.Contains(printed, bad) {
+						t.Errorf("the deleted author's status %q holds %q", printed, bad)
+					}
+				}
+			}
+		})
 	}
 }

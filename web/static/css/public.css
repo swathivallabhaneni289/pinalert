@@ -12,6 +12,11 @@
  * light or dark setting through main.css's own tokens, with no toggle. Muted
  * text sits only on --color-bg, no text uses opacity, and no radius reaches half
  * a control's height. Every rule that sets display carries :not([hidden]).
+ *
+ * Amended 2026-11-27 (owner, quick 261127-sji): the reporter's words open the
+ * box column, as one paragraph above the detail box. On the phone they follow
+ * the status word; on the laptop they sit level with the h1 and stop at the
+ * legal pages' 72ch reading width.
  */
 
 .public-page {
@@ -84,6 +89,18 @@
   flex-direction: column;
   align-items: stretch;
   margin-top: var(--space-md);
+}
+
+/* The reporter's words (quick 261127-sji): a plain reading paragraph in the
+ * body text colour, never muted, and a long word wraps. */
+.public-words {
+  margin: 0 0 var(--space-md);
+  max-width: 72ch;
+  color: var(--color-text);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
 }
 
 /* The rate limited page keeps its sentence above the button. */
