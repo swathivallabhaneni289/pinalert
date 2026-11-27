@@ -220,9 +220,10 @@
   color: var(--color-text);
 }
 
-/* The two choices: a track on the card surface, the chosen segment filled with
-   the page colour and set in semibold, so state is fill and weight, never a
-   black outline. */
+/* The two choices: the chosen one takes the main button's look (filled, its
+   text in the page colour, semibold), so it reads at a glance in both themes,
+   on any backdrop and in grey scale. The other is plain.
+   Amended 2026-11-27 (owner, quick 261127-l00). */
 .login-choice:not([hidden]) {
   display: flex;
   gap: 0;
@@ -247,16 +248,22 @@
   font-weight: var(--font-weight-regular);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .login-choice__tab[aria-selected="true"] {
-  background: var(--color-bg);
+  background: var(--color-text);
+  color: var(--color-bg);
   font-weight: var(--font-weight-semibold);
 }
 
 .login-choice__tab[aria-selected="false"]:hover {
   background: var(--color-border);
+}
+
+.login-choice__tab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -266,8 +273,26 @@
 }
 
 @media (forced-colors: active) {
+  /* Each tab has a border here, so a small gap and a ring on the edge keep
+     the focus ring off the other tab's border. */
+  .login-choice:not([hidden]) {
+    gap: var(--space-xs);
+  }
+
   .login-choice__tab[aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
     border: 1px solid Highlight;
+  }
+
+  .login-choice__tab[aria-selected="false"] {
+    border: 1px solid ButtonText;
+  }
+
+  .login-choice__tab:focus-visible {
+    outline-color: CanvasText;
+    outline-offset: 0;
   }
 }
 

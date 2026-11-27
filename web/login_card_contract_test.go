@@ -593,3 +593,137 @@ func TestLoginCardLockIcon(t *testing.T) {
 		t.Errorf("the card draws the lock %d times, want 3 (Create, Sign in, New password)", n)
 	}
 }
+
+// TestLoginChoiceChosenIsClear pins quick 261127-l00. The owner on 2026-11-27,
+// signing in in dark mode: "i think the selection between the create account
+// and sign in is not that clear when the user selects anything can we make it
+// better". The chosen choice is filled like the main button, the other is
+// plain. Before this the chosen fill stood out from the track by about 1.1 to 1,
+// so only the weight showed. Amended 2026-11-27 (owner, quick 261127-l00).
+func TestLoginChoiceChosenIsClear(t *testing.T) {
+	const (
+		file    = "static/css/auth.css"
+		tab     = ".login-choice__tab"
+		chosen  = `.login-choice__tab[aria-selected="true"]`
+		plain   = `.login-choice__tab[aria-selected="false"]`
+		focus   = ".login-choice__tab:focus-visible"
+		forced  = "@media (forced-colors: active)"
+		reduced = "@media (prefers-reduced-motion: reduce)"
+	)
+
+	// The plain look, shared by both tabs.
+	p16MustDecl(t, "the plain tab", p31mRule(t, file, "", tab), map[string]string{
+		"min-height":    "var(--touch-target-min)",
+		"border":        "0",
+		"border-radius": "4px",
+		"background":    "transparent",
+		"color":         "var(--color-text)",
+		"font-weight":   "var(--font-weight-regular)",
+		"transition":    "background-color 150ms ease, color 150ms ease",
+	})
+
+	// The chosen look: the main button's fill, and nothing drawn around it.
+	chosenRule := p31mRule(t, file, "", chosen)
+	p16MustDecl(t, "the chosen tab", chosenRule, map[string]string{
+		"background":  "var(--color-text)",
+		"color":       "var(--color-bg)",
+		"font-weight": "var(--font-weight-semibold)",
+	})
+	for _, prop := range []string{"border", "outline", "box-shadow"} {
+		if v, ok := chosenRule.Decls[prop]; ok {
+			t.Errorf("the chosen tab declares %s: %s; the fill alone marks it", prop, v)
+		}
+	}
+	for _, r := range p16ParseCSS(file, p16ReadStatic(t, file)) {
+		if strings.Contains(r.Head, chosen+":hover") {
+			t.Errorf("auth.css has a hover rule for the chosen tab (%q); it keeps its fill", r.Head)
+		}
+	}
+
+	// Hover on the other tab.
+	p16MustDecl(t, "the plain tab on hover", p31mRule(t, file, "", plain+":hover"), map[string]string{
+		"background": "var(--color-border)",
+	})
+
+	// The keyboard ring stands 2px off the fill, so it never reads as chosen.
+	p16MustDecl(t, "the tab focus ring", p31mRule(t, file, "", focus), map[string]string{
+		"outline":        "2px solid var(--color-focus-ring)",
+		"outline-offset": "2px",
+	})
+
+	// Reduced motion drops the colour change.
+	p16MustDecl(t, "the tab under reduced motion", p31mRule(t, file, reduced, tab), map[string]string{
+		"transition": "none",
+	})
+
+	// Forced colours: Highlight on the chosen tab, a border on the other.
+	p16MustDecl(t, "the chosen tab in forced colours", p31mRule(t, file, forced, chosen), map[string]string{
+		"forced-color-adjust": "none",
+		"background":          "Highlight",
+		"color":               "HighlightText",
+		"border":              "1px solid Highlight",
+	})
+	p16MustDecl(t, "the plain tab in forced colours", p31mRule(t, file, forced, plain), map[string]string{
+		"border": "1px solid ButtonText",
+	})
+	// Both tabs carry a border here, so a 4px gap and a ring on the edge keep
+	// the 2px ring 2px clear of the other tab's border (review fix).
+	p16MustDecl(t, "the tab focus ring in forced colours", p31mRule(t, file, forced, focus), map[string]string{
+		"outline-color":  "CanvasText",
+		"outline-offset": "0",
+	})
+	p16MustDecl(t, "the track in forced colours", p31mRule(t, file, forced, ".login-choice:not([hidden])"), map[string]string{
+		"gap": "var(--space-xs)",
+	})
+
+	// The track is solid, and the globe sheet never restyles it, so the
+	// contrast below is what the page paints over the globe too.
+	p16MustDecl(t, "the track", p31mRule(t, file, "", ".login-choice:not([hidden])"), map[string]string{
+		"background": "var(--color-surface)",
+	})
+	for _, r := range p16ParseCSS("static/css/login-globe.css", p16ReadStatic(t, "static/css/login-globe.css")) {
+		if strings.Contains(r.Head, "login-choice") {
+			t.Errorf("login-globe.css restyles the switch (%q); the track must stay solid", r.Head)
+		}
+	}
+
+	// Contrast in both themes.
+	main := p16ParseCSS("static/css/main.css", p16ReadStatic(t, "static/css/main.css"))
+	themes := []struct {
+		name string
+		tok  map[string]string
+	}{
+		{"light", p16Rule(t, main, "", ":root").Decls},
+		{"dark", p16Rule(t, main, "", `:root[data-theme="dark"]`).Decls},
+	}
+	for _, th := range themes {
+		pairs := []struct {
+			what, fg, bg string
+			floor        float64
+		}{
+			{"chosen text on the chosen fill", "--color-bg", "--color-text", 4.5},
+			{"chosen fill against the track", "--color-text", "--color-surface", 3},
+			{"plain text on the track", "--color-text", "--color-surface", 4.5},
+			{"plain text on the hover fill", "--color-text", "--color-border", 4.5},
+		}
+		for _, p := range pairs {
+			ratio := wcagContrastRatio(t, th.tok[p.fg], th.tok[p.bg], th.name+" "+p.what)
+			t.Logf("%s: %s is %.2f to 1", th.name, p.what, ratio)
+			if ratio < p.floor {
+				t.Errorf("%s: %s is %.2f to 1, want at least %.1f", th.name, p.what, ratio, p.floor)
+			}
+		}
+	}
+
+	// The markup is as built: two tab buttons, each a role tab.
+	page := p711RenderVM(t, p711Vm())
+	tabs := regexp.MustCompile(`<button\b[^>]*\bclass="login-choice__tab"[^>]*>`).FindAllString(page, -1)
+	if len(tabs) != 2 {
+		t.Fatalf("the page has %d login-choice__tab buttons, want 2", len(tabs))
+	}
+	for _, tag := range tabs {
+		if !strings.Contains(tag, `role="tab"`) {
+			t.Errorf("a switch button lacks role=\"tab\": %s", tag)
+		}
+	}
+}

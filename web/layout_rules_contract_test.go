@@ -247,6 +247,9 @@ var chosenDarkAllowed = []layoutAllow{
 		"Allowed 2026-11-23 (owner on the Phase 4 checks: \"when we are selecting an issue can we make it somehow a little noticeable on what we selected?\"): the chosen tile in the Post a report window keeps the soft grey fill and adds a 2px outline in the text colour (the 1px border plus a 1px inset shadow), with no check, replacing O-2's fill only look."},
 	{"static/css/modal.css", ".post-window .happening-pick[aria-checked=\"true\"]",
 		"Allowed 2026-11-23 (owner, as the chosen tile entry): the chosen What is happening pick keeps the soft grey fill and adds the same 2px outline in the text colour."},
+	// Amended 2026-11-27 (owner, quick 261127-l00): the sign in switch's chosen choice may take the main button's fill.
+	{"static/css/auth.css", ".login-choice__tab[aria-selected=\"true\"]",
+		"Allowed 2026-11-27 (owner, quick 261127-l00: \"i think the selection between the create account and sign in is not that clear when the user selects anything can we make it better\"): the chosen choice of the sign in switch takes the main button's inverted fill (the text colour as its fill, the page colour as its text, semibold), so it reads at a glance in light and dark, over the globe and in grey scale; the other choice stays plain; no border, outline or ring in the text colour is added, and keyboard focus keeps the 2px ring with a 2px gap."},
 }
 
 // heavyBorder is true for a border width of 2px or more in a declaration value.
