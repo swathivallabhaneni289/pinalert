@@ -173,6 +173,9 @@
   color: var(--color-text);
 }
 
+/* overflow-wrap anywhere is the last resort, for a name longer than the line.
+   comments.js puts a wbr between the name and the words (quick 261127-lp0),
+   so a name that fits on the next line moves there whole. */
 .leaflet-container .report-page .comments .comment__author {
   margin-right: var(--space-xs);
   overflow-wrap: anywhere;
@@ -191,6 +194,8 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* overflow-wrap anywhere is the last resort here too, for a word longer than
+   the line (quick 261127-lp0). */
 .leaflet-container .report-page .comments .comment__words:not([hidden]) {
   display: inline;
   margin: 0;
@@ -605,6 +610,9 @@
   margin-top: var(--space-md);
   padding: var(--space-12) 0 0;
   border-top: 1px solid var(--color-border);
+  /* The room revealComposer in comments.js keeps below the box when it
+     scrolls it into view (quick 261127-lp0). */
+  scroll-margin-bottom: var(--space-md);
 }
 
 .leaflet-container .report-page .comments .composer__replying:not([hidden]) {
@@ -723,6 +731,22 @@
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   color: var(--color-text-muted);
+}
+
+/* Past 280 letters the counter reads "N too many" (quick 261127-lp0) in the
+   app's refusal colour. The phone sheet is severity tinted, and no one token
+   clears 4.5:1 on every tint in both themes (the dark --color-tone-bad is
+   about 4.2:1 on the dark Low and Medium tints), so the words sit on a small
+   box of the page colour, where --color-tone-bad clears 4.5:1 in light and in
+   dark. The head has one class more than phone.css's counter rule, so it wins
+   on the phone. The words carry the meaning, so forced colours needs no rule. */
+.leaflet-container .report-page .comments .composer__counter.composer__counter--over:not([hidden]) {
+  display: table;
+  margin-left: auto;
+  padding: 0 var(--space-xs);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-tone-bad);
 }
 
 @media (prefers-reduced-motion: reduce) {

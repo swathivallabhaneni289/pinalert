@@ -76,6 +76,10 @@ window.PinalertComments = (function () {
   var COUNTER_FROM = 40;
   var COUNTER_NEAR = 10;
   var COUNTER_END = 0;
+  // The band past the limit, so "N too many" is spoken once on crossing
+  // (quick 261127-lp0).
+  var COUNTER_OVER = -1;
+  var OVER_WORDS = ' too many';
   var SKELETON_COMMENTS = 3;
   var INPUT_MAX_HEIGHT = 120;
   var STATUS_CREATED = 201;
@@ -361,7 +365,13 @@ window.PinalertComments = (function () {
     return count === 1 ? VIEW_ONE : 'View ' + count + ' replies';
   }
 
+  // Past the limit the counter reads "N too many" (quick 261127-lp0); it read
+  // "-1 left" before. Post still sends, and the server refuses with its own
+  // sentence.
   function leftWords(remaining) {
+    if (remaining < COUNTER_END) {
+      return String(-remaining) + OVER_WORDS;
+    }
     return remaining + ' left';
   }
 
@@ -686,6 +696,11 @@ window.PinalertComments = (function () {
       var actionErrorText = element('span', 'comment__error-text');
       actionError.appendChild(actionErrorText);
       body.appendChild(head);
+      // A break chance between the username and the words (quick 261127-lp0).
+      // The two run on one line and nothing between them could break, so a
+      // name and the first word made one run, and overflow-wrap cut the name
+      // in the middle. The wbr has no width and is not read aloud.
+      body.appendChild(document.createElement('wbr'));
       body.appendChild(words);
       body.appendChild(gone);
       body.appendChild(meta);
@@ -2105,17 +2120,24 @@ window.PinalertComments = (function () {
 
     function writeCounter() {
       var left = remaining();
+      var wasHidden = counter.hidden;
       counter.hidden = left > COUNTER_FROM;
       if (left > COUNTER_FROM) {
         spokenBand = Infinity;
         return;
       }
       writeText(counter, leftWords(left));
-      var band = left <= COUNTER_END ? COUNTER_END : (left <= COUNTER_NEAR ? COUNTER_NEAR : COUNTER_FROM);
+      writeClass(counter, left < COUNTER_END ? 'composer__counter composer__counter--over' : 'composer__counter');
+      var band = left <= COUNTER_OVER ? COUNTER_OVER
+        : (left <= COUNTER_END ? COUNTER_END : (left <= COUNTER_NEAR ? COUNTER_NEAR : COUNTER_FROM));
       if (band < spokenBand) {
         speak(leftWords(left));
       }
       spokenBand = band;
+      // The counter's line just appeared under the field (quick 261127-lp0).
+      if (wasHidden) {
+        revealComposer();
+      }
     }
 
     function writePostState() {
@@ -2137,6 +2159,92 @@ window.PinalertComments = (function () {
     function showComposerError(words) {
       writeText(composerError, words);
       composerError.hidden = false;
+      revealComposer();
+    }
+
+    // ---- keeping the box in view (quick 261127-lp0) ----
+    //
+    // A line that appears in the box (the Replying to row, the error line, the
+    // counter) pushes the field down, and at the end of the phone report page
+    // the field then sat under the bottom bar. revealComposer scrolls the box's
+    // own scroller, never the window or the page, just far enough that the
+    // whole box, plus its scroll-margin-bottom, is above the scroller's bottom
+    // edge and the keyboard (visualViewport). Its top never goes above the
+    // view's top, so a tall box keeps the Replying to row and the field in
+    // view. The laptop's box is pinned (position fixed) and always in view, so
+    // nothing is scrolled there. With reduced motion the scroll is instant. It
+    // runs once per change, never per key, and makes no call when the box is
+    // already in view. revealHeld lets startReply make its several changes and
+    // reveal once.
+    var revealHeld = false;
+    var watchedViewport = null;
+
+    function revealComposer() {
+      if (revealHeld || form.hidden || typeof form.getBoundingClientRect !== 'function' ||
+          typeof window.getComputedStyle !== 'function') {
+        return;
+      }
+      var formStyle = window.getComputedStyle(form);
+      if (!formStyle || formStyle.position === 'fixed') {
+        return;
+      }
+      var scroller = null;
+      for (var n = form.parentNode; n && n !== document.body && n.nodeType !== 9 && n.nodeType !== 11; n = n.parentNode) {
+        var style = window.getComputedStyle(n);
+        var overflowY = style ? style.overflowY : '';
+        if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > n.clientHeight &&
+            typeof n.scrollTo === 'function' && typeof n.getBoundingClientRect === 'function') {
+          scroller = n;
+          break;
+        }
+      }
+      if (!scroller) {
+        return;
+      }
+      var view = scroller.getBoundingClientRect();
+      var top = view.top;
+      var bottom = view.bottom;
+      var vv = window.visualViewport;
+      if (vv && typeof vv.height === 'number') {
+        var vvTop = typeof vv.offsetTop === 'number' ? vv.offsetTop : 0;
+        top = Math.max(top, vvTop);
+        bottom = Math.min(bottom, vvTop + vv.height);
+      }
+      var gap = parseFloat(formStyle.scrollMarginBottom) || 0;
+      var box = form.getBoundingClientRect();
+      var delta = 0;
+      if (box.bottom + gap > bottom) {
+        delta = Math.min(box.bottom + gap - bottom, box.top - top);
+      } else if (box.top < top) {
+        delta = box.top - top;
+      }
+      if (delta === 0) {
+        return;
+      }
+      var calm = typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: calm ? 'auto' : 'smooth' });
+    }
+
+    // The phone keyboard opens after the focus, so while the field has focus a
+    // resize of the visual viewport reveals the box once more.
+    function onViewportResize() {
+      revealComposer();
+    }
+
+    function watchViewport(on) {
+      if (on && !watchedViewport) {
+        var vv = window.visualViewport;
+        if (vv && typeof vv.addEventListener === 'function') {
+          vv.addEventListener('resize', onViewportResize);
+          watchedViewport = vv;
+        }
+      } else if (!on && watchedViewport) {
+        if (typeof watchedViewport.removeEventListener === 'function') {
+          watchedViewport.removeEventListener('resize', onViewportResize);
+        }
+        watchedViewport = null;
+      }
     }
 
     function clearComposerError() {
@@ -2173,7 +2281,12 @@ window.PinalertComments = (function () {
         var at = mention !== '' ? mention.length : input.value.length;
         input.setSelectionRange(at, at);
       }
+      // The row now shows above the field: one reveal for all of it, the
+      // counter included (quick 261127-lp0).
+      revealHeld = true;
       onInput();
+      revealHeld = false;
+      revealComposer();
     }
 
     // clearReplyTarget drops the target. The mention it inserted goes only
@@ -2352,6 +2465,12 @@ window.PinalertComments = (function () {
       }
     });
     input.addEventListener('input', onInput);
+    input.addEventListener('focus', function () {
+      watchViewport(true);
+    });
+    input.addEventListener('blur', function () {
+      watchViewport(false);
+    });
     post.addEventListener('click', function (evt) {
       evt.stopPropagation();
       if (post.getAttribute('aria-disabled') === 'true') {
@@ -2425,6 +2544,7 @@ window.PinalertComments = (function () {
       stopPolling();
       stopLoad();
       closeMenu(false);
+      watchViewport(false);
     }
 
     function refresh() {

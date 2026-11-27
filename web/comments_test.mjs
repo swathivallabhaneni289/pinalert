@@ -2495,3 +2495,234 @@ test('03h: with no Demo flag, Flag and Block still show', async () => {
   assert.equal(blockButton(page.items()[0]).hidden, false, 'Block');
   assert.equal(moreButton(page.items()[0]).hidden, false, 'More');
 });
+
+// ---- quick 261127-lp0: the box stays in view, the over limit counter, whole
+// usernames ----
+//
+// inScroller puts the section's mount inside a scroller with the browser parts
+// revealComposer reads: the scroller's box and scrollTo, the form's box, the
+// computed styles, matchMedia and visualViewport. The numbers are the live
+// look of quick 261127-03h on a 390 wide phone: the form ended at 794 and the
+// bottom bar started at 779, the scroller's bottom. The gap is the box's
+// scroll-margin-bottom, 16px.
+function inScroller(env, page, {
+  form = { top: 700, bottom: 794 }, view = { top: 100, bottom: 779 },
+  fixed = false, calm = false, viewport = null, between = false, scroller: hasScroller = true
+} = {}) {
+  const box = { ...form };
+  const record = (el) => {
+    el.scrolls = [];
+    el.scrollTo = (opts) => { el.scrolls.push(opts); };
+    el.getBoundingClientRect = () => ({ top: view.top, bottom: view.bottom, height: view.bottom - view.top });
+    return el;
+  };
+  const outer = record(new FakeEl(env.doc, 'div'));
+  outer.overflowY = hasScroller ? 'auto' : 'visible';
+  outer.scrollTop = 400;
+  outer.scrollHeight = 2000;
+  outer.clientHeight = view.bottom - view.top;
+  let holder = outer;
+  let mid = null;
+  if (between) {
+    // overflow-x hidden alone reports overflowY auto, but this box never scrolls.
+    mid = record(new FakeEl(env.doc, 'div'));
+    mid.overflowY = 'auto';
+    mid.scrollTop = 0;
+    mid.scrollHeight = 900;
+    mid.clientHeight = 900;
+    outer.appendChild(mid);
+    holder = mid;
+  }
+  holder.appendChild(page.mount);
+  env.doc.body = new FakeEl(env.doc, 'body');
+  env.doc.body.appendChild(outer);
+  page.form.getBoundingClientRect = () => ({ top: box.top, bottom: box.bottom, height: box.bottom - box.top });
+  env.sandbox.getComputedStyle = (n) => (n === page.form
+    ? { position: fixed ? 'fixed' : 'static', scrollMarginBottom: '16px', overflowY: 'visible' }
+    : { position: 'static', overflowY: n.overflowY || 'visible' });
+  env.sandbox.matchMedia = (q) => ({ matches: calm && q === '(prefers-reduced-motion: reduce)' });
+  env.sandbox.visualViewport = viewport;
+  const pageScrolls = [];
+  env.sandbox.scrollTo = (...a) => { pageScrolls.push(['scrollTo', a]); };
+  env.sandbox.scrollBy = (...a) => { pageScrolls.push(['scrollBy', a]); };
+  return { outer, mid, box, pageScrolls };
+}
+
+// fakeViewport is a visualViewport with its resize listeners.
+function fakeViewport(height) {
+  const vp = {
+    offsetTop: 0, height, listeners: [],
+    addEventListener(type, fn) { if (type === 'resize') { vp.listeners.push(fn); } },
+    removeEventListener(type, fn) { if (type === 'resize') { vp.listeners = vp.listeners.filter((f) => f !== fn); } },
+    resize(h) { vp.height = h; vp.listeners.slice().forEach((fn) => fn({ type: 'resize' })); }
+  };
+  return vp;
+}
+
+test('lp0 a: Reply at the page end scrolls the box above the bottom bar, once', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page);
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(page.replying.hidden, false);
+  assert.equal(s.outer.scrolls.length, 1, 'one scroll for the whole change');
+  assert.equal(s.outer.scrolls[0].top, 400 + 31, '794 + 16 - 779 = 31');
+  assert.equal(s.outer.scrolls[0].behavior, 'smooth');
+  assert.equal(s.pageScrolls.length, 0, 'the window is never scrolled');
+});
+
+test('lp0 b: with reduced motion the scroll is instant', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { calm: true });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].behavior, 'auto');
+});
+
+test('lp0 c and d: a box already in view, or the pinned laptop box, is not scrolled', async () => {
+  for (const opts of [{ form: { top: 500, bottom: 600 } }, { fixed: true }]) {
+    const env = load();
+    const page = await start(env, [cm(1)]);
+    const s = inScroller(env, page, opts);
+    replyButton(page.items()[0]).fire('click');
+    assert.equal(page.replying.hidden, false);
+    assert.equal(s.outer.scrolls.length, 0, JSON.stringify(opts));
+  }
+});
+
+test('lp0 e: a refused post shows its line in view and keeps the words', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page);
+  type(page, 'words to keep');
+  assert.equal(s.outer.scrolls.length, 0, 'typing alone never scrolls');
+  page.input.fire('keydown', { key: 'Enter' });
+  posts(env)[0].reply(400, { error: { field: 'words', message: 'A comment can be up to 280 letters.' } });
+  await flush();
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.error.textContent, 'A comment can be up to 280 letters.');
+  assert.equal(s.outer.scrolls.length, 1, 'one reveal for the error line');
+  assert.equal(page.input.value, 'words to keep');
+});
+
+test('lp0 f: the counter reveals the box when it first shows, not on every key', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page);
+  type(page, 'a'.repeat(240));
+  assert.equal(page.counter.hidden, false);
+  assert.equal(s.outer.scrolls.length, 1, 'the first show at 240 reveals once');
+  for (let n = 241; n <= 250; n += 1) {
+    type(page, 'a'.repeat(n));
+  }
+  assert.equal(s.outer.scrolls.length, 1, '241 to 250 do not');
+  type(page, 'a'.repeat(239));
+  assert.equal(page.counter.hidden, true);
+  type(page, 'a'.repeat(240));
+  assert.equal(s.outer.scrolls.length, 2, 'shown again, it reveals again');
+});
+
+test('lp0 g: the keyboard opening reveals the box while the field has focus', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const vp = fakeViewport(844);
+  const s = inScroller(env, page, { form: { top: 400, bottom: 520 }, viewport: vp });
+  page.input.focus();
+  page.input.fire('focus');
+  page.input.fire('focus');
+  assert.equal(vp.listeners.length, 1, 'one listener, however often the field takes focus');
+  assert.equal(s.outer.scrolls.length, 0, 'in view before the keyboard');
+  vp.resize(500);
+  assert.equal(s.outer.scrolls.length, 1, 'one reveal against the 500 high view');
+  assert.equal(s.outer.scrolls[0].top, 400 + (520 + 16 - 500));
+  page.input.fire('blur');
+  assert.equal(vp.listeners.length, 0, 'blur removes the listener');
+  vp.resize(400);
+  assert.equal(s.outer.scrolls.length, 1, 'a resize after blur does nothing');
+  page.input.fire('focus');
+  assert.equal(vp.listeners.length, 1);
+  page.view.close();
+  assert.equal(vp.listeners.length, 0, 'close removes the listener');
+});
+
+test('lp0 h: a box taller than the view stops where its top meets the view top', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { form: { top: 300, bottom: 1100 } });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].top, 400 + (300 - 100), 'the Replying to row stays in view');
+});
+
+test('lp0 i: with no scroller nothing scrolls, not the page either', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { scroller: false });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 0);
+  assert.equal(s.pageScrolls.length, 0, 'the window is never scrolled');
+});
+
+test('lp0 j: a box that reports overflowY auto but cannot scroll is passed', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { between: true });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.mid.scrolls.length, 0, 'the box that never scrolls is passed');
+  assert.equal(s.outer.scrolls.length, 1, 'the real scroller gets the one scroll');
+});
+
+test('lp0: past 280 letters the counter reads N too many, spoken once', async () => {
+  const env = load();
+  const page = await start(env, []);
+  type(page, 'a'.repeat(280));
+  assert.equal(page.counter.textContent, '0 left');
+  assert.equal(page.counter.className, 'composer__counter');
+  type(page, 'a'.repeat(281));
+  assert.equal(page.counter.textContent, '1 too many', 'never "-1 left"');
+  assert.ok(page.counter.hasClass('composer__counter--over'));
+  assert.ok(page.counter.hasClass('composer__counter'));
+  assert.equal(page.status.textContent, '1 too many', 'spoken on crossing');
+  page.status.textContent = 'marker';
+  type(page, 'a'.repeat(282));
+  assert.equal(page.counter.textContent, '2 too many');
+  assert.equal(page.status.textContent, 'marker', 'not spoken on the next key');
+  type(page, 'a'.repeat(290));
+  assert.equal(page.counter.textContent, '10 too many');
+  assert.ok(page.counter.hasClass('composer__counter--over'));
+  type(page, 'a'.repeat(280));
+  assert.equal(page.counter.textContent, '0 left');
+  assert.equal(page.counter.className, 'composer__counter', 'no over class at 280');
+  // Post still sends, and the server's own sentence is shown.
+  type(page, 'a'.repeat(281));
+  page.input.fire('keydown', { key: 'Enter' });
+  assert.equal(posts(env).length, 1, 'no client side block');
+  posts(env)[0].reply(400, { error: { field: 'words', message: 'A comment can be up to 280 letters.' } });
+  await flush();
+  assert.equal(page.error.textContent, 'A comment can be up to 280 letters.');
+  assert.equal(page.input.value, 'a'.repeat(281), 'the words stay');
+});
+
+test('lp0: a break chance sits between the username and the words', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { replies: [cm(2, { author: 'relief_volunteer', words: '@ravi.k singhnagar_updates' })], reply_count: 1 })]);
+  const check = (li, label) => {
+    const bodyEl = find(li, 'comment__body');
+    assert.ok(bodyEl.children[0].hasClass('comment__head'), label + ': the head first');
+    assert.equal(bodyEl.children[1].tagName, 'WBR', label + ': then a wbr');
+    assert.ok(bodyEl.children[2].hasClass('comment__words'), label + ': then the words');
+    assert.equal(bodyEl.children[1].children.length, 0, label + ': the wbr holds nothing');
+    assert.equal(bodyEl.children[1].textContent, '', label + ': and nothing is read');
+  };
+  check(page.items()[0], 'a comment');
+  const replyLi = findAll(page.view.el, 'comment--reply')[0];
+  assert.ok(replyLi, 'the reply is built');
+  check(replyLi, 'a reply');
+  // A poll rewrites the comment in place and keeps the order.
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1, { words: 'The road is closed again', replies: [cm(2, { author: 'relief_volunteer', words: '@ravi.k singhnagar_updates' })], reply_count: 1 })]));
+  await flush();
+  assert.equal(wordsOf(page.items()[0]).textContent, 'The road is closed again');
+  check(page.items()[0], 'after a poll');
+});

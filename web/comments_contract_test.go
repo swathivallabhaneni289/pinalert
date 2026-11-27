@@ -1,6 +1,7 @@
 package web
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -443,5 +444,127 @@ func TestCommentEscapeFirstMarker(t *testing.T) {
 	p13Ordered(t, listener, "comments.js the box's Escape", "return;", "evt.preventDefault();", "clearReplyTarget(evt.target === cancel)")
 	if !strings.HasSuffix(js[:at], "form.addEventListener('keydown', function (evt) {\n      if (") {
 		t.Errorf("comments.js: the box level Escape guard is not the first line of a form keydown listener")
+	}
+}
+
+// TestComposerOverLimitColour (quick 261127-lp0) pins the counter past 280
+// letters: it reads "N too many" (it read "-1 left"), with the over class, in
+// --color-tone-bad on a small box of --color-bg. The phone sheet is severity
+// tinted and no one token clears 4.5:1 on every tint in both themes, so the
+// box carries the page colour, and --color-tone-bad on --color-bg must clear
+// 4.5:1 in all four theme sources. The head is phone.css's counter head with
+// the over class added, so it wins on the phone.
+func TestComposerOverLimitColour(t *testing.T) {
+	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
+	p13MustContain(t, "comments.js", js,
+		"var OVER_WORDS = ' too many';", "var COUNTER_OVER = -1;",
+		"String(-remaining) + OVER_WORDS",
+		"writeClass(counter, left < COUNTER_END ? 'composer__counter composer__counter--over' : 'composer__counter')")
+
+	const base = ".leaflet-container .report-page .comments .composer__counter:not([hidden])"
+	const over = ".leaflet-container .report-page .comments .composer__counter.composer__counter--over:not([hidden])"
+	rule := p16Rule(t, commentRules(t, "static/css/comments.css"), "", over)
+	p16MustDecl(t, "the over limit counter", rule, map[string]string{
+		"color":      "var(--color-tone-bad)",
+		"background": "var(--color-bg)",
+	})
+	if !strings.Contains(rule.Decls["padding"], "var(--space-xs)") {
+		t.Errorf("the over limit counter has padding %q, want a small box around the words", rule.Decls["padding"])
+	}
+	// phone.css colours the counter inside its narrow block with this head; the
+	// over head is the same with one class more.
+	phone := false
+	for _, r := range commentRules(t, "static/css/phone.css") {
+		for _, part := range p16HeadParts(r.Head) {
+			if part == base && r.Decls["color"] != "" {
+				phone = true
+			}
+		}
+	}
+	if !phone {
+		t.Errorf("phone.css no longer colours the counter with %q; check the over rule still wins there", base)
+	}
+	if strings.Replace(base, ".composer__counter", ".composer__counter.composer__counter--over", 1) != over {
+		t.Fatalf("the over head is not the counter head with one class more")
+	}
+
+	needed := []string{"--color-bg", "--color-tone-bad", "--color-severity-critical"}
+	light1, light2, dark1, dark2 := extractThemeTokens(parseCSSRules(p408ReadStatic(t, "static/css/main.css")), needed)
+	for _, src := range []struct {
+		name   string
+		tokens themeTokens
+	}{
+		{"root light", light1}, {`data-theme="light"`, light2}, {"prefers dark", dark1}, {`data-theme="dark"`, dark2},
+	} {
+		fg, okFg := resolveOfficialToken(src.tokens, "--color-tone-bad")
+		bg, okBg := resolveOfficialToken(src.tokens, "--color-bg")
+		if !okFg || !okBg {
+			t.Errorf("%s: --color-tone-bad or --color-bg does not resolve", src.name)
+			continue
+		}
+		if ratio := wcagContrastRatio(t, fg, bg, src.name+" over limit counter"); ratio < 4.5 {
+			t.Errorf("%s: --color-tone-bad on --color-bg is %.2f:1, below 4.5:1", src.name, ratio)
+		}
+	}
+}
+
+// TestComposerRevealScrollsItsOwnBox (quick 261127-lp0) pins revealComposer:
+// after Reply, a refused post or the counter's first show, the whole box is
+// scrolled into view above the bottom bar and the keyboard by its own
+// scroller's scrollTo, smooth unless reduced motion asks for none. It never
+// scrolls the window or the page (other files pin the same, for the iPhone
+// clipping) and never calls scrollIntoView. The room it keeps is the box's
+// scroll-margin-bottom, and comments.css adds no position rule for it.
+func TestComposerRevealScrollsItsOwnBox(t *testing.T) {
+	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
+	reveal := commentInnerFunction(t, js, "revealComposer()")
+	p13MustContain(t, "revealComposer", reveal,
+		"scrollTo(", "calm ? 'auto' : 'smooth'", "visualViewport", "scrollMarginBottom",
+		"(prefers-reduced-motion: reduce)", "formStyle.position === 'fixed'",
+		"n.scrollHeight > n.clientHeight", "form.hidden")
+	for _, gone := range []string{"scrollIntoView", "scrollingElement"} {
+		if strings.Contains(js, gone) {
+			t.Errorf("comments.js calls %s; the box scrolls only its own scroller", gone)
+		}
+	}
+	if m := regexp.MustCompile(`(window|document\.documentElement|document\.body)\.scroll`).FindString(js); m != "" {
+		t.Errorf("comments.js scrolls the page (%q); revealComposer scrolls only its own scroller", m)
+	}
+	for _, c := range []struct{ fn, want string }{
+		{"startReply(rec)", "revealComposer()"},
+		{"showComposerError(words)", "revealComposer()"},
+		{"writeCounter()", "revealComposer()"},
+		{"onViewportResize()", "revealComposer()"},
+		{"close()", "watchViewport(false)"},
+	} {
+		p13MustContain(t, c.fn, commentInnerFunction(t, js, c.fn), c.want)
+	}
+	p13MustContain(t, "comments.js", js,
+		"input.addEventListener('focus', function () {\n      watchViewport(true);",
+		"input.addEventListener('blur', function () {\n      watchViewport(false);")
+
+	composer := p16Rule(t, commentRules(t, "static/css/comments.css"), "", ".leaflet-container .report-page .comments .composer:not([hidden])")
+	p16MustDecl(t, "the box", composer, map[string]string{"scroll-margin-bottom": "var(--space-md)"})
+	if pos, ok := composer.Decls["position"]; ok {
+		t.Errorf("the box rule in comments.css sets position %q; only report-panel.css pins it", pos)
+	}
+}
+
+// TestUsernameWrapsWhole (quick 261127-lp0) pins the break chance between the
+// username and the words: they run on one line, and with nothing between them
+// the name and the first word made one run that overflow-wrap cut inside the
+// name. A wbr between the head and the words lets the words start the next
+// line whole; overflow-wrap anywhere stays only as the last resort for a name
+// or a word longer than the line.
+func TestUsernameWrapsWhole(t *testing.T) {
+	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
+	p13Ordered(t, commentInnerFunction(t, js, "makeRecord(data, isReply, rootId)"), "makeRecord",
+		"body.appendChild(head);", "body.appendChild(document.createElement('wbr'));", "body.appendChild(words);")
+	rules := commentRules(t, "static/css/comments.css")
+	for _, head := range []string{
+		".leaflet-container .report-page .comments .comment__author",
+		".leaflet-container .report-page .comments .comment__words:not([hidden])",
+	} {
+		p16MustDecl(t, head, p16Rule(t, rules, "", head), map[string]string{"overflow-wrap": "anywhere"})
 	}
 }
