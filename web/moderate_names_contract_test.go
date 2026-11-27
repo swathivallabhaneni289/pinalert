@@ -11,24 +11,30 @@ import "testing"
 // TestW3yPeopleLinesInTheItemViewOnly: the three helpers exist and draw text
 // only in the meta style; buildRow and buildCommentRow call them; the card
 // functions never mention the names.
+//
+// Amended 2026-11-27 (owner, quick 261127-kcd: the words first, "then who
+// reported it and who flagged"): appendPeopleLines fills the who group under
+// the item's words, not the row, and its lines carry the class
+// mod-row__people only, no longer the meta style.
 func TestW3yPeopleLinesInTheItemViewOnly(t *testing.T) {
 	js := p426ReadJS(t)
 
 	posted := jsFunctionBody(t, js, "postedByLine(name)")
 	flagged := jsFunctionBody(t, js, "flaggedByLine(names, total)")
-	people := jsFunctionBody(t, js, "appendPeopleLines(row, postedBy, flaggedBy, total)")
+	people := jsFunctionBody(t, js, "appendPeopleLines(holder, postedBy, flaggedBy, total)")
 	p426WantAll(t, "postedByLine", posted, "POSTED_BY_PREFIX")
 	p426WantAll(t, "flaggedByLine", flagged, "FLAGGED_BY_PREFIX", "FLAGGERS_MORE_SUFFIX", "FLAGGERS_SHOWN", "toCount(total)")
-	p426WantAll(t, "appendPeopleLines", people, "Pinalert.setText(", "'mod-row__meta mod-row__people'",
-		"postedByLine(postedBy)", "flaggedByLine(flaggedBy, total)")
+	p426WantAll(t, "appendPeopleLines", people, "Pinalert.setText(", "'mod-row__people'",
+		"postedByLine(postedBy)", "flaggedByLine(flaggedBy, total)", "holder.appendChild(line)")
+	p426WantNone(t, "appendPeopleLines", people, "mod-row__meta")
 	p426WantNone(t, "the people helpers", posted+flagged+people, "innerHTML", "textContent", "createTextNode", "'href'")
 
 	p426WantAll(t, "moderate.js", js, "'Posted by '", "'Flagged by '", "'\\u00a0more'", "FLAGGERS_SHOWN = 3")
 
 	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
-		"appendPeopleLines(row, report.posted_by, report.flagged_by, (report.flags || {}).total)")
+		"appendPeopleLines(who, report.posted_by, report.flagged_by, (report.flags || {}).total)")
 	p426WantAll(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
-		"appendPeopleLines(row, item.posted_by, item.flagged_by, item.flags)")
+		"appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags)")
 
 	for _, card := range []string{
 		"buildCard(part, id, category, metaWords, age, hidden, signal)",

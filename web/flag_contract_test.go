@@ -731,15 +731,25 @@ func TestFlagDialogCommentMode(t *testing.T) {
 // TestModerateShowsFlagNotesAsText pins the moderator half of plan 04-31:
 // the notes block reads flags.notes, writes each note and its reason labels
 // only through Pinalert.setText, and builds nothing that names a flagger.
+//
+// Amended 2026-11-27 (owner, quick 261127-kcd: "display it better without
+// using too much text"): the visible line above the notes left; the list of
+// notes is named for a screen reader by NOTES_NAME, its aria-label, instead.
 func TestModerateShowsFlagNotesAsText(t *testing.T) {
 	js := p424ReadJS(t, "static/js/moderate.js")
 	p424Ordered(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), "buildFlagNotes(flags.notes)", "block.appendChild(notes)")
 	body := jsFunctionBody(t, js, "buildFlagNotes(notes)")
 	p424Contains(t, "buildFlagNotes", body,
 		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)", "Pinalert.setText(reasons, labels.join(', '))",
-		"Pinalert.setText(head, NOTES_HEAD)", "'mod-flag-note__text'")
-	p424Lacks(t, "buildFlagNotes", body, "innerHTML", "account", "email", "flagger")
-	p424Contains(t, "moderate.js", js, "var NOTES_HEAD = 'What people wrote:';")
+		"list.setAttribute('aria-label', NOTES_NAME)", "'mod-flag-note__text'")
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the list states its
+	// role before its name, because Safari drops the list role of a list with
+	// no bullets and VoiceOver then never reads the name.
+	p424Ordered(t, "buildFlagNotes", body, "makeEl('ul', 'mod-flag-notes')", "list.setAttribute('role', 'list')",
+		"list.setAttribute('aria-label', NOTES_NAME)")
+	p424Lacks(t, "buildFlagNotes", body, "innerHTML", "account", "email", "flagger", "NOTES_HEAD")
+	p424Contains(t, "moderate.js", js, "var NOTES_NAME = 'What people wrote';")
+	p424Lacks(t, "moderate.js", js, "What people wrote:")
 	modCSS := p424ReadCSS(t, "static/css/moderate.css")
 	p424WantDecls(t, "moderate.css", parseCSSRules(modCSS), ".mod-flag-note__text", map[string]string{
 		"overflow-wrap": "anywhere", "white-space": "pre-line", "font-size": "var(--font-size-body)",

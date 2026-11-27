@@ -688,8 +688,14 @@ var sizeOnlyNamed = map[string]string{
 	// the phone, the menu first and then the part or item it opens; the laptop
 	// keeps the menu column beside the open part. Every part, item and action is
 	// on both sizes; only the placement differs.
-	`.mod-page[data-mod-view="menu"] .mod-views`:      "phone moderator screen: the menu is its own first view, so the part and item views wait until a row is tapped; the laptop shows the open part beside the menu (owner, quick 261125-mds).",
-	`.mod-page:not([data-mod-view="menu"]) .mod-side`: "phone moderator screen: a part or an item is its own view with a Back button to the menu; the laptop keeps the menu column in view (owner, quick 261125-mds).",
+	`.mod-page[data-mod-view="menu"] .mod-views`: "phone moderator screen: the menu is its own first view, so the part and item views wait until a row is tapped; the laptop shows the open part beside the menu (owner, quick 261125-mds).",
+	// Amended 2026-11-27 (owner, quick 261127-kcd: "i think we can design it
+	// better by making it more accessible"): a part or an item hides the menu
+	// column but its head, and the head but its h1, which is clipped rather than
+	// removed, so the phone page keeps one h1 for a screen reader. The two hide
+	// rules replace the one that hid the whole column.
+	`.mod-page:not([data-mod-view="menu"]) .mod-side > :not(.mod-head)`: "phone moderator screen: a part or an item is its own view with a Back button to the menu, so the menu column hides all but its head; the laptop keeps the menu column in view (owner, quick 261125-mds; quick 261127-kcd).",
+	`.mod-page:not([data-mod-view="menu"]) .mod-head > :not(h1)`:        "phone moderator screen: in a part or an item the head keeps only the page h1, clipped for a screen reader; Refresh lists is on the menu view, and the laptop shows the head in its menu column (owner, quick 261125-mds; quick 261127-kcd).",
 	// Added 2026-10-30 by the Phase 9 review fix IN-T02: the profile shows its
 	// username once at each size. Under 900px the top bar title is the page's h1
 	// and the username is a plain line; from 900px the top bar title is not drawn

@@ -164,8 +164,12 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	// Both come from two closed lists of view words and a numeric id. The Phase
 	// 3.1 and Phase 4 hands-on tests are walked on this layout after Phase 3.4
 	// is built.
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the test reads the
+	// moderation state itself (removed, or hidden from the public), not the
+	// chip words, so a chip word change can never add a link.
 	p426WantAll(t, "mainPageHref", href, "NEARBY_VIEWS.indexOf(report.view)", "ENDED_VIEWS.indexOf(report.view)",
-		"'/?report='", "'/profile?part=ended&report='", "isReportId(report.id)", "moderationWord(report)",
+		"'/?report='", "'/profile?part=ended&report='", "isReportId(report.id)",
+		"report.moderation === 'removed'", "hiddenFromPublic(report)",
 		"'&list='", "PARTS.indexOf(part)")
 	p426WantNone(t, "mainPageHref", href, "'/?view='", "MAIN_PAGE_VIEWS")
 
@@ -375,25 +379,33 @@ func TestModerateRowStructure(t *testing.T) {
 	js := p426ReadJS(t)
 
 	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
-	p426InOrder(t, "buildRow", row, "buildIdLine(entry, report)", "Pinalert.relativeTime(report.created_at)",
-		"Pinalert.writtenLine(report)", "report.description", "buildWhy(", "KEEP_LABEL", "'aria-haspopup', 'dialog'",
-		"'mod-row__does'", "MAIN_PAGE_LINK_TEXT")
+	// Amended 2026-11-27 (owner, quick 261127-kcd: "can you make the complain in
+	// bold and that should be the first thing to be seen clearly and then who
+	// reported it and who flagged"): the row starts with its words, then who,
+	// then the evidence, then one quiet facts line with at most one chip, then
+	// the buttons and the main page link. The name is built apart and put in the
+	// top row by drawItem, and the sentence about what the buttons do left.
+	p426InOrder(t, "buildRow", row, "buildName(", "'mod-row__lead'", "report.description", "appendPeopleLines(",
+		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "KEEP_LABEL", "'aria-haspopup', 'dialog'",
+		"MAIN_PAGE_LINK_TEXT")
 	p426WantAll(t, "buildRow", row, "'aria-labelledby'", "'Keep report ' + ", "'Remove report ' + ", "'data-mod-key'",
-		"REMOVED_SENTENCE")
+		"'Report ' + ")
+	p426WantNone(t, "buildRow", row, "'mod-row__does'", "PinalertTrust.")
+	p426InOrder(t, "reportFacts", jsFunctionBody(t, js, "reportFacts(report)"), "Pinalert.categoryLabel(report.category)",
+		"severityWord(report.severity)", "Pinalert.relativeTime(report.created_at)", "Pinalert.writtenLine(report)")
 
-	p426WantAll(t, "buildIdLine", jsFunctionBody(t, js, "buildIdLine(entry, report)"), "'Report ' + ",
-		"PinalertTrust.createSeverityLabel()", "PinalertTrust.updateSeverityLabel(", "report.visibility_word",
-		"moderationWord(report)")
+	p426WantAll(t, "stateWord", jsFunctionBody(t, js, "stateWord(report)"), "moderationWord(report)",
+		"report.being_checked === true", "STILL_SHOWING_WORD", "report.visibility_word")
 	p426WantAll(t, "moderationWord", jsFunctionBody(t, js, "moderationWord(report)"), "'removed'", "'pending'",
 		"report.serious !== true", "HELD_WORD", "REMOVED_WORD")
 	p426WantAll(t, "buildScores", jsFunctionBody(t, js, "buildScores(report)"), "scoreLine(", "TOP_SCORES",
-		"SCORED_INTRO", "SHOW_ALL_SCORES", "createElement('details')", "createElement('summary')", "sortedScores(")
+		"SHOW_ALL_SCORES", "createElement('details')", "createElement('summary')", "sortedScores(",
+		"isWordCheck(report)", "NEAR_LINE_WORD")
 	p426WantAll(t, "scoreLine", jsFunctionBody(t, js, "scoreLine(item)"), ".toFixed(2)")
-	p426WantAll(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), "flaggedLine(", ".label", ".count", "': '")
-	p426WantAll(t, "flaggedLine", jsFunctionBody(t, js, "flaggedLine(total)"), "'1 person flagged this.'",
-		"' people flagged this.'")
-	p426WantAll(t, "buildUnfinished", jsFunctionBody(t, js, "buildUnfinished(report)"), "UNFINISHED_INTRO",
-		"postedLine(report)", "HELD_LINE", "SERIOUS_PENDING_LINE")
+	p426WantAll(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), ".label", ".count", "FLAG_REASONS_NAME")
+	p426WantNone(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), "flaggedLine(", "': '")
+	p426WantAll(t, "buildUnfinished", jsFunctionBody(t, js, "buildUnfinished(report)"), "CHECK_WAITING_WORD",
+		"waitingLine(", "CHECK_STATUS_NAME")
 	p426WantAll(t, "setBusy", jsFunctionBody(t, js, "setBusy(entry, busy, action)"), "'aria-busy'", "'aria-disabled'",
 		// Amended 2026-11-18 (quick 261118-rz6): with the box, the row's own
 		// Remove report shows Sending while the remove is sent.
@@ -410,6 +422,9 @@ func TestModerateRowStructure(t *testing.T) {
 		`'illicit/violent': 'Illicit and violent'`, `'self-harm': 'Self harm'`, `'self-harm/intent': 'Self harm intent'`,
 		`'self-harm/instructions': 'Self harm instructions'`, `'sexual': 'Sexual'`,
 		`'sexual/minors': 'Sexual involving minors'`, `'violence': 'Violence'`, `'violence/graphic': 'Graphic violence'`,
+		// Amended 2026-11-27 (owner, quick 261127-kcd): the built in word check
+		// scores profanity, which a moderator reads as Swearing.
+		`'profanity': 'Swearing'`,
 	}
 	p426WantAll(t, "SCORE_WORDS", js, pairs...)
 }
@@ -472,7 +487,9 @@ func TestModerateScreenCopy(t *testing.T) {
 	once := []string{
 		"Moderator screen", "Refresh lists",
 		"Couldn't refresh the lists. Try again.", "Report id or link",
-		"Type the report id, or paste a link that includes report=", "Find report",
+		// Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): the
+		// Find help line left; it is in the gone list below.
+		"Find report",
 		"Scored near the line, newest first.",
 		"Hidden by flags first, then most flags.",
 		"Still showing",
@@ -483,31 +500,28 @@ func TestModerateScreenCopy(t *testing.T) {
 		"No signal. Try again when you have a signal.", "Keep report", "Remove report",
 		// Amended 2026-11-18 (quick 261118-rz6): Go back, Yes, remove report and
 		// the Remove this report? question left with the inline confirmation.
-		"Sending", "Show all scores", "View on the main page", "Held, shown to no one",
-		"Removed after review", "Removed after review.", "The check scored this text:",
-		"The text check hasn't finished.",
-		"Held. It isn't shown to anyone until the check finishes or you keep it.",
-		"Serious report, already published while the check waits.", "Couldn't save that. Try again.",
+		"Sending", "Show all scores", "View on the main page",
+		"Couldn't save that. Try again.",
 		// Amended 2026-11-24 (owner, quick 261124-v8n): a 404 or 409 on a
 		// decision says Already handled. and the lists are read again.
 		"No signal. Nothing changed. Try again.", "Already handled.",
 		"Lists refreshed.",
-		"Keep clears the flag; Remove hides it and tells the author.",
-		"Keep clears the flags; Remove hides it and tells the author.",
-		"Keep lets the text through; Remove hides it and tells the author.",
-		"Remove hides it and tells the author.",
 		// Amended 2026-11-17 (quick 261117-vvb): a report flags from three places
-		// hid until a moderator acts is marked and explained in its own words.
+		// hid until a moderator acts is marked in its own words.
 		"Hidden by flags",
-		"Keep shows it again and flags can't hide it again; Remove hides it and tells the author.",
 		// Amended 2026-11-18 (quick 261118-rz6): the Review asks and Removed
 		// sections, their row words and the Why remove? box.
 		// Review fix 2026-11-18: the two new lists carry no does sentence.
 		"No review asks.", "No removed reports.", "Why remove?",
 		"Keep removed", "Restore",
-		"Why: ", "Note: ",
 		// Quick 261125-mds: the words of the cards.
 		"Hidden", "Asked for review", "Waiting under a minute",
+		// Amended 2026-11-27 (owner, quick 261127-kcd: "display it better without
+		// using too much text"): the one sentence left on an item, on a report
+		// flags hid, the words of the labels, and the chip of a held report.
+		"Once kept, flags can't hide it again.", "Near the line", "Check not finished", "Author's note",
+		"Hidden until checked",
+		"Flag reasons", "What people wrote", "Check result", "Check status", "Why it was removed", "Why it is here",
 	}
 	for _, s := range once {
 		if n := p426CountTemplateText(tmpl, s) + p426CountQuoted(js, s); n != 1 {
@@ -534,6 +548,31 @@ func TestModerateScreenCopy(t *testing.T) {
 			t.Errorf("the moderator screen still says %q", s)
 		}
 	}
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the sentences that said what
+	// the buttons do, the lines that introduced each why block, the held and
+	// serious lines, the removed sentence and the line above the notes left, and
+	// so did the counted flag sentence, the posted line and the two prefixes of
+	// the asks. The chip of a held report took its new words.
+	for _, gone := range []string{
+		"Keep clears the flag; Remove hides it and tells the author.",
+		"Keep clears the flags; Remove hides it and tells the author.",
+		"Keep lets the text through; Remove hides it and tells the author.",
+		"Remove hides it and tells the author.",
+		"Keep shows it again and flags can't hide it again; Remove hides it and tells the author.",
+		"Keep clears the flags; Remove hides the comment from everyone.",
+		"The check scored this text:", "The text check hasn't finished.",
+		"Held. It isn't shown to anyone until the check finishes or you keep it.",
+		"Serious report, already published while the check waits.",
+		"Removed after review", "What people wrote:", "Held, shown to no one",
+		"'1 person flagged this.'", "' people flagged this.'", "'Posted '", "'Why: '", "'Note: '",
+		// Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): the
+		// Find field has no help line; its label says what to type.
+		"Type the report id, or paste a link that includes report=", "mod-find-help", "mod-find__help",
+	} {
+		if strings.Contains(js, gone) || strings.Contains(tmpl, gone) {
+			t.Errorf("the moderator screen still says %q", gone)
+		}
+	}
 	// Quick 261118-rz6: each removal reason word is a button of the Why remove?
 	// box once, and the Why line's word for the same slug once in the script.
 	for slug, word := range map[string]string{"spam": "Spam", "abusive": "Abusive", "false": "False", "dangerous": "Dangerous", "other": "Other"} {
@@ -549,15 +588,15 @@ func TestModerateScreenCopy(t *testing.T) {
 	}
 
 	p426WantAll(t, "composed fragments", js, `'No report found with id '`, `'. Check the id and try again.'`,
-		`'Found report '`, `' kept.'`, `' removed.'`, `'Report '`, `'1 person flagged this.'`,
-		`' people flagged this.'`, `'Posted '`)
+		`'Found report '`, `' kept.'`, `' removed.'`, `'Report '`)
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the flag count sentence and
+	// the posted line left with their fragments (the gone list above).
 
 	if n := strings.Count(tmpl, "<title>Pinalert: Moderator screen</title>"); n != 1 {
 		t.Errorf("the title occurs %d times, want 1", n)
 	}
-	if !strings.Contains(tmpl, `includes report=</p>`) {
-		t.Error("the find help text must be followed directly by </p> with no full stop")
-	}
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the find help text
+	// left, so its no full stop check went with it.
 
 	self, err := os.ReadFile("moderate_contract_test.go")
 	if err != nil {
@@ -633,12 +672,16 @@ func TestModeratePageAssets(t *testing.T) {
 	refreshErr := findTagWindow(t, tmpl, `id="mod-refresh-error"`)
 	p426WantAll(t, "refresh error", refreshErr, `class="inline-error"`, `role="alert"`, "hidden")
 	input := findTagWindow(t, tmpl, `id="mod-find"`)
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the input points to
+	// no help line, because none is left.
 	p426WantAll(t, "find input", input, `type="text"`, `autocomplete="off"`, `autocapitalize="off"`,
-		`spellcheck="false"`, `aria-describedby="mod-find-help"`)
+		`spellcheck="false"`)
+	p426WantNone(t, "find input", input, "aria-describedby")
 	p426WantAll(t, "refresh button", findTagWindow(t, tmpl, `id="mod-refresh"`), `type="button"`)
 	p426WantAll(t, "find button", findTagWindow(t, tmpl, ">Find report<"), `type="submit"`, `class="btn btn--primary"`)
 
-	ids := []string{"mod-refresh", "mod-refresh-error", "mod-find-form", "mod-find", "mod-find-help", "mod-find-result",
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): mod-find-help left.
+	ids := []string{"mod-refresh", "mod-refresh-error", "mod-find-form", "mod-find", "mod-find-result",
 		"mod-h-auto", "mod-h-people", "mod-h-pending"}
 	for _, slug := range []string{"auto", "people", "pending"} {
 		ids = append(ids, "mod-count-"+slug, "mod-list-"+slug, "mod-empty-"+slug)
@@ -735,8 +778,11 @@ func TestModerateViewsMarkup(t *testing.T) {
 	if n := strings.Count(tmpl, `<button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>`); n != 8 {
 		t.Errorf("the part Back buttons occur %d times, want 8, one per part", n)
 	}
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the item's name has its own
+	// slot in the top row, between Back and the place in the list.
 	p426InOrder(t, "item view", tmpl, `<div class="mod-view mod-item-view" id="mod-item-view" hidden>`,
-		`<button type="button" class="mod-back" data-mod-back aria-label="Back">`, `id="mod-item-place"`, `<div class="mod-item" id="mod-item"></div>`)
+		`<button type="button" class="mod-back" data-mod-back aria-label="Back">`, `<div class="mod-item__name" id="mod-item-name"></div>`,
+		`id="mod-item-place"`, `<div class="mod-item" id="mod-item"></div>`)
 	// The page writes no address of its own (TestModerateNotLinkedAnywhere).
 	p426WantNone(t, "template", tmpl, `href="/moderate`)
 }
@@ -842,8 +888,13 @@ func TestModerateStylesheet(t *testing.T) {
 	minBlock := p426MediaBlock(css, mediaMin)
 	laptopBlock := p426MediaBlock(css, mediaLaptop)
 	forcedBlock := p426MediaBlock(css, mediaForced)
-	if minBlock == "" || laptopBlock == "" || forcedBlock == "" {
-		t.Fatal("moderate.css needs the 360px block, the 900px laptop block and the forced colors block")
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the 360px block left; the
+	// phone stacks the buttons full width at every phone width.
+	if laptopBlock == "" || forcedBlock == "" {
+		t.Fatal("moderate.css needs the 900px laptop block and the forced colors block")
+	}
+	if strings.Contains(css, mediaMin) {
+		t.Error("moderate.css still has the 360px block; the phone buttons stack full width")
 	}
 	outside := p426WithoutBlock(p426WithoutBlock(p426WithoutBlock(css, mediaMin), mediaLaptop), mediaForced)
 	rules := parseCSSRules(outside)
@@ -916,12 +967,16 @@ func TestModerateStylesheet(t *testing.T) {
 	// one box with a 12px corner, and the open part takes the surface fill.
 	want(".mod-section", "margin", "0", "padding", "0")
 	need(".mod-section__line")
-	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-sm)")
-	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-border)", "border-radius", "8px",
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the cards are --space-12 apart.
+	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-12)")
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the card's and the
+	// menu box's edge is the muted colour, so it passes 3 to 1; the hairlines
+	// between menu rows stay soft.
+	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-text-muted)", "border-radius", "8px",
 		"min-height", "var(--touch-target-min)", "text-decoration", "none", "background", "var(--color-bg)")
 	want(".mod-card:not([hidden])", "display", "flex")
 	want(".mod-card__text:not([hidden])", "-webkit-line-clamp", "2", "overflow", "hidden")
-	want(".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-border)", "border-radius", "12px")
+	want(".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-text-muted)", "border-radius", "12px")
 	want(".mod-menu__rows > li + li", "border-top", "1px solid var(--color-border)")
 	want(".mod-menu__row", "min-height", "52px", "text-decoration", "none")
 	want(`.mod-menu__row[aria-current="page"]`, "background", "var(--color-surface)", "font-weight", "var(--font-weight-semibold)")
@@ -972,28 +1027,25 @@ func TestModerateStylesheet(t *testing.T) {
 	} else if pad := declsOf(r.declBody)["padding"]; !strings.Contains(pad, "calc(var(--touch-target-min) + var(--space-lg) + var(--space-md))") {
 		t.Errorf(".mod-views at 900px: padding %q keeps no right inset for the floating buttons", pad)
 	}
-	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-body)")
+	// Amended 2026-11-27 (owner, quick 261127-kcd: "can you make the complain in
+	// bold"): the item's words are heading size and semibold, still never
+	// clamped.
+	text := want(".mod-row__text", "overflow-wrap", "anywhere", "font-size", "var(--font-size-heading)",
+		"font-weight", "var(--font-weight-semibold)")
 	for _, banned := range []string{"max-height", "overflow", "-webkit-line-clamp", "line-clamp"} {
 		if _, has := text[banned]; has {
 			t.Errorf(".mod-row__text declares %s, but the text is never clamped", banned)
 		}
 	}
-	want(".mod-find input", "border-radius", "8px")
-	want(".mod-row__actions:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr)")
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the field takes the app field look,
+	// the 6px corner, and the phone buttons stack --space-12 apart.
+	want(".mod-find input", "border-radius", "6px")
+	want(".mod-row__actions:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr)",
+		"gap", "var(--space-12)")
 	// Amended 2026-11-18 (quick 261118-rz6): the inline confirmation and its
 	// .mod-confirm rules left; the Why remove? box puts its five reasons two to a
 	// row at every width.
 	want(".mod-reasons:not([hidden])", "display", "grid", "grid-template-columns", "repeat(2, minmax(0, 1fr))")
-	for _, sel := range []string{".mod-row__actions:not([hidden])"} {
-		r, ok := p426RuleWithSelector(parseCSSRules(minBlock), sel)
-		if !ok {
-			t.Errorf("the 360px block has no rule for %q", sel)
-			continue
-		}
-		if got := declsOf(r.declBody)["grid-template-columns"]; got != "repeat(2, minmax(0, 1fr))" {
-			t.Errorf("%s at 360px: grid-template-columns = %q", sel, got)
-		}
-	}
 	want(".mod-row__all-scores summary", "min-height", "var(--touch-target-min)")
 	want(".mod-row__link:not([hidden])", "min-height", "var(--touch-target-min)")
 
@@ -1010,6 +1062,10 @@ func TestModerateStylesheet(t *testing.T) {
 	forced := parseCSSRules(forcedBlock)
 	// Amended 2026-11-25 (quick 261125-mds): a card and the menu box keep their
 	// hairline in forced colours too.
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the labels drop their fill there,
+	// so they take the edge too. Amended 2026-11-27 (owner, quick 261127-kcd
+	// review): their edge is dashed, so a label never reads as a solid edged
+	// button; checked below.
 	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])"} {
 		r, ok := p426RuleWithSelector(forced, sel)
 		if !ok {
@@ -1019,6 +1075,11 @@ func TestModerateStylesheet(t *testing.T) {
 		if got := declsOf(r.declBody)["border"]; got != "1px solid CanvasText" {
 			t.Errorf("%s in forced colors: border = %q", sel, got)
 		}
+	}
+	if r, ok := p426RuleWithSelector(forced, ".mod-tag"); !ok {
+		t.Error("the forced colors block has no rule for .mod-tag")
+	} else if got := declsOf(r.declBody)["border"]; got != "1px dashed CanvasText" {
+		t.Errorf(".mod-tag in forced colors: border = %q, want 1px dashed CanvasText", got)
 	}
 }
 
@@ -1081,8 +1142,13 @@ func TestModerateCommentsSection(t *testing.T) {
 	// Rows hold the words, the reasons and the report only as text nodes.
 	row := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426WantAll(t, "buildCommentRow", row, "Pinalert.setText(text, typeof item.words === 'string' ? item.words : '')",
-		"words.join(REASON_JOINER)", "commentMetaLine(item)", "COMMENT_KEEP_LABEL", "COMMENT_REMOVE_LABEL",
-		"'mod-row__text mod-row__text--comment'", "'mod-row__actions'", "'mod-row__does'")
+		"commentMetaLine(item)", "COMMENT_KEEP_LABEL", "COMMENT_REMOVE_LABEL",
+		"'mod-row__text mod-row__text--comment'", "'mod-row__actions'")
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the joined reasons chip and
+	// the sentence about what the buttons do left the comment item; its reasons
+	// are labels, and its chip says only that it is hidden until checked.
+	p426WantNone(t, "buildCommentRow", row, "words.join(REASON_JOINER)", "'mod-row__does'")
+	p426WantAll(t, "buildCommentRow", row, "item.held === true ? HELD_WORD : ''")
 	// Amended 2026-11-25 (review of quick 261125-mds): the report words moved to
 	// commentReportWords, which the comment card uses with the age on its own.
 	p426WantAll(t, "commentReportWords", jsFunctionBody(t, js, "commentReportWords(item)"), "Pinalert.CATEGORY_LABELS",

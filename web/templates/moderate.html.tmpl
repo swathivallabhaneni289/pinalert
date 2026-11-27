@@ -127,7 +127,7 @@
         </section>
       </div>
 
-      {{/* Find a report: today's form. A found report opens in the one item view, and Back there returns here. */}}
+      {{/* Find a report: today's form. A found report opens in the one item view, and Back there returns here. Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): no help line under the field; the label says what to type, and an empty send says it again. */}}
       <div class="mod-view" data-mod-view-part="find" hidden>
         <section class="mod-section" aria-labelledby="mod-h-find">
           <div class="mod-section__head">
@@ -137,8 +137,7 @@
           <div class="mod-section__body">
             <form class="mod-find" id="mod-find-form">
               <label for="mod-find">Report id or link</label>
-              <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mod-find-help">
-              <p class="mod-find__help" id="mod-find-help">Type the report id, or paste a link that includes report=</p>
+              <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
               <button type="submit" class="btn btn--primary">Find report</button>
             </form>
             <div id="mod-find-result" aria-live="polite"></div>
@@ -167,10 +166,11 @@
         </section>
       </div>
 
-      {{/* One item: Back to the list it came from, its place in that list, then the whole item with its actions at the end. moderate.js draws the item with text nodes only. */}}
+      {{/* One item: Back to the list it came from, the item's name and its place in that list, then the whole item with its actions at the end. moderate.js draws the name and the item with text nodes only. Quick 261127-kcd (owner 2026-11-27: "can you make the complain in bold and that should be the first thing to be seen clearly"): the name moved up beside Back, so the item starts with its words. */}}
       <div class="mod-view mod-item-view" id="mod-item-view" hidden>
         <div class="mod-item__top">
           <button type="button" class="mod-back" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+          <div class="mod-item__name" id="mod-item-name"></div>
           <p class="mod-item__place" id="mod-item-place"></p>
         </div>
         <div class="mod-item" id="mod-item"></div>

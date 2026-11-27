@@ -29,8 +29,9 @@
    Every length is a token except the named values 640px, 52px, 8px, 12px,
    2px, 1px, the 20px and 16px glyphs, the 300px menu column (the plan asked
    about 280px; 300px keeps every label on one line), the 480px field, the
-   240px laptop action buttons, 100vh for the menu column and the one radius
-   restated from the built visibility chip.
+   240px laptop action buttons, 100vh for the menu column, the one radius
+   restated from the built visibility chip and 6px, the corner of the app's
+   buttons and fields, which the labels and the field take.
    Colour comes from the neutral tokens only: a moderation row never takes a
    severity tint.
 
@@ -41,7 +42,40 @@
    mod-scores, mod-reasons and mod-reason. The hidden attribute rule of this
    repo applies: every rule that sets a display other than none on a mod
    class carries :not([hidden]), so a hidden element stays hidden. A summary
-   keeps its native display so the browser marker stays. */
+   keeps its native display so the browser marker stays.
+
+   Amended 2026-11-27 (owner, quick 261127-kcd: "all the text in the
+   moderator page is like too small with no designing rules. i think we can
+   design it better by making it more accessible"): one type scale from the
+   main.css tokens and one spacing scale (4, 8, 12, 16 and 24).
+
+   - The floor rule: every font-size here is body (16px), heading (18px) or
+     display (24px), except four quiet parts at label (14px): .mod-row__meta
+     (the item's facts line and the Ratings time line),
+     .mod-row__state:not([hidden]) (the chip and the card's Hidden mark),
+     .mod-flag-note__reasons (a note's caption) and .mod-card__meta (card
+     line 1). Caption size never appears. Weights are 400 and 600 only.
+   - The item's own words are heading size and semibold on both widths, the
+     first and heaviest text of the item.
+   - The item has no frame: its parts start at Back's left edge, --space-lg
+     apart, and from 900px it is at most 640px wide. The Ratings rows keep
+     their frame.
+   - The labels of the evidence are soft surface tags with the 6px corner, no
+     border and no pointer, so none reads as a button.
+   - The 360px block left: the buttons stack full width on the phone and sit
+     two of at most 240px side by side from 900px, --space-12 apart.
+   - On the phone a part or an item clips the page h1 instead of removing it,
+     so a screen reader still finds one h1 while the view's h2 is the first
+     heading in sight.
+
+   Amended 2026-11-27 (owner, quick 261127-kcd review): the edges of the
+   menu box, the cards and the chip take the muted colour the Find field
+   already uses (about 4.8 to 1 light, 7.7 to 1 dark), so each part's edge
+   passes 3 to 1; the hairlines between menu rows and the label fill stay
+   soft. The buttons and View on the main page keep the app's shared
+   hairline (main.css, chrome.css, plan 42), which the owner decides. On the phone the line under a part's heading spans
+   both columns, so it starts at Back's left edge like the cards. The Find
+   help line left (no hint text); the label says what to type. */
 
 .mod-page {
   max-width: 640px;
@@ -85,7 +119,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -104,7 +138,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 52px;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-12);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: var(--font-size-body);
@@ -138,6 +172,7 @@
   flex: none;
   color: var(--color-text);
   font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The chevron of a menu row and of a card: a mask of chevron-right.svg in
@@ -223,6 +258,13 @@
   grid-row: 1;
 }
 
+/* The line under the heading starts at Back's left edge, the cards' edge, so
+   a part has one left edge. This (0,2,0) rule comes after the column 2 rule
+   it overrides. */
+.mod-section__head > .mod-section__line {
+  grid-column: 1 / -1;
+}
+
 .mod-section h2 {
   margin: 0;
   font-size: var(--font-size-heading);
@@ -237,15 +279,16 @@
 
 .mod-section__line {
   margin: var(--space-xs) 0 0;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
   color: var(--color-text);
 }
 
 .mod-list:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-12);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -262,7 +305,7 @@
   box-sizing: border-box;
   min-height: var(--touch-target-min);
   padding: var(--space-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 8px;
   background: var(--color-bg);
   color: var(--color-text);
@@ -322,11 +365,12 @@
   color: var(--color-text);
 }
 
+/* Line 1 is quiet, so the words of line 2 are the heaviest text of a card. */
 .mod-card__meta {
   min-width: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-regular);
 }
 
 /* The report or comment text, cut to two lines with an ellipsis. */
@@ -341,12 +385,13 @@
 .mod-card__text {
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
 .mod-card__signal {
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--color-text);
 }
 
@@ -358,8 +403,15 @@
 
 .mod-cap,
 .mod-gone {
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* chrome.css draws a note at label size; on this screen every note (the gone
+   line and the Find notes) reads at body size. */
+.mod-page .inline-note:not([hidden]) {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .mod-cap {
@@ -383,23 +435,24 @@
   line-height: var(--line-height-body);
 }
 
+.mod-find label {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The field look of the app (auth.css .login-field): the muted edge, about
+   4.8 to 1 on the page, so the field's edge passes 3 to 1. */
 .mod-find input {
+  box-sizing: border-box;
   width: 100%;
   min-height: var(--touch-target-min);
   padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 6px;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-body);
-}
-
-.mod-find__help {
-  margin: 0;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  color: var(--color-text);
+  line-height: var(--line-height-body);
 }
 
 .mod-find button {
@@ -412,8 +465,8 @@
 
 .mod-find__status {
   margin: 0 0 var(--space-sm);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 /* Phase 9 plan 15: the Ratings section reuses the find form, the rows and the
@@ -433,21 +486,47 @@
 
 /* ---- One item ------------------------------------------------------------ */
 
+/* Back, the item's name and its place in the list, wrapping under each
+   other when the row is narrow. */
 .mod-item__top:not([hidden]) {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
 }
 
 .mod-item__top {
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-lg);
 }
 
+.mod-item__name {
+  min-width: 0;
+}
+
+/* Amended 2026-11-27 (owner, quick 261127-kcd review): the place reads apart
+   from the name, in the muted colour (about 4.8 to 1 light, 7.7 to 1 dark)
+   and --space-md from it, so "Report 7" and "3 of 4" are not one run. */
 .mod-item__place {
+  min-width: 0;
   margin: 0;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
+}
+
+.mod-item__name + .mod-item__place {
+  margin-left: var(--space-sm);
+}
+
+/* The item's name, beside Back, at body size on both widths: the words
+   below it are the first thing to read. */
+.mod-item__top .mod-row__id {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .mod-row {
@@ -485,10 +564,76 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The ratings rows keep their name at label size. */
+/* Amended 2026-11-27 (owner, quick 261127-kcd): the ratings rows read their name at
+   body size. */
 #mod-ratings-list .mod-row__id {
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Quick 261127-kcd: the one item has no frame, so every part starts at the
+   left edge of Back. This (0,2,0) rule comes after the base row rules it
+   overrides; the Ratings rows keep their frame. */
+.mod-item > .mod-row {
+  border: 0;
+  background: none;
+  padding: 0;
+  gap: var(--space-lg);
+}
+
+/* The lead group: the words, then who posted and who flagged. */
+.mod-row__lead:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.mod-row__who:not([hidden]),
+.mod-row__facts:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.mod-row__evidence:not([hidden]),
+.mod-row__part:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* The labels of the evidence: soft surface tags with the 6px corner of the
+   app's buttons, no border and no pointer, so none reads as a button. The
+   count is semibold with even figures. */
+.mod-tags:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mod-tag {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.mod-tag__count {
+  margin-left: var(--space-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The visibility and moderation words read like the shared read only labels
@@ -501,7 +646,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 12px;
   background: var(--color-bg);
   color: var(--color-text);
@@ -512,37 +657,46 @@
   overflow-wrap: anywhere;
 }
 
-.mod-row__meta,
-.mod-row__written,
-.mod-row__why,
-.mod-row__why-line,
-.mod-scores,
-.mod-row__does,
-.mod-row__done {
+/* The quiet facts line: the type, the severity and the age, then at most one
+   chip, wrapping between its parts. One of the four label size parts. */
+.mod-row__meta:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.mod-row__meta {
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.mod-row__keep-note {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
   color: var(--color-text);
 }
 
 .mod-scores {
   margin: 0;
   padding-left: var(--space-md);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
 }
 
-/* Plan 04-31: the notes people wrote when they flagged. Each note is a quiet
-   block with a hairline on its left, its reasons in muted label text over
-   the note at body size. */
-.mod-flag-notes__head {
-  margin: var(--space-sm) 0 var(--space-xs) 0;
-  font-weight: var(--font-weight-semibold);
-}
-
-.mod-flag-notes-block {
-  margin-top: var(--space-12);
-}
-
-.mod-row .mod-flag-notes__head {
-  margin: 0 0 var(--space-sm);
+/* Plan 04-31: the notes people wrote when they flagged, and the author's note
+   on an ask for review. Each note is a quiet block with a hairline on its
+   left, its caption in muted label text (on the page colour only) over the
+   note at body size. */
+.mod-flag-notes:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
 }
 
 .mod-flag-notes {
@@ -552,7 +706,7 @@
 }
 
 .mod-flag-note {
-  margin: 0 0 var(--space-sm) 0;
+  margin: 0;
   padding: 0 0 0 var(--space-sm);
   border-left: 2px solid var(--color-border);
 }
@@ -561,6 +715,7 @@
   margin: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
   color: var(--color-text-muted);
 }
 
@@ -573,9 +728,13 @@
   white-space: pre-line;
 }
 
+/* Quick 261127-kcd (owner: "can you make the complain in bold and that
+   should be the first thing to be seen clearly"): the item's own words, the
+   heading size and semibold on both widths, never clamped. */
 .mod-row__text {
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-heading);
   line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -589,34 +748,32 @@
   padding: var(--space-sm) 0;
   cursor: pointer;
   font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
 }
 
+/* The phone: the buttons stack full width, --space-12 apart. */
 .mod-row__actions:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-sm);
+  gap: var(--space-12);
 }
 
 .mod-row__actions .btn {
   width: 100%;
 }
 
-/* Quick 261118-rz6: the Why line of a removed report and the author's note on
-   an ask for review. The note keeps the line breaks its author typed. Quick
-   261124-v8n: the "Removed by <name>" line of a past decision looks the same. */
-.mod-row__reason,
-.mod-row__by,
-.mod-row__ask-note {
+/* Quick 261126-w3y: Posted by and Flagged by. Quick 261124-v8n: the "Removed
+   by <name>" line of a past decision looks the same. Amended 2026-11-27
+   (quick 261127-kcd): the three sit in the who group under the words. */
+.mod-row__people,
+.mod-row__by {
   margin: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
   color: var(--color-text);
   overflow-wrap: anywhere;
-}
-
-.mod-row__ask-note {
-  white-space: pre-line;
 }
 
 /* Quick 261118-rz6: the five reasons of the Why remove? box (the Log out box
@@ -670,12 +827,16 @@
 }
 
 /* Plan 42 (owner, 2026-10-21: no underlined text): the outlined secondary
-   button, page colour, hairline, 8px corners. */
+   button, page colour, hairline, 8px corners. Amended 2026-11-27 (owner,
+   quick 261127-kcd review): the padding is the .btn padding, so wrapped words
+   keep room above and below. Its hairline is the app's shared outlined
+   button look (no_underline_contract_test.go), so it stays, as .btn does. */
 .mod-row__link:not([hidden]) {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   min-height: var(--touch-target-min);
-  padding: 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-bg);
@@ -695,12 +856,6 @@
   align-self: flex-start;
 }
 
-@media (min-width: 360px) {
-  .mod-row__actions:not([hidden]) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* The phone: one view at a time. The menu is the first view; a part or an
    item hides the menu column, and the menu hides the views. */
 @media (max-width: 899.98px) {
@@ -708,8 +863,29 @@
     display: none;
   }
 
-  .mod-page:not([data-mod-view="menu"]) .mod-side {
+  /* Amended 2026-11-27 (owner, quick 261127-kcd): the menu column hides all but its
+     head, and the head all but the h1, which is clipped rather than removed
+     (the .visually-hidden shape of main.css), so the page keeps one h1 for a
+     screen reader while the part's or the item's h2 is the first heading in
+     sight. */
+  .mod-page:not([data-mod-view="menu"]) .mod-side > :not(.mod-head) {
     display: none;
+  }
+
+  .mod-page:not([data-mod-view="menu"]) .mod-head > :not(h1) {
+    display: none;
+  }
+
+  .mod-page:not([data-mod-view="menu"]) .mod-head h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 
@@ -758,7 +934,6 @@
   /* The rows keep each label on one line in the column. */
   .mod-menu__row {
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-12);
   }
 
   .mod-section__head:not([hidden]) {
@@ -774,30 +949,30 @@
     line-height: var(--line-height-display);
   }
 
-  /* The heading of one item matches the heading of a part. */
-  .mod-item .mod-row__id {
-    font-size: var(--font-size-display);
-    line-height: var(--line-height-display);
-  }
-
+  /* The Ratings rows. The one item has no frame (.mod-item > .mod-row). */
   .mod-row {
     padding: var(--space-lg);
+  }
+
+  /* Quick 261127-kcd: the item keeps a readable line length beside the
+     menu, left aligned. */
+  .mod-item {
+    max-width: 640px;
   }
 
   /* Keep and Remove stay two buttons of a usable width, side by side. */
   .mod-row__actions:not([hidden]) {
     grid-template-columns: repeat(2, minmax(0, 240px));
+    gap: var(--space-12);
   }
 
   /* Find a report and Ratings: the field (held near 480px) with its button
-     beside it on one line, the label above the field and the help line
-     under it. */
+     beside it on one line, the label above the field. */
   #mod-find-form:not([hidden]) {
     grid-template-columns: minmax(0, 480px) max-content;
     grid-template-areas:
       "label ."
-      "input button"
-      "help .";
+      "input button";
     column-gap: var(--space-sm);
     row-gap: var(--space-sm);
     align-items: center;
@@ -809,10 +984,6 @@
 
   #mod-find-form input {
     grid-area: input;
-  }
-
-  #mod-find-form .mod-find__help {
-    grid-area: help;
   }
 
   #mod-find-form button {
@@ -853,6 +1024,13 @@
   .mod-card,
   .mod-menu__rows:not([hidden]) {
     border: 1px solid CanvasText;
+  }
+
+  /* Amended 2026-11-27 (owner, quick 261127-kcd review): a label keeps an
+     edge so the labels do not run together, dashed so it never reads as the
+     solid edge of a button. */
+  .mod-tag {
+    border: 1px dashed CanvasText;
   }
 
   .mod-menu__rows > li + li {

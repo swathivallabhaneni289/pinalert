@@ -199,6 +199,8 @@ async function load(queue, opts = {}) {
   itemView.hidden = true;
   const back = make('button', '', itemView);
   back.setAttribute('data-mod-back', '');
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name has its own slot in the top row.
+  make('div', 'mod-item-name', itemView);
   make('p', 'mod-item-place', itemView);
   make('div', 'mod-item', itemView);
   const box = make('dialog', 'mod-remove-confirm', root);
@@ -378,8 +380,15 @@ test('Cancel and Escape close the box, send nothing and put focus back on Remove
 test('Review asks rows show Why and the note as text with Restore and Keep removed; Removed rows show Why and Restore', async () => {
   const env = await load(QUEUE);
   const ask = openItem(env, 'asks');
-  assert.match(ask.textContent, /Why: False/);
-  assert.match(ask.textContent, /Note: I took the photo myself\./);
+  // Amended 2026-11-27 (owner, quick 261127-kcd: "display it better without
+  // using too much text"): the reason is a label, the author's note sits under
+  // its caption, and the two prefixes left.
+  const tagWords = (row) => row.querySelectorAll('.mod-tag').map((t) => t.textContent);
+  assert.deepEqual(tagWords(ask), ['False']);
+  const askNote = ask.querySelector('.mod-row__ask-note');
+  assert.deepEqual(askNote.children.map((c) => c.className + '|' + c.textContent),
+    ["mod-flag-note__reasons|Author's note", 'mod-flag-note__text|I took the photo myself.']);
+  assert.doesNotMatch(ask.textContent, /Why: |Note: /);
   assert.ok(buttonOf(ask, 'restore'));
   assert.ok(buttonOf(ask, 'keep-removed'));
   assert.equal(buttonOf(ask, 'remove'), null);
@@ -387,9 +396,11 @@ test('Review asks rows show Why and the note as text with Restore and Keep remov
   assert.doesNotMatch(ask.textContent, /Restore shows|tells the author/, 'no does sentence on an ask row (review fix 2026-11-18)');
   assert.equal(rowsOf(env, 'removed').length, 3);
   const removed = [0, 1, 2].map((i) => openItem(env, 'removed', i));
-  assert.match(removed[0].textContent, /Why: False/);
-  assert.match(removed[1].textContent, /Why: Text check/);
-  assert.doesNotMatch(removed[2].textContent, /Why:/, 'no Why line without a recorded reason');
+  assert.deepEqual(tagWords(removed[0]), ['False']);
+  assert.deepEqual(tagWords(removed[1]), ['Text check']);
+  // Amended 2026-11-27 (owner, quick 261127-kcd review): a removal with no
+  // recorded reason says No reason given, the words of its card.
+  assert.deepEqual(tagWords(removed[2]), ['No reason given'], 'No reason given without a recorded reason');
   removed.forEach((r) => {
     assert.ok(buttonOf(r, 'restore'));
     assert.equal(buttonOf(r, 'keep-removed'), null);
@@ -548,7 +559,7 @@ test('v8n: a 409 says Already handled on the row and in a toast, reads the lists
   await flush();
   assert.equal(rowsOf(env, 'removed').length, 1, 'the refreshed list replaces the stale row');
   assert.equal(env.sandbox.location.search, '?part=removed&item=8', 'the next item opens');
-  assert.match(env.doc.byId['mod-item'].textContent, /Report 8/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 8/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
 });
 
 test('v8n: after Keep removed on the asks row, Restore on the Removed row sends the new decision id', async () => {

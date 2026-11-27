@@ -46,11 +46,13 @@
   var ENDED_VIEWS = ['resolved', 'past'];
 
   // The thirteen provider category keys in the order of their plain words.
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the built in word check
+  // scores profanity too, so it is the last key, with its own plain word.
   var SCORE_ORDER = [
     'hate', 'hate/threatening', 'harassment', 'harassment/threatening',
     'illicit', 'illicit/violent', 'self-harm', 'self-harm/intent',
     'self-harm/instructions', 'sexual', 'sexual/minors', 'violence',
-    'violence/graphic'
+    'violence/graphic', 'profanity'
   ];
   var SCORE_WORDS = {
     'hate': 'Hate',
@@ -65,22 +67,27 @@
     'sexual': 'Sexual',
     'sexual/minors': 'Sexual involving minors',
     'violence': 'Violence',
-    'violence/graphic': 'Graphic violence'
+    'violence/graphic': 'Graphic violence',
+    'profanity': 'Swearing'
   };
+  // Quick 261127-kcd: the built in word check names its model with this
+  // prefix and a number that goes up on every list edit. Its scores are 1 or
+  // 0.5, so its labels carry the word only, never a number.
+  var WORD_CHECK_PREFIX = 'pinalert-wordlist-';
 
   // The lists: the key the server uses, the slug the page ids use and the
-  // sentence that says what the actions do for a report in the list. hint
-  // marks the three lists of Phase 4 that the Nothing needs a decision line
-  // speaks for. Quick 261118-rz6 added asks first (the open asks for review,
-  // with Restore and Keep removed) and removed last (reports removed in the
-  // last 30 days, with Restore); find never lists them. Those two carry no
-  // does sentence: the owner's agreed rows are the report, Why, the note and
-  // the buttons, nothing more (review fix, 2026-11-18).
+  // part word of the address. Quick 261118-rz6 added asks first (the open
+  // asks for review, with Restore and Keep removed) and removed last (reports
+  // removed in the last 30 days, with Restore); find never lists them.
   //
   // Amended 2026-11-25 (owner, quick 261125-mds, "I don't want to see like a
-  // lot of text"): each list names its part word in the address, and its does
-  // sentence is one short sentence. The Nothing needs a decision line left: a
-  // part with nothing in it shows its own empty line.
+  // lot of text"): each list names its part word in the address. The Nothing
+  // needs a decision line left: a part with nothing in it shows its own empty
+  // line.
+  //
+  // Amended 2026-11-27 (owner, quick 261127-kcd: "i think we can display it
+  // better without using too much text"): the sentence each list carried about
+  // what its buttons do left; the button labels already say it.
   var LISTS = [
     {
       key: 'asks',
@@ -91,20 +98,17 @@
     {
       key: 'review',
       slug: 'auto',
-      part: 'check',
-      does: 'Keep clears the flag; Remove hides it and tells the author.'
+      part: 'check'
     },
     {
       key: 'flagged',
       slug: 'people',
-      part: 'people',
-      does: 'Keep clears the flags; Remove hides it and tells the author.'
+      part: 'people'
     },
     {
       key: 'pending',
       slug: 'pending',
-      part: 'pending',
-      does: 'Keep lets the text through; Remove hides it and tells the author.'
+      part: 'pending'
     },
     {
       key: 'removed',
@@ -128,7 +132,7 @@
 
   // Quick 261118-rz6: the words of the five reasons a moderator picks, and of
   // the late text check's own reason, keyed by the closed slugs the server
-  // stores. A slug not listed here shows no Why line.
+  // stores. A slug not listed here shows no reason label.
   var REASON_WORDS = {
     'spam': 'Spam',
     'abusive': 'Abusive',
@@ -137,7 +141,6 @@
     'other': 'Other',
     'text_check': 'Text check'
   };
-  var WHY_PREFIX = 'Why: ';
   // The words of a past decision before the moderator's name (quick
   // 261124-v8n), keyed by the action the server stores.
   var DECIDED_WORDS = {
@@ -155,7 +158,6 @@
   // (quick 261126-w3y review).
   var FLAGGERS_MORE_SUFFIX = '\u00a0more';
   var FLAGGERS_SHOWN = 3;
-  var NOTE_PREFIX = 'Note: ';
   var RESTORE_LABEL = 'Restore';
   var KEEP_REMOVED_LABEL = 'Keep removed';
   // The address suffix of each action the row buttons send.
@@ -182,29 +184,36 @@
   var SENDING_LABEL = 'Sending';
   var SHOW_ALL_SCORES = 'Show all scores';
   var MAIN_PAGE_LINK_TEXT = 'View on the main page';
-  var HELD_WORD = 'Held, shown to no one';
-  var REMOVED_WORD = 'Removed after review';
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the chip of a report held
+  // while the check waits names the state as "hidden until checked", apart
+  // from the one flags hid. The removed chip is the Ratings word, declared
+  // below.
+  var HELD_WORD = 'Hidden until checked';
   // Quick 261117-vvb: a report that flags from three places hid until a
   // moderator acts. It comes first in the flagged list.
   var HIDDEN_BY_FLAGS_WORD = 'Hidden by flags';
-  var HIDDEN_BY_FLAGS_DOES = "Keep shows it again and flags can't hide it again; Remove hides it and tells the author.";
   // Quick 261118-saj: a Critical report flags marked Being checked instead of
   // hiding it. It comes first in the flagged list with the hidden ones.
   var STILL_SHOWING_WORD = 'Still showing';
-  var REMOVED_SENTENCE = 'Removed after review.';
-  var SCORED_INTRO = 'The check scored this text:';
-  var UNFINISHED_INTRO = "The text check hasn't finished.";
-  // The line above the notes people wrote when they flagged (plan 04-31).
-  var NOTES_HEAD = 'What people wrote:';
-  var HELD_LINE = "Held. It isn't shown to anyone until the check finishes or you keep it.";
-  var SERIOUS_PENDING_LINE = 'Serious report, already published while the check waits.';
-  var NOT_LISTED_DOES = 'Remove hides it and tells the author.';
+  // Quick 261127-kcd (owner 2026-11-27: "display it better without using too
+  // much text"): the one sentence left on an item, on a report flags hid, and
+  // the words of the labels. Each list of labels has a name a screen reader
+  // hears; none of the names is shown.
+  var KEEP_NOTE = "Once kept, flags can't hide it again.";
+  var NEAR_LINE_WORD = 'Near the line';
+  var CHECK_WAITING_WORD = 'Check not finished';
+  var ASK_NOTE_CAPTION = "Author's note";
+  var FLAG_REASONS_NAME = 'Flag reasons';
+  var NOTES_NAME = 'What people wrote';
+  var CHECK_RESULT_NAME = 'Check result';
+  var CHECK_STATUS_NAME = 'Check status';
+  var REMOVED_WHY_NAME = 'Why it was removed';
+  var COMMENT_WHY_NAME = 'Why it is here';
   // The Comments section (Phase 8 plan 18, D-14). Flagged, near the line and
-  // unchecked comments, each with Keep and Remove. The sentences are client
-  // copy, like every other sentence on this screen.
+  // unchecked comments, each with Keep and Remove. The words are client copy,
+  // like every other word on this screen.
   var COMMENT_KEEP_LABEL = 'Keep comment';
   var COMMENT_REMOVE_LABEL = 'Remove comment';
-  var COMMENT_DOES = 'Keep clears the flags; Remove hides the comment from everyone.';
   var COMMENT_HANDLED_MESSAGE = ACTION_HANDLED_MESSAGE;
   var REASON_JOINER = ' · ';
   // The Ratings section (Phase 9 plan 15, D-14, UI-SPEC P9-C30). Client copy
@@ -216,6 +225,8 @@
   var RATINGS_NO_PERSON_MESSAGE = 'No such person.';
   var RATINGS_NAME_MESSAGE = "Enter the reporter's username.";
   var RATING_REMOVED_WORD = 'Removed';
+  // Quick 261127-kcd: the chip of a removed report says the same one word.
+  var REMOVED_WORD = RATING_REMOVED_WORD;
   var RATING_CLEARED_WORD = 'Cleared by the rater';
   var RATING_REMOVE_LABEL = 'Remove';
   var RATING_BOX_GO_LABEL = 'Remove all';
@@ -363,8 +374,11 @@
   var itemView = document.getElementById('mod-item-view');
   var itemBox = document.getElementById('mod-item');
   var itemPlace = document.getElementById('mod-item-place');
+  // Quick 261127-kcd: the item's name sits in the top row beside Back, in its
+  // own slot, so the item itself starts with its words.
+  var itemName = document.getElementById('mod-item-name');
   var pageHeading = root.querySelector('h1');
-  if (!itemView || !itemBox || !itemPlace || !pageHeading) {
+  if (!itemView || !itemBox || !itemPlace || !itemName || !pageHeading) {
     return;
   }
 
@@ -483,17 +497,6 @@
     return 'Report ' + id + ' removed.';
   }
 
-  function flaggedLine(total) {
-    if (total === 1) {
-      return '1 person flagged this.';
-    }
-    return total + ' people flagged this.';
-  }
-
-  function postedLine(report) {
-    return 'Posted ' + Pinalert.relativeTime(report.created_at) + '.';
-  }
-
   function scoreWord(key) {
     if (Object.prototype.hasOwnProperty.call(SCORE_WORDS, key)) {
       return SCORE_WORDS[key];
@@ -539,6 +542,13 @@
     return scoreWord(item.key) + ' ' + item.value.toFixed(2);
   }
 
+  // isWordCheck is true for a score of the built in word check, whatever
+  // number its lists are at (quick 261127-kcd). Its model is matched by the
+  // prefix, because the number goes up on every list edit.
+  function isWordCheck(report) {
+    return typeof report.model === 'string' && report.model.indexOf(WORD_CHECK_PREFIX) === 0;
+  }
+
   function moderationWord(report) {
     if (report.moderation === 'removed') {
       return REMOVED_WORD;
@@ -552,6 +562,22 @@
     return '';
   }
 
+  // stateWord is the one chip of a report's item (quick 261127-kcd), the
+  // first that applies: removed, hidden by flags, hidden until checked, still
+  // showing while it is being checked (quick 261118-saj), then the showing
+  // word the server sends. A withheld report sends no word and gets no chip.
+  function stateWord(report) {
+    var moderation = moderationWord(report);
+    if (moderation !== '') {
+      return moderation;
+    }
+    if (report.being_checked === true && (report.view === 'active' || report.view === 'disputed')) {
+      return STILL_SHOWING_WORD;
+    }
+    var visibility = report.visibility_word;
+    return typeof visibility === 'string' ? visibility : '';
+  }
+
   // mainPageHref is the only place a link is built: a closed set of view words
   // and a numeric id, and none at all for a report no view shows.
   //
@@ -559,8 +585,13 @@
   // was opened from as list=<part>, a word of the closed PARTS list, so the
   // page it opens can draw Back to list for a moderator. Any other part gives
   // the link as it was.
+  //
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the test reads the
+  // moderation state itself, not the words of the chip, so the links are the
+  // ones it gave before: none for a removed report, one flags hid or one held
+  // while the check waits.
   function mainPageHref(report, part) {
-    if (!isReportId(report.id) || moderationWord(report) !== '') {
+    if (!isReportId(report.id) || report.moderation === 'removed' || hiddenFromPublic(report)) {
       return '';
     }
     var list = PARTS.indexOf(part) !== -1 ? '&list=' + part : '';
@@ -603,57 +634,112 @@
     return button;
   }
 
-  // Amended 2026-11-25 (quick 261125-mds): the item stands alone in its view,
-  // so its name is the view's heading, which takes focus when the view opens.
-  function buildIdLine(entry, report) {
-    var line = makeEl('div', 'mod-row__idline');
+  // buildName is the item's name, the heading of the one item view, which
+  // takes focus when the view opens. Amended 2026-11-27 (owner, quick
+  // 261127-kcd): drawItem puts it in the top row beside Back, so the item
+  // itself starts with its words.
+  function buildName(id, words) {
     var name = makeEl('h2', 'mod-row__id');
     name.setAttribute('tabindex', '-1');
-    name.id = 'mod-' + entry.slug + '-' + entry.id + '-name';
-    Pinalert.setText(name, 'Report ' + entry.id);
-    line.appendChild(name);
-
-    var label = PinalertTrust.createSeverityLabel();
-    PinalertTrust.updateSeverityLabel(label, report);
-    line.appendChild(label);
-
-    var visibility = report.visibility_word;
-    // Quick 261118-saj: a Critical report flags marked Being checked is still
-    // showing to everyone; its tag says so in place of the showing word.
-    if (report.being_checked === true && (report.view === 'active' || report.view === 'disputed')) {
-      visibility = STILL_SHOWING_WORD;
-    }
-    if (typeof visibility === 'string' && visibility !== '') {
-      var visibilityEl = makeEl('span', 'mod-row__state');
-      Pinalert.setText(visibilityEl, visibility);
-      line.appendChild(visibilityEl);
-    }
-    var moderation = moderationWord(report);
-    if (moderation !== '') {
-      var moderationEl = makeEl('span', 'mod-row__state');
-      Pinalert.setText(moderationEl, moderation);
-      line.appendChild(moderationEl);
-    }
-    return line;
+    name.id = id;
+    Pinalert.setText(name, words);
+    return name;
   }
 
+  // buildTags is one list of labels (quick 261127-kcd), named for a screen
+  // reader by name. Each tag is { words, count }: the words, then, when there
+  // is a count, a hidden comma and the count. A tag with no words is left
+  // out, and a list with no label answers null. Amended 2026-11-27 (owner,
+  // quick 261127-kcd review): the stylesheet drops the bullets, and Safari
+  // then drops the list role, so the list states it again and VoiceOver
+  // reads its name.
+  function buildTags(name, tags) {
+    var list = makeEl('ul', 'mod-tags');
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', name);
+    tags.forEach(function (tag) {
+      if (!tag || typeof tag.words !== 'string' || tag.words === '') {
+        return;
+      }
+      var li = makeEl('li', 'mod-tag');
+      var words = makeEl('span', 'mod-tag__words');
+      Pinalert.setText(words, tag.words);
+      li.appendChild(words);
+      if (typeof tag.count === 'string' && tag.count !== '') {
+        var gap = makeEl('span', 'visually-hidden');
+        Pinalert.setText(gap, ', ');
+        li.appendChild(gap);
+        var count = makeEl('span', 'mod-tag__count');
+        Pinalert.setText(count, tag.count);
+        li.appendChild(count);
+      }
+      list.appendChild(li);
+    });
+    return list.firstChild ? list : null;
+  }
+
+  // buildFacts is the quiet line under the evidence (quick 261127-kcd): the
+  // type, the severity and the age in one line with at most one chip, then
+  // the keep note on a report flags hid.
+  function buildFacts(words, state, keepNote) {
+    var facts = makeEl('div', 'mod-row__facts');
+    var meta = makeEl('p', 'mod-row__meta');
+    var line = makeEl('span', 'mod-row__facts-line');
+    Pinalert.setText(line, words);
+    meta.appendChild(line);
+    if (state !== '') {
+      var gap = makeEl('span', 'visually-hidden');
+      Pinalert.setText(gap, ', ');
+      meta.appendChild(gap);
+      var chip = makeEl('span', 'mod-row__state');
+      Pinalert.setText(chip, state);
+      meta.appendChild(chip);
+    }
+    facts.appendChild(meta);
+    if (keepNote) {
+      var note = makeEl('p', 'mod-row__keep-note');
+      Pinalert.setText(note, KEEP_NOTE);
+      facts.appendChild(note);
+    }
+    return facts;
+  }
+
+  // reportFacts is "Flood · Critical · 41 min ago", with the Written line
+  // last when the server sends one.
+  function reportFacts(report) {
+    var words = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      words.push(severity);
+    }
+    words.push(Pinalert.relativeTime(report.created_at));
+    var written = Pinalert.writtenLine(report);
+    if (written !== '') {
+      words.push(written);
+    }
+    return words.join(CARD_JOINER);
+  }
+
+  // buildScores is the check's evidence: "Near the line", then the scores as
+  // labels. The built in word check shows each word it found with no number
+  // and no Show all scores; any other model shows its top scores with their
+  // numbers, then every score under Show all scores.
   function buildScores(report) {
     var items = sortedScores(report.scores);
-    if (items.length === 0) {
-      return null;
-    }
-    var block = makeEl('div', 'mod-row__why');
-    var intro = makeEl('p', 'mod-row__why-line');
-    Pinalert.setText(intro, SCORED_INTRO);
-    block.appendChild(intro);
-
-    var top = makeEl('ul', 'mod-scores');
-    items.slice(0, TOP_SCORES).forEach(function (item) {
-      var li = document.createElement('li');
-      Pinalert.setText(li, scoreLine(item));
-      top.appendChild(li);
+    var wordCheck = isWordCheck(report);
+    var block = makeEl('div', 'mod-row__part');
+    var tags = [{ words: NEAR_LINE_WORD }];
+    items.forEach(function (item, at) {
+      if (wordCheck && item.value > 0) {
+        tags.push({ words: scoreWord(item.key) });
+      } else if (!wordCheck && at < TOP_SCORES) {
+        tags.push({ words: scoreWord(item.key), count: item.value.toFixed(2) });
+      }
     });
-    block.appendChild(top);
+    block.appendChild(buildTags(CHECK_RESULT_NAME, tags));
+    if (wordCheck || items.length === 0) {
+      return block;
+    }
 
     var details = document.createElement('details');
     details.className = 'mod-row__all-scores';
@@ -671,51 +757,51 @@
     return block;
   }
 
-  // buildFlags reads the total and each reason's label and count, and nothing
-  // else: no name, email or account of anyone who flagged (open item 12).
-  // Amended 2026-11-26 (owner, quick 261126-w3y): the names of who flagged are
-  // drawn apart, by appendPeopleLines on the item view, never next to a reason
-  // or a note; this block still names nobody.
+  // buildFlags reads each reason's label and count, and nothing else: no
+  // name, email or account of anyone who flagged (open item 12). Amended
+  // 2026-11-26 (owner, quick 261126-w3y): the names of who flagged are drawn
+  // apart, by appendPeopleLines in the who group, never next to a reason or a
+  // note; this block still names nobody. Amended 2026-11-27 (owner, quick
+  // 261127-kcd): each reason is a label with its count, and the total lives in
+  // the Flagged by line.
   function buildFlags(report) {
     var flags = report.flags || {};
-    var block = makeEl('div', 'mod-row__why');
-    var line = makeEl('p', 'mod-row__why-line');
-    Pinalert.setText(line, flaggedLine(toCount(flags.total)));
-    block.appendChild(line);
-
+    var block = makeEl('div', 'mod-row__part');
+    var tags = [];
     var reasons = Array.isArray(flags.reasons) ? flags.reasons : [];
-    var list = makeEl('ul', 'mod-scores');
     reasons.forEach(function (reason) {
-      if (!reason || typeof reason.label !== 'string') {
+      var label = reason && typeof reason.label === 'string' ? reason.label : '';
+      var n = reason ? toCount(reason.count) : 0;
+      if (label === '' || n < 1) {
         return;
       }
-      var n = toCount(reason.count);
-      if (n < 1) {
-        return;
-      }
-      var li = document.createElement('li');
-      Pinalert.setText(li, reason.label + ': ' + n);
-      list.appendChild(li);
+      tags.push({ words: label, count: String(n) });
     });
-    if (list.firstChild) {
+    var list = buildTags(FLAG_REASONS_NAME, tags);
+    if (list) {
       block.appendChild(list);
     }
     var notes = buildFlagNotes(flags.notes);
     if (notes) {
       block.appendChild(notes);
     }
-    return block;
+    return block.firstChild ? block : null;
   }
 
   // buildFlagNotes lists the notes people wrote when they flagged (plan
   // 04-31), newest first, each with the reasons the same flag gave. The note
   // is the flagger's own text and reaches the page only through setText, so
-  // it is never read as markup. Nothing names who wrote it.
+  // it is never read as markup. Nothing names who wrote it. Amended
+  // 2026-11-27 (owner, quick 261127-kcd): the list is named for a screen
+  // reader and has no line above it, and it states its list role, which
+  // Safari drops from a list with no bullets.
   function buildFlagNotes(notes) {
     if (!Array.isArray(notes)) {
       return null;
     }
     var list = makeEl('ul', 'mod-flag-notes');
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', NOTES_NAME);
     notes.forEach(function (n) {
       if (!n || typeof n.note !== 'string' || n.note === '') {
         return;
@@ -741,34 +827,21 @@
     if (!list.firstChild) {
       return null;
     }
-    var wrap = makeEl('div', 'mod-flag-notes-block');
-    var head = makeEl('p', 'mod-row__why-line mod-flag-notes__head');
-    Pinalert.setText(head, NOTES_HEAD);
-    wrap.appendChild(head);
-    wrap.appendChild(list);
-    return wrap;
+    return list;
   }
 
+  // buildUnfinished is the evidence of a report whose check has not finished:
+  // two labels, Check not finished and how long it has waited. The chip says
+  // whether it is hidden or showing meanwhile.
   function buildUnfinished(report) {
-    var block = makeEl('div', 'mod-row__why');
-    var intro = makeEl('p', 'mod-row__why-line');
-    Pinalert.setText(intro, UNFINISHED_INTRO);
-    block.appendChild(intro);
-    var posted = makeEl('p', 'mod-row__why-line');
-    Pinalert.setText(posted, postedLine(report));
-    block.appendChild(posted);
-    var state = makeEl('p', 'mod-row__why-line');
-    if (moderationWord(report) === HELD_WORD) {
-      Pinalert.setText(state, HELD_LINE);
-    } else {
-      Pinalert.setText(state, SERIOUS_PENDING_LINE);
-    }
-    block.appendChild(state);
+    var block = makeEl('div', 'mod-row__part');
+    block.appendChild(buildTags(CHECK_STATUS_NAME, [{ words: CHECK_WAITING_WORD },
+      { words: waitingLine(report.created_at) }]));
     return block;
   }
 
-  // buildWhy returns the why blocks of a row: its own list's block, or for a
-  // found report one block per list it is in, in the order of LISTS.
+  // buildWhy returns the evidence blocks of a row: its own list's block, or
+  // for a found report one block per list it is in, in the order of LISTS.
   function buildWhy(listKey, report, lists) {
     var wanted = listKey === 'find' ? (lists || []) : [listKey];
     var blocks = [];
@@ -791,14 +864,14 @@
     return blocks;
   }
 
-  // whyLine is "Why: False" for a known reason slug, and empty otherwise
-  // (quick 261118-rz6).
-  function whyLine(report) {
+  // reasonWord is the word of a known removal reason slug, for example
+  // "False", and empty otherwise (quick 261118-rz6).
+  function reasonWord(report) {
     var slug = typeof report.removed_reason === 'string' ? report.removed_reason : '';
     if (!Object.prototype.hasOwnProperty.call(REASON_WORDS, slug)) {
       return '';
     }
-    return WHY_PREFIX + REASON_WORDS[slug];
+    return REASON_WORDS[slug];
   }
 
   // decidedLine is "Removed by Asha" for the newest decision on a report when
@@ -846,36 +919,51 @@
     return FLAGGED_BY_PREFIX + shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
   }
 
-  // appendPeopleLines adds the Posted by and Flagged by lines to a row of the
-  // one item view, each in the meta style, as plain text. The cards never
-  // call it.
-  function appendPeopleLines(row, postedBy, flaggedBy, total) {
+  // appendPeopleLines adds the Posted by and Flagged by lines to the who group
+  // of the one item view, as plain text. The cards never call it. Amended
+  // 2026-11-27 (owner, quick 261127-kcd): the lines sit in the who group under
+  // the item's words, and the names appear nowhere else on the item.
+  function appendPeopleLines(holder, postedBy, flaggedBy, total) {
     [postedByLine(postedBy), flaggedByLine(flaggedBy, total)].forEach(function (words) {
       if (words === '') {
         return;
       }
-      var line = makeEl('p', 'mod-row__meta mod-row__people');
+      var line = makeEl('p', 'mod-row__people');
       Pinalert.setText(line, words);
-      row.appendChild(line);
+      holder.appendChild(line);
     });
   }
 
-  // buildAnswerParts adds the rows of the asks and removed lists: the Why line
-  // when the reason is known, the author's note on an ask when they wrote one
-  // (their own words, through setText only, naming nobody), then Restore, and
-  // Keep removed on an ask.
-  function buildAnswerParts(entry, report, list) {
-    var why = whyLine(report);
-    if (why !== '') {
-      var whyEl = makeEl('p', 'mod-row__reason');
-      Pinalert.setText(whyEl, why);
-      entry.row.appendChild(whyEl);
-    }
+  // buildReasonTag is the reason a report was removed as one label, or No
+  // reason given when the server sends no known reason, the same words as
+  // its card. Amended 2026-11-27 (owner, quick 261127-kcd review): the card
+  // and the item now agree, and a found removed report shows it too.
+  function buildReasonTag(report) {
+    var word = reasonWord(report);
+    return buildTags(REMOVED_WHY_NAME, [{ words: word === '' ? REMOVED_LINE : word }]);
+  }
+
+  // buildAnswerEvidence is the evidence of the asks and removed lists: the
+  // reason as a label, and on an ask the author's note under its caption
+  // (their own words, through setText only, naming nobody).
+  function buildAnswerEvidence(report, list) {
+    var blocks = [buildReasonTag(report)];
     if (list.key === 'asks' && typeof report.ask_note === 'string' && report.ask_note !== '') {
-      var note = makeEl('p', 'mod-row__ask-note');
-      Pinalert.setText(note, NOTE_PREFIX + report.ask_note);
-      entry.row.appendChild(note);
+      var note = makeEl('div', 'mod-flag-note mod-row__ask-note');
+      var caption = makeEl('p', 'mod-flag-note__reasons');
+      Pinalert.setText(caption, ASK_NOTE_CAPTION);
+      note.appendChild(caption);
+      var words = makeEl('p', 'mod-flag-note__text');
+      Pinalert.setText(words, report.ask_note);
+      note.appendChild(words);
+      blocks.push(note);
     }
+    return blocks;
+  }
+
+  // buildAnswerParts adds the buttons of the asks and removed lists: Restore,
+  // and Keep removed on an ask.
+  function buildAnswerParts(entry, report, list) {
     var actions = makeEl('div', 'mod-row__actions');
     entry.restoreBtn = makeButton('btn', 'restore', RESTORE_LABEL, 'Restore report ' + report.id);
     actions.appendChild(entry.restoreBtn);
@@ -887,10 +975,18 @@
     entry.row.appendChild(actions);
   }
 
+  // Amended 2026-11-27 (owner, quick 261127-kcd: "can you make the complain in
+  // bold and that should be the first thing to be seen clearly and then who
+  // reported it and who flagged"): the row is drawn in this order, which is
+  // its order in the source too: the words in bold and the who group; the
+  // evidence as labels and notes; one quiet line with at most one chip; the
+  // buttons; the main page link. Its name is kept on the entry, and drawItem
+  // puts it in the top row.
   function buildRow(report, listKey, lists) {
     var list = listByKey(listKey);
     var slug = list ? list.slug : 'find';
     var isFind = slug === 'find';
+    var answers = !!(list && list.answers);
     var key = slug + ':' + report.id;
 
     // Amended 2026-11-25 (quick 261125-mds): a row is drawn only in the one
@@ -907,6 +1003,7 @@
       listKey: listKey,
       lists: lists || [],
       row: row,
+      name: buildName('mod-' + slug + '-' + report.id + '-name', 'Report ' + report.id),
       actions: null,
       keepBtn: null,
       removeBtn: null,
@@ -919,52 +1016,50 @@
       lastAction: typeof report.last_action_id === 'number' ? report.last_action_id : null
     };
     entries[key] = entry;
+    var decides = !answers && report.moderation !== 'removed';
+    var hasKeep = decides && (!isFind || entry.lists.length > 0);
 
-    row.appendChild(buildIdLine(entry, report));
-
-    var meta = makeEl('p', 'mod-row__meta');
-    var category = String(report.category || '');
-    if (Object.prototype.hasOwnProperty.call(Pinalert.CATEGORY_LABELS, category)) {
-      category = Pinalert.CATEGORY_LABELS[category];
-    }
-    Pinalert.setText(meta, category + ' · ' + Pinalert.relativeTime(report.created_at));
-    row.appendChild(meta);
-    appendPeopleLines(row, report.posted_by, report.flagged_by, (report.flags || {}).total);
-
-    var written = Pinalert.writtenLine(report);
-    if (written !== '') {
-      var writtenEl = makeEl('p', 'mod-row__written');
-      Pinalert.setText(writtenEl, written);
-      row.appendChild(writtenEl);
-    }
-
+    var lead = makeEl('div', 'mod-row__lead');
     var text = makeEl('p', 'mod-row__text');
     Pinalert.setText(text, report.description);
-    row.appendChild(text);
-
-    buildWhy(listKey, report, entry.lists).forEach(function (block) {
-      row.appendChild(block);
-    });
-
+    lead.appendChild(text);
+    var who = makeEl('div', 'mod-row__who');
+    appendPeopleLines(who, report.posted_by, report.flagged_by, (report.flags || {}).total);
     // Quick 261124-v8n (owner 2026-11-24, more than one moderator): a past
     // decision says who made it, on the Review asks and Removed lists and the
     // Find a report result. Only this screen shows it.
     var decided = decidedLine(report);
-    if (decided !== '' && (isFind || (list && list.answers))) {
+    if (decided !== '' && (isFind || answers)) {
       var decidedEl = makeEl('p', 'mod-row__by');
       Pinalert.setText(decidedEl, decided);
-      row.appendChild(decidedEl);
+      who.appendChild(decidedEl);
+    }
+    if (who.firstChild) {
+      lead.appendChild(who);
+    }
+    row.appendChild(lead);
+
+    var evidence = makeEl('div', 'mod-row__evidence');
+    var blocks = answers ? buildAnswerEvidence(report, list) : buildWhy(listKey, report, entry.lists);
+    // Amended 2026-11-27 (owner, quick 261127-kcd review): a found removed
+    // report shows why it was removed, as the Removed list's item does.
+    if (isFind && report.moderation === 'removed') {
+      blocks.push(buildReasonTag(report));
+    }
+    blocks.forEach(function (block) {
+      evidence.appendChild(block);
+    });
+    if (evidence.firstChild) {
+      row.appendChild(evidence);
     }
 
-    if (list && list.answers) {
+    row.appendChild(buildFacts(reportFacts(report), stateWord(report), hasKeep && report.moderation === 'review'));
+
+    if (answers) {
       buildAnswerParts(entry, report, list);
-    } else if (report.moderation === 'removed') {
-      var done = makeEl('p', 'mod-row__done');
-      Pinalert.setText(done, REMOVED_SENTENCE);
-      row.appendChild(done);
-    } else {
+    } else if (decides) {
       var actions = makeEl('div', 'mod-row__actions');
-      if (!isFind || entry.lists.length > 0) {
+      if (hasKeep) {
         entry.keepBtn = makeButton('btn', 'keep', KEEP_LABEL, 'Keep report ' + report.id);
         actions.appendChild(entry.keepBtn);
       }
@@ -973,24 +1068,6 @@
       actions.appendChild(entry.removeBtn);
       entry.actions = actions;
       row.appendChild(actions);
-
-      var does = makeEl('p', 'mod-row__does');
-      var doesText = NOT_LISTED_DOES;
-      if (!isFind) {
-        doesText = list.does;
-      } else {
-        for (var i = 0; i < LISTS.length; i += 1) {
-          if (LISTS[i].does && entry.lists.indexOf(LISTS[i].key) !== -1) {
-            doesText = LISTS[i].does;
-            break;
-          }
-        }
-      }
-      if (report.moderation === 'review') {
-        doesText = HIDDEN_BY_FLAGS_DOES;
-      }
-      Pinalert.setText(does, doesText);
-      row.appendChild(does);
     }
 
     // Quick 261126-vx7: the open part, so the check list sends check, not its
@@ -1057,8 +1134,11 @@
   }
 
   // signalLine is the one fact that put a report in this list, the third line
-  // of its card. The moderator's name on a removed report shows on this
-  // screen only, as quick 261124-v8n built.
+  // of its card. Amended 2026-11-27 (owner, quick 261127-kcd): the built in
+  // word check's card names the word it found, for example "Swearing", with
+  // no number. Amended 2026-11-27 (owner, quick 261127-kcd review: cards hold
+  // no names): a removed card shows only the reason; the moderator's name
+  // (quick 261124-v8n) is in the item's "Removed by" line.
   function signalLine(list, report) {
     if (list.key === 'flagged') {
       var flags = report.flags || {};
@@ -1068,7 +1148,10 @@
     }
     if (list.key === 'review') {
       var scores = sortedScores(report.scores);
-      return scores.length > 0 ? scoreLine(scores[0]) : '';
+      if (scores.length === 0) {
+        return '';
+      }
+      return isWordCheck(report) ? scoreWord(scores[0].key) : scoreLine(scores[0]);
     }
     if (list.key === 'pending') {
       return waitingLine(report.created_at);
@@ -1077,12 +1160,7 @@
       return ASKED_LINE;
     }
     var slug = typeof report.removed_reason === 'string' ? report.removed_reason : '';
-    var word = Object.prototype.hasOwnProperty.call(REASON_WORDS, slug) ? REASON_WORDS[slug] : REMOVED_LINE;
-    var by = typeof report.decided_by === 'string' ? report.decided_by.trim() : '';
-    if (by !== '' && report.decided_action === 'remove') {
-      return word + CARD_JOINER + 'by ' + by;
-    }
-    return word;
+    return Object.prototype.hasOwnProperty.call(REASON_WORDS, slug) ? REASON_WORDS[slug] : REMOVED_LINE;
   }
 
   // hiddenFromPublic is true for a report flags hid until a moderator acts and
@@ -1777,33 +1855,32 @@
     return commentReportWords(item) + REASON_JOINER + Pinalert.relativeTime(item.at);
   }
 
+  // buildCommentFlags is a comment's evidence (quick 261127-kcd): the reason
+  // words people gave as labels (the list sends no count per reason), then
+  // Near the line when the check called it so, then Check not finished while
+  // its check waits.
   function buildCommentFlags(item) {
-    var total = toCount(item.flags);
-    if (total < 1) {
-      return null;
-    }
-    var block = makeEl('div', 'mod-row__why');
-    var line = makeEl('p', 'mod-row__why-line');
-    Pinalert.setText(line, flaggedLine(total));
-    block.appendChild(line);
-    var given = Array.isArray(item.flag_reasons) ? item.flag_reasons : [];
-    var list = makeEl('ul', 'mod-scores');
-    given.forEach(function (reason) {
-      if (typeof reason !== 'string' || reason === '') {
-        return;
+    var tags = [];
+    (Array.isArray(item.flag_reasons) ? item.flag_reasons : []).forEach(function (reason) {
+      if (typeof reason === 'string' && reason !== '') {
+        tags.push({ words: reason });
       }
-      var li = document.createElement('li');
-      Pinalert.setText(li, reason);
-      list.appendChild(li);
     });
-    if (list.firstChild) {
-      block.appendChild(list);
+    if (item.needs_review === true) {
+      tags.push({ words: NEAR_LINE_WORD });
     }
-    return block;
+    if (item.held === true) {
+      tags.push({ words: CHECK_WAITING_WORD });
+    }
+    return buildTags(COMMENT_WHY_NAME, tags);
   }
 
   // Amended 2026-11-25 (quick 261125-mds): the row is drawn only in the one
-  // item view, as a group whose name is the view's heading.
+  // item view, as a group whose name is the view's heading. Amended
+  // 2026-11-27 (owner, quick 261127-kcd): it is drawn in the order of a
+  // report's row: the words in bold and the who group, the labels, the quiet
+  // line with the Hidden until checked chip on a held comment, then Keep and
+  // Remove.
   function buildCommentRow(item) {
     var id = item.id;
     var row = document.createElement('div');
@@ -1813,41 +1890,29 @@
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
     var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
+      name: buildName('mod-comment-' + id + '-name', 'Comment ' + id),
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
-    var idLine = makeEl('div', 'mod-row__idline');
-    var name = makeEl('h2', 'mod-row__id');
-    name.setAttribute('tabindex', '-1');
-    name.id = 'mod-comment-' + id + '-name';
-    Pinalert.setText(name, 'Comment ' + id);
-    idLine.appendChild(name);
-    var words = [];
-    (Array.isArray(item.reasons) ? item.reasons : []).forEach(function (reason) {
-      if (typeof reason === 'string' && reason !== '') {
-        words.push(reason);
-      }
-    });
-    if (words.length > 0) {
-      var state = makeEl('span', 'mod-row__state');
-      Pinalert.setText(state, words.join(REASON_JOINER));
-      idLine.appendChild(state);
-    }
-    row.appendChild(idLine);
-
-    var meta = makeEl('p', 'mod-row__meta');
-    Pinalert.setText(meta, commentMetaLine(item));
-    row.appendChild(meta);
-    appendPeopleLines(row, item.posted_by, item.flagged_by, item.flags);
-
+    var lead = makeEl('div', 'mod-row__lead');
     var text = makeEl('p', 'mod-row__text mod-row__text--comment');
     Pinalert.setText(text, typeof item.words === 'string' ? item.words : '');
-    row.appendChild(text);
+    lead.appendChild(text);
+    var who = makeEl('div', 'mod-row__who');
+    appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags);
+    if (who.firstChild) {
+      lead.appendChild(who);
+    }
+    row.appendChild(lead);
 
+    var evidence = makeEl('div', 'mod-row__evidence');
     var flags = buildCommentFlags(item);
     if (flags) {
-      row.appendChild(flags);
+      evidence.appendChild(flags);
+      row.appendChild(evidence);
     }
+
+    row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
 
     var actions = makeEl('div', 'mod-row__actions');
     entry.keepBtn = makeCommentButton('keep', COMMENT_KEEP_LABEL, 'Keep comment ' + id);
@@ -1856,10 +1921,6 @@
     actions.appendChild(entry.removeBtn);
     entry.actions = actions;
     row.appendChild(actions);
-
-    var does = makeEl('p', 'mod-row__does');
-    Pinalert.setText(does, COMMENT_DOES);
-    row.appendChild(does);
     return entry;
   }
 
@@ -2511,8 +2572,12 @@
   }
 
   // drawItem draws one item, with its place in its list, and answers its
-  // heading. Only one item is on the page at a time.
+  // heading. Only one item is on the page at a time. Amended 2026-11-27
+  // (owner, quick 261127-kcd): the name of the item goes in the top row's
+  // slot, which is emptied first on every draw, so a name never stays from
+  // the item before.
   function drawItem(part, id) {
+    clearChildren(itemName);
     clearChildren(itemBox);
     entries = {};
     commentEntries = {};
@@ -2534,6 +2599,7 @@
       place = placeLine(at, items.length);
     }
     Pinalert.setText(itemPlace, place);
+    itemName.appendChild(entry.name);
     itemBox.appendChild(entry.row);
     return document.getElementById(entry.row.getAttribute('aria-labelledby'));
   }
@@ -2552,6 +2618,10 @@
       views[key].hidden = !(mode === 'part' && key === part);
     });
     itemView.hidden = mode !== 'item';
+    if (mode !== 'item') {
+      // Quick 261127-kcd: no name stays in the hidden top row.
+      clearChildren(itemName);
+    }
     Object.keys(menuRows).forEach(function (key) {
       if (key === part) {
         menuRows[key].setAttribute('aria-current', 'page');
