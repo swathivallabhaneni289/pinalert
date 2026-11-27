@@ -2118,13 +2118,16 @@ window.PinalertComments = (function () {
       Pinalert.setText(status, words);
     }
 
+    // writeCounter says whether the counter has just appeared (quick
+    // 261127-lp0), so onInput can reveal the box once the field has its new
+    // height.
     function writeCounter() {
       var left = remaining();
       var wasHidden = counter.hidden;
       counter.hidden = left > COUNTER_FROM;
       if (left > COUNTER_FROM) {
         spokenBand = Infinity;
-        return;
+        return false;
       }
       writeText(counter, leftWords(left));
       writeClass(counter, left < COUNTER_END ? 'composer__counter composer__counter--over' : 'composer__counter');
@@ -2134,10 +2137,7 @@ window.PinalertComments = (function () {
         speak(leftWords(left));
       }
       spokenBand = band;
-      // The counter's line just appeared under the field (quick 261127-lp0).
-      if (wasHidden) {
-        revealComposer();
-      }
+      return wasHidden;
     }
 
     function writePostState() {
@@ -2179,28 +2179,40 @@ window.PinalertComments = (function () {
     var revealHeld = false;
     var watchedViewport = null;
 
-    function revealComposer() {
-      if (revealHeld || form.hidden || typeof form.getBoundingClientRect !== 'function' ||
+    // composerScroller returns the box's own scroller when revealComposer can
+    // scroll the box into view, and null when it cannot: a hidden box, a host
+    // without the browser parts, the laptop's pinned box, or no ancestor that
+    // really scrolls (overflow-y auto alone is not enough; the box must
+    // overflow).
+    function composerScroller() {
+      if (form.hidden || typeof form.getBoundingClientRect !== 'function' ||
           typeof window.getComputedStyle !== 'function') {
-        return;
+        return null;
       }
       var formStyle = window.getComputedStyle(form);
       if (!formStyle || formStyle.position === 'fixed') {
-        return;
+        return null;
       }
-      var scroller = null;
       for (var n = form.parentNode; n && n !== document.body && n.nodeType !== 9 && n.nodeType !== 11; n = n.parentNode) {
         var style = window.getComputedStyle(n);
         var overflowY = style ? style.overflowY : '';
         if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > n.clientHeight &&
             typeof n.scrollTo === 'function' && typeof n.getBoundingClientRect === 'function') {
-          scroller = n;
-          break;
+          return n;
         }
       }
+      return null;
+    }
+
+    function revealComposer() {
+      if (revealHeld) {
+        return;
+      }
+      var scroller = composerScroller();
       if (!scroller) {
         return;
       }
+      var formStyle = window.getComputedStyle(form);
       var view = scroller.getBoundingClientRect();
       var top = view.top;
       var bottom = view.bottom;
@@ -2252,9 +2264,14 @@ window.PinalertComments = (function () {
     }
 
     function onInput() {
-      writeCounter();
+      var counterShown = writeCounter();
       writePostState();
       autosize();
+      // The counter's line just appeared under the field: reveal the box after
+      // autosize, so the field's new height is counted (quick 261127-lp0).
+      if (counterShown) {
+        revealComposer();
+      }
     }
 
     // startReply points the box at a comment. The leading @username goes in
@@ -2276,7 +2293,16 @@ window.PinalertComments = (function () {
       replying.hidden = false;
       form.setAttribute(ESCAPE_FIRST, '');
       input.setAttribute('aria-label', 'Reply to ' + replyTarget.shown);
-      input.focus();
+      // When revealComposer scrolls the box into view itself, the focus asks
+      // the browser not to scroll. WebKit reveals the caret a frame after the
+      // focus, and that scroll stopped the smooth reveal short, with the box
+      // still under the bottom bar (live look, quick 261127-lp0). Any other
+      // host keeps the browser's own scroll.
+      if (composerScroller()) {
+        input.focus({ preventScroll: true });
+      } else {
+        input.focus();
+      }
       if (input.setSelectionRange) {
         var at = mention !== '' ? mention.length : input.value.length;
         input.setSelectionRange(at, at);

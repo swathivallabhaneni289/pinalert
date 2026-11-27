@@ -519,9 +519,15 @@ func TestComposerRevealScrollsItsOwnBox(t *testing.T) {
 	js := p13CodeLines(p16ReadStatic(t, "static/js/comments.js"))
 	reveal := commentInnerFunction(t, js, "revealComposer()")
 	p13MustContain(t, "revealComposer", reveal,
-		"scrollTo(", "calm ? 'auto' : 'smooth'", "visualViewport", "scrollMarginBottom",
-		"(prefers-reduced-motion: reduce)", "formStyle.position === 'fixed'",
-		"n.scrollHeight > n.clientHeight", "form.hidden")
+		"composerScroller()", "scrollTo(", "calm ? 'auto' : 'smooth'", "visualViewport", "scrollMarginBottom",
+		"(prefers-reduced-motion: reduce)")
+	p13MustContain(t, "composerScroller", commentInnerFunction(t, js, "composerScroller()"),
+		"form.hidden", "formStyle.position === 'fixed'", "n.scrollHeight > n.clientHeight", "n !== document.body")
+	// Where revealComposer will scroll, the focus asks the browser not to:
+	// WebKit's caret reveal a frame later stopped the smooth reveal short in
+	// the live look.
+	p13Ordered(t, commentInnerFunction(t, js, "startReply(rec)"), "startReply",
+		"if (composerScroller()) {", "input.focus({ preventScroll: true });", "input.focus();", "revealComposer();")
 	for _, gone := range []string{"scrollIntoView", "scrollingElement"} {
 		if strings.Contains(js, gone) {
 			t.Errorf("comments.js calls %s; the box scrolls only its own scroller", gone)
@@ -533,7 +539,7 @@ func TestComposerRevealScrollsItsOwnBox(t *testing.T) {
 	for _, c := range []struct{ fn, want string }{
 		{"startReply(rec)", "revealComposer()"},
 		{"showComposerError(words)", "revealComposer()"},
-		{"writeCounter()", "revealComposer()"},
+		{"onInput()", "revealComposer()"},
 		{"onViewportResize()", "revealComposer()"},
 		{"close()", "watchViewport(false)"},
 	} {

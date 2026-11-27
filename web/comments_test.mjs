@@ -2726,3 +2726,35 @@ test('lp0: a break chance sits between the username and the words', async () => 
   assert.equal(wordsOf(page.items()[0]).textContent, 'The road is closed again');
   check(page.items()[0], 'after a poll');
 });
+
+test('lp0 k: Reply focuses without the browser scroll only where the box reveals itself', async () => {
+  for (const [opts, want] of [[{}, true], [{ fixed: true }, false], [{ scroller: false }, false]]) {
+    const env = load();
+    const page = await start(env, [cm(1)]);
+    inScroller(env, page, opts);
+    const calls = [];
+    const own = page.input.focus;
+    page.input.focus = function (arg) { calls.push(arg); return own.call(this, arg); };
+    replyButton(page.items()[0]).fire('click');
+    assert.equal(calls.length, 1, JSON.stringify(opts));
+    assert.equal(!!(calls[0] && calls[0].preventScroll === true), want,
+      JSON.stringify(opts) + (want ? ': WebKit\'s caret reveal would stop the smooth reveal short' : ': the browser keeps its own scroll'));
+    assert.equal(env.doc.activeElement, page.input);
+  }
+});
+
+test('lp0 l: the counter shown by a paste reveals the box after the field grows', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page, { form: { top: 600, bottom: 700 } });
+  // autosize grows the field; the box's bottom moves from 700 to 800 with it.
+  Object.defineProperty(page.input, 'scrollHeight', { get() { return page.input.value.length > 100 ? 120 : 24; }, configurable: true });
+  const grow = page.form.getBoundingClientRect;
+  page.form.getBoundingClientRect = () => {
+    const r = grow();
+    return page.input.style.height === '120px' ? { top: r.top, bottom: r.bottom + 100, height: r.height + 100 } : r;
+  };
+  type(page, 'a'.repeat(281));
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].top, 400 + (800 + 16 - 779), 'measured after autosize');
+});
