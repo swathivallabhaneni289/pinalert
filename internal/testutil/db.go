@@ -89,7 +89,9 @@ func Truncate(t *testing.T, pool *pgxpool.Pool) {
 	// correctness: CASCADE already reaches them today through their foreign
 	// keys on reports and accounts. Naming them keeps this list an honest
 	// inventory of what it clears.
-	MustExec(t, pool, "TRUNCATE accounts, email_cooldowns, reports, sessions, votes, moderation_checks, report_flags, moderation_actions, updates, update_cursors, report_mutes, account_alert_settings, push_subscriptions, push_outbox, push_report_progress, official_alerts, official_alert_areas, official_feed_status, official_hazards, official_push_outbox, auth_codes, auth_throttles, comments, comment_likes, comment_flags, comment_moderation_actions, account_follows, person_blocks, profile_ratings, person_mutes, report_review_asks RESTART IDENTITY CASCADE")
+	// Amended 2026-11-27 (quick 261127-kn7): the two moderator message tables of
+	// 00029.
+	MustExec(t, pool, "TRUNCATE accounts, email_cooldowns, reports, sessions, votes, moderation_checks, report_flags, moderation_actions, updates, update_cursors, report_mutes, account_alert_settings, push_subscriptions, push_outbox, push_report_progress, official_alerts, official_alert_areas, official_feed_status, official_hazards, official_push_outbox, auth_codes, auth_throttles, comments, comment_likes, comment_flags, comment_moderation_actions, account_follows, person_blocks, profile_ratings, person_mutes, report_review_asks, moderation_action_messages, comment_moderation_action_messages RESTART IDENTITY CASCADE")
 	MustExec(t, pool, "INSERT INTO official_feed_status (feed) VALUES ('sachet'), ('gdacs')")
 }
 

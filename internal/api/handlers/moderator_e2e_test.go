@@ -159,7 +159,8 @@ func TestModeratorPageRenders(t *testing.T) {
 	} {
 		once("line", text)
 	}
-	for _, name := range []string{"Flagged by the check", "Flagged by people", "Text check not finished"} {
+	// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
+	for _, name := range []string{"Flagged by word check", "Flagged by people", "Not checked yet", "Flagged comments", "Asked to look again"} {
 		if got := strings.Count(body, ">"+name+"<") + strings.Count(body, ">"+name+" <"); got != 2 {
 			t.Errorf("%q is drawn %d times, want 2 (its menu row and its heading)", name, got)
 		}
@@ -262,6 +263,10 @@ func TestModeratorRoutesIndistinguishableFrom404(t *testing.T) {
 		{"/api/moderation/reports/1/keep", []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut}},
 		{"/api/moderation/reports/1/remove", []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut}},
 		{"/api/moderation/reports/abc", []string{http.MethodGet, http.MethodPost}},
+		// Amended 2026-11-27 (owner, quick 261127-kn7): the History read answers
+		// everyone else the same plain not found.
+		{"/api/moderation/history", all},
+		{"/api/moderation/history?day=2026-11-01", []string{http.MethodGet, http.MethodPost}},
 	}
 	visitors := []struct {
 		name   string

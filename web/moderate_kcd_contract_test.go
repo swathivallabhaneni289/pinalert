@@ -45,7 +45,8 @@ func TestKcdDrawItemFillsTheSlot(t *testing.T) {
 	name := jsFunctionBody(t, js, "buildName(id, words)")
 	p426WantAll(t, "buildName", name, "makeEl('h2', 'mod-row__id')", "setAttribute('tabindex', '-1')",
 		"Pinalert.setText(name, words)")
-	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
+	// Amended 2026-11-27 (owner, quick 261127-kn7): buildRow takes opts.
+	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"name: buildName('mod-' + slug + '-' + report.id + '-name', 'Report ' + report.id)")
 	p426WantAll(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
 		"name: buildName('mod-comment-' + id + '-name', 'Comment ' + id)")
@@ -56,7 +57,7 @@ func TestKcdDrawItemFillsTheSlot(t *testing.T) {
 // buttons and, for a report, the main page link.
 func TestKcdItemOrder(t *testing.T) {
 	js := p426ReadJS(t)
-	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
+	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"'mod-row__lead'", "'mod-row__text'", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
 		"'mod-row__actions'", "MAIN_PAGE_LINK_TEXT")
 	comment := jsFunctionBody(t, js, "buildCommentRow(item)")
@@ -67,7 +68,7 @@ func TestKcdItemOrder(t *testing.T) {
 	facts := jsFunctionBody(t, js, "buildFacts(words, state, keepNote)")
 	p426InOrder(t, "buildFacts", facts, "'mod-row__facts'", "'mod-row__meta'", "'visually-hidden'",
 		"'mod-row__state'", "KEEP_NOTE")
-	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
+	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"hasKeep && report.moderation === 'review'")
 	tags := jsFunctionBody(t, js, "buildTags(name, tags)")
 	// Amended 2026-11-27 (owner, quick 261127-kcd review): the list states its
@@ -353,7 +354,7 @@ func TestKcdReviewFixes(t *testing.T) {
 		"buildTags(REMOVED_WHY_NAME", "REMOVED_LINE")
 	p426WantAll(t, "buildAnswerEvidence", jsFunctionBody(t, js, "buildAnswerEvidence(report, list)"),
 		"buildReasonTag(report)")
-	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"), "'mod-row__evidence'",
+	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"), "'mod-row__evidence'",
 		"buildWhy(listKey, report, entry.lists)", "isFind && report.moderation === 'removed'",
 		"buildReasonTag(report)", "evidence.appendChild(block)")
 }

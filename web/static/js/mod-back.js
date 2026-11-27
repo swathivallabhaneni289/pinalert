@@ -15,9 +15,11 @@
 (function () {
   'use strict';
 
-  // The same eight words in the same order as PARTS in moderate.js
+  // The same nine words in the same order as PARTS in moderate.js
   // (web/mod_back_test.mjs pins that the two lists are equal).
-  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'find', 'ratings'];
+  // Amended 2026-11-27 (owner, quick 261127-kn7): nine words, History after
+  // Removed.
+  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'history', 'find', 'ratings'];
 
   // A base is a plain path: one leading slash, no second one, no query and no
   // fragment.

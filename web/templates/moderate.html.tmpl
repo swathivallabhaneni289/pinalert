@@ -30,11 +30,12 @@
       <nav class="mod-menu" id="mod-menu" aria-label="Moderator lists">
         <ul class="mod-menu__rows" role="list">
           <li><a class="mod-menu__row" href="?part=people" data-mod-part="people"><span class="mod-menu__label">Flagged by people</span><span class="mod-menu__count" id="mod-menu-count-people" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
-          <li><a class="mod-menu__row" href="?part=check" data-mod-part="check"><span class="mod-menu__label">Flagged by the check</span><span class="mod-menu__count" id="mod-menu-count-check" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
-          <li><a class="mod-menu__row" href="?part=comments" data-mod-part="comments"><span class="mod-menu__label">Comments</span><span class="mod-menu__count" id="mod-menu-count-comments" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
-          <li><a class="mod-menu__row" href="?part=asks" data-mod-part="asks"><span class="mod-menu__label">Review asks</span><span class="mod-menu__count" id="mod-menu-count-asks" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
-          <li><a class="mod-menu__row" href="?part=pending" data-mod-part="pending"><span class="mod-menu__label">Text check not finished</span><span class="mod-menu__count" id="mod-menu-count-pending" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=check" data-mod-part="check"><span class="mod-menu__label">Flagged by word check</span><span class="mod-menu__count" id="mod-menu-count-check" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=comments" data-mod-part="comments"><span class="mod-menu__label">Flagged comments</span><span class="mod-menu__count" id="mod-menu-count-comments" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=asks" data-mod-part="asks"><span class="mod-menu__label">Asked to look again</span><span class="mod-menu__count" id="mod-menu-count-asks" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=pending" data-mod-part="pending"><span class="mod-menu__label">Not checked yet</span><span class="mod-menu__count" id="mod-menu-count-pending" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=removed" data-mod-part="removed"><span class="mod-menu__label">Removed</span><span class="mod-menu__count" id="mod-menu-count-removed" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=history" data-mod-part="history"><span class="mod-menu__label">History</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=find" data-mod-part="find"><span class="mod-menu__label">Find a report</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=ratings" data-mod-part="ratings"><span class="mod-menu__label">Ratings</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
         </ul>
@@ -61,12 +62,12 @@
         <section class="mod-section" aria-labelledby="mod-h-auto">
           <div class="mod-section__head">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
-            <h2 id="mod-h-auto">Flagged by the check <span class="mod-count" id="mod-count-auto"></span></h2>
+            <h2 id="mod-h-auto">Flagged by word check <span class="mod-count" id="mod-count-auto"></span></h2>
             <p class="mod-section__line">Scored near the line, newest first.</p>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-auto" role="list" aria-labelledby="mod-h-auto"></ol>
-            <p class="mod-empty" id="mod-empty-auto" hidden>No reports flagged by the check.</p>
+            <p class="mod-empty" id="mod-empty-auto" hidden>No reports flagged by word check.</p>
           </div>
         </section>
       </div>
@@ -76,11 +77,11 @@
         <section class="mod-section" aria-labelledby="mod-h-comments">
           <div class="mod-section__head">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
-            <h2 id="mod-h-comments">Comments <span class="mod-count" id="mod-count-comments"></span></h2>
+            <h2 id="mod-h-comments">Flagged comments <span class="mod-count" id="mod-count-comments"></span></h2>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-comments" role="list" aria-labelledby="mod-h-comments"></ol>
-            <p class="mod-empty" id="mod-empty-comments" hidden>No comments to review.</p>
+            <p class="mod-empty" id="mod-empty-comments" hidden>No flagged comments.</p>
           </div>
         </section>
       </div>
@@ -90,11 +91,11 @@
         <section class="mod-section" aria-labelledby="mod-h-asks">
           <div class="mod-section__head">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
-            <h2 id="mod-h-asks">Review asks <span class="mod-count" id="mod-count-asks"></span></h2>
+            <h2 id="mod-h-asks">Asked to look again <span class="mod-count" id="mod-count-asks"></span></h2>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-asks" role="list" aria-labelledby="mod-h-asks"></ol>
-            <p class="mod-empty" id="mod-empty-asks" hidden>No review asks.</p>
+            <p class="mod-empty" id="mod-empty-asks" hidden>No asks to look again.</p>
           </div>
         </section>
       </div>
@@ -103,12 +104,12 @@
         <section class="mod-section" aria-labelledby="mod-h-pending">
           <div class="mod-section__head">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
-            <h2 id="mod-h-pending">Text check not finished <span class="mod-count" id="mod-count-pending"></span></h2>
+            <h2 id="mod-h-pending">Not checked yet <span class="mod-count" id="mod-count-pending"></span></h2>
             <p class="mod-section__line">Waiting longest first.</p>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-pending" role="list" aria-labelledby="mod-h-pending"></ol>
-            <p class="mod-empty" id="mod-empty-pending" hidden>No unfinished checks.</p>
+            <p class="mod-empty" id="mod-empty-pending" hidden>No reports waiting for a check.</p>
           </div>
         </section>
       </div>
@@ -123,6 +124,27 @@
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
             <p class="mod-empty" id="mod-empty-removed" hidden>No removed reports.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Quick 261127-kn7 (owner 2026-11-27: "i dont want them to be clumped up together"): the record of every moderator decision, one day in India time at a time, newest first, one card per decision with the list's own space between cards. The day row holds the date box and the two step buttons; moderate.js sets the day and its limits from the server's answer. A card opens its item, where a report can be removed or restored and a kept comment removed. */}}
+      <div class="mod-view" data-mod-view-part="history" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-history">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-history">History <span class="mod-count" id="mod-count-history"></span></h2>
+          </div>
+          <div class="mod-section__body">
+            <div class="mod-history-day">
+              <label for="mod-history-day">Day</label>
+              <input type="date" id="mod-history-day">
+              <button type="button" class="btn" id="mod-history-prev">Previous day</button>
+              <button type="button" class="btn" id="mod-history-next">Next day</button>
+            </div>
+            <p class="inline-error" id="mod-history-error" role="alert" hidden></p>
+            <ol class="mod-list" id="mod-list-history" role="list" aria-labelledby="mod-h-history"></ol>
+            <p class="mod-empty" id="mod-empty-history" hidden>No decisions on this day.</p>
           </div>
         </section>
       </div>
@@ -192,7 +214,7 @@
       </div>
     </dialog>
 
-    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. */}}
+    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. Amended 2026-11-27 (owner, quick 261127-kn7: a message on every decision): an optional message field for the person who posted sits between the reasons and the buttons, with its counter and an error line; it takes the item's words when the box opens, and the box stays open until the server answers. Moved here 2026-11-27 (quick 261127-kn7 review) from the ratings box note, which it was written on by mistake. */}}
     <dialog id="mod-remove-confirm" class="logout-confirm" aria-labelledby="mod-remove-title">
       <div class="logout-confirm__body">
         <h2 class="logout-confirm__title" id="mod-remove-title" tabindex="-1">Why remove?</h2>
@@ -203,6 +225,13 @@
           <button type="button" class="btn mod-reason" role="radio" aria-checked="false" tabindex="-1" data-mod-reason="dangerous">Dangerous</button>
           <button type="button" class="btn mod-reason" role="radio" aria-checked="false" tabindex="-1" data-mod-reason="other">Other</button>
         </div>
+        <div class="mod-message">
+          <label for="mod-remove-message">Message to the author (optional)</label>
+          <textarea id="mod-remove-message" data-mod-message rows="3" autocomplete="off" autocapitalize="sentences"></textarea>
+          <p class="mod-message__counter" id="mod-remove-message-counter" hidden></p>
+          <p class="visually-hidden" id="mod-remove-message-status" role="status"></p>
+        </div>
+        <p class="inline-error" id="mod-remove-error" role="alert" hidden></p>
         <div class="logout-confirm__actions mod-remove-confirm__actions">
           <button type="button" class="btn" id="mod-remove-cancel" data-mod-remove-box="cancel">Cancel</button>
           <button type="button" class="btn btn--destructive btn--off" id="mod-remove-go" data-mod-remove-box="go" aria-disabled="true">Remove</button>

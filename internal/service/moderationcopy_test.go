@@ -32,6 +32,13 @@ func TestServerCopyModeration(t *testing.T) {
 		service.GlossaryDisputedText, service.OlderNumbersGenericLabel, service.GlossaryReporterText(),
 		service.OlderNumbersLabel([]string{"100", "101", "108"}),
 		service.OlderNumbersLabel([]string{"100", "108"}),
+		// Amended 2026-11-27 (owner, quick 261127-kn7): the moderator's message
+		// errors, its prefix and the three rows written only with a message.
+		service.ModMessageTooLongMessage, service.ModMessageCharactersMessage,
+		service.ModeratorMessagePrefix, service.OwnLookedAtLine,
+		service.OwnCommentKeptLine, service.OwnCommentRemovedLine,
+		// Amended 2026-11-27 (quick 261127-kn7): the History day line.
+		service.ModHistoryDayMessage,
 	}
 	for _, s := range all {
 		assertServerCopy(t, s)

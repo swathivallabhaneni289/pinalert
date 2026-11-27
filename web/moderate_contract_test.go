@@ -139,10 +139,13 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	if n := strings.Count(js, "'href'"); n != 2 {
 		t.Errorf("'href' occurs %d times, want exactly 2", n)
 	}
-	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
+	// Amended 2026-11-27 (owner, quick 261127-kn7): buildRow takes opts (a History
+	// decision); the function is found by its new signature.
+	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)")
 	// Amended 2026-11-26 (owner, quick 261126-vx7): buildRow passes the open
 	// part, so the main page link carries the list it was opened from.
-	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report, list ? list.part : 'find')")
+	// Amended 2026-11-27 (quick 261127-kn7): a History item passes history.
+	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report, history ? 'history' : (list ? list.part : 'find'))")
 	// Amended 2026-11-25 (review of quick 261125-mds): buildCard takes the age on
 	// its own, so line 1 of a card never breaks inside it.
 	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, age, hidden, signal)"),
@@ -238,7 +241,12 @@ func TestModerateRemoveIsConfirmed(t *testing.T) {
 	p426WantNone(t, "remove branch", w, "sendAction(")
 
 	confirm := jsFunctionBody(t, js, "confirmRemove()")
-	p426WantAll(t, "confirmRemove", confirm, "reason === ''", "closeRemoveConfirm(false)", "sendAction(entry, 'remove', reason)")
+	// Amended 2026-11-27 (owner, quick 261127-kn7): confirmRemove no longer
+	// closes the box before sending; the box stays open and busy, and
+	// sendAction closes it on the answer.
+	p426WantAll(t, "confirmRemove", confirm, "reason === ''", "setRemoveBoxBusy(entry)", "sendAction(entry, 'remove', reason)")
+	p426WantNone(t, "confirmRemove", confirm, "closeRemoveConfirm(")
+	p426WantAll(t, "sendAction", jsFunctionBody(t, js, "sendAction(entry, action, reason)"), "closeRemoveConfirm(false)")
 	p426InOrder(t, "confirmRemove", confirm, "reason === ''", "sendAction(")
 
 	p426WantAll(t, "openRemoveConfirm", jsFunctionBody(t, js, "openRemoveConfirm(entry)"),
@@ -249,8 +257,11 @@ func TestModerateRemoveIsConfirmed(t *testing.T) {
 		"'aria-checked'", "'tabindex'", "setButtonOff(removeBox.go, removeBox.reason === '')")
 	p426WantAll(t, "onRemoveBoxKeydown", jsFunctionBody(t, js, "onRemoveBoxKeydown(evt)"),
 		"'ArrowRight'", "'ArrowLeft'", "'ArrowDown'", "'ArrowUp'", "setRemoveReason(")
+	// Amended 2026-11-27 (owner, quick 261127-kn7): Escape and Cancel put the
+	// box's words back first, through cancelRemoveConfirm.
 	p426WantAll(t, "onRemoveBoxCancel", jsFunctionBody(t, js, "onRemoveBoxCancel(evt)"),
-		"evt.preventDefault()", "closeRemoveConfirm(true)")
+		"evt.preventDefault()", "cancelRemoveConfirm()")
+	p426WantAll(t, "cancelRemoveConfirm", jsFunctionBody(t, js, "cancelRemoveConfirm()"), "closeRemoveConfirm(true)")
 
 	// The box: the Log out box's classes, the title first, five reasons as one
 	// radio group, then Cancel and Remove, with Remove off on load.
@@ -378,7 +389,7 @@ func TestModerateHeadingCountsFromServer(t *testing.T) {
 func TestModerateRowStructure(t *testing.T) {
 	js := p426ReadJS(t)
 
-	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists)")
+	row := jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)")
 	// Amended 2026-11-27 (owner, quick 261127-kcd: "can you make the complain in
 	// bold and that should be the first thing to be seen clearly and then who
 	// reported it and who flagged"): the row starts with its words, then who,
@@ -457,8 +468,13 @@ func TestModerateTransportAndNoPolling(t *testing.T) {
 	// address, so the window's popstate (Back and Forward) and the laptop width
 	// query's change are listened to as well: 8. Neither sends a request on its
 	// own or repeats; the one window listener is popstate.
-	if n := strings.Count(js, "addEventListener("); n != 8 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 8", n)
+	// Amended 2026-11-27 (owner, quick 261127-kn7): one more, the delegated
+	// input listener of the message fields: 9.
+	// Amended 2026-11-27 (quick 261127-kn7): and the History date box's change: 10.
+	// Amended 2026-11-27 (quick 261127-kn7 review): and its blur, which puts a
+	// half typed date right: 11.
+	if n := strings.Count(js, "addEventListener("); n != 11 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
 	}
 	if n := strings.Count(js, "window.addEventListener("); n != 1 || !strings.Contains(js, "window.addEventListener('popstate', onPopState)") {
 		t.Errorf("window.addEventListener( occurs %d times, want exactly the one popstate listener", n)
@@ -494,7 +510,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		"Hidden by flags first, then most flags.",
 		"Still showing",
 		"Waiting longest first.",
-		"No reports flagged by the check.", "No reports flagged by people.", "No unfinished checks.",
+		// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names; the
+		// empty lines follow them.
+		"No reports flagged by word check.", "No reports flagged by people.", "No reports waiting for a check.",
 		"That item is no longer in this list.",
 		"Enter a report id or a link that includes report=.", "Couldn't look that up. Try again.",
 		"No signal. Try again when you have a signal.", "Keep report", "Remove report",
@@ -512,7 +530,7 @@ func TestModerateScreenCopy(t *testing.T) {
 		// Amended 2026-11-18 (quick 261118-rz6): the Review asks and Removed
 		// sections, their row words and the Why remove? box.
 		// Review fix 2026-11-18: the two new lists carry no does sentence.
-		"No review asks.", "No removed reports.", "Why remove?",
+		"No asks to look again.", "No removed reports.", "Why remove?",
 		"Keep removed", "Restore",
 		// Quick 261125-mds: the words of the cards.
 		"Hidden", "Asked for review", "Waiting under a minute",
@@ -529,8 +547,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		}
 	}
 	// Quick 261125-mds: each part's name is a menu row and its heading.
-	for _, s := range []string{"Flagged by people", "Flagged by the check", "Comments", "Review asks",
-		"Text check not finished", "Removed", "Find a report", "Ratings"} {
+	// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
+	for _, s := range []string{"Flagged by people", "Flagged by word check", "Flagged comments", "Asked to look again",
+		"Not checked yet", "Removed", "History", "Find a report", "Ratings"} {
 		if n := p426CountTemplateText(tmpl, s); n != 2 {
 			t.Errorf("%q appears %d times in the template, want 2 (its menu row and its heading)", s, n)
 		}
@@ -721,14 +740,16 @@ func TestModeratePageAssets(t *testing.T) {
 	// with its own heading and section, so there are ten headings and eight
 	// sections, in the menu order. The lines are those of Flagged by people,
 	// Flagged by the check, Text check not finished and Ratings.
-	if n := strings.Count(tmpl, "<h2"); n != 10 {
-		t.Errorf("<h2 occurs %d times, want 10", n)
+	// Amended 2026-11-27 (owner, quick 261127-kn7): the History section after
+	// Removed, one more heading and section.
+	if n := strings.Count(tmpl, "<h2"); n != 11 {
+		t.Errorf("<h2 occurs %d times, want 11", n)
 	}
-	if n := strings.Count(tmpl, `class="mod-section"`); n != 8 {
-		t.Errorf(`class="mod-section" occurs %d times, want 8`, n)
+	if n := strings.Count(tmpl, `class="mod-section"`); n != 9 {
+		t.Errorf(`class="mod-section" occurs %d times, want 9`, n)
 	}
 	p426InOrder(t, "the sections", tmpl, `id="mod-h-people"`, `id="mod-h-auto"`, `id="mod-h-comments"`, `id="mod-h-asks"`,
-		`id="mod-h-pending"`, `id="mod-h-removed"`, `id="mod-h-find"`, `id="mod-h-ratings"`, `id="mod-item-view"`)
+		`id="mod-h-pending"`, `id="mod-h-removed"`, `id="mod-h-history"`, `id="mod-h-find"`, `id="mod-h-ratings"`, `id="mod-item-view"`)
 	if n := strings.Count(tmpl, `class="mod-section__line"`); n != 4 {
 		t.Errorf(`class="mod-section__line" occurs %d times, want 4`, n)
 	}
@@ -751,8 +772,12 @@ func TestModerateViewsMarkup(t *testing.T) {
 	nav := findTagWindow(t, tmpl, `id="mod-menu"`)
 	p426WantAll(t, "menu", nav, "<nav", `aria-label="Moderator lists"`)
 	order := []struct{ part, label string }{
-		{"people", "Flagged by people"}, {"check", "Flagged by the check"}, {"comments", "Comments"},
-		{"asks", "Review asks"}, {"pending", "Text check not finished"}, {"removed", "Removed"},
+		// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
+		{"people", "Flagged by people"}, {"check", "Flagged by word check"}, {"comments", "Flagged comments"},
+		{"asks", "Asked to look again"}, {"pending", "Not checked yet"}, {"removed", "Removed"},
+		// Amended 2026-11-27 (owner, quick 261127-kn7): History after Removed, with
+		// no count, like Find a report and Ratings.
+		{"history", "History"},
 		{"find", "Find a report"}, {"ratings", "Ratings"},
 	}
 	var anchors []string
@@ -775,8 +800,9 @@ func TestModerateViewsMarkup(t *testing.T) {
 		}
 	}
 	p426InOrder(t, "menu order", tmpl, anchors...)
-	if n := strings.Count(tmpl, `<button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>`); n != 8 {
-		t.Errorf("the part Back buttons occur %d times, want 8, one per part", n)
+	// Amended 2026-11-27 (owner, quick 261127-kn7): nine parts with History.
+	if n := strings.Count(tmpl, `<button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>`); n != 9 {
+		t.Errorf("the part Back buttons occur %d times, want 9, one per part", n)
 	}
 	// Amended 2026-11-27 (owner, quick 261127-kcd): the item's name has its own
 	// slot in the top row, between Back and the place in the list.
@@ -1109,7 +1135,8 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "comments list", list, `class="mod-list"`, `role="list"`, `aria-labelledby="mod-h-comments"`)
 	empty := findTagWindow(t, tmpl, `id="mod-empty-comments"`)
 	p426WantAll(t, "comments empty line", empty, `class="mod-empty"`, "hidden")
-	if n := p426CountTemplateText(tmpl, "No comments to review."); n != 1 {
+	// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
+	if n := p426CountTemplateText(tmpl, "No flagged comments."); n != 1 {
 		t.Errorf("the empty sentence occurs %d times, want exactly 1", n)
 	}
 	if !strings.HasPrefix(empty, "<p") {
@@ -1119,7 +1146,7 @@ func TestModerateCommentsSection(t *testing.T) {
 	// of the menu, after the two flagged lists.
 	p426InOrder(t, "sections", tmpl, `id="mod-h-auto"`, `id="mod-h-comments"`, `id="mod-h-pending"`, "</main>")
 	p426WantAll(t, "heading", findTagWindow(t, tmpl, `id="mod-h-comments"`), "<h2")
-	p426WantAll(t, "template", tmpl, ">Comments <span")
+	p426WantAll(t, "template", tmpl, ">Flagged comments <span")
 
 	// The script reads the queue and posts to the two comment routes.
 	p426WantAll(t, "moderate.js", js, "'/api/moderation/comments'", "'/api/moderation/comments/'")
@@ -1176,8 +1203,11 @@ func TestModerateCommentsSection(t *testing.T) {
 	// Amended 2026-11-18 (quick 261118-rz6): 6, with the Why remove? box.
 	// Amended 2026-11-25 (quick 261125-mds): 8, with popstate and the laptop
 	// width query (TestModerateTransportAndNoPolling).
-	if n := strings.Count(js, "addEventListener("); n != 8 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 8", n)
+	// Amended 2026-11-27 (quick 261127-kn7): 9, with the message input listener.
+	// And 10 with the History date box's change listener.
+	// And 11 with its blur listener (quick 261127-kn7 review).
+	if n := strings.Count(js, "addEventListener("); n != 11 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
 	}
 	p426WantNone(t, "moderate.js", js, "innerHTML", "setInterval")
 

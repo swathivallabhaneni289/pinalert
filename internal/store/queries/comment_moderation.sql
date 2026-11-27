@@ -11,6 +11,12 @@
 -- who flagged each comment for moderators, under the public name rule; still
 -- no account id, email or real name.
 --
+-- Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+-- every decision): a comment Keep or Remove may carry the moderator's message;
+-- only then is the writer told, through their own bell row
+-- (InsertOwnCommentUpdate), and CommentModeratorMessagesForAccount finds the
+-- words for that row.
+--
 -- The worker of plan 08-14 and this list skip rows with deleted_at set, because
 -- MarkCommentDeleted and BlankAccountComments leave needs_review and the lease
 -- columns alone.
@@ -104,9 +110,51 @@ WHERE comment_id = sqlc.arg(comment_id)
 
 -- name: InsertCommentModerationAction :exec
 -- One audit row per Keep or Remove. It holds the comment id, the moderator's
--- account id and the action, never the comment text.
-INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
-VALUES (sqlc.arg(comment_id), sqlc.arg(moderator_account_id), sqlc.arg(action));
+-- account id and the action, never the comment text. Amended 2026-11-27
+-- (owner, quick 261127-kn7): when the moderator wrote a message, the same
+-- statement writes it with its word check result into
+-- comment_moderation_action_messages, keyed by the new audit row.
+WITH action AS (
+    INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action)
+    VALUES (sqlc.arg(comment_id), sqlc.arg(moderator_account_id), sqlc.arg(action))
+    RETURNING id
+)
+INSERT INTO comment_moderation_action_messages (action_id, message, screen)
+SELECT action.id, sqlc.narg(message)::text, sqlc.narg(message_screen)::text
+FROM action
+WHERE sqlc.narg(message)::text IS NOT NULL;
+
+-- name: InsertOwnCommentUpdate :execrows
+-- Quick 261127-kn7 (owner 2026-11-27): the writer's own bell row about a
+-- moderator's decision on their comment (own_comment_kept or
+-- own_comment_removed), written only when the decision carries a message. It
+-- is written in the decision's transaction, straight to the writer, never
+-- queued for a phone, and it holds the comment's report id, never the
+-- comment's words. A deleted writer account gets no row. A row of the same
+-- kind that is already there moves to now, unread, with a fresh id, like
+-- InsertOwnReportUpdate.
+INSERT INTO updates (account_id, report_id, kind)
+SELECT c.account_id, c.report_id, sqlc.arg(kind)::text
+FROM comments c
+JOIN accounts a ON a.id = c.account_id
+WHERE c.id = sqlc.arg(comment_id)
+  AND a.deleted_at IS NULL
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL;
+
+-- name: CommentModeratorMessagesForAccount :many
+-- Quick 261127-kn7: every moderator decision on the given account's own
+-- comments on the given reports, with its message (NULL where none), newest
+-- first per report. The bell reads it once per page for the writer's own
+-- comment rows. Nobody else's comments are read, and no moderator id or name
+-- is selected.
+SELECT c.report_id, a.action, a.created_at, m.message
+FROM comment_moderation_actions a
+JOIN comments c ON c.id = a.comment_id
+LEFT JOIN comment_moderation_action_messages m ON m.action_id = a.id
+WHERE c.account_id = sqlc.arg(account_id)
+  AND c.report_id = ANY(sqlc.arg(report_ids)::bigint[])
+ORDER BY c.report_id, a.created_at DESC, a.id DESC;
 
 -- name: LatestCommentModerationActionIDs :many
 -- Quick 261124-v8n (owner 2026-11-24, more than one moderator): the id of the

@@ -216,6 +216,8 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
     piece('p', 'review-ask-posted', false);
     piece('p', 'review-ask-in-review', true, 'Hidden from others while a moderator reviews it.');
     piece('p', 'review-ask-why', true);
+    // Amended 2026-11-27 (owner, quick 261127-kn7): the moderator's message line.
+    piece('p', 'review-ask-message', true);
     piece('div', 'review-ask-form', true);
     piece('textarea', 'review-ask-note', false).value = '';
     piece('p', 'review-ask-asked', true, 'Asked.');
@@ -1142,4 +1144,49 @@ test('a page without the bell does nothing', () => {
   const sandbox = { window: {}, document: { getElementById: () => null, addEventListener() {} } };
   vm.createContext(sandbox);
   assert.doesNotThrow(() => vm.runInContext(updatesSource, sandbox, { filename: 'updates.js' }));
+});
+
+// ---- Quick 261127-kn7 (owner 2026-11-27): the moderator's message ----------
+
+test('kn7: the bell row draws From a moderator: and the words after the type line, as text', async () => {
+  const env = load();
+  env.answer({ unread: 0, updates: [row({ unread: false, kind: 'own_looked_at', event: 'A moderator looked at your report and kept it.', trust: '', moderator_message: 'Say <b>which</b> road.' })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const link = env.rows.children[0].children[0];
+  const message = link.find('bell-row__message');
+  assert.equal(message.textContent, 'From a moderator: Say <b>which</b> road.');
+  assert.equal(message.children.length, 0, 'markup in the words stays text');
+  const classes = link.children.map((c) => c.getAttribute('class'));
+  assert.ok(classes.indexOf('bell-row__message') === classes.indexOf('bell-row__what') + 1, 'right after the type line');
+  assert.ok(classes.indexOf('bell-row__message') < classes.indexOf('bell-row__when'), 'before the time');
+
+  const plain = load();
+  plain.answer({ unread: 0, updates: [row({ unread: false })] });
+  await flush();
+  plain.clickBell();
+  await flush();
+  assert.equal(plain.rows.children[0].children[0].find('bell-row__message'), null, 'no line without a message');
+});
+
+test('kn7: the box draws the message under Why, and hides it for in_review and when absent', async () => {
+  let { env } = await openBoxFrom();
+  env.answer({ why: 'Why: False', state: 'can_ask', moderator_message: 'Please <i>add</i> the road.' });
+  await flush();
+  const message = askPart(env, 'message');
+  assert.equal(message.hidden, false);
+  assert.equal(message.textContent, 'From a moderator: Please <i>add</i> the road.');
+  assert.equal(message.children.length, 0);
+
+  ({ env } = await openBoxFrom());
+  env.answer({ why: 'Why: False', state: 'can_ask' });
+  await flush();
+  assert.equal(askPart(env, 'message').hidden, true, 'hidden with no message');
+
+  ({ env } = await openReviewBoxFrom());
+  env.answer({ state: 'in_review', text: 'Water', category: 'Flood', severity: 'Low', posted: 'Posted 5 min ago', moderator_message: 'Should not show' });
+  await flush();
+  assert.equal(askPart(env, 'message').hidden, true, 'hidden for in_review');
+  assert.equal(askPart(env, 'message').textContent, '');
 });

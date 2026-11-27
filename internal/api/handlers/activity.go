@@ -215,6 +215,10 @@ type activityUpdateRow struct {
 	// 2026-11-20 (quick 261120-w7m): the hidden while reviewed row carries it
 	// too, while the report is under review or removed.
 	ReviewReportID int64
+	// ModeratorMessage is the moderator's message on the decision behind the
+	// row (quick 261127-kn7), set only on the reader's own report and comment
+	// rows. The template marks it as from a moderator.
+	ModeratorMessage string
 }
 
 // updateSeverityClass is the closed lookup behind the severity dot class: only
@@ -241,9 +245,12 @@ func updateSeverityClass(s service.Severity) string {
 // Amended 2026-11-20 (quick 261120-w7m): a row about the reader's own report
 // now carries a category, but its line is a whole sentence, so the summary
 // stays that one line as before.
+//
+// Amended 2026-11-27 (quick 261127-kn7): a row about the reader's own comment
+// is a whole sentence too.
 func updatesHubSummary(item service.UpdateItem) string {
 	switch {
-	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "", item.Kind.IsOwnReport():
+	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "", item.Kind.IsOwnReport(), item.Kind.IsOwnComment():
 		return item.Event
 	default:
 		return item.Event + " · " + updateCategoryWord(item.Category)
@@ -268,20 +275,21 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 		rows := make([]activityUpdateRow, 0, len(page.Items))
 		for _, item := range page.Items {
 			row := activityUpdateRow{
-				ID:            item.ID,
-				Available:     item.Available,
-				Unread:        item.Unread,
-				IsMore:        item.Kind == service.UpdateMore,
-				OwnPlain:      item.Available && item.Kind == service.UpdateOwnReview,
-				Event:         item.Event,
-				ReportLine:    item.ReportLine,
-				Category:      updateCategoryWord(item.Category),
-				Severity:      updateSeverityWord(item.Severity),
-				SeverityClass: updateSeverityClass(item.Severity),
-				Area:          item.Area,
-				Trust:         item.Trust,
-				When:          profileRelativeTime(item.CreatedAt, now),
-				Label:         updateRowLabel(item, now),
+				ID:               item.ID,
+				Available:        item.Available,
+				Unread:           item.Unread,
+				IsMore:           item.Kind == service.UpdateMore,
+				OwnPlain:         item.Available && item.Kind == service.UpdateOwnReview,
+				Event:            item.Event,
+				ReportLine:       item.ReportLine,
+				Category:         updateCategoryWord(item.Category),
+				Severity:         updateSeverityWord(item.Severity),
+				SeverityClass:    updateSeverityClass(item.Severity),
+				Area:             item.Area,
+				Trust:            item.Trust,
+				When:             profileRelativeTime(item.CreatedAt, now),
+				Label:            updateRowLabel(item, now),
+				ModeratorMessage: item.ModeratorMessage,
 			}
 			if item.Available && item.ReportID != nil && item.Kind != service.UpdateMore {
 				row.Href = "/?report=" + strconv.FormatInt(*item.ReportID, 10)

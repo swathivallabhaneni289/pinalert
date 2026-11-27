@@ -319,7 +319,7 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   decision's transaction, after its row locks, a different newest decision means another moderator
   got there first: the answer is 409, nothing changes and the author is not told twice. The screen
   says "Already handled." and reads the lists again. A second Remove of a removed comment is a 409
-  too. Past decisions on the Review asks and Removed lists and in the Find result say who decided,
+  too. Past decisions on the ~~Review asks~~ Asked to look again (renamed 2026-11-27, quick 261127-kn7) and Removed lists and in the Find result say who decided,
   for example "Removed by Asha", from the deciding moderator account's name. The author's notices
   and every page that is not the moderator screen never name a moderator.
 - **The list can change.** The list is read at startup. If an email is taken off it, that account is
@@ -341,7 +341,7 @@ The screen has three lists, each oldest first and capped at 100 rows:
 - reports with open flags, with a count per reason and the notes people wrote;
 - reports waiting for a text check.
 
-Since 2026-11-18 (quick 261118-rz6) two more lists frame them: Review asks comes first and Removed
+Since 2026-11-18 (quick 261118-rz6) two more lists frame them: ~~Review asks~~ Asked to look again (renamed 2026-11-27, quick 261127-kn7) comes first and Removed
 comes after the three (see Removal reasons, asks for review and Restore below).
 
 The heading counts come from one count query and never from the length of a list. Find a report
@@ -501,6 +501,12 @@ a list drawn before it came back (review fix, same day).
 | Removed, by a moderator's Remove from any state or the late text check (`own_removed`) | Your report was removed after review. | ~~The Policy page~~ The author's box while it is still removed (since 2026-11-18), else nothing |
 | A moderator restored it (`own_restored`, since 2026-11-18) | Your report is back. | The report, while it is available |
 | A moderator answered an ask with Keep removed (`own_stays_removed`, since 2026-11-18) | Your report stays removed. | The author's box while it is still removed, else nothing |
+| A moderator kept a showing report with a message (`own_looked_at`, since 2026-11-27) | A moderator looked at your report and kept it. | The report, while it is available |
+| A moderator kept the reader's comment with a message (`own_comment_kept`, since 2026-11-27) | A moderator looked at your comment and kept it. | The report, while it is available |
+| A moderator removed the reader's comment with a message (`own_comment_removed`, since 2026-11-27) | A moderator removed your comment. | The report, while it is available |
+
+Amended 2026-11-27 (owner, quick 261127-kn7): the three rows above carry the moderator's
+message, and so does any own row whose decision had one (see Messages to the author and History).
 
 No row is written while a report waits for the text check: the message at posting already says
 so. A row about the author's own withheld report never turns into "This report is no longer
@@ -536,7 +542,9 @@ moderation is unchanged.
   page body so nothing clips it on iPhone Safari. Title Removed, the line "Why: False" (none
   without a recorded reason), then one state: a "Note (optional)" box of at most 200 characters
   with Close and Ask for review; "Asked." while an ask is open; "No asks left." after three. It
-  never shows the report's words, flag counts, who flagged, places or the moderator.
+  never shows the report's words, flag counts, who flagged, places or ~~the moderator~~ the
+  moderator's name. Amended 2026-11-27 (owner, quick 261127-kn7): it also shows the moderator's
+  message, marked From a moderator, never the moderator's name.
 - **Asks.** `GET` and `POST /api/reports/{id}/review-ask`. Only the report's author, only while it
   is removed: a stranger, a shown, held or hidden report and an unknown id all answer the same
   404. One open ask at a time and at most `ReviewAskLimit` (3) per report in total, counted across
@@ -544,7 +552,7 @@ moderation is unchanged.
   ask locks the report row first and decides in the same transaction, and a partial unique index
   (`uq_report_review_asks_open`) backs the one open ask. The note is trimmed plain text for
   moderators only: never sent to the text check, never logged, never in a public answer.
-- **Review asks list.** First on the moderator screen: each open ask, oldest first, at most 100,
+- **~~Review asks~~ Asked to look again list** (renamed 2026-11-27, quick 261127-kn7). First on the moderator screen: each open ask, oldest first, at most 100,
   with the report as other rows show it, "Why: X" and "Note:" with the author's note when given,
   and Restore and Keep removed.
 - **Removed list.** Reports removed in the last 30 days, newest removal first, at most 100, each
@@ -568,6 +576,72 @@ Tests: `TestRemoveNeedsAReason`, `TestLateTextCheckRecordsTextCheck`, `TestRevie
 `TestPushRestoredReportNeverPushes` in `internal/service`, `TestReviewAskFlow` in
 `internal/api/handlers`, `TestMigration00027` in `internal/store`, and
 `web/moderate_remove_test.mjs` and `web/updates_test.mjs` for the two boxes.
+
+### Messages to the author and History (since 2026-11-27)
+
+Amended 2026-11-27 (owner, quick 261127-kn7): "maybe we should also add text box like a comment
+section to this reports so the moderator can answer them. and also the keep report things also
+should be stored somewhere", then "yes do both", a message on every decision, the list names below
+and "in the history we should be able to change the date, day or year".
+
+- **The message.** Every decision can carry one short optional message: report Keep, Remove,
+  Restore (from Asked to look again and from Removed) and Keep removed, comment Keep and Remove,
+  and the changes made from a History item. Every item with a button has a field "Message to the
+  author (optional)" right before its buttons, and the Why remove? box has the same field between
+  the reasons and its buttons. An empty field sends nothing extra and changes nothing. It is one
+  message, not a chat: the author has no reply box and can still ask for review as before.
+- **The rules.** The server cleans it with the comment text rule (`CleanCommentBody`: 280 code
+  points at most, no control or invisible format characters) and runs the same word check comments
+  get (`ScreenAbuse`), before the decision's transaction. Too long or bad characters: 400 on field
+  `message`. Refused: 422 on `message` with the comment sentences, and nothing is written.
+  Borderline, or a check that did not finish, is stored and marked for moderators in History. A
+  stale decision still answers 409. The decision bodies are capped at 4096 bytes.
+- **Storage.** Migration 00029 adds `moderation_action_messages` and
+  `comment_moderation_action_messages`, one row per decision that has a message, keyed by its
+  audit row, with the words and the word check result. They are apart from the audit tables, so
+  those still hold no free text. The same statement writes the audit row and the message row.
+- **Who sees it.** Only the person who posted the report or wrote the comment, and moderators.
+  The author sees it, marked "From a moderator: ", never with a moderator's name, in the bell row
+  of that decision, in the full updates list and in the review ask box. Nobody else, no public
+  page, no log line, no share card and no phone note ever carries it: the own rows are never queued
+  for a phone and `push_outbox` has no text column.
+- **Three new bell rows.** `own_looked_at` "A moderator looked at your report and kept it." when a
+  Keep with a message would otherwise tell the author nothing (a showing report);
+  `own_comment_kept` "A moderator looked at your comment and kept it." and `own_comment_removed`
+  "A moderator removed your comment." for a comment's writer. They are written in the decision's
+  transaction and only when the decision carries a message.
+- **The bell row rule.** A row shows the message of the decision whose action matches the row's
+  kind and whose time equals the row's time exactly. The decision, its message and the row share
+  one transaction time, also when the row moves to now on a repeat, so a row the late text check
+  wrote or a later decision moved never shows an older decision's words.
+- **The box rule.** While the report is removed, the review ask box shows the newest message on a
+  remove or keep removed decision made after the newest Restore. A Keep removed with no message
+  keeps showing the removal's message.
+- **A comment's writer** is told only through a message. A comment decision with no message tells
+  the writer nothing, as before, because the Policy promises a bell note only to a report's
+  author; `CommentRemoveTellsWriterWithoutMessage` in `internal/service/commentmoderation.go` is
+  the one switch if the owner wants every comment removal told.
+- **History.** A row after Removed on the moderator screen, with no count: it is a record, not
+  work to do. `GET /api/moderation/history?day=YYYY-MM-DD` (moderators only, the plain 404 for
+  everyone else, never cached) lists every decision of one India day (Asia/Kolkata, a fixed
+  UTC+5:30, 00:00 included to the next 00:00), newest first, at most 100, with the day's whole
+  count, today and the first day that has a decision. It is built from the two audit tables only;
+  a late text check removal is not a moderator decision and is not listed. A day must be a real
+  calendar day up to today, else 400 on `day` "Pick a day up to today.". There is no 30 day
+  limit. Each decision is its own card, never grouped by item. Its key is the audit row id times
+  2, plus 1 for a comment decision, so no two share one.
+- **The History item view.** A card opens the item. The buttons follow the item's state now: a
+  report that is not removed offers Remove report (with Why remove?), a removed one Restore, a
+  comment that is neither removed nor deleted Remove comment, each with the optional message.
+  Keep and Keep removed stay on their lists. Every change writes its own decision row, which shows
+  in History. The 409 rules are the same as on every list.
+
+Tests: `TestMigration00029`, `TestKn7DecisionHistoryQueries` and the `TestKn7` store tests in
+`internal/store`, the `TestKn7` tests in `internal/service` (the message rule, the bell row pick,
+both services on the transaction path, History), `TestKn7MessageReachesTheAuthor`,
+`TestKn7CommentMessagesReachTheWriter`, `TestKn7NobodyElseSeesTheMessage` and
+`TestKn7HistoryListsEveryDecisionByDay` in `internal/api/handlers`, and
+`web/moderate_message_test.mjs` and `web/moderate_history_test.mjs`.
 
 ## Comments
 
@@ -599,7 +673,7 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   still reads. The reporter cannot delete other people's comments on their report (D-14).
 - Comments close with the report (D-15). They stay open only while a report is active or disputed,
   and become read only, with the line Comments are closed, once it is resolved, faded or withheld.
-- The moderator Comments list is `GET /api/moderation/comments`, behind the same plain 404 gate as
+- The moderator ~~Comments~~ Flagged comments (renamed 2026-11-27, quick 261127-kn7) list is `GET /api/moderation/comments`, behind the same plain 404 gate as
   the report routes and left out of the public API reference on purpose. It lists, newest first and
   capped at 200, each comment that is not deleted or removed and has an open flag, is marked for
   review, or is held. A row shows the words, the category, the reasons (Flagged by people, Near the
@@ -611,6 +685,9 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   or remove, time) that holds no comment text. Keep of a comment that needs nothing answers 409
   and a repeat Remove answers 404 (`TestCommentModerationAuditInTx`, `TestCommentRemove`,
   `TestModerateComments`).
+- Amended 2026-11-27 (owner, quick 261127-kn7): a comment Keep or Remove may carry a moderator's
+  message, and only then is the writer told, through `own_comment_kept` or `own_comment_removed`
+  with the words. Without a message the writer is told nothing, as before.
 - A comment's author is shown only by a username whose screen word is clear. A name that could not
   be judged reads New member. A deleted account reads Deleted account, and deleting an account
   blanks its comments and removes the likes and flags it gave (`TestDeleteAccountComments`).
@@ -829,6 +906,11 @@ stops showing in the lists. The Policy page says the same in general and offers 
 the contact line when `CONTACT_EMAIL` is set. One small gap: the Policy page lists the scores
 "for borderline reports", which understates the retry case above. If the Policy page is edited,
 this section must be edited with it.
+
+Amended 2026-11-27 (owner, quick 261127-kn7): a moderator's message is kept with its decision,
+like the decision itself, and is not blanked when the author or writer deletes their account,
+because it is the moderator's words, not theirs. History deletes nothing; decisions stay stored as
+before.
 
 ## Seeded and demo data
 

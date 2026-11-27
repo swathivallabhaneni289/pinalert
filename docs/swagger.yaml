@@ -1645,6 +1645,15 @@ definitions:
         description: Category is the page's own category word.
         example: Flood
         type: string
+      moderator_message:
+        description: |-
+          ModeratorMessage is a moderator's own words for the person who posted
+          the report, written on its removal or on keeping it removed. It is shown
+          only to that person, marked as from a moderator, never carries a
+          moderator's name and is never in a phone note. Absent while the report
+          is in review and when there is none.
+        example: Please say which road is flooded.
+        type: string
       posted:
         description: Posted is when the report was posted, in the app's short words.
         example: Posted 2 hours ago
@@ -1972,6 +1981,9 @@ definitions:
         - own_removed
         - own_restored
         - own_stays_removed
+        - own_looked_at
+        - own_comment_kept
+        - own_comment_removed
         example: reached_live
         type: string
       label:
@@ -1979,6 +1991,15 @@ definitions:
           (UI-SPEC P32-C8).
         example: New. Now confirmed. Flood, Critical. Confirmed by 3 people at different
           spots. 12 minutes ago
+        type: string
+      moderator_message:
+        description: |-
+          ModeratorMessage is a moderator's own words for the person who posted
+          the report or wrote the comment, on a row about a moderator's decision on
+          it. It is shown only to that person, marked as from a moderator, never
+          carries a moderator's name and is never in a phone note. Absent when the
+          decision had none.
+        example: Please say which road is flooded.
         type: string
       more_count:
         description: |-

@@ -587,6 +587,9 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 			// closed link value policy left with the Policy link of the removed row;
 			// that row now carries review_report_id, an integer.
 			"own_shown", "own_review", "own_kept", "own_removed", "own_restored", "own_stays_removed",
+			// Amended 2026-11-27 (owner, quick 261127-kn7): three rows written only
+			// with a moderator's message follow, in the order of service.UpdateKinds.
+			"own_looked_at", "own_comment_kept", "own_comment_removed",
 		})
 		if _, ok := props["handlers.UpdateWire"]["link"]; ok {
 			t.Error("handlers.UpdateWire still documents link")

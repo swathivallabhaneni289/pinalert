@@ -284,6 +284,10 @@ func TestLegalPagesRender(t *testing.T) {
 		// Amended 2026-11-18 (quick 261118-rz6): a removed report says why, and
 		// its author can ask for a review from the bell, up to 3 times.
 		"The bell also says why it was removed, and its author can ask for a review there, up to 3 times.",
+		// Amended 2026-11-27 (owner, quick 261127-kn7): a moderator may add a
+		// short message to any decision, and moderators keep a record of their
+		// decisions.
+		"Moderators may add a short message to any decision on a report or comment. Only the person who posted the report or comment, and moderators, can read it. It reaches that person in the bell, never on their phone. Moderators keep a record of their decisions.",
 		"Flags you send, and their reasons. When the page already knows where you are, a flag also keeps a rough square about 150 metres wide, never your exact spot.",
 		// Amended 2026-11-23 (owner at check 12: "yes build it", quick
 		// 261123-k2n): a zero Chrome renders the built in word check, so the

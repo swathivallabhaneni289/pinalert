@@ -46,6 +46,10 @@ type fakeUpdatesQuerier struct {
 	advanceErr  error
 	fadingErr   error
 	followedErr error
+
+	// Quick 261127-kn7: the moderator decisions the two message reads answer.
+	modMessages        []sqlcgen.ModeratorMessagesForReportsRow
+	commentModMessages []sqlcgen.CommentModeratorMessagesForAccountRow
 }
 
 func (f *fakeUpdatesQuerier) rec(name string, acct int64, hasAcct bool, params any) {
@@ -208,6 +212,36 @@ func (f *fakeUpdatesQuerier) PublicProfilePathsForViewer(_ context.Context, _ sq
 
 func (f *fakeUpdatesQuerier) ActiveFollowsAmong(_ context.Context, _ sqlcgen.ActiveFollowsAmongParams) ([]int64, error) {
 	return nil, nil
+}
+
+// ModeratorMessagesForReports answers the decisions of the given reports
+// (quick 261127-kn7) and records the call.
+func (f *fakeUpdatesQuerier) ModeratorMessagesForReports(_ context.Context, ids []int64) ([]sqlcgen.ModeratorMessagesForReportsRow, error) {
+	f.rec("ModeratorMessagesForReports", 0, false, ids)
+	var out []sqlcgen.ModeratorMessagesForReportsRow
+	for _, m := range f.modMessages {
+		for _, id := range ids {
+			if m.ReportID == id {
+				out = append(out, m)
+			}
+		}
+	}
+	return out, nil
+}
+
+// CommentModeratorMessagesForAccount answers the decisions on the reader's
+// comments (quick 261127-kn7) and records the call.
+func (f *fakeUpdatesQuerier) CommentModeratorMessagesForAccount(_ context.Context, a sqlcgen.CommentModeratorMessagesForAccountParams) ([]sqlcgen.CommentModeratorMessagesForAccountRow, error) {
+	f.rec("CommentModeratorMessagesForAccount", a.AccountID, true, a)
+	var out []sqlcgen.CommentModeratorMessagesForAccountRow
+	for _, m := range f.commentModMessages {
+		for _, id := range a.ReportIds {
+			if m.ReportID == id {
+				out = append(out, m)
+			}
+		}
+	}
+	return out, nil
 }
 
 // newTestUpdatesService builds a service over q with the clock pinned.
@@ -744,3 +778,120 @@ func TestMarkReadValidates(t *testing.T) {
 		t.Errorf("UpToMessage = %q", UpToMessage)
 	}
 }
+
+// TestKn7ListSetsTheMessageOnOwnRowsOnly (quick 261127-kn7): the message of
+// the decision with the row's own time and action reaches the author's own
+// report rows only, never an event row and never a reader who is not the
+// author; own_looked_at opens the report; the decisions are read once per
+// page.
+func TestKn7ListSetsTheMessageOnOwnRowsOnly(t *testing.T) {
+	exp := updatesNow.Add(5 * time.Hour)
+	looked := updateRow(3, i64(1), UpdateOwnLookedAt, false, 0)
+	removed := updateRow(2, i64(2), UpdateOwnRemoved, false, 0)
+	event := updateRow(1, i64(1), UpdateReachedLive, false, 0)
+	f := &fakeUpdatesQuerier{
+		updates: []sqlcgen.UpdatesForAccountRow{looked, removed, event},
+		reports: []sqlcgen.ReportsForUpdatesRow{
+			reportRow(1, SeverityLow, CategoryFlood, "Water over the road", exp, ModerationClear),
+			reportRow(2, SeverityLow, CategoryFlood, "Removed words", exp, ModerationRemoved),
+		},
+		reporters: []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1, ReporterAccountID: i64(7)}, {ReportID: 2, ReporterAccountID: i64(7)}},
+		modMessages: []sqlcgen.ModeratorMessagesForReportsRow{
+			{ReportID: 1, Action: ModerationActionKeep, CreatedAt: looked.CreatedAt, Message: kn7Ptr("We looked.")},
+			{ReportID: 2, Action: ModerationActionRemove, CreatedAt: removed.CreatedAt, Message: kn7Ptr("Say which road.")},
+			{ReportID: 2, Action: ModerationActionKeep, CreatedAt: removed.CreatedAt.Add(-time.Hour), Message: kn7Ptr("Older words.")},
+		},
+	}
+	page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if got := page.Items[0]; got.ModeratorMessage != "We looked." || got.ReportID == nil || got.Event != OwnLookedAtLine {
+		t.Errorf("own_looked_at = %+v, want the words, a link and its line", got)
+	}
+	if got := page.Items[1]; got.ModeratorMessage != "Say which road." {
+		t.Errorf("own_removed = %+v, want its own decision's words", got)
+	}
+	if got := page.Items[2]; got.ModeratorMessage != "" {
+		t.Errorf("an event row carries %q", got.ModeratorMessage)
+	}
+	if n := len(f.named("ModeratorMessagesForReports")); n != 1 {
+		t.Errorf("ModeratorMessagesForReports ran %d times, want 1", n)
+	}
+	if n := len(f.named("CommentModeratorMessagesForAccount")); n != 0 {
+		t.Errorf("CommentModeratorMessagesForAccount ran %d times for a page with no comment row", n)
+	}
+
+	// Not the author: the own row is still told, but without the words.
+	f.calls = nil
+	page, err = newTestUpdatesService(f).List(context.Background(), 8, 10)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, it := range page.Items {
+		if it.ModeratorMessage != "" {
+			t.Errorf("a reader who is not the author got %q on %s", it.ModeratorMessage, it.Kind)
+		}
+	}
+}
+
+// TestKn7ListWriterRows (quick 261127-kn7): a row about the reader's own
+// comment carries its line and its decision's message; while the report is
+// withheld it has no link, category or area and never the report's words.
+// A page with no own row reads no decision.
+func TestKn7ListWriterRows(t *testing.T) {
+	exp := updatesNow.Add(5 * time.Hour)
+	kept := updateRow(2, i64(1), UpdateOwnCommentKept, false, 0)
+	gone := updateRow(1, i64(2), UpdateOwnCommentRemoved, false, 0)
+	f := &fakeUpdatesQuerier{
+		updates: []sqlcgen.UpdatesForAccountRow{kept, gone},
+		reports: []sqlcgen.ReportsForUpdatesRow{
+			reportRow(1, SeverityLow, CategoryFlood, "Shown words", exp, ModerationClear),
+			reportRow(2, SeverityLow, CategoryFire, "Secret removed words", exp, ModerationRemoved),
+		},
+		reporters: []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1, ReporterAccountID: i64(9)}, {ReportID: 2, ReporterAccountID: i64(9)}},
+		commentModMessages: []sqlcgen.CommentModeratorMessagesForAccountRow{
+			{ReportID: 1, Action: ModerationActionKeep, CreatedAt: kept.CreatedAt, Message: kn7Ptr("Thanks, it stays.")},
+			{ReportID: 2, Action: ModerationActionRemove, CreatedAt: gone.CreatedAt, Message: kn7Ptr("Please be kind.")},
+		},
+	}
+	page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	k, g := page.Items[0], page.Items[1]
+	if !k.Available || k.Event != OwnCommentKeptLine || k.ModeratorMessage != "Thanks, it stays." || k.ReportID == nil || k.Category != CategoryFlood {
+		t.Errorf("own_comment_kept = %+v", k)
+	}
+	if k.ReportLine != "" {
+		t.Errorf("own_comment_kept carries report words %q", k.ReportLine)
+	}
+	if !g.Available || g.Event != OwnCommentRemovedLine || g.ModeratorMessage != "Please be kind." {
+		t.Errorf("own_comment_removed = %+v", g)
+	}
+	if g.ReportID != nil || g.Category != "" || g.Severity != "" || g.Area != "" || g.ReportLine != "" || g.Trust != "" {
+		t.Errorf("a row on a withheld report leaks: %+v", g)
+	}
+	calls := f.named("CommentModeratorMessagesForAccount")
+	if len(calls) != 1 || calls[0].Acct != 7 {
+		t.Errorf("comment decisions read %v, want once for the reader", calls)
+	}
+	if n := len(f.named("ModeratorMessagesForReports")); n != 0 {
+		t.Errorf("ModeratorMessagesForReports ran %d times for a page with no own report row", n)
+	}
+
+	f2 := &fakeUpdatesQuerier{
+		updates:   []sqlcgen.UpdatesForAccountRow{updateRow(1, i64(1), UpdateReachedLive, false, 0)},
+		reports:   []sqlcgen.ReportsForUpdatesRow{reportRow(1, SeverityLow, CategoryFlood, "Shown words", exp, ModerationClear)},
+		reporters: []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1}},
+	}
+	if _, err := newTestUpdatesService(f2).List(context.Background(), 7, 10); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if n := len(f2.named("ModeratorMessagesForReports")) + len(f2.named("CommentModeratorMessagesForAccount")); n != 0 {
+		t.Errorf("a page with no own row read decisions %d times", n)
+	}
+}
+
+// kn7Ptr is a pointer to s.
+func kn7Ptr(s string) *string { return &s }

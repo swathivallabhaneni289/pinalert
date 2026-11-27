@@ -6166,6 +6166,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Flood"
                 },
+                "moderator_message": {
+                    "description": "ModeratorMessage is a moderator's own words for the person who posted\nthe report, written on its removal or on keeping it removed. It is shown\nonly to that person, marked as from a moderator, never carries a\nmoderator's name and is never in a phone note. Absent while the report\nis in review and when there is none.",
+                    "type": "string",
+                    "example": "Please say which road is flooded."
+                },
                 "posted": {
                     "description": "Posted is when the report was posted, in the app's short words.",
                     "type": "string",
@@ -6535,7 +6540,10 @@ const docTemplate = `{
                         "own_kept",
                         "own_removed",
                         "own_restored",
-                        "own_stays_removed"
+                        "own_stays_removed",
+                        "own_looked_at",
+                        "own_comment_kept",
+                        "own_comment_removed"
                     ],
                     "example": "reached_live"
                 },
@@ -6543,6 +6551,11 @@ const docTemplate = `{
                     "description": "Label is the row's accessible name, built whole on the server (UI-SPEC P32-C8).",
                     "type": "string",
                     "example": "New. Now confirmed. Flood, Critical. Confirmed by 3 people at different spots. 12 minutes ago"
+                },
+                "moderator_message": {
+                    "description": "ModeratorMessage is a moderator's own words for the person who posted\nthe report or wrote the comment, on a row about a moderator's decision on\nit. It is shown only to that person, marked as from a moderator, never\ncarries a moderator's name and is never in a phone note. Absent when the\ndecision had none.",
+                    "type": "string",
+                    "example": "Please say which road is flooded."
                 },
                 "more_count": {
                     "description": "MoreCount is how many changes the rolled up row stands for. Only that row\ncarries it.",

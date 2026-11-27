@@ -55,6 +55,9 @@ type CommentModerationQuerier interface {
 	// one comment after its row lock (WithSeenModerationAction).
 	LatestCommentModerationActionIDs(ctx context.Context, commentIds []int64) ([]sqlcgen.LatestCommentModerationActionIDsRow, error)
 	LatestCommentModerationActionID(ctx context.Context, commentID int64) (int64, error)
+	// Quick 261127-kn7: the writer's own bell row, written only when the
+	// decision carries a message.
+	InsertOwnCommentUpdate(ctx context.Context, arg sqlcgen.InsertOwnCommentUpdateParams) (int64, error)
 	// Quick 261126-w3y: who wrote and who flagged each listed comment, for the
 	// moderator list only.
 	CommentModerationNames(ctx context.Context, commentIds []int64) ([]sqlcgen.CommentModerationNamesRow, error)
@@ -136,16 +139,30 @@ type CommentModerationItem struct {
 // failure of that is logged with the comment id only and does not undo the Keep.
 //
 // Without a tx func (tests only) the same steps run on the plain querier.
+//
+// Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+// every decision): Keep and Remove each have a WithMessage form. The writer is
+// told only through a message: step 4 also writes the message, and then
+// InsertOwnCommentUpdate gives the writer own_comment_kept or
+// own_comment_removed in the same transaction. Without a message the writer is
+// told nothing, as before (CommentRemoveTellsWriterWithoutMessage).
 type CommentModerationService struct {
 	q        CommentModerationQuerier
 	tx       CommentModerationTxFunc
 	notifier CommentVisibleNotifier
+	// screener checks the moderator's optional message (quick 261127-kn7,
+	// WithCommentModerationScreener). Nil passes everything.
+	screener TextScreener
 }
 
 // NewCommentModerationService builds the service. tx may be nil (tests only) and
 // n may be nil when nobody needs telling.
-func NewCommentModerationService(q CommentModerationQuerier, tx CommentModerationTxFunc, n CommentVisibleNotifier) *CommentModerationService {
-	return &CommentModerationService{q: q, tx: tx, notifier: n}
+func NewCommentModerationService(q CommentModerationQuerier, tx CommentModerationTxFunc, n CommentVisibleNotifier, opts ...CommentModerationOption) *CommentModerationService {
+	s := &CommentModerationService{q: q, tx: tx, notifier: n}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // commentModerationReasons names why a row is in the list.
@@ -253,9 +270,34 @@ func (s *CommentModerationService) inTx(ctx context.Context, fn func(q CommentMo
 	return s.tx(ctx, fn)
 }
 
+// CommentRemoveTellsWriterWithoutMessage decides whether a comment Remove with
+// no message still gives the writer an own_comment_removed bell row (quick
+// 261127-kn7). It is false, as before this quick task: the Policy promises a
+// bell note only to a report's author, so the writer is told only through a
+// moderator's message. The owner may flip it; the Policy would then need one
+// sentence more.
+const CommentRemoveTellsWriterWithoutMessage = false
+
+// ownCommentUpdateFor is the writer's own bell row for a comment decision, ""
+// for none: own_comment_kept for a Keep with a message, own_comment_removed
+// for a Remove with a message (or, when
+// CommentRemoveTellsWriterWithoutMessage is true, for any Remove).
+func ownCommentUpdateFor(action string, hasMessage bool) UpdateKind {
+	switch {
+	case action == ModerationActionKeep && hasMessage:
+		return UpdateOwnCommentKept
+	case action == ModerationActionRemove && (hasMessage || CommentRemoveTellsWriterWithoutMessage):
+		return UpdateOwnCommentRemoved
+	}
+	return ""
+}
+
 // act is the shared body of Keep and Remove. It reports whether the comment was
-// held when the act ran.
-func (s *CommentModerationService) act(ctx context.Context, moderatorID, commentID int64, action string) (wasHeld bool, err error) {
+// held when the act ran. Amended 2026-11-27 (owner, quick 261127-kn7): message
+// and screen are the moderator's cleaned and screened message (nil for none),
+// written by the same statement as the audit row; only with a message does the
+// writer get their own bell row, in the same transaction (ownCommentUpdateFor).
+func (s *CommentModerationService) act(ctx context.Context, moderatorID, commentID int64, action string, message, screen *string) (wasHeld bool, err error) {
 	err = s.inTx(ctx, func(q CommentModerationQuerier) error {
 		wasHeld = false
 		st, err := q.LockCommentForModeration(ctx, commentID)
@@ -298,9 +340,20 @@ func (s *CommentModerationService) act(ctx context.Context, moderatorID, comment
 		if _, err := q.DismissCommentFlags(ctx, commentID); err != nil {
 			return err
 		}
-		return q.InsertCommentModerationAction(ctx, sqlcgen.InsertCommentModerationActionParams{
+		if err := q.InsertCommentModerationAction(ctx, sqlcgen.InsertCommentModerationActionParams{
 			CommentID: commentID, ModeratorAccountID: moderatorID, Action: action,
-		})
+			Message: message, MessageScreen: screen,
+		}); err != nil {
+			return err
+		}
+		if kind := ownCommentUpdateFor(action, message != nil); kind != "" {
+			if _, err := q.InsertOwnCommentUpdate(ctx, sqlcgen.InsertOwnCommentUpdateParams{
+				Kind: string(kind), CommentID: commentID,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return false, err
@@ -313,7 +366,18 @@ func (s *CommentModerationService) act(ctx context.Context, moderatorID, comment
 // CommentModerationService. ErrCommentGone is an unknown, deleted or removed
 // comment; ErrAlreadyHandled is a comment that needs no decision.
 func (s *CommentModerationService) Keep(ctx context.Context, moderatorID, commentID int64) error {
-	wasHeld, err := s.act(ctx, moderatorID, commentID, ModerationActionKeep)
+	return s.KeepWithMessage(ctx, moderatorID, commentID, "")
+}
+
+// KeepWithMessage is Keep with the moderator's optional message (quick
+// 261127-kn7), cleaned and screened before the transaction. With a message the
+// writer gets own_comment_kept. "" is Keep exactly.
+func (s *CommentModerationService) KeepWithMessage(ctx context.Context, moderatorID, commentID int64, message string) error {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return err
+	}
+	wasHeld, err := s.act(ctx, moderatorID, commentID, ModerationActionKeep, msg, screen)
 	if err != nil {
 		return err
 	}
@@ -329,6 +393,17 @@ func (s *CommentModerationService) Keep(ctx context.Context, moderatorID, commen
 // steps on CommentModerationService. ErrCommentGone is an unknown, deleted or
 // already removed comment.
 func (s *CommentModerationService) Remove(ctx context.Context, moderatorID, commentID int64) error {
-	_, err := s.act(ctx, moderatorID, commentID, ModerationActionRemove)
+	return s.RemoveWithMessage(ctx, moderatorID, commentID, "")
+}
+
+// RemoveWithMessage is Remove with the moderator's optional message (quick
+// 261127-kn7), cleaned and screened before the transaction. With a message the
+// writer gets own_comment_removed. "" is Remove exactly.
+func (s *CommentModerationService) RemoveWithMessage(ctx context.Context, moderatorID, commentID int64, message string) error {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return err
+	}
+	_, err = s.act(ctx, moderatorID, commentID, ModerationActionRemove, msg, screen)
 	return err
 }

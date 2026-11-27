@@ -83,6 +83,11 @@ type ReviewAskBox struct {
 	State ReviewAskState
 	// Report is the author's own report: its words and type.
 	Report ReviewAskReport
+	// ModeratorMessage is the newest moderator message written on a remove or
+	// keep removed decision since the newest restore (quick 261127-kn7), set
+	// only while the report is removed, never while it is in review. It is for
+	// the author only and never carries a moderator's name.
+	ModeratorMessage string
 }
 
 // ReviewAskReport is the author's own report as the box shows it (quick
@@ -174,7 +179,7 @@ func reviewAskBoxOf(f sqlcgen.ReviewAskFactsRow, accountID int64) (ReviewAskBox,
 	if state == ModerationReview {
 		return ReviewAskBox{State: ReviewAskInReview, Report: report}, nil
 	}
-	box := ReviewAskBox{Why: RemovalWhyLine(RemovalReason(derefString(f.RemovedReason))), Report: report}
+	box := ReviewAskBox{Why: RemovalWhyLine(RemovalReason(derefString(f.RemovedReason))), Report: report, ModeratorMessage: derefString(f.ModeratorMessage)}
 	switch {
 	case f.AskOpen:
 		box.State = ReviewAskAsked

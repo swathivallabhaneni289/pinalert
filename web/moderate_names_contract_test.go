@@ -31,7 +31,8 @@ func TestW3yPeopleLinesInTheItemViewOnly(t *testing.T) {
 
 	p426WantAll(t, "moderate.js", js, "'Posted by '", "'Flagged by '", "'\\u00a0more'", "FLAGGERS_SHOWN = 3")
 
-	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
+	// Amended 2026-11-27 (owner, quick 261127-kn7): buildRow takes opts.
+	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"appendPeopleLines(who, report.posted_by, report.flagged_by, (report.flags || {}).total)")
 	p426WantAll(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
 		"appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags)")

@@ -122,6 +122,12 @@ type CommentModerationAction struct {
 	CreatedAt          time.Time
 }
 
+type CommentModerationActionMessage struct {
+	ActionID int64
+	Message  string
+	Screen   string
+}
+
 type EmailCooldown struct {
 	Email           string
 	LastRequestedAt time.Time
@@ -136,6 +142,12 @@ type ModerationAction struct {
 	Action             string
 	CreatedAt          time.Time
 	Reason             *string
+}
+
+type ModerationActionMessage struct {
+	ActionID int64
+	Message  string
+	Screen   string
 }
 
 type ModerationCheck struct {
