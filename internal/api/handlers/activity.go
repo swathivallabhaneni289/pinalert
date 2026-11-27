@@ -219,6 +219,9 @@ type activityUpdateRow struct {
 	// row (quick 261127-kn7), set only on the reader's own report and comment
 	// rows. The template marks it as from a moderator.
 	ModeratorMessage string
+	// Why is the reason line of the reader's own removed comment (quick
+	// 261127-qub), "Why: Spam", set only on that row.
+	Why string
 }
 
 // updateSeverityClass is the closed lookup behind the severity dot class: only
@@ -290,6 +293,7 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 				When:             profileRelativeTime(item.CreatedAt, now),
 				Label:            updateRowLabel(item, now),
 				ModeratorMessage: item.ModeratorMessage,
+				Why:              item.Why,
 			}
 			if item.Available && item.ReportID != nil && item.Kind != service.UpdateMore {
 				row.Href = "/?report=" + strconv.FormatInt(*item.ReportID, 10)

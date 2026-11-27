@@ -10,7 +10,9 @@ package handlers_test
 // example.com.
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"pinalert/internal/service"
@@ -106,4 +108,84 @@ func TestQubCommentRemoveNeedsAReason(t *testing.T) {
 	status, raw = v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, kn7ReportPath(e.report, "remove"), `{}`)
 	p20WantFieldRaw(t, "a report Remove with no reason", status, raw, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
 	kn7Decide(t, e, e.mod1, kn7ReportPath(e.report, "remove"), `{"reason":"spam"}`, http.StatusOK)
+}
+
+// TestQubRemovedCommentWriterIsToldWhy (quick 261127-qub, owner 2026-11-27,
+// "yes" to telling the writer): a comment Remove with no message tells the
+// comment's writer in the bell and the full list, with the reason in the
+// words of the review box and no moderator or flagger name; a removed reply
+// tells the reply's writer only, never the person replied to; nobody else and
+// no public page sees the reason, and no phone row is written.
+func TestQubRemovedCommentWriterIsToldWhy(t *testing.T) {
+	e := kn7Setup(t)
+	const why, replyWhy = "Why: Dangerous", "Why: Spam"
+	for name, c := range map[string]*http.Client{"reader": e.reader, "walker": e.walker} {
+		for _, p := range []string{"/api/updates", "/profile?part=updates"} {
+			if body := kn7Page(t, e, c, p); strings.Contains(body, why) || strings.Contains(body, replyWhy) {
+				t.Fatalf("GET %s as the %s holds a why line before any Remove", p, name)
+			}
+		}
+	}
+
+	// The walker replies to the reader's comment; the reply is removed.
+	reply := kn7PostComment(t, e, e.walker, "I saw it too", e.comment)
+	kn7FlagComment(t, e, e.target, reply)
+	kn7Decide(t, e, e.mod2, kn7CommentPath(reply, "remove"), `{"reason":"spam"}`, http.StatusOK)
+	// Then the reader's own comment, with no message.
+	kn7FlagComment(t, e, e.target, e.comment)
+	kn7Decide(t, e, e.mod1, kn7CommentPath(e.comment, "remove"), `{"reason":"dangerous"}`, http.StatusOK)
+
+	got := kn7RowsOfKind(kn7Rows(t, e, e.reader), "own_comment_removed")
+	if len(got) != 1 {
+		t.Fatalf("the reader's own_comment_removed rows = %v, want 1", got)
+	}
+	r := got[0]
+	if r["event"] != service.OwnCommentRemovedLine || r["why"] != why {
+		t.Errorf("the reader's row = %v, want the removed line and %q", r, why)
+	}
+	if _, has := r["moderator_message"]; has {
+		t.Errorf("a Remove with no message carries a message: %v", r)
+	}
+	if label, _ := r["label"].(string); !strings.Contains(label, why+".") {
+		t.Errorf("label %q lacks %q", label, why+".")
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := kn7Page(t, e, e.reader, "/profile?part=updates")
+	if !strings.Contains(page, `<span class="urow__why">`+why+`</span>`) {
+		t.Error("the reader's full list lacks the why line")
+	}
+	for _, name := range []string{v8nModOneName, v8nModTwoName, v8nTargetHandle} {
+		if strings.Contains(string(raw), name) || strings.Contains(page, name) {
+			t.Errorf("the reader's row or full list names %q", name)
+		}
+	}
+	if strings.Contains(page, replyWhy) || strings.Contains(kn7Page(t, e, e.reader, "/api/updates"), replyWhy) {
+		t.Error("the person replied to sees the reply's reason")
+	}
+
+	// The reply's writer is told with the reply's reason only.
+	wg := kn7RowsOfKind(kn7Rows(t, e, e.walker), "own_comment_removed")
+	if len(wg) != 1 || wg[0]["why"] != replyWhy {
+		t.Errorf("the walker's own_comment_removed = %v, want one row with %q", wg, replyWhy)
+	}
+	if strings.Contains(kn7Page(t, e, e.walker, "/profile?part=updates"), why) {
+		t.Error("the walker sees the reader's reason")
+	}
+
+	// Nobody else sees the reason, on any page, and their bell has no why key.
+	kn7NoOtherSees(t, e, why, map[string]*http.Client{
+		"reader": e.reader, "author": e.author, "target": e.target, "signed out": kn7SignedOut(t),
+	}, map[string]string{"reader": kn7PublicOnly})
+	for name, c := range map[string]*http.Client{"author": e.author, "target": e.target} {
+		if body := kn7Page(t, e, c, "/api/updates"); strings.Contains(body, `"why"`) {
+			t.Errorf("the %s's bell holds a why key", name)
+		}
+	}
+	if n := v8nCount(t, e.pool, `SELECT count(*) FROM push_outbox o JOIN accounts a ON a.id = o.account_id WHERE a.email IN ($1, $2)`,
+		v8nReaderEmail, v8nWalkerEmail); n != 0 {
+		t.Errorf("%d phone rows for the writers, want 0", n)
+	}
 }

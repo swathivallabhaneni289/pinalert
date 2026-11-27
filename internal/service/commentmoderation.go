@@ -147,7 +147,9 @@ type CommentModerationItem struct {
 // told only through a message: step 4 also writes the message, and then
 // InsertOwnCommentUpdate gives the writer own_comment_kept or
 // own_comment_removed in the same transaction. Without a message the writer is
-// told nothing, as before (CommentRemoveTellsWriterWithoutMessage).
+// told nothing, as before (CommentRemoveTellsWriterWithoutMessage). Amended
+// 2026-11-27 (owner, quick 261127-qub): a Remove now always tells the writer,
+// with its reason; only a Keep needs a message for that.
 //
 // Amended 2026-11-27 (owner, quick 261127-qub: "when i remove it should give
 // me a text box for the moderator to explain why or like maybe multiple choice
@@ -280,11 +282,11 @@ func (s *CommentModerationService) inTx(ctx context.Context, fn func(q CommentMo
 
 // CommentRemoveTellsWriterWithoutMessage decides whether a comment Remove with
 // no message still gives the writer an own_comment_removed bell row (quick
-// 261127-kn7). It is false, as before this quick task: the Policy promises a
-// bell note only to a report's author, so the writer is told only through a
-// moderator's message. The owner may flip it; the Policy would then need one
-// sentence more.
-const CommentRemoveTellsWriterWithoutMessage = false
+// 261127-kn7). Amended 2026-11-27 (owner, quick 261127-qub, "yes" to telling
+// the writer): it is true, so every comment Remove tells the writer, with the
+// reason the moderator picked (UpdateItem.Why) and any message; a Keep still
+// tells the writer only with a message. The Policy says so.
+const CommentRemoveTellsWriterWithoutMessage = true
 
 // ownCommentUpdateFor is the writer's own bell row for a comment decision, ""
 // for none: own_comment_kept for a Keep with a message, own_comment_removed

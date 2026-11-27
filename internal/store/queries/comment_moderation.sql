@@ -133,7 +133,8 @@ WHERE sqlc.narg(message)::text IS NOT NULL;
 -- name: InsertOwnCommentUpdate :execrows
 -- Quick 261127-kn7 (owner 2026-11-27): the writer's own bell row about a
 -- moderator's decision on their comment (own_comment_kept or
--- own_comment_removed), written only when the decision carries a message. It
+-- own_comment_removed), written only when the decision carries a message
+-- (amended 2026-11-27, owner, quick 261127-qub: a Remove always writes it). It
 -- is written in the decision's transaction, straight to the writer, never
 -- queued for a phone, and it holds the comment's report id, never the
 -- comment's words. A deleted writer account gets no row. A row of the same
@@ -153,8 +154,9 @@ DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at 
 -- comments on the given reports, with its message (NULL where none), newest
 -- first per report. The bell reads it once per page for the writer's own
 -- comment rows. Nobody else's comments are read, and no moderator id or name
--- is selected.
-SELECT c.report_id, a.action, a.created_at, m.message
+-- is selected. Amended 2026-11-27 (owner, quick 261127-qub): the reason of a
+-- Remove too, NULL for a Keep and for a Remove made before 00030.
+SELECT c.report_id, a.action, a.created_at, m.message, a.reason
 FROM comment_moderation_actions a
 JOIN comments c ON c.id = a.comment_id
 LEFT JOIN comment_moderation_action_messages m ON m.action_id = a.id

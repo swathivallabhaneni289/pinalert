@@ -98,6 +98,11 @@ type UpdateWire struct {
 	// carries a moderator's name and is never in a phone note. Absent when the
 	// decision had none.
 	ModeratorMessage string `json:"moderator_message,omitempty" example:"Please say which road is flooded."`
+	// Why is the reason a moderator picked when they removed the reader's own
+	// comment (quick 261127-qub), in the words of the review box. It is shown
+	// only to the comment's writer, never carries a moderator's name and is
+	// never in a phone note. Absent on every other row.
+	Why string `json:"why,omitempty" example:"Why: Spam"`
 }
 
 // UpdatesResponse is the answer of GET /updates: the unread count capped at 99
@@ -240,6 +245,11 @@ func updateRowLabel(item service.UpdateItem, now time.Time) string {
 		}
 		parts = append(parts, what+".")
 	}
+	// Quick 261127-qub: a removed comment's reason, after the category
+	// sentence and before the message.
+	if s := sentence(item.Why); s != "" {
+		parts = append(parts, s)
+	}
 	// Quick 261127-kn7: the moderator's message, after the category sentence
 	// and before the time.
 	if item.ModeratorMessage != "" {
@@ -274,6 +284,7 @@ func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 		CreatedAt:        item.CreatedAt.UTC(),
 		MoreCount:        item.MoreCount,
 		ModeratorMessage: item.ModeratorMessage,
+		Why:              item.Why,
 	}
 }
 

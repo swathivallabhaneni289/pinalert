@@ -177,7 +177,7 @@ func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([
 }
 
 const commentModeratorMessagesForAccount = `-- name: CommentModeratorMessagesForAccount :many
-SELECT c.report_id, a.action, a.created_at, m.message
+SELECT c.report_id, a.action, a.created_at, m.message, a.reason
 FROM comment_moderation_actions a
 JOIN comments c ON c.id = a.comment_id
 LEFT JOIN comment_moderation_action_messages m ON m.action_id = a.id
@@ -196,13 +196,15 @@ type CommentModeratorMessagesForAccountRow struct {
 	Action    string
 	CreatedAt time.Time
 	Message   *string
+	Reason    *string
 }
 
 // Quick 261127-kn7: every moderator decision on the given account's own
 // comments on the given reports, with its message (NULL where none), newest
 // first per report. The bell reads it once per page for the writer's own
 // comment rows. Nobody else's comments are read, and no moderator id or name
-// is selected.
+// is selected. Amended 2026-11-27 (owner, quick 261127-qub): the reason of a
+// Remove too, NULL for a Keep and for a Remove made before 00030.
 func (q *Queries) CommentModeratorMessagesForAccount(ctx context.Context, arg CommentModeratorMessagesForAccountParams) ([]CommentModeratorMessagesForAccountRow, error) {
 	rows, err := q.db.Query(ctx, commentModeratorMessagesForAccount, arg.AccountID, arg.ReportIds)
 	if err != nil {
@@ -217,6 +219,7 @@ func (q *Queries) CommentModeratorMessagesForAccount(ctx context.Context, arg Co
 			&i.Action,
 			&i.CreatedAt,
 			&i.Message,
+			&i.Reason,
 		); err != nil {
 			return nil, err
 		}
@@ -303,7 +306,8 @@ type InsertOwnCommentUpdateParams struct {
 
 // Quick 261127-kn7 (owner 2026-11-27): the writer's own bell row about a
 // moderator's decision on their comment (own_comment_kept or
-// own_comment_removed), written only when the decision carries a message. It
+// own_comment_removed), written only when the decision carries a message
+// (amended 2026-11-27, owner, quick 261127-qub: a Remove always writes it). It
 // is written in the decision's transaction, straight to the writer, never
 // queued for a phone, and it holds the comment's report id, never the
 // comment's words. A deleted writer account gets no row. A row of the same

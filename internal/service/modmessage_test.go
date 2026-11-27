@@ -100,3 +100,32 @@ func TestKn7OwnKindActions(t *testing.T) {
 		t.Errorf("ModeratorMessagePrefix = %q", ModeratorMessagePrefix)
 	}
 }
+
+// TestQubPickRowDecision (quick 261127-qub, owner 2026-11-27): the decision a
+// row was written by gives its reason and its message under the match rule of
+// pickRowMessage, and nothing matches another time, action or report.
+func TestQubPickRowDecision(t *testing.T) {
+	at := time.Date(2026, 11, 27, 10, 0, 0, 123000, time.UTC)
+	rows := []decisionMessage{
+		{ReportID: 1, Action: ModerationActionRemove, At: at, Message: "The words.", Reason: RemovalSpam},
+		{ReportID: 1, Action: ModerationActionKeep, At: at.Add(-time.Hour)},
+	}
+	if d, ok := pickRowDecision(rows, 1, ModerationActionRemove, at); !ok || d.Reason != RemovalSpam || d.Message != "The words." {
+		t.Errorf("the match = %+v %v, want spam and the words", d, ok)
+	}
+	if d, ok := pickRowDecision(rows, 1, ModerationActionKeep, at.Add(-time.Hour)); !ok || d.Reason != "" || d.Message != "" {
+		t.Errorf("the Keep = %+v %v, want no reason and no words", d, ok)
+	}
+	for name, got := range map[string]bool{
+		"another time": func() bool {
+			_, ok := pickRowDecision(rows, 1, ModerationActionRemove, at.Add(time.Microsecond))
+			return ok
+		}(),
+		"another action": func() bool { _, ok := pickRowDecision(rows, 1, ModerationActionRestore, at); return ok }(),
+		"another report": func() bool { _, ok := pickRowDecision(rows, 2, ModerationActionRemove, at); return ok }(),
+	} {
+		if got {
+			t.Errorf("%s matched", name)
+		}
+	}
+}

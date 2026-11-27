@@ -895,3 +895,52 @@ func TestKn7ListWriterRows(t *testing.T) {
 
 // kn7Ptr is a pointer to s.
 func kn7Ptr(s string) *string { return &s }
+
+// TestQubListWriterWhy (quick 261127-qub, owner 2026-11-27): the writer's
+// own_comment_removed row reads the reason of its decision as "Why: Spam",
+// with no message when the decision had none; an own_comment_kept row and a
+// report's own_removed row carry no Why, and neither does a Remove made
+// before 00030 (no reason stored).
+func TestQubListWriterWhy(t *testing.T) {
+	exp := updatesNow.Add(5 * time.Hour)
+	gone := updateRow(3, i64(1), UpdateOwnCommentRemoved, false, 0)
+	kept := updateRow(2, i64(2), UpdateOwnCommentKept, false, 0)
+	old := updateRow(1, i64(3), UpdateOwnCommentRemoved, false, 0)
+	own := updateRow(4, i64(4), UpdateOwnRemoved, false, 0)
+	spam := "spam"
+	f := &fakeUpdatesQuerier{
+		updates: []sqlcgen.UpdatesForAccountRow{gone, kept, old, own},
+		reports: []sqlcgen.ReportsForUpdatesRow{
+			reportRow(1, SeverityLow, CategoryFlood, "Shown words", exp, ModerationClear),
+			reportRow(2, SeverityLow, CategoryFlood, "Shown words", exp, ModerationClear),
+			reportRow(3, SeverityLow, CategoryFlood, "Shown words", exp, ModerationClear),
+			reportRow(4, SeverityLow, CategoryFlood, "Removed words", exp, ModerationRemoved),
+		},
+		reporters: []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1, ReporterAccountID: i64(9)}, {ReportID: 2, ReporterAccountID: i64(9)}, {ReportID: 3, ReporterAccountID: i64(9)}, {ReportID: 4, ReporterAccountID: i64(7)}},
+		commentModMessages: []sqlcgen.CommentModeratorMessagesForAccountRow{
+			{ReportID: 1, Action: ModerationActionRemove, CreatedAt: gone.CreatedAt, Reason: &spam},
+			{ReportID: 2, Action: ModerationActionKeep, CreatedAt: kept.CreatedAt, Message: kn7Ptr("It stays.")},
+			{ReportID: 3, Action: ModerationActionRemove, CreatedAt: old.CreatedAt},
+		},
+	}
+	page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byKind := map[int64]UpdateItem{}
+	for _, it := range page.Items {
+		byKind[it.ID] = it
+	}
+	if g := byKind[gone.ID]; g.Why != "Why: Spam" || g.ModeratorMessage != "" || g.Event != OwnCommentRemovedLine {
+		t.Errorf("own_comment_removed = %+v, want Why: Spam and no message", g)
+	}
+	if k := byKind[kept.ID]; k.Why != "" {
+		t.Errorf("own_comment_kept carries Why %q", k.Why)
+	}
+	if o := byKind[old.ID]; o.Why != "" {
+		t.Errorf("a Remove with no stored reason carries Why %q", o.Why)
+	}
+	if r := byKind[own.ID]; r.Why != "" {
+		t.Errorf("a report own_removed row carries Why %q", r.Why)
+	}
+}

@@ -131,12 +131,15 @@ func WithCommentModerationScreener(sc TextScreener) CommentModerationOption {
 
 // decisionMessage is one moderator decision as the bell reads it, from
 // ModeratorMessagesForReports or CommentModeratorMessagesForAccount. Message
-// is "" when the decision has none.
+// is "" when the decision has none. Amended 2026-11-27 (owner, quick
+// 261127-qub): Reason is the reason of a comment Remove, "" for any other
+// decision, for a Remove made before 00030 and for every report decision.
 type decisionMessage struct {
 	ReportID int64
 	Action   string
 	At       time.Time
 	Message  string
+	Reason   RemovalReason
 }
 
 // pickRowMessage is the message an own bell row shows: the message of the
@@ -146,10 +149,18 @@ type decisionMessage struct {
 // row a later decision moved, never matches an older decision. "" when no
 // decision matches or the matching one has no message.
 func pickRowMessage(rows []decisionMessage, reportID int64, action string, at time.Time) string {
+	d, _ := pickRowDecision(rows, reportID, action, at)
+	return d.Message
+}
+
+// pickRowDecision is the decision an own bell row was written by (quick
+// 261127-qub), under the same match rule as pickRowMessage, and false when
+// none matches.
+func pickRowDecision(rows []decisionMessage, reportID int64, action string, at time.Time) (decisionMessage, bool) {
 	for _, r := range rows {
 		if r.ReportID == reportID && r.Action == action && r.At.Equal(at) {
-			return r.Message
+			return r, true
 		}
 	}
-	return ""
+	return decisionMessage{}, false
 }

@@ -1190,3 +1190,29 @@ test('kn7: the box draws the message under Why, and hides it for in_review and w
   assert.equal(askPart(env, 'message').hidden, true, 'hidden for in_review');
   assert.equal(askPart(env, 'message').textContent, '');
 });
+
+// ---- Quick 261127-qub (owner 2026-11-27): a removed comment's reason -------
+
+test('qub: the bell row draws the why line after the type line and before the message and the time, as text', async () => {
+  const env = load();
+  env.answer({ unread: 0, updates: [row({ unread: false, kind: 'own_comment_removed', event: 'A moderator removed your comment.', trust: '', why: 'Why: <b>Spam</b>', moderator_message: 'Please be kind.' })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const link = env.rows.children[0].children[0];
+  const why = link.find('bell-row__why');
+  assert.ok(why, 'the why line is drawn');
+  assert.equal(why.textContent, 'Why: <b>Spam</b>');
+  assert.equal(why.children.length, 0, 'markup in the words stays text');
+  const classes = link.children.map((c) => c.getAttribute('class'));
+  assert.ok(classes.indexOf('bell-row__why') === classes.indexOf('bell-row__what') + 1, 'right after the type line');
+  assert.ok(classes.indexOf('bell-row__why') < classes.indexOf('bell-row__message'), 'before the message');
+  assert.ok(classes.indexOf('bell-row__why') < classes.indexOf('bell-row__when'), 'before the time');
+
+  const plain = load();
+  plain.answer({ unread: 0, updates: [row({ unread: false })] });
+  await flush();
+  plain.clickBell();
+  await flush();
+  assert.equal(plain.rows.children[0].children[0].find('bell-row__why'), null, 'no line without a why');
+});

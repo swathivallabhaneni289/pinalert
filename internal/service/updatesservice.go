@@ -381,6 +381,13 @@ type UpdateItem struct {
 	// comment, and only when that decision carried one. It is for the person
 	// who posted only, never carries a moderator's name and is never pushed.
 	ModeratorMessage string
+	// Why is the reason line of a comment Remove (quick 261127-qub, owner
+	// 2026-11-27): set only on the reader's own own_comment_removed row,
+	// RemovalWhyLine of the matching decision's reason ("Why: Spam"), and ""
+	// when that decision has no known reason (a removal before 00030). Report
+	// rows and own_comment_kept never carry it. Like ModeratorMessage it is for
+	// the comment's writer only, names no moderator and is never pushed.
+	Why string
 }
 
 // UpdatesPage is one list read: the newest rows, the unread count capped at
@@ -649,7 +656,14 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 				item.Area = areaOf(rep, finishedRescue)
 			}
 			if action := ownKindAction(kind); action != "" {
-				item.ModeratorMessage = pickRowMessage(commentDecisions, *row.ReportID, action, row.CreatedAt)
+				// Quick 261127-qub: the decision gives the message and, for a
+				// Remove, the reason line.
+				if d, found := pickRowDecision(commentDecisions, *row.ReportID, action, row.CreatedAt); found {
+					item.ModeratorMessage = d.Message
+					if kind == UpdateOwnCommentRemoved {
+						item.Why = RemovalWhyLine(d.Reason)
+					}
+				}
 			}
 			page.Items = append(page.Items, item)
 			continue
@@ -853,7 +867,9 @@ func (s *UpdatesService) moderatorMessagesForPage(ctx context.Context, accountID
 			return nil, nil, fmt.Errorf("service: List: reading comment moderator messages: %w", err)
 		}
 		for _, g := range got {
-			comments = append(comments, decisionMessage{ReportID: g.ReportID, Action: g.Action, At: g.CreatedAt, Message: derefString(g.Message)})
+			// Quick 261127-qub: a comment Remove's reason too.
+			comments = append(comments, decisionMessage{ReportID: g.ReportID, Action: g.Action, At: g.CreatedAt,
+				Message: derefString(g.Message), Reason: RemovalReason(derefString(g.Reason))})
 		}
 	}
 	return reports, comments, nil
