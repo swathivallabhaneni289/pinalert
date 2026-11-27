@@ -421,13 +421,22 @@
     if (document.documentElement.hasAttribute('data-modal-open')) {
       return false;
     }
+    var active = document.activeElement;
+    // A thing inside the panel that marks itself data-escape-first (an open
+    // comment More menu, the comment box while it holds a reply) owns the key
+    // while focus is inside it, and its own handler closes it. So the
+    // innermost open thing closes first, and the next Escape reaches the popup
+    // (quick 261127-lp0). The active element can be the body, an SVG node or
+    // absent, hence the guard.
+    if (active && typeof active.closest === 'function' && active.closest('[data-escape-first]')) {
+      return false;
+    }
     // An open Being checked line closes first (quick 261118-saj), and focus
     // stays on its mark.
     if (closeCheckLine()) {
       return true;
     }
 
-    var active = document.activeElement;
     var popupEl = openPopupEl();
     var owner = null;
     if (active && active !== document.body) {

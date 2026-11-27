@@ -2495,3 +2495,427 @@ test('03h: with no Demo flag, Flag and Block still show', async () => {
   assert.equal(blockButton(page.items()[0]).hidden, false, 'Block');
   assert.equal(moreButton(page.items()[0]).hidden, false, 'More');
 });
+
+// ---- quick 261127-lp0: the box stays in view, the over limit counter, whole
+// usernames ----
+//
+// inScroller puts the section's mount inside a scroller with the browser parts
+// revealComposer reads: the scroller's box and scrollTo, the form's box, the
+// computed styles, matchMedia and visualViewport. The numbers are the live
+// look of quick 261127-03h on a 390 wide phone: the form ended at 794 and the
+// bottom bar started at 779, the scroller's bottom. The gap is the box's
+// scroll-margin-bottom, 16px.
+//
+// Amended 2026-11-27 (quick 261127-lp0, review): the fake is honest. scrollTo
+// clamps to scrollHeight - clientHeight, as a browser does, and moves the box
+// by the distance really scrolled; the keyboard room after the box adds to the
+// scrollHeight. Before, a scrollTo moved nothing, so no case could show a
+// scroller stuck at its end. position replaces fixed: 'fixed' is the laptop's
+// pinned box and 'sticky' the profile report window's. atEnd starts the
+// scroller at its end. move(dy) is the person scrolling by hand.
+function inScroller(env, page, {
+  form = { top: 700, bottom: 794 }, view = { top: 100, bottom: 779 },
+  position = 'static', calm = false, viewport = null, between = false, scroller: hasScroller = true,
+  atEnd = false
+} = {}) {
+  const box = { ...form };
+  const roomHeight = () => {
+    const parent = page.form.parentNode;
+    const room = parent ? parent.children.find((n) => n.hasClass('composer__room')) : null;
+    return room ? parseFloat(room.style.height) || 0 : 0;
+  };
+  const record = (el, moves) => {
+    el.scrolls = [];
+    el.scrollTo = (opts) => {
+      el.scrolls.push(opts);
+      const to = Math.max(0, Math.min(opts.top, el.scrollHeight - el.clientHeight));
+      if (moves) {
+        box.top -= to - el.scrollTop;
+        box.bottom -= to - el.scrollTop;
+      }
+      el.scrollTop = to;
+    };
+    el.getBoundingClientRect = () => ({ top: view.top, bottom: view.bottom, height: view.bottom - view.top });
+    return el;
+  };
+  const outer = record(new FakeEl(env.doc, 'div'), true);
+  outer.overflowY = hasScroller ? 'auto' : 'visible';
+  Object.defineProperty(outer, 'scrollHeight', { get() { return 2000 + roomHeight(); }, configurable: true });
+  outer.clientHeight = view.bottom - view.top;
+  outer.scrollTop = atEnd ? 2000 - outer.clientHeight : 400;
+  let holder = outer;
+  let mid = null;
+  if (between) {
+    // overflow-x hidden alone reports overflowY auto, but this box never scrolls.
+    mid = record(new FakeEl(env.doc, 'div'), false);
+    mid.overflowY = 'auto';
+    mid.scrollTop = 0;
+    mid.scrollHeight = 900;
+    mid.clientHeight = 900;
+    outer.appendChild(mid);
+    holder = mid;
+  }
+  holder.appendChild(page.mount);
+  env.doc.body = new FakeEl(env.doc, 'body');
+  env.doc.body.appendChild(outer);
+  page.form.getBoundingClientRect = () => ({ top: box.top, bottom: box.bottom, height: box.bottom - box.top });
+  env.sandbox.getComputedStyle = (n) => (n === page.form
+    ? { position, scrollMarginBottom: '16px', overflowY: 'visible' }
+    : { position: 'static', overflowY: n.overflowY || 'visible' });
+  env.sandbox.matchMedia = (q) => ({ matches: calm && q === '(prefers-reduced-motion: reduce)' });
+  env.sandbox.visualViewport = viewport;
+  const pageScrolls = [];
+  env.sandbox.scrollTo = (...a) => { pageScrolls.push(['scrollTo', a]); };
+  env.sandbox.scrollBy = (...a) => { pageScrolls.push(['scrollBy', a]); };
+  const move = (dy) => { outer.scrollTop += dy; box.top -= dy; box.bottom -= dy; };
+  const room = () => {
+    const parent = page.form.parentNode;
+    return parent ? parent.children.find((n) => n.hasClass('composer__room')) || null : null;
+  };
+  return { outer, mid, box, pageScrolls, move, room };
+}
+
+// fakeViewport is a visualViewport with its resize listeners.
+function fakeViewport(height) {
+  const vp = {
+    offsetTop: 0, height, listeners: [],
+    addEventListener(type, fn) { if (type === 'resize') { vp.listeners.push(fn); } },
+    removeEventListener(type, fn) { if (type === 'resize') { vp.listeners = vp.listeners.filter((f) => f !== fn); } },
+    resize(h) { vp.height = h; vp.listeners.slice().forEach((fn) => fn({ type: 'resize' })); }
+  };
+  return vp;
+}
+
+test('lp0 a: Reply at the page end scrolls the box above the bottom bar, once', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page);
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(page.replying.hidden, false);
+  assert.equal(s.outer.scrolls.length, 1, 'one scroll for the whole change');
+  assert.equal(s.outer.scrolls[0].top, 400 + 31, '794 + 16 - 779 = 31');
+  assert.equal(s.outer.scrolls[0].behavior, 'smooth');
+  assert.equal(s.pageScrolls.length, 0, 'the window is never scrolled');
+});
+
+test('lp0 b: with reduced motion the scroll is instant', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { calm: true });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].behavior, 'auto');
+});
+
+// Amended 2026-11-27 (quick 261127-lp0, review): the profile report window's
+// sticky box is pinned too. A stuck sticky box never moves when its scroller
+// scrolls, so a scroll would only move the comments under it.
+test('lp0 c and d: a box already in view, or a pinned box (laptop fixed, profile window sticky), is not scrolled', async () => {
+  for (const opts of [{ form: { top: 500, bottom: 600 } }, { position: 'fixed' }, { position: 'sticky' }]) {
+    const env = load();
+    const page = await start(env, [cm(1)]);
+    const s = inScroller(env, page, opts);
+    replyButton(page.items()[0]).fire('click');
+    assert.equal(page.replying.hidden, false);
+    assert.equal(s.outer.scrolls.length, 0, JSON.stringify(opts));
+  }
+});
+
+test('lp0 e: a refused post shows its line in view and keeps the words', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page);
+  type(page, 'words to keep');
+  assert.equal(s.outer.scrolls.length, 0, 'typing alone never scrolls');
+  page.input.fire('keydown', { key: 'Enter' });
+  posts(env)[0].reply(400, { error: { field: 'words', message: 'A comment can be up to 280 letters.' } });
+  await flush();
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.error.textContent, 'A comment can be up to 280 letters.');
+  assert.equal(s.outer.scrolls.length, 1, 'one reveal for the error line');
+  assert.equal(page.input.value, 'words to keep');
+});
+
+test('lp0 f: the counter reveals the box when it first shows, not on every key', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page);
+  type(page, 'a'.repeat(240));
+  assert.equal(page.counter.hidden, false);
+  assert.equal(s.outer.scrolls.length, 1, 'the first show at 240 reveals once');
+  for (let n = 241; n <= 250; n += 1) {
+    type(page, 'a'.repeat(n));
+  }
+  assert.equal(s.outer.scrolls.length, 1, '241 to 250 do not');
+  type(page, 'a'.repeat(239));
+  assert.equal(page.counter.hidden, true);
+  // Amended 2026-11-27 (quick 261127-lp0, review): with the honest fake the
+  // first reveal left the box in view, so the person scrolls it back under the
+  // bar before the counter shows again.
+  s.move(-31);
+  type(page, 'a'.repeat(240));
+  assert.equal(s.outer.scrolls.length, 2, 'shown again, it reveals again');
+});
+
+test('lp0 g: the keyboard opening reveals the box while the field has focus', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const vp = fakeViewport(844);
+  const s = inScroller(env, page, { form: { top: 400, bottom: 520 }, viewport: vp });
+  page.input.focus();
+  page.input.fire('focus');
+  page.input.fire('focus');
+  assert.equal(vp.listeners.length, 1, 'one listener, however often the field takes focus');
+  assert.equal(s.outer.scrolls.length, 0, 'in view before the keyboard');
+  vp.resize(500);
+  assert.equal(s.outer.scrolls.length, 1, 'one reveal against the 500 high view');
+  assert.equal(s.outer.scrolls[0].top, 400 + (520 + 16 - 500));
+  page.input.fire('blur');
+  assert.equal(vp.listeners.length, 0, 'blur removes the listener');
+  vp.resize(400);
+  assert.equal(s.outer.scrolls.length, 1, 'a resize after blur does nothing');
+  page.input.fire('focus');
+  assert.equal(vp.listeners.length, 1);
+  page.view.close();
+  assert.equal(vp.listeners.length, 0, 'close removes the listener');
+});
+
+test('lp0 h: a box taller than the view stops where its top meets the view top', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { form: { top: 300, bottom: 1100 } });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].top, 400 + (300 - 100), 'the Replying to row stays in view');
+});
+
+test('lp0 i: with no scroller nothing scrolls, not the page either', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { scroller: false });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.outer.scrolls.length, 0);
+  assert.equal(s.pageScrolls.length, 0, 'the window is never scrolled');
+});
+
+test('lp0 j: a box that reports overflowY auto but cannot scroll is passed', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const s = inScroller(env, page, { between: true });
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(s.mid.scrolls.length, 0, 'the box that never scrolls is passed');
+  assert.equal(s.outer.scrolls.length, 1, 'the real scroller gets the one scroll');
+});
+
+test('lp0: past 280 letters the counter reads N too many, spoken once', async () => {
+  const env = load();
+  const page = await start(env, []);
+  type(page, 'a'.repeat(280));
+  assert.equal(page.counter.textContent, '0 left');
+  assert.equal(page.counter.className, 'composer__counter');
+  type(page, 'a'.repeat(281));
+  assert.equal(page.counter.textContent, '1 too many', 'never "-1 left"');
+  assert.ok(page.counter.hasClass('composer__counter--over'));
+  assert.ok(page.counter.hasClass('composer__counter'));
+  assert.equal(page.status.textContent, '1 too many', 'spoken on crossing');
+  page.status.textContent = 'marker';
+  type(page, 'a'.repeat(282));
+  assert.equal(page.counter.textContent, '2 too many');
+  assert.equal(page.status.textContent, 'marker', 'not spoken on the next key');
+  type(page, 'a'.repeat(290));
+  assert.equal(page.counter.textContent, '10 too many');
+  assert.ok(page.counter.hasClass('composer__counter--over'));
+  type(page, 'a'.repeat(280));
+  assert.equal(page.counter.textContent, '0 left');
+  assert.equal(page.counter.className, 'composer__counter', 'no over class at 280');
+  // Post still sends, and the server's own sentence is shown.
+  type(page, 'a'.repeat(281));
+  page.input.fire('keydown', { key: 'Enter' });
+  assert.equal(posts(env).length, 1, 'no client side block');
+  posts(env)[0].reply(400, { error: { field: 'words', message: 'A comment can be up to 280 letters.' } });
+  await flush();
+  assert.equal(page.error.textContent, 'A comment can be up to 280 letters.');
+  assert.equal(page.input.value, 'a'.repeat(281), 'the words stay');
+});
+
+test('lp0: a break chance sits between the username and the words', async () => {
+  const env = load();
+  const page = await start(env, [cm(1, { replies: [cm(2, { author: 'relief_volunteer', words: '@ravi.k singhnagar_updates' })], reply_count: 1 })]);
+  const check = (li, label) => {
+    const bodyEl = find(li, 'comment__body');
+    assert.ok(bodyEl.children[0].hasClass('comment__head'), label + ': the head first');
+    assert.equal(bodyEl.children[1].tagName, 'WBR', label + ': then a wbr');
+    assert.ok(bodyEl.children[2].hasClass('comment__words'), label + ': then the words');
+    assert.equal(bodyEl.children[1].children.length, 0, label + ': the wbr holds nothing');
+    assert.equal(bodyEl.children[1].textContent, '', label + ': and nothing is read');
+  };
+  check(page.items()[0], 'a comment');
+  const replyLi = findAll(page.view.el, 'comment--reply')[0];
+  assert.ok(replyLi, 'the reply is built');
+  check(replyLi, 'a reply');
+  // A poll rewrites the comment in place and keeps the order.
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1, { words: 'The road is closed again', replies: [cm(2, { author: 'relief_volunteer', words: '@ravi.k singhnagar_updates' })], reply_count: 1 })]));
+  await flush();
+  assert.equal(wordsOf(page.items()[0]).textContent, 'The road is closed again');
+  check(page.items()[0], 'after a poll');
+});
+
+// Amended 2026-11-27 (quick 261127-lp0, review): every host now gets a plain
+// focus, so a phone keeps its own lift of the field above the keyboard. The
+// reveal runs two frames later instead (case n), after WebKit's caret scroll.
+test('lp0 k: Reply focuses plainly on every host, so the browser keeps its own scroll', async () => {
+  for (const [opts, want] of [[{}, false], [{ position: 'fixed' }, false], [{ position: 'sticky' }, false], [{ scroller: false }, false]]) {
+    const env = load();
+    const page = await start(env, [cm(1)]);
+    inScroller(env, page, opts);
+    const calls = [];
+    const own = page.input.focus;
+    page.input.focus = function (arg) { calls.push(arg); return own.call(this, arg); };
+    replyButton(page.items()[0]).fire('click');
+    assert.equal(calls.length, 1, JSON.stringify(opts));
+    assert.equal(!!(calls[0] && calls[0].preventScroll === true), want, JSON.stringify(opts) + ': the browser keeps its own scroll');
+    assert.equal(env.doc.activeElement, page.input);
+  }
+});
+
+test('lp0 l: the counter shown by a paste reveals the box after the field grows', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page, { form: { top: 600, bottom: 700 } });
+  // autosize grows the field; the box's bottom moves from 700 to 800 with it.
+  Object.defineProperty(page.input, 'scrollHeight', { get() { return page.input.value.length > 100 ? 120 : 24; }, configurable: true });
+  const grow = page.form.getBoundingClientRect;
+  page.form.getBoundingClientRect = () => {
+    const r = grow();
+    return page.input.style.height === '120px' ? { top: r.top, bottom: r.bottom + 100, height: r.height + 100 } : r;
+  };
+  type(page, 'a'.repeat(281));
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].top, 400 + (800 + 16 - 779), 'measured after autosize');
+});
+
+// ---- quick 261127-lp0, review fixes ----
+
+test('lp0 m: the sticky box in the profile report window is never scrolled, not on a new line or the keyboard', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const vp = fakeViewport(844);
+  const s = inScroller(env, page, { position: 'sticky', viewport: vp, atEnd: true });
+  Object.defineProperty(page.input, 'scrollHeight', { get() { return 24 * (1 + Math.floor(page.input.value.length / 40)); }, configurable: true });
+  replyButton(page.items()[0]).fire('click');
+  page.input.fire('focus');
+  type(page, 'a'.repeat(90));
+  vp.resize(500);
+  assert.equal(s.outer.scrolls.length, 0, 'the scroller under a stuck sticky box is left alone');
+  assert.equal(s.room(), null, 'no keyboard room either');
+});
+
+test('lp0 n: the Reply reveal waits two frames, after the browser\'s caret scroll', async () => {
+  const env = load();
+  const page = await start(env, [cm(1)]);
+  const frames = [];
+  env.sandbox.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+  const s = inScroller(env, page);
+  const runFrame = () => { const now = frames.splice(0); now.forEach((fn) => fn(0)); };
+  replyButton(page.items()[0]).fire('click');
+  assert.equal(env.doc.activeElement, page.input);
+  assert.equal(s.outer.scrolls.length, 0, 'nothing on the click');
+  runFrame();
+  assert.equal(s.outer.scrolls.length, 0, 'nothing on the first frame, when WebKit scrolls the caret');
+  runFrame();
+  assert.equal(s.outer.scrolls.length, 1, 'one reveal on the second frame');
+  assert.equal(s.outer.scrolls[0].top, 400 + 31);
+  assert.equal(s.outer.scrolls[0].behavior, 'smooth');
+  assert.equal(frames.length, 0, 'no frame left waiting');
+});
+
+test('lp0 o: a new line in the field reveals the box at once, and other keys do not', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page, { form: { top: 700, bottom: 760 } });
+  // One line is 24px; each 40 letters adds a line, and the box grows with it.
+  Object.defineProperty(page.input, 'scrollHeight', { get() { return 24 * (1 + Math.floor(page.input.value.length / 40)); }, configurable: true });
+  const base = page.form.getBoundingClientRect;
+  page.form.getBoundingClientRect = () => {
+    const r = base();
+    const extra = (parseFloat(page.input.style.height) || 24) - 24;
+    return { top: r.top, bottom: r.bottom + extra, height: r.height + extra };
+  };
+  for (let n = 1; n < 40; n += 1) {
+    type(page, 'a'.repeat(n));
+  }
+  assert.equal(s.outer.scrolls.length, 0, 'one line, in view: no scroll');
+  type(page, 'a'.repeat(40));
+  assert.equal(page.input.style.height, '48px');
+  assert.equal(s.outer.scrolls.length, 1, 'the second line reveals the box');
+  assert.equal(s.outer.scrolls[0].behavior, 'auto', 'instant, so the next key cannot stop it short');
+  assert.equal(s.outer.scrolls[0].top, 400 + (760 + 24 + 16 - 779));
+  for (let n = 41; n < 80; n += 1) {
+    type(page, 'a'.repeat(n));
+  }
+  assert.equal(s.outer.scrolls.length, 1, 'keys on the same line do not scroll');
+  type(page, 'a'.repeat(80));
+  assert.equal(s.outer.scrolls.length, 2, 'the third line reveals it again');
+});
+
+test('lp0 p: the box keeps its height while the field is measured, so nothing around it moves', async () => {
+  const env = load();
+  const page = await start(env, []);
+  inScroller(env, page);
+  page.form.offsetHeight = 94;
+  page.form.style.minHeight = '';
+  let height = '';
+  const seen = [];
+  Object.defineProperty(page.input.style, 'height', {
+    get() { return height; },
+    set(v) { if (v === 'auto') { seen.push(page.form.style.minHeight); } height = v; },
+    configurable: true
+  });
+  page.input.scrollHeight = 48;
+  type(page, 'words');
+  assert.deepEqual(seen, ['94px'], 'held at its height while the field is one line high');
+  assert.equal(page.form.style.minHeight, '', 'and let go after');
+  assert.equal(height, '48px');
+});
+
+test('lp0 q: at the page end the keyboard gets room, so the box lifts above it; the room goes with the keyboard', async () => {
+  const env = load();
+  const page = await start(env, []);
+  const vp = fakeViewport(844);
+  const s = inScroller(env, page, { form: { top: 700, bottom: 763 }, viewport: vp, atEnd: true });
+  page.input.focus();
+  page.input.fire('focus');
+  assert.equal(s.room(), null, 'no room before the keyboard');
+  vp.resize(500);
+  const room = s.room();
+  assert.notEqual(room, null, 'the keyboard covers 279px of the scroller');
+  assert.equal(room.style.height, '279px');
+  assert.equal(room.getAttribute('aria-hidden'), 'true');
+  assert.equal(page.form.nextSibling, room, 'right after the box');
+  assert.equal(s.outer.scrolls.length, 1);
+  assert.equal(s.outer.scrolls[0].behavior, 'auto', 'instant: the browser may lift the field at the same moment');
+  assert.equal(s.box.bottom + 16 <= 500, true, 'the whole box sits above the keyboard, not stuck at the old end: ' + s.box.bottom);
+  vp.resize(844);
+  assert.equal(s.room(), null, 'the keyboard closed: the room goes');
+  vp.resize(500);
+  assert.notEqual(s.room(), null);
+  page.input.fire('blur');
+  assert.equal(s.room(), null, 'blur takes the room away');
+  page.input.focus();
+  page.input.fire('focus');
+  vp.resize(520);
+  assert.notEqual(s.room(), null);
+  page.view.close();
+  assert.equal(s.room(), null, 'close takes the room away');
+});
+
+test('lp0 r: without the keyboard room the box stayed under the keyboard (the end of page clamp)', async () => {
+  // The honest fake on its own: at the scroller's end a scrollTo cannot go
+  // further, which is why the room exists.
+  const env = load();
+  const page = await start(env, []);
+  const s = inScroller(env, page, { form: { top: 700, bottom: 763 }, atEnd: true });
+  s.outer.scrollTo({ top: s.outer.scrollTop + 279, behavior: 'auto' });
+  assert.equal(s.box.bottom, 763, 'clamped: nothing moved');
+});

@@ -54,6 +54,19 @@
 // (isDemoPage) Flag and Block are never offered, as the Demo has no route for
 // either; the box, Reply, Like and Delete are unchanged. The profile page has
 // no base and no data-demo, so it stays on /api.
+//
+// Amended 2026-11-27 (quick 261127-lp0): Escape closes the innermost open
+// thing first. trust.js listens for Escape on the whole page in the capture
+// phase, so it runs before any handler here, and it closed the laptop panel
+// or the phone report page while a More menu or a reply was open. Now an open
+// More menu, and the box while it holds a reply, carry the attribute
+// data-escape-first (ESCAPE_FIRST), and trust.js stands aside while focus is
+// inside a marked element. The marker is set and removed in the same
+// functions that open and close the menu (openMenu, closeMenu) and the reply
+// (startReply, clearReplyTarget), and every control it covers has its own
+// Escape: the menu's items, the text field, Cancel reply and Post. So the
+// first Escape closes the menu or drops the reply, and the next reaches the
+// panel.
 window.PinalertComments = (function () {
   'use strict';
 
@@ -63,6 +76,10 @@ window.PinalertComments = (function () {
   var COUNTER_FROM = 40;
   var COUNTER_NEAR = 10;
   var COUNTER_END = 0;
+  // The band past the limit, so "N too many" is spoken once on crossing
+  // (quick 261127-lp0).
+  var COUNTER_OVER = -1;
+  var OVER_WORDS = ' too many';
   var SKELETON_COMMENTS = 3;
   var INPUT_MAX_HEIGHT = 120;
   var STATUS_CREATED = 201;
@@ -137,6 +154,10 @@ window.PinalertComments = (function () {
   var MENU_NAME = 'Comment options';
   var STATUS_NO_CONTENT = 204;
   var TOAST_MS = 4000;
+  // Quick 261127-lp0: an open More menu and the box while it holds a reply
+  // carry this attribute, and trust.js leaves Escape to them while focus is
+  // inside.
+  var ESCAPE_FIRST = 'data-escape-first';
 
   // The base of every comments call: '/api' on every real page, the visit's
   // sandbox path on the Demo page (api-base.js sets window.PinalertApiBase).
@@ -344,7 +365,13 @@ window.PinalertComments = (function () {
     return count === 1 ? VIEW_ONE : 'View ' + count + ' replies';
   }
 
+  // Past the limit the counter reads "N too many" (quick 261127-lp0); it read
+  // "-1 left" before. Post still sends, and the server refuses with its own
+  // sentence.
   function leftWords(remaining) {
+    if (remaining < COUNTER_END) {
+      return String(-remaining) + OVER_WORDS;
+    }
     return remaining + ' left';
   }
 
@@ -669,6 +696,11 @@ window.PinalertComments = (function () {
       var actionErrorText = element('span', 'comment__error-text');
       actionError.appendChild(actionErrorText);
       body.appendChild(head);
+      // A break chance between the username and the words (quick 261127-lp0).
+      // The two run on one line and nothing between them could break, so a
+      // name and the first word made one run, and overflow-wrap cut the name
+      // in the middle. The wbr has no width and is not read aloud.
+      body.appendChild(document.createElement('wbr'));
       body.appendChild(words);
       body.appendChild(gone);
       body.appendChild(meta);
@@ -1006,6 +1038,7 @@ window.PinalertComments = (function () {
         return;
       }
       rec.menu.hidden = false;
+      rec.menu.setAttribute(ESCAPE_FIRST, '');
       rec.more.setAttribute('aria-expanded', 'true');
       menuOpenFor = rec;
       placeMenu(rec);
@@ -1020,6 +1053,7 @@ window.PinalertComments = (function () {
       }
       menuOpenFor = null;
       rec.menu.hidden = true;
+      rec.menu.removeAttribute(ESCAPE_FIRST);
       rec.menu.removeAttribute('data-above');
       rec.more.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', onOutsidePress, true);
@@ -1061,7 +1095,11 @@ window.PinalertComments = (function () {
           }
           break;
         case 'Escape':
-          // Escape closes the menu only, never the window or the panel around it.
+          // Escape closes the menu only and puts focus back on More, never the
+          // window or the panel around it. The open menu carries ESCAPE_FIRST,
+          // so trust.js's page wide Escape stands aside and this case runs;
+          // the next Escape, with focus on More, closes the panel (quick
+          // 261127-lp0).
           evt.preventDefault();
           evt.stopPropagation();
           closeMenu(true);
@@ -2080,19 +2118,26 @@ window.PinalertComments = (function () {
       Pinalert.setText(status, words);
     }
 
+    // writeCounter says whether the counter has just appeared (quick
+    // 261127-lp0), so onInput can reveal the box once the field has its new
+    // height.
     function writeCounter() {
       var left = remaining();
+      var wasHidden = counter.hidden;
       counter.hidden = left > COUNTER_FROM;
       if (left > COUNTER_FROM) {
         spokenBand = Infinity;
-        return;
+        return false;
       }
       writeText(counter, leftWords(left));
-      var band = left <= COUNTER_END ? COUNTER_END : (left <= COUNTER_NEAR ? COUNTER_NEAR : COUNTER_FROM);
+      writeClass(counter, left < COUNTER_END ? 'composer__counter composer__counter--over' : 'composer__counter');
+      var band = left <= COUNTER_OVER ? COUNTER_OVER
+        : (left <= COUNTER_END ? COUNTER_END : (left <= COUNTER_NEAR ? COUNTER_NEAR : COUNTER_FROM));
       if (band < spokenBand) {
         speak(leftWords(left));
       }
       spokenBand = band;
+      return wasHidden;
     }
 
     function writePostState() {
@@ -2101,19 +2146,177 @@ window.PinalertComments = (function () {
       writeText(post, posting ? POSTING_LABEL : POST_LABEL);
     }
 
+    // autosize says whether the field grew, so onInput can reveal the box.
+    // While it measures, the field is one line high for a moment. The box then
+    // shrank with it, and WebKit clamped a scroller at its end and never gave
+    // the scroll back: at the end of the phone report page every key moved
+    // the page back by the field's extra height, and the box and its counter
+    // went under the bottom bar (review, quick 261127-lp0). The box keeps its
+    // height while the field is measured, so nothing around it moves and a
+    // smooth reveal in progress runs on.
     function autosize() {
-      if (input.style) {
-        input.style.height = 'auto';
-        var h = input.scrollHeight || 0;
-        if (h > 0) {
-          input.style.height = Math.min(h, INPUT_MAX_HEIGHT) + 'px';
-        }
+      if (!input.style) {
+        return false;
       }
+      var before = parseFloat(input.style.height) || input.offsetHeight || 0;
+      var held = form.style ? form.style.minHeight : '';
+      if (form.style && form.offsetHeight > 0) {
+        form.style.minHeight = form.offsetHeight + 'px';
+      }
+      input.style.height = 'auto';
+      var h = input.scrollHeight || 0;
+      if (h > 0) {
+        input.style.height = Math.min(h, INPUT_MAX_HEIGHT) + 'px';
+      }
+      if (form.style) {
+        form.style.minHeight = held;
+      }
+      return (parseFloat(input.style.height) || 0) > before;
     }
 
     function showComposerError(words) {
       writeText(composerError, words);
       composerError.hidden = false;
+      revealComposer();
+    }
+
+    // ---- keeping the box in view (quick 261127-lp0) ----
+    //
+    // A line that appears in the box (the Replying to row, the error line, the
+    // counter) pushes the field down, and at the end of the phone report page
+    // the field then sat under the bottom bar. revealComposer scrolls the box's
+    // own scroller, never the window or the page, just far enough that the
+    // whole box, plus its scroll-margin-bottom, is above the scroller's bottom
+    // edge and the keyboard (visualViewport). Its top never goes above the
+    // view's top, so a tall box keeps the Replying to row and the field in
+    // view. A pinned box (the laptop's, position fixed, and the profile report
+    // window's, position sticky) is left to the browser, so nothing is
+    // scrolled there. The scroll is instant with reduced motion, while the
+    // person types and when the keyboard opens. It runs once per change (Reply,
+    // the error line, the counter's first show, a new line in the field, the
+    // keyboard), never per key, and makes no call when the box is already in
+    // view. revealHeld lets startReply make its several changes and reveal
+    // once.
+    //
+    // On a phone the keyboard shrinks only the visual viewport, so at the end
+    // of the page the scroller has no more room and the box would stay under
+    // the keyboard. While the field has focus and the keyboard covers the
+    // scroller's bottom, keyboardRoom, an empty block after the box as tall as
+    // the covered part, gives the scroll that room. It goes when the keyboard
+    // closes, the field loses focus or the section closes (review, quick
+    // 261127-lp0).
+    var revealHeld = false;
+    var watchedViewport = null;
+    var keyboardRoom = null;
+
+    function setKeyboardRoom(px) {
+      if (px > 0) {
+        if (!keyboardRoom) {
+          keyboardRoom = document.createElement('div');
+          keyboardRoom.className = 'composer__room';
+          keyboardRoom.setAttribute('aria-hidden', 'true');
+        }
+        if (keyboardRoom.parentNode !== form.parentNode) {
+          form.parentNode.insertBefore(keyboardRoom, form.nextSibling);
+        }
+        keyboardRoom.style.height = px + 'px';
+      } else if (keyboardRoom && keyboardRoom.parentNode) {
+        keyboardRoom.parentNode.removeChild(keyboardRoom);
+      }
+    }
+
+    // composerScroller returns the box's own scroller when revealComposer can
+    // scroll the box into view, and null when it cannot: a hidden box, a host
+    // without the browser parts, a pinned box, or no ancestor that really
+    // scrolls (overflow-y auto alone is not enough; the box must overflow).
+    // A pinned box is the laptop's (position fixed) or the profile report
+    // window's (position sticky). A stuck sticky box never moves when its
+    // scroller scrolls, so a scroll would only move the comments under it;
+    // both are left to the browser (review, quick 261127-lp0).
+    function composerScroller() {
+      if (form.hidden || typeof form.getBoundingClientRect !== 'function' ||
+          typeof window.getComputedStyle !== 'function') {
+        return null;
+      }
+      var formStyle = window.getComputedStyle(form);
+      if (!formStyle || formStyle.position === 'fixed' || formStyle.position === 'sticky') {
+        return null;
+      }
+      for (var n = form.parentNode; n && n !== document.body && n.nodeType !== 9 && n.nodeType !== 11; n = n.parentNode) {
+        var style = window.getComputedStyle(n);
+        var overflowY = style ? style.overflowY : '';
+        if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > n.clientHeight &&
+            typeof n.scrollTo === 'function' && typeof n.getBoundingClientRect === 'function') {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    // instant is for a reveal while the person types: the browser's own caret
+    // scroll on the next key stopped a smooth one where it was, with the box
+    // still under the bottom bar (review, quick 261127-lp0).
+    function revealComposer(instant) {
+      if (revealHeld) {
+        return;
+      }
+      var scroller = composerScroller();
+      if (!scroller) {
+        return;
+      }
+      var formStyle = window.getComputedStyle(form);
+      var view = scroller.getBoundingClientRect();
+      var top = view.top;
+      var bottom = view.bottom;
+      var vv = window.visualViewport;
+      if (vv && typeof vv.height === 'number') {
+        var vvTop = typeof vv.offsetTop === 'number' ? vv.offsetTop : 0;
+        top = Math.max(top, vvTop);
+        bottom = Math.min(bottom, vvTop + vv.height);
+      }
+      // The part of the scroller the keyboard covers, while the field has
+      // focus: that much room after the box lets the scroll lift it clear.
+      setKeyboardRoom(document.activeElement === input ? Math.max(0, Math.ceil(view.bottom - bottom)) : 0);
+      var gap = parseFloat(formStyle.scrollMarginBottom) || 0;
+      var box = form.getBoundingClientRect();
+      var delta = 0;
+      if (box.bottom + gap > bottom) {
+        delta = Math.min(box.bottom + gap - bottom, box.top - top);
+      } else if (box.top < top) {
+        delta = box.top - top;
+      }
+      if (delta === 0) {
+        return;
+      }
+      var calm = instant === true || (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: calm ? 'auto' : 'smooth' });
+    }
+
+    // The phone keyboard opens after the focus, so while the field has focus a
+    // resize of the visual viewport reveals the box once more. The reveal is
+    // instant, because the browser may lift the field above the keyboard at
+    // the same moment, and that scroll would stop a smooth one.
+    function onViewportResize() {
+      revealComposer(true);
+    }
+
+    function watchViewport(on) {
+      if (on && !watchedViewport) {
+        var vv = window.visualViewport;
+        if (vv && typeof vv.addEventListener === 'function') {
+          vv.addEventListener('resize', onViewportResize);
+          watchedViewport = vv;
+        }
+      } else if (!on && watchedViewport) {
+        if (typeof watchedViewport.removeEventListener === 'function') {
+          watchedViewport.removeEventListener('resize', onViewportResize);
+        }
+        watchedViewport = null;
+      }
+      if (!on) {
+        setKeyboardRoom(0);
+      }
     }
 
     function clearComposerError() {
@@ -2121,9 +2324,15 @@ window.PinalertComments = (function () {
     }
 
     function onInput() {
-      writeCounter();
+      var counterShown = writeCounter();
       writePostState();
-      autosize();
+      var grew = autosize();
+      // The counter's line just appeared under the field, or the field grew by
+      // a line: reveal the box after autosize, so the field's new height is
+      // counted (quick 261127-lp0). Neither happens on every key.
+      if (counterShown || grew) {
+        revealComposer(true);
+      }
     }
 
     // startReply points the box at a comment. The leading @username goes in
@@ -2143,13 +2352,37 @@ window.PinalertComments = (function () {
       input.value = mention !== '' && value.indexOf(mention) === 0 ? value : mention + value;
       writeText(replyingName, replyTarget.shown);
       replying.hidden = false;
+      form.setAttribute(ESCAPE_FIRST, '');
       input.setAttribute('aria-label', 'Reply to ' + replyTarget.shown);
+      // A plain focus keeps the browser's own scroll, and on a phone its lift
+      // of the field above the keyboard (review, quick 261127-lp0).
       input.focus();
       if (input.setSelectionRange) {
         var at = mention !== '' ? mention.length : input.value.length;
         input.setSelectionRange(at, at);
       }
+      // The row now shows above the field: one reveal for all of it, the
+      // counter included (quick 261127-lp0).
+      revealHeld = true;
       onInput();
+      revealHeld = false;
+      afterCaretScroll(revealComposer);
+    }
+
+    // afterCaretScroll runs fn two frames later. WebKit scrolls the caret into
+    // view a frame after the focus, and a smooth reveal started before that
+    // stopped short with the box still under the bottom bar (live look and
+    // review, quick 261127-lp0). Without frames it runs at once.
+    function afterCaretScroll(fn) {
+      if (typeof window.requestAnimationFrame !== 'function') {
+        fn();
+        return;
+      }
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () {
+          fn();
+        });
+      });
     }
 
     // clearReplyTarget drops the target. The mention it inserted goes only
@@ -2164,6 +2397,7 @@ window.PinalertComments = (function () {
       }
       replyTarget = null;
       replying.hidden = true;
+      form.removeAttribute(ESCAPE_FIRST);
       input.setAttribute('aria-label', ASK_LABEL);
       onInput();
       if (refocus) {
@@ -2297,6 +2531,18 @@ window.PinalertComments = (function () {
         evt.stopPropagation();
       });
     });
+    // While the box holds a reply it carries ESCAPE_FIRST, so trust.js leaves
+    // Escape to it. The text field drops the reply on its own (below, and it
+    // stops the key before the form); an Escape on Cancel reply or on Post
+    // drops it here, so the key is never dead (quick 261127-lp0). Cancel hides
+    // with its row, so focus goes to the field from there.
+    form.addEventListener('keydown', function (evt) {
+      if (evt.key !== 'Escape' || !replyTarget || (evt.target !== cancel && evt.target !== post)) {
+        return;
+      }
+      evt.preventDefault();
+      clearReplyTarget(evt.target === cancel);
+    });
     input.addEventListener('keydown', function (evt) {
       evt.stopPropagation();
       // Safari sends the Enter that ends a composition with isComposing false
@@ -2315,6 +2561,12 @@ window.PinalertComments = (function () {
       }
     });
     input.addEventListener('input', onInput);
+    input.addEventListener('focus', function () {
+      watchViewport(true);
+    });
+    input.addEventListener('blur', function () {
+      watchViewport(false);
+    });
     post.addEventListener('click', function (evt) {
       evt.stopPropagation();
       if (post.getAttribute('aria-disabled') === 'true') {
@@ -2388,6 +2640,7 @@ window.PinalertComments = (function () {
       stopPolling();
       stopLoad();
       closeMenu(false);
+      watchViewport(false);
     }
 
     function refresh() {
