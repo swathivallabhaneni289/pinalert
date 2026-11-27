@@ -242,40 +242,34 @@
     });
   }
 
-  // line makes one label and value line of the card. The value starts with a
-  // space so the two read as two words.
-  function line(label, value) {
-    var node = make('p', 'official-card__line');
-    node.appendChild(make('span', 'official-card__label', label));
-    node.appendChild(make('span', 'official-card__value', ' ' + value));
-    return node;
-  }
-
-  // buildCard makes the read only card of one pin (UI-SPEC 3b): the header band
-  // (the GDACS badge, the hazard glyph, the level chip), the title, the lines,
-  // the honesty line, the credit and, for a gdacs.org page, one outlined button.
+  // buildCard makes the read only card of one pin (UI-SPEC 3b) in four blocks:
+  // the head row (a small copy of the pin, the level chip and, once the end has
+  // passed, an Ended tag), the alert block (the name, the kind word when the
+  // name lacks it, GDACS's own detail text), the time line (Issued, then Until,
+  // Ended or Ongoing) and the foot (the honesty line, the GDACS page button for
+  // a gdacs.org link, the quiet credit).
   function buildCard(pin) {
     var now = Date.now();
+    var ended = pin.to !== null && pin.to < now;
     var card = make('div', 'official-card');
     card.setAttribute('tabindex', '-1');
 
     var head = make('div', 'official-card__head');
-    var badge = make('span', 'official-card__badge');
-    var badgeIcon = make('span', 'official-card__badge-icon');
-    badgeIcon.setAttribute('aria-hidden', 'true');
-    badge.appendChild(badgeIcon);
-    badge.appendChild(make('span', 'official-card__badge-word', 'GDACS'));
-    head.appendChild(badge);
+    var plate = make('span', 'official-card__plate');
     var glyph = make('span', 'official-card__glyph official-glyph--' + pin.kind.glyph);
     glyph.setAttribute('aria-hidden', 'true');
-    head.appendChild(glyph);
+    plate.appendChild(glyph);
+    plate.appendChild(make('span', 'official-card__plate-word', 'GDACS'));
+    head.appendChild(plate);
     var chip = make('span', 'official-card__chip official-card__chip--' + pin.level.chip);
     var chipIcon = make('span', 'official-card__chip-icon');
     chipIcon.setAttribute('aria-hidden', 'true');
     chip.appendChild(chipIcon);
     chip.appendChild(make('span', 'official-card__chip-word', pin.level.word));
     head.appendChild(chip);
-    card.appendChild(head);
+    if (ended) {
+      head.appendChild(make('span', 'official-card__tag', 'Ended'));
+    }
 
     var body = make('div', 'official-card__body');
     var title = make('h3', 'official-card__title', pin.name);
@@ -285,30 +279,41 @@
     cardSeq += 1;
     title.setAttribute('id', 'official-card-title-' + cardSeq);
     body.appendChild(title);
-    body.appendChild(line('Hazard', pin.kind.word));
-    if (pin.from !== null) {
-      body.appendChild(make('p', 'official-card__line', 'Issued ' + agoText(pin.from, now)));
+    if (pin.name.toLowerCase().indexOf(pin.kind.word.toLowerCase()) === -1) {
+      body.appendChild(make('p', 'official-card__kind', pin.kind.word));
     }
-    if (pin.to !== null) {
-      body.appendChild(make('p', 'official-card__line', 'Until ' + clockWithDay(pin.to, now)));
-    }
-    body.appendChild(make('p', 'official-card__line', 'Issued by GDACS'));
     if (pin.severity !== '') {
       body.appendChild(make('p', 'official-card__detail', pin.severity));
     }
-    body.appendChild(make('p', 'official-card__honesty',
+
+    var when = make('div', 'official-card__when');
+    if (pin.from !== null) {
+      when.appendChild(make('p', 'official-card__issued', 'Issued ' + agoText(pin.from, now)));
+    }
+    var end = 'Ongoing';
+    if (pin.to !== null) {
+      end = (ended ? 'Ended ' : 'Until ') + clockWithDay(pin.to, now);
+    }
+    when.appendChild(make('p', 'official-card__until', end));
+
+    var foot = make('div', 'official-card__foot');
+    foot.appendChild(make('p', 'official-card__honesty',
       'Automatic estimate. Follow your state disaster management authority.'));
-    body.appendChild(make('p', 'official-card__credit',
-      'Global Disaster Alert and Coordination System, GDACS'));
     var href = safeGdacsLink(pin.url);
     if (href !== '') {
       var link = make('a', 'official-card__link', 'Open GDACS page');
       link.setAttribute('href', href);
       link.setAttribute('target', '_blank');
       link.setAttribute('rel', 'noopener noreferrer');
-      body.appendChild(link);
+      foot.appendChild(link);
     }
+    foot.appendChild(make('p', 'official-card__credit',
+      'Global Disaster Alert and Coordination System, GDACS'));
+
+    card.appendChild(head);
     card.appendChild(body);
+    card.appendChild(when);
+    card.appendChild(foot);
     return card;
   }
 
