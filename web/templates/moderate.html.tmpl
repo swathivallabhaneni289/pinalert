@@ -35,6 +35,7 @@
           <li><a class="mod-menu__row" href="?part=asks" data-mod-part="asks"><span class="mod-menu__label">Asked to look again</span><span class="mod-menu__count" id="mod-menu-count-asks" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=pending" data-mod-part="pending"><span class="mod-menu__label">Not checked yet</span><span class="mod-menu__count" id="mod-menu-count-pending" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=removed" data-mod-part="removed"><span class="mod-menu__label">Removed</span><span class="mod-menu__count" id="mod-menu-count-removed" hidden></span><span class="mod-chevron" aria-hidden="true"></span></a></li>
+          <li><a class="mod-menu__row" href="?part=history" data-mod-part="history"><span class="mod-menu__label">History</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=find" data-mod-part="find"><span class="mod-menu__label">Find a report</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
           <li><a class="mod-menu__row" href="?part=ratings" data-mod-part="ratings"><span class="mod-menu__label">Ratings</span><span class="mod-chevron" aria-hidden="true"></span></a></li>
         </ul>
@@ -123,6 +124,27 @@
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
             <p class="mod-empty" id="mod-empty-removed" hidden>No removed reports.</p>
+          </div>
+        </section>
+      </div>
+
+      {{/* Quick 261127-kn7 (owner 2026-11-27: "i dont want them to be clumped up together"): the record of every moderator decision, one day in India time at a time, newest first, one card per decision with the list's own space between cards. The day row holds the date box and the two step buttons; moderate.js sets the day and its limits from the server's answer. A card opens its item, where a report can be removed or restored and a kept comment removed. */}}
+      <div class="mod-view" data-mod-view-part="history" hidden>
+        <section class="mod-section" aria-labelledby="mod-h-history">
+          <div class="mod-section__head">
+            <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
+            <h2 id="mod-h-history">History <span class="mod-count" id="mod-count-history"></span></h2>
+          </div>
+          <div class="mod-section__body">
+            <div class="mod-history-day">
+              <label for="mod-history-day">Day</label>
+              <input type="date" id="mod-history-day">
+              <button type="button" class="btn" id="mod-history-prev">Previous day</button>
+              <button type="button" class="btn" id="mod-history-next">Next day</button>
+            </div>
+            <p class="inline-error" id="mod-history-error" role="alert" hidden></p>
+            <ol class="mod-list" id="mod-list-history" role="list" aria-labelledby="mod-h-history"></ol>
+            <p class="mod-empty" id="mod-empty-history" hidden>No decisions on this day.</p>
           </div>
         </section>
       </div>

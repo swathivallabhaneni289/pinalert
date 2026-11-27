@@ -25,7 +25,8 @@ const here = path.dirname(url.fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, 'static', 'js', 'mod-back.js'), 'utf8');
 const moderate = fs.readFileSync(path.join(here, 'static', 'js', 'moderate.js'), 'utf8');
 
-const WORDS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'find', 'ratings'];
+// Amended 2026-11-27 (owner, quick 261127-kn7): History after Removed.
+const WORDS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'history', 'find', 'ratings'];
 
 // load runs mod-back.js on a page whose address has search. With button false
 // the page has no #mod-back. The fake reports .href as a whole address, the

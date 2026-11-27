@@ -120,7 +120,9 @@
 
   // Quick 261125-mds: the parts of the menu in its order, the only words the
   // address may name. The six lists come first, then Find a report and Ratings.
-  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'find', 'ratings'];
+  // Amended 2026-11-27 (owner, quick 261127-kn7): History comes after Removed.
+  // It is not a list part, so a bare address never opens it.
+  var PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed', 'history', 'find', 'ratings'];
   var LIST_PARTS = ['people', 'check', 'comments', 'asks', 'pending', 'removed'];
   // An item in the address: a whole number above 0 of at most 15 digits.
   var ITEM_PATTERN = /^[1-9][0-9]{0,14}$/;
@@ -254,6 +256,23 @@
   // The box's Remove reads this word again after Sending; it is the same word
   // as the rating Remove.
   var REMOVE_BOX_GO_LABEL = RATING_REMOVE_LABEL;
+  // Quick 261127-kn7: History, one day of decisions at a time. A day is
+  // YYYY-MM-DD and a real calendar day; the server says which days exist.
+  var HISTORY_URL = '/api/moderation/history';
+  var DAY_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+  var HISTORY_FAILED_MESSAGE = "Couldn't load this day. Try again.";
+  // The decision words with no name (a deleted moderator account).
+  var DECIDED_BARE_WORDS = {
+    'keep': 'Kept',
+    'remove': REMOVED_WORD,
+    'restore': 'Restored',
+    'keep_removed': 'Kept removed'
+  };
+  var HISTORY_MESSAGE_PREFIX = 'Message: ';
+  var HISTORY_DELETED_LINE = 'Comment deleted';
+  // The mark of a message the word check called near the line, or did not
+  // finish, the same words the lists use.
+  var HISTORY_SCREEN_MARKS = { 'borderline': NEAR_LINE_WORD, 'unfinished': CHECK_WAITING_WORD };
 
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
@@ -302,6 +321,50 @@
   }());
   var commentEntries = {};
   var commentTotal = 0;
+
+  // Quick 261127-kn7 (owner 2026-11-27: "in the history we should be able to
+  // change the date, day or year", "i dont want them to be clumped up
+  // together"): the History part is wired only when all its parts are on the
+  // page, like the Comments section, so a page without it is unchanged.
+  var historyUi = null;
+  (function () {
+    var parts = {
+      heading: document.getElementById('mod-h-history'),
+      count: document.getElementById('mod-count-history'),
+      list: document.getElementById('mod-list-history'),
+      empty: document.getElementById('mod-empty-history'),
+      error: document.getElementById('mod-history-error'),
+      input: document.getElementById('mod-history-day'),
+      prev: document.getElementById('mod-history-prev'),
+      next: document.getElementById('mod-history-next')
+    };
+    var whole = true;
+    Object.keys(parts).forEach(function (key) {
+      if (!parts[key]) {
+        whole = false;
+      }
+    });
+    if (whole) {
+      historyUi = parts;
+    }
+  }());
+  // historyData holds the decisions of the day shown, in the server's order,
+  // each with id set to its key; historyDay, historyToday and historyFirstDay
+  // are the server's words. historyStale turns true after any decision, so the
+  // next look at History reads it again. historyFound is the Find answer of
+  // the report a History item shows ({ key, report, lists }, report null for a
+  // 404), and historyReading holds off a second read of it.
+  var historyData = [];
+  var historyCount = 0;
+  var historyDay = '';
+  var historyToday = '';
+  var historyFirstDay = '';
+  var historyLoaded = false;
+  var historyLoading = false;
+  var historyStale = false;
+  var historyFound = null;
+  var historyReading = false;
+  var historyRerouting = false;
 
   // The Ratings section (Phase 9 plan 15) is wired only when all its parts are
   // on the page, so a page without it is unchanged.
@@ -1143,10 +1206,15 @@
   // evidence as labels and notes; one quiet line with at most one chip; the
   // buttons; the main page link. Its name is kept on the entry, and drawItem
   // puts it in the top row.
-  function buildRow(report, listKey, lists) {
-    var list = listByKey(listKey);
-    var slug = list ? list.slug : 'find';
-    var isFind = slug === 'find';
+  // Amended 2026-11-27 (owner, quick 261127-kn7): with opts.history (a
+  // History decision) the row is drawn as a found report under the slug
+  // history, with the decision after the facts and one button that follows the
+  // report's state now: Restore when it is removed, else Remove report.
+  function buildRow(report, listKey, lists, opts) {
+    var history = opts && opts.history ? opts.history : null;
+    var list = history ? null : listByKey(listKey);
+    var slug = history ? 'history' : (list ? list.slug : 'find');
+    var isFind = slug === 'find' || history !== null;
     var answers = !!(list && list.answers);
     var key = slug + ':' + report.id;
 
@@ -1182,7 +1250,8 @@
     };
     entries[key] = entry;
     var decides = !answers && report.moderation !== 'removed';
-    var hasKeep = decides && (!isFind || entry.lists.length > 0);
+    var hasKeep = decides && history === null && (!isFind || entry.lists.length > 0);
+    entry.history = history;
 
     var lead = makeEl('div', 'mod-row__lead');
     var text = makeEl('p', 'mod-row__text');
@@ -1220,7 +1289,19 @@
 
     row.appendChild(buildFacts(reportFacts(report), stateWord(report), hasKeep && report.moderation === 'review'));
 
-    if (answers) {
+    if (history) {
+      row.appendChild(buildHistoryDecision(history));
+    }
+
+    if (history && report.moderation === 'removed') {
+      entry.messageField = buildMessageField('mod-message-history-' + report.id);
+      row.appendChild(entry.messageField.el);
+      var restoreActions = makeEl('div', 'mod-row__actions');
+      entry.restoreBtn = makeButton('btn', 'restore', RESTORE_LABEL, 'Restore report ' + report.id);
+      restoreActions.appendChild(entry.restoreBtn);
+      entry.actions = restoreActions;
+      row.appendChild(restoreActions);
+    } else     if (answers) {
       buildAnswerParts(entry, report, list);
     } else if (decides) {
       // Quick 261127-kn7: the message field right before the buttons.
@@ -1240,7 +1321,7 @@
 
     // Quick 261126-vx7: the open part, so the check list sends check, not its
     // slug auto, and a Find result sends find.
-    var href = mainPageHref(report, list ? list.part : 'find');
+    var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
     if (href !== '') {
       var link = makeEl('a', 'mod-row__link');
       link.setAttribute('href', href);
@@ -1259,6 +1340,10 @@
   function viewHref(part, item) {
     if (PARTS.indexOf(part) === -1) {
       return window.location.pathname;
+    }
+    // Quick 261127-kn7: History carries the day shown, when it is a whole day.
+    if (part === 'history') {
+      return '?part=history' + (isDay(historyDay) ? '&day=' + historyDay : '') + (isReportId(item) ? '&item=' + item : '');
     }
     return '?part=' + part + (isReportId(item) ? '&item=' + item : '');
   }
@@ -1385,7 +1470,8 @@
     chevron.setAttribute('aria-hidden', 'true');
     link.appendChild(chevron);
     li.appendChild(link);
-    return { item: li, text: words };
+    // Quick 261127-kn7: the link too, so a History card can be extended.
+    return { item: li, text: words, link: link };
   }
 
   function buildReportCard(list, report) {
@@ -1969,6 +2055,20 @@
       });
     }
     Pinalert.showToast(actionToast(action, entry.id), null, TOAST_MS);
+    // Quick 261127-kn7: every decision makes History stale. A decision from a
+    // History item leaves every other loaded list, draws the item again from
+    // the answer and reads History again; it never moves on.
+    historyStale = true;
+    if (entry.slug === 'history' && entry.history) {
+      var key = entry.history.key;
+      dropReport(entry.id, entry.lists);
+      historyFound = report && isReportId(report.id) ? { key: key, report: report, lists: [] } : null;
+      if (isShowing('history', key)) {
+        render('history', key, { focus: 'heading' });
+      }
+      loadHistory(historyDay);
+      return;
+    }
     // The view moves only while the decided item is still the one on screen:
     // a moderator who went Back or opened another item before the answer came
     // stays where they are, and the redrawn lists stand.
@@ -2069,7 +2169,11 @@
       } else if (res.status === 404 || res.status === 409) {
         leaveBox(true);
         actionFailed(entry, action, ACTION_HANDLED_MESSAGE);
-        noteHandled(entry.slug === 'find' ? 'find' : partOfList(entry.listKey), entry.id);
+        if (entry.slug === 'history' && entry.history) {
+          noteHandled('history', entry.history.key);
+        } else {
+          noteHandled(entry.slug === 'find' ? 'find' : partOfList(entry.listKey), entry.id);
+        }
         refreshAfterHandled();
       } else if (refused !== '') {
         messageRefused(entry, action, refused, inBox);
@@ -2294,6 +2398,10 @@
       entry.row.removeAttribute('aria-busy');
     }
     [entry.keepBtn, entry.removeBtn].forEach(function (button) {
+      // Quick 261127-kn7: a History comment item has Remove comment only.
+      if (!button) {
+        return;
+      }
       if (busy) {
         button.setAttribute('aria-disabled', 'true');
         button.classList.add('btn--off');
@@ -2318,6 +2426,32 @@
   // commentActionDone takes the comment off its list and moves on to the next
   // comment, as a report decision does (quick 261125-mds).
   function commentActionDone(entry, action) {
+    historyStale = true;
+    // Quick 261127-kn7: a decision from a History item takes the comment off
+    // the Flagged comments list, draws the item again with its state now and
+    // reads History again; it never moves on.
+    if (entry.history) {
+      historyData.forEach(function (d) {
+        if (d.item === 'comment' && String(d.item_id) === String(entry.id) && action === 'remove') {
+          d.state = 'removed';
+        }
+      });
+      var before = commentData.length;
+      commentData = commentData.filter(function (item) {
+        return String(item.id) !== String(entry.id);
+      });
+      if (commentData.length < before) {
+        commentTotal = Math.max(0, commentTotal - 1);
+        renderCommentCards();
+        renderCommentCount();
+      }
+      Pinalert.showToast('Comment ' + entry.id + (action === 'remove' ? ' removed.' : ' kept.'), null, TOAST_MS);
+      if (isShowing('history', entry.history.key)) {
+        render('history', entry.history.key, { focus: 'heading' });
+      }
+      loadHistory(historyDay);
+      return;
+    }
     var index = itemIndex('comments', entry.id);
     var still = isShowing('comments', entry.id);
     if (entry.row.parentNode) {
@@ -2359,7 +2493,11 @@
         commentActionDone(entry, action);
       } else if (res.status === 404 || res.status === 409) {
         commentActionFailed(entry, COMMENT_HANDLED_MESSAGE);
-        noteHandled('comments', entry.id);
+        if (entry.history) {
+          noteHandled('history', entry.history.key);
+        } else {
+          noteHandled('comments', entry.id);
+        }
         refreshAfterHandled();
       } else if (refused !== '') {
         // Quick 261127-kn7: the server's line on the item, the words kept and
@@ -2719,6 +2857,400 @@
 
   // ---- The views and the address (quick 261125-mds) ------------------------
 
+  // ---- History (quick 261127-kn7) ------------------------------------------
+
+  // isDay is true for YYYY-MM-DD that is a real calendar day (a Date.UTC
+  // round trip, so 2026-02-30 is not one). No browser time zone is read.
+  function isDay(s) {
+    if (typeof s !== 'string' || !DAY_PATTERN.test(s)) {
+      return false;
+    }
+    var y = Number(s.slice(0, 4));
+    var m = Number(s.slice(5, 7));
+    var d = Number(s.slice(8, 10));
+    var at = new Date(Date.UTC(y, m - 1, d));
+    return !isNaN(at.getTime()) && at.toISOString().slice(0, 10) === s;
+  }
+
+  // shiftDay is the day step days after day (before, for a negative step),
+  // pure date arithmetic on the words; '' for a day that is not one.
+  function shiftDay(day, step) {
+    if (!isDay(day)) {
+      return '';
+    }
+    var at = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) + step));
+    return at.toISOString().slice(0, 10);
+  }
+
+  // decidedWords is "Removed by Asha", or the bare word when the moderator
+  // has no name; '' for an action the page does not know.
+  function decidedWords(d) {
+    var action = typeof d.action === 'string' ? d.action : '';
+    if (!Object.prototype.hasOwnProperty.call(DECIDED_WORDS, action)) {
+      return '';
+    }
+    var name = typeof d.decided_by === 'string' ? d.decided_by.trim() : '';
+    return name !== '' ? DECIDED_WORDS[action] + name : DECIDED_BARE_WORDS[action];
+  }
+
+  function decisionReasonWord(d) {
+    var reason = typeof d.reason === 'string' ? d.reason : '';
+    return Object.prototype.hasOwnProperty.call(REASON_WORDS, reason) ? REASON_WORDS[reason] : '';
+  }
+
+  // historyDecisionLine is a card's third line: the decision and who, then
+  // the reason when it is known.
+  function historyDecisionLine(d) {
+    var words = decidedWords(d);
+    var reason = decisionReasonWord(d);
+    return reason !== '' && words !== '' ? words + CARD_JOINER + reason : words;
+  }
+
+  function historyMark(d) {
+    var screen = typeof d.message_screen === 'string' ? d.message_screen : '';
+    return Object.prototype.hasOwnProperty.call(HISTORY_SCREEN_MARKS, screen) ? HISTORY_SCREEN_MARKS[screen] : '';
+  }
+
+  function historyMessage(d) {
+    return typeof d.message === 'string' ? d.message : '';
+  }
+
+  function historyWords(d) {
+    if (d.item === 'comment' && d.state === 'deleted') {
+      return HISTORY_DELETED_LINE;
+    }
+    return typeof d.words === 'string' ? d.words : '';
+  }
+
+  // buildHistoryCard draws one decision as a card: the type and the time of
+  // the decision, the words, the decision line, then the message cut to one
+  // line and its mark. One card per decision, never grouped.
+  function buildHistoryCard(d) {
+    var meta = [];
+    if (d.item === 'comment') {
+      meta = [COMMENT_WORD, commentReportWords(d)];
+    } else {
+      meta = [Pinalert.categoryLabel(d.category)];
+      var severity = severityWord(d.severity);
+      if (severity !== '') {
+        meta.push(severity);
+      }
+    }
+    var card = buildCard('history', d.key, d.category, meta, Pinalert.relativeTime(d.at), false, historyDecisionLine(d));
+    Pinalert.setText(card.text, historyWords(d));
+    var body = card.link.querySelector('.mod-card__body');
+    var message = historyMessage(d);
+    if (body && message !== '') {
+      var line = makeEl('span', 'mod-card__message');
+      Pinalert.setText(line, HISTORY_MESSAGE_PREFIX + message);
+      body.appendChild(line);
+      var mark = historyMark(d);
+      var foot = body.querySelector('.mod-card__foot');
+      if (mark !== '' && foot) {
+        var chip = makeEl('span', 'mod-row__state mod-card__mark');
+        Pinalert.setText(chip, mark);
+        foot.appendChild(chip);
+      }
+    }
+    return card.item;
+  }
+
+  // buildHistoryDecision is the decision block of a History item: the
+  // decision and when, the reason as a label when it is known, and the whole
+  // message with its mark.
+  function buildHistoryDecision(d) {
+    var block = makeEl('div', 'mod-history__decision');
+    var line = makeEl('p', 'mod-history__line');
+    var words = decidedWords(d);
+    Pinalert.setText(line, (words !== '' ? words + CARD_JOINER : '') + Pinalert.relativeTime(d.at));
+    block.appendChild(line);
+    var reason = decisionReasonWord(d);
+    if (reason !== '') {
+      var tags = buildTags(REMOVED_WHY_NAME, [{ words: reason }]);
+      if (tags) {
+        block.appendChild(tags);
+      }
+    }
+    var message = historyMessage(d);
+    if (message !== '') {
+      var p = makeEl('p', 'mod-history__message');
+      Pinalert.setText(p, HISTORY_MESSAGE_PREFIX + message);
+      block.appendChild(p);
+      var mark = historyMark(d);
+      if (mark !== '') {
+        var chip = makeEl('span', 'mod-row__state');
+        Pinalert.setText(chip, mark);
+        block.appendChild(chip);
+      }
+    }
+    return block;
+  }
+
+  // historyRowShell is the group and name every History item starts with.
+  function historyRowShell(d, names) {
+    var row = document.createElement('div');
+    row.className = 'mod-row';
+    row.setAttribute('role', 'group');
+    var nameId = 'mod-history-' + d.key + '-name';
+    row.setAttribute('aria-labelledby', nameId);
+    var lead = makeEl('div', 'mod-row__lead');
+    var text = makeEl('p', d.item === 'comment' ? 'mod-row__text mod-row__text--comment' : 'mod-row__text');
+    Pinalert.setText(text, historyWords(d));
+    lead.appendChild(text);
+    row.appendChild(lead);
+    return { row: row, name: buildName(nameId, names) };
+  }
+
+  // buildHistoryRow is a report History item whose report Find no longer
+  // answers: its name, words, facts and decision, with no button.
+  function buildHistoryRow(d) {
+    var shell = historyRowShell(d, 'Report ' + d.item_id);
+    var meta = [Pinalert.categoryLabel(d.category)];
+    var severity = severityWord(d.severity);
+    if (severity !== '') {
+      meta.push(severity);
+    }
+    meta.push(Pinalert.relativeTime(d.item_at));
+    shell.row.appendChild(buildFacts(meta.join(CARD_JOINER), '', false));
+    shell.row.appendChild(buildHistoryDecision(d));
+    return shell;
+  }
+
+  // buildHistoryCommentRow is a comment History item. A comment that is
+  // neither removed nor deleted offers Remove comment with the message field;
+  // its entry sits in commentEntries, so the comment button path answers it.
+  function buildHistoryCommentRow(d) {
+    var id = d.item_id;
+    var shell = historyRowShell(d, COMMENT_WORD + ' ' + id);
+    var row = shell.row;
+    row.setAttribute('data-mod-comment-key', String(id));
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
+      messageField: null, message: '', name: shell.name, history: d,
+      lastAction: typeof d.item_last_action_id === 'number' ? d.item_last_action_id : null };
+    commentEntries[String(id)] = entry;
+    var chip = d.state === 'removed' ? REMOVED_WORD : '';
+    row.appendChild(buildFacts(commentReportWords(d) + REASON_JOINER + Pinalert.relativeTime(d.item_at), chip, false));
+    row.appendChild(buildHistoryDecision(d));
+    if (d.state !== 'removed' && d.state !== 'deleted') {
+      entry.messageField = buildMessageField('mod-message-history-comment-' + id);
+      row.appendChild(entry.messageField.el);
+      var actions = makeEl('div', 'mod-row__actions');
+      entry.removeBtn = makeCommentButton('remove', COMMENT_REMOVE_LABEL, 'Remove comment ' + id);
+      actions.appendChild(entry.removeBtn);
+      entry.actions = actions;
+      row.appendChild(actions);
+    }
+    return entry;
+  }
+
+  // setHistoryDayControls puts the shown day in the date box, its limits from
+  // the server (the first day with a decision, or today when there is none,
+  // and today), and turns Previous day off on the first day and Next day off
+  // on today.
+  function setHistoryDayControls() {
+    if (!historyUi) {
+      return;
+    }
+    var min = isDay(historyFirstDay) ? historyFirstDay : historyToday;
+    historyUi.input.value = historyDay;
+    historyUi.input.setAttribute('min', min);
+    historyUi.input.setAttribute('max', historyToday);
+    setButtonOff(historyUi.prev, !isDay(historyDay) || historyDay <= min);
+    setButtonOff(historyUi.next, !isDay(historyDay) || historyDay >= historyToday);
+  }
+
+  // renderHistoryCards draws the cards of the day, the count, the cap line
+  // and the empty line. A History card that had focus gives it to the new
+  // card with the same key.
+  function renderHistoryCards() {
+    var active = document.activeElement;
+    var focusKey = null;
+    if (active && typeof active.closest === 'function' && historyUi.list.contains && historyUi.list.contains(active)) {
+      var had = active.closest('a[data-mod-item]');
+      focusKey = had ? had.getAttribute('data-mod-item') : null;
+    }
+    clearChildren(historyUi.list);
+    historyData.forEach(function (d) {
+      historyUi.list.appendChild(buildHistoryCard(d));
+    });
+    Pinalert.setText(historyUi.count, '(' + historyCount + ')');
+    historyUi.empty.hidden = historyData.length > 0;
+    var capped = historyCount > historyData.length || historyData.length >= 100;
+    capNote(historyUi, historyUi.list, capped ? historyData.length : 0, 0);
+    if (focusKey !== null) {
+      focusOn(cardFor('history', focusKey), true);
+    }
+  }
+
+  // applyHistory takes one answer of the History read: the rows with a whole
+  // number key (row.id is the key), the day, today and the first day.
+  function applyHistory(body) {
+    historyData = body.decisions.filter(function (d) {
+      return d && isReportId(Number(d.key));
+    }).map(function (d) {
+      d.id = Number(d.key);
+      d.key = Number(d.key);
+      return d;
+    });
+    historyCount = toCount(body.count);
+    historyToday = isDay(body.today) ? body.today : '';
+    historyDay = isDay(body.day) ? body.day : historyToday;
+    historyFirstDay = isDay(body.first_day) ? body.first_day : '';
+    historyLoaded = true;
+    historyStale = false;
+    historyUi.error.hidden = true;
+    renderHistoryCards();
+    setHistoryDayControls();
+    if (current.part === 'history' && readAddress().day !== historyDay) {
+      writeAddress('history', current.item, 'replace');
+    }
+  }
+
+  // historyFailed keeps the shown day's cards and controls, shows the line
+  // and puts the address back to the shown day.
+  function historyFailed(words) {
+    Pinalert.setText(historyUi.error, words);
+    historyUi.error.hidden = false;
+    setHistoryDayControls();
+    if (current.part === 'history') {
+      writeAddress('history', current.item, 'replace');
+    }
+  }
+
+  // loadHistory reads one day (today without a whole day). A 400 on a day
+  // (a future day) reads today instead, once.
+  function loadHistory(day, retried) {
+    if (!historyUi) {
+      return Promise.resolve(false);
+    }
+    historyLoading = true;
+    var url = HISTORY_URL + (isDay(day) ? '?day=' + day : '');
+    return apiRequest('GET', url, REQUEST_TIMEOUT_MS).then(function (res) {
+      historyLoading = false;
+      if (res.ok && res.body && Array.isArray(res.body.decisions)) {
+        applyHistory(res.body);
+        return true;
+      }
+      if (res.status === 400 && isDay(day) && retried !== true) {
+        return loadHistory('', true);
+      }
+      historyFailed(HISTORY_FAILED_MESSAGE);
+      return false;
+    }, function () {
+      historyLoading = false;
+      historyFailed(FIND_OFFLINE_MESSAGE);
+      return false;
+    });
+  }
+
+  // goDay opens another day from the date box or the two buttons. A day that
+  // is not a whole day between the limits puts the box back to the shown day.
+  // The address is replaced, so Back leaves History as it leaves any part.
+  function goDay(day) {
+    var min = isDay(historyFirstDay) ? historyFirstDay : historyToday;
+    if (!isDay(day) || day < min || day > historyToday) {
+      setHistoryDayControls();
+      return;
+    }
+    if (day === historyDay) {
+      return;
+    }
+    historyFound = null;
+    loadHistory(day);
+  }
+
+  function onHistoryDayChange() {
+    goDay(historyUi.input.value);
+  }
+
+  function onHistoryStep(step) {
+    var button = step < 0 ? historyUi.prev : historyUi.next;
+    if (button.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+    goDay(shiftDay(historyDay, step));
+  }
+
+  // openHistoryItem opens a History item. A report reads its Find answer
+  // first (a second tap while it runs does nothing); a 404 opens the item with
+  // no button; any other failure stays on the list with the Find line as a
+  // toast. A comment opens at once.
+  function openHistoryItem(key, how) {
+    var at = itemIndex('history', key);
+    if (at === -1) {
+      return;
+    }
+    var d = historyData[at];
+    if (d.item !== 'report' || (historyFound && historyFound.key === d.key)) {
+      go('history', d.key, how, 'heading');
+      return;
+    }
+    if (historyReading) {
+      return;
+    }
+    historyReading = true;
+    apiRequest('GET', '/api/moderation/reports/' + d.item_id, REQUEST_TIMEOUT_MS).then(function (res) {
+      historyReading = false;
+      if (res.ok && res.body && res.body.report && isReportId(res.body.report.id)) {
+        var lists = (Array.isArray(res.body.lists) ? res.body.lists : []).filter(function (k) {
+          return !!listByKey(k);
+        });
+        historyFound = { key: d.key, report: res.body.report, lists: lists };
+      } else if (res.status === 404) {
+        historyFound = { key: d.key, report: null, lists: [] };
+      } else {
+        Pinalert.showToast(FIND_FAILED_MESSAGE, null, TOAST_MS);
+        if (how === 'none') {
+          go('history', null, 'replace', 'keep');
+        }
+        return;
+      }
+      go('history', d.key, how, 'heading');
+    }, function () {
+      historyReading = false;
+      Pinalert.showToast(FIND_OFFLINE_MESSAGE, null, TOAST_MS);
+      if (how === 'none') {
+        go('history', null, 'replace', 'keep');
+      }
+    });
+  }
+
+  // drawHistoryItem is drawItem's History part: a report with a Find answer
+  // as a found report with the decision, a report with none as words only,
+  // and a comment as its own item.
+  function drawHistoryItem(id) {
+    var at = itemIndex('history', id);
+    if (at === -1) {
+      return null;
+    }
+    var d = historyData[at];
+    var entry = null;
+    if (d.item === 'comment') {
+      entry = buildHistoryCommentRow(d);
+    } else if (historyFound && historyFound.key === d.key && historyFound.report) {
+      entry = buildRow(historyFound.report, 'history', historyFound.lists, { history: d });
+    } else {
+      entry = buildHistoryRow(d);
+    }
+    return { entry: entry, place: placeLine(at, historyData.length) };
+  }
+
+  // reloadHistoryItem reads History and the item again after Already
+  // handled, and draws them with the state now.
+  function reloadHistoryItem(key) {
+    historyFound = null;
+    loadHistory(historyDay).then(function () {
+      if (current.part !== 'history') {
+        return;
+      }
+      if (itemIndex('history', key) === -1) {
+        go('history', null, 'replace', 'heading');
+        return;
+      }
+      openHistoryItem(key, 'none');
+    });
+  }
+
   function isLaptop() {
     return !!(laptopQuery && laptopQuery.matches);
   }
@@ -2744,6 +3276,9 @@
     if (part === 'comments') {
       return commentData;
     }
+    if (part === 'history') {
+      return historyData;
+    }
     var list = partList(part);
     return list ? listData[list.key] : [];
   }
@@ -2767,6 +3302,9 @@
     if (part === 'comments') {
       return commentsUi ? commentsUi.list : null;
     }
+    if (part === 'history') {
+      return historyUi ? historyUi.list : null;
+    }
     var list = partList(part);
     return list ? sections[list.key].list : null;
   }
@@ -2786,10 +3324,15 @@
     var item = params ? params.get('item') : null;
     var good = item !== null && ITEM_PATTERN.test(item);
     var known = PARTS.indexOf(part) !== -1;
+    // Quick 261127-kn7: a day counts only on History and only as a whole
+    // calendar day; a bad day, or a day on another part, is dropped.
+    var day = params ? params.get('day') : null;
+    var goodDay = day !== null && part === 'history' && isDay(day);
     return {
       part: known ? part : '',
       item: good ? Number(item) : null,
-      bad: (item !== null && !good) || (part !== null && !known)
+      day: goodDay ? day : '',
+      bad: (item !== null && !good) || (part !== null && !known) || (day !== null && !goodDay)
     };
   }
 
@@ -2898,6 +3441,14 @@
       }
       entry = buildRow(findState.report, 'find', findState.lists);
       place = foundMessage(findState.id);
+    } else if (part === 'history') {
+      // Quick 261127-kn7: a History decision.
+      var drawn = drawHistoryItem(id);
+      if (!drawn) {
+        return null;
+      }
+      entry = drawn.entry;
+      place = drawn.place;
     } else {
       var items = itemsOf(part);
       var at = itemIndex(part, id);
@@ -3049,7 +3600,36 @@
       part = defaultPart();
       fix = true;
     }
-    if (item !== null && LIST_PARTS.indexOf(part) === -1 && part !== 'find') {
+    // Quick 261127-kn7: History reads its day first, then routes again once.
+    // An item must be a key of the day loaded; a report item reads its Find
+    // answer first.
+    if (part === 'history' && historyUi) {
+      var needRead = !historyLoaded || (addr.day !== '' && addr.day !== historyDay) || historyStale;
+      if (needRead && !historyRerouting) {
+        render('history', null, { focus: 'keep' });
+        if (!historyLoading) {
+          loadHistory(addr.day).then(function () {
+            historyRerouting = true;
+            route(mode);
+            historyRerouting = false;
+          });
+        }
+        return;
+      }
+      if (item !== null) {
+        var at = itemIndex('history', item);
+        if (at === -1) {
+          item = null;
+          gone = true;
+          fix = true;
+        } else if (historyData[at].item === 'report' && !(historyFound && historyFound.key === item)) {
+          render('history', null, { focus: 'keep' });
+          openHistoryItem(item, 'none');
+          return;
+        }
+      }
+    }
+    if (item !== null && LIST_PARTS.indexOf(part) === -1 && part !== 'find' && part !== 'history') {
       item = null;
       fix = true;
     }
@@ -3091,6 +3671,15 @@
   function settleView() {
     var move = pendingMove;
     pendingMove = null;
+    // Quick 261127-kn7: a History item handled elsewhere is read again, with
+    // History, and drawn with the state now.
+    if (move && move.part === 'history') {
+      if (isShowing('history', move.id)) {
+        reloadHistoryItem(move.id);
+        return;
+      }
+      move = null;
+    }
     if (move && isShowing(move.part, move.id)) {
       if (move.part === 'find') {
         findReport(String(move.id), 'replace');
@@ -3124,6 +3713,14 @@
     var id = Number(card.getAttribute('data-mod-item'));
     var view = card.closest('[data-mod-view-part]');
     var part = view ? view.getAttribute('data-mod-view-part') : current.part;
+    if (part === 'history') {
+      // Quick 261127-kn7: a History card reads its report first.
+      if (plainClick(evt) && isReportId(id) && itemIndex('history', id) !== -1) {
+        evt.preventDefault();
+        openHistoryItem(id, 'push');
+      }
+      return;
+    }
     if (!plainClick(evt) || !isReportId(id) || itemIndex(part, id) === -1) {
       return;
     }
@@ -3142,6 +3739,11 @@
       return;
     }
     go(part, null, 'push', 'heading');
+    // Quick 261127-kn7: History opened from the menu reads its day again (the
+    // day last shown, else today).
+    if (part === 'history') {
+      loadHistory(historyDay);
+    }
   }
 
   function entryOf(el) {
@@ -3155,6 +3757,10 @@
       return;
     }
     if (target.closest('#mod-refresh')) {
+      // Quick 261127-kn7: Refresh lists reads History again while it is open.
+      if (current.part === 'history') {
+        historyStale = true;
+      }
       loadLists(true);
       return;
     }
@@ -3172,6 +3778,15 @@
     }
     if (target.closest('button[data-mod-back]')) {
       goBack();
+      return;
+    }
+    // Quick 261127-kn7: Previous day and Next day.
+    if (historyUi && target.closest('#mod-history-prev')) {
+      onHistoryStep(-1);
+      return;
+    }
+    if (historyUi && target.closest('#mod-history-next')) {
+      onHistoryStep(1);
       return;
     }
     var commentButton = target.closest('button[data-mod-comment-action]');
@@ -3223,6 +3838,10 @@
   // Quick 261127-kn7: one delegated listener writes the counter of the
   // message field typed in.
   root.addEventListener('input', onRootInput);
+  // Quick 261127-kn7: a change in the History date box opens that day.
+  if (historyUi) {
+    historyUi.input.addEventListener('change', onHistoryDayChange);
+  }
   findForm.addEventListener('submit', onFindSubmit);
   if (ratingsUi) {
     ratingsUi.form.addEventListener('submit', onRatingsSubmit);

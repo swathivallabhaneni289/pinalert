@@ -46,7 +46,7 @@ func TestKn7MessageFieldMarkup(t *testing.T) {
 	}
 	p426WantAll(t, "messageLeft", jsFunctionBody(t, js, "messageLeft(words)"), "Array.from(")
 	// The field is built before entry.actions in each builder.
-	for _, b := range []string{"buildRow(report, listKey, lists)", "buildAnswerParts(entry, report, list)", "buildCommentRow(item)"} {
+	for _, b := range []string{"buildRow(report, listKey, lists, opts)", "buildAnswerParts(entry, report, list)", "buildCommentRow(item)"} {
 		p426InOrder(t, b, jsFunctionBody(t, js, b), "buildMessageField(", "entry.actions = actions")
 	}
 	if !strings.Contains(js, "root.addEventListener('input', onRootInput)") {
