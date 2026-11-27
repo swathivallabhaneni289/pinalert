@@ -251,7 +251,11 @@ stays loaded, and the `window.PinalertTrust` guard stays.
    (`RATING_REMOVED_WORD`): declare `REMOVED_WORD = RATING_REMOVED_WORD` after it, because
    `TestModeratorRatingsSection` wants "Removed" quoted exactly once in moderate.js.
 2. Moderation 'review': "Hidden by flags".
-3. (rebuilt) Moderation 'pending' and not serious: "Held, shown to no one" (`HELD_WORD`, as today).
+3. Moderation 'pending' and not serious: "Hidden until checked" (today "Held, shown to no one").
+   - This is the judge's own word for the held state. The judge names the two hidden states
+     "Hidden by flags" and "Hidden until checked", and rejects one "Hidden" word for both.
+   - The constant keeps its name `HELD_WORD`, so the `moderationWord` pin holds; only its words
+     change.
 4. (rebuilt) `being_checked` on an active or disputed report: "Still showing" (owner approved in
    quick 261118-saj and pinned; keep the exact line `var STILL_SHOWING_WORD = 'Still showing';` and
    `report.being_checked === true`).
@@ -259,7 +263,7 @@ stays loaded, and the `window.PinalertTrust` guard stays.
    "Expired", "No longer in any view").
 6. (rebuilt) A withheld report sends no word: no chip.
 
-(rebuilt) A comment gets "Held, shown to no one" when `held` is true, and no chip otherwise.
+(rebuilt) A comment gets "Hidden until checked" when `held` is true, and no chip otherwise.
 
 `moderationWord(report)` keeps its body and its pins (items 1 to 3). A new `stateWord(report)` adds
 items 4 and 5.
@@ -401,7 +405,7 @@ Find: the evidence of each list the report is in, in `LISTS` order, as `buildWhy
 | Removed | "Why: Spam" | label "Spam" |
 | Comment | chip "Flagged by people · Near the line", "2 people flagged this.", bullets | labels: the flag reasons, then "Near the line", then "Check not finished" when they apply |
 | Facts | "Flood · 41 min ago", a separate Written line, a severity chip, a visibility chip | "Flood · Critical · 41 min ago · Written 2 h ago" with one chip |
-| Chip | "Removed after review" | "Removed"; the other words stay |
+| Chip | "Removed after review", "Held, shown to no one" | "Removed", "Hidden until checked"; the other words stay |
 | Does sentences | the five report sentences and the comment sentence | gone; only "Once kept, flags can't hide it again." on a report hidden by flags |
 | Found removed report | "Removed after review." | gone |
 | Word check card | "profanity 0.50" | "Swearing" |
@@ -492,7 +496,8 @@ Labels the screen reader hears (aria-label, not shown): "Flag reasons", "What pe
       `' people flagged this.'`, `'Posted '`, `'Why: '` and `'Note: '`;
     - add to the once list: "Once kept, flags can't hide it again.", "Near the line", "Check not
       finished" and "Author's note";
-    - keep "Still showing", "Hidden by flags", "Held, shown to no one" and "Show all scores";
+    - move "Held, shown to no one" to the gone list, and add "Hidden until checked" to the once list;
+    - keep "Still showing", "Hidden by flags" and "Show all scores";
     - the template counts stay as they are.
   - `TestModerateCommentsSection`: `buildCommentRow` drops `words.join(REASON_JOINER)` and
     `'mod-row__does'`. Keep the ban list.
@@ -571,6 +576,8 @@ Labels the screen reader hears (aria-label, not shown): "Flag reasons", "What pe
 - `grep -c "createSeverityLabel" web/static/js/moderate.js` [HEAD=1 EXPECT=0]
 - `grep -c "'Removed'" web/static/js/moderate.js` [HEAD=1 EXPECT=1]
 - `grep -c "'Still showing'" web/static/js/moderate.js` [HEAD=1 EXPECT=1]
+- `grep -c "'Hidden until checked'" web/static/js/moderate.js` [HEAD=0 EXPECT=1]
+- `grep -c "Held, shown to no one" web/static/js/moderate.js` [HEAD=1 EXPECT=0]
 - `grep -c "addEventListener(" web/static/js/moderate.js` [HEAD=8 EXPECT=8]
 - `grep -o "'href'" web/static/js/moderate.js | wc -l` [HEAD=2 EXPECT=2]
 
