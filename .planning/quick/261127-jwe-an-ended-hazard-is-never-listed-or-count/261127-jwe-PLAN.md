@@ -154,7 +154,8 @@ Task 2 (page):
 - New test `TestBuildViewEndedHazardsAfterLiveGroups` in `internal/official/view_test.go`. The
   input:
   - SACHET fresh, GDACS fresh, reader Ntr (749), home Guntur (506);
-  - a live Moderate SACHET alert on 749;
+  - a live Severe SACHET alert on 749 (Severe, so the banner exists and the banner comparison
+    below proves something);
   - a live Orange hazard on 749 (`ToDate` in the future);
   - a Red hazard on 749 that ended 2 hours ago;
   - a Green hazard on 506 that ended 30 minutes ago;
@@ -222,7 +223,7 @@ Task 2 (page):
     cd "$WT"
     test -z "$(gofmt -l internal/official internal/api/handlers)"
     go vet ./internal/official/ ./internal/api/handlers/
-    go test ./internal/official/ ./internal/demo/ -count=1 -run 'TestBuildView|TestHazards|TestSampleView'
+    env -i PATH="$PATH" HOME="$HOME" TZ=UTC go test ./internal/official/ ./internal/demo/ -count=1 -run 'TestBuildView|TestHazards|TestSampleView'
     psql -lqt | cut -d'|' -f1 | grep -qw p9_jwe_t1 && { echo "p9_jwe_t1 exists, refusing"; exit 1; }
     createdb p9_jwe_t1
     env -i PATH="$PATH" HOME="$HOME" TZ=UTC DATABASE_URL='postgres://localhost:5432/p9_jwe_t1?sslmode=disable' \
@@ -237,8 +238,8 @@ Grep gates, comment lines left out:
 - `grep -v '^[[:space:]]*//' internal/official/view.go | grep -c '"Recently ended"'` [HEAD=0 EXPECT==1]
 - `grep -c 'GroupEnded' internal/official/view.go` [HEAD=0 EXPECT>=2]
 - `grep -c 'enums:"reader,home,state,unplaced,ended"' internal/api/handlers/official.go` [HEAD=0 EXPECT==1]
-- `git diff --name-only HEAD -- docs/` lists only `docs/docs.go`, `docs/swagger.json` and
-  `docs/swagger.yaml`.
+- After the Task 1 commit, `git show --name-only --format= HEAD -- docs/` lists only
+  `docs/docs.go`, `docs/swagger.json` and `docs/swagger.yaml`.
 
 **Done:**
 - In every state that lists hazards, an ended hazard is only in the last group, kind `ended`,
@@ -356,7 +357,7 @@ Grep gates, comment lines left out:
 
     cd "$WT"
     node --test web/official_alerts_test.mjs
-    go vet ./web/ && go test ./web/ -count=1 -run 'Official|Demo|Alerts'
+    go vet ./web/ && env -i PATH="$PATH" HOME="$HOME" TZ=UTC go test ./web/ -count=1 -run 'Official|Demo|Alerts'
     psql -lqt | cut -d'|' -f1 | grep -qw p9_jwe_gate && { echo "p9_jwe_gate exists, refusing"; exit 1; }
     createdb p9_jwe_gate
     go build ./... && go vet ./...
