@@ -634,6 +634,47 @@ test('a feed-centre event refetches at most every 5 minutes and a timer refetche
   assert.ok(layer.requests.length >= 3);
 });
 
+// Added 2026-11-27 (quick 261127-vlu review). A drawn pin whose Until time
+// passes before the next 5 minute load asks the server again just after that
+// time, so the card never keeps an Until already past. The script only asks;
+// the word stays the server's.
+test('a pin whose Until time passes before the next load makes the layer ask again', async () => {
+  const layer = await open(fresh([pin({ event_type: 'FL', name: 'Flood in India', end_at: hoursAhead(2 / 60) })]));
+  layer.advance(119000);
+  await flush();
+  assert.equal(layer.requests.length, 1, 'nothing is asked before the end time');
+  layer.advance(2000);
+  await flush();
+  assert.equal(layer.requests.length, 2, 'the layer asks again once the end time passes');
+  answer(layer.requests[1], 200, fresh([pin({ event_type: 'FL', name: 'Flood in India', end_at: null, ongoing: true })]));
+  await flush();
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  assert.match(textOf(layer.cards[layer.cards.length - 1].node), /Ongoing/, 'the new answer is drawn');
+  layer.advance(60000);
+  await flush();
+  assert.equal(layer.requests.length, 2, 'an end time already passed never asks again before the timer');
+});
+
+test('an end time already passed, far ahead or cleared adds no request before the 5 minute timer', async () => {
+  const passed = await open(fresh([pin({ end_at: hoursAgo(1) })]));
+  passed.advance(299000);
+  await flush();
+  assert.equal(passed.requests.length, 1, 'a past end time does not ask again at once');
+  const far = await open(fresh([pin({ end_at: hoursAhead(1) })]));
+  far.advance(299000);
+  await flush();
+  assert.equal(far.requests.length, 1, 'an end time past the next load waits for the timer');
+  const cleared = await open(fresh([pin({ end_at: hoursAhead(2 / 60) })]));
+  cleared.api.drawPins({ state: 'stale', pins: [] });
+  cleared.advance(299000);
+  await flush();
+  assert.equal(cleared.requests.length, 1, 'a cleared layer drops the end time ask');
+  const ended = await open(fresh([pin({ ended: true, end_at: hoursAhead(2 / 60) })]));
+  ended.advance(299000);
+  await flush();
+  assert.equal(ended.requests.length, 1, 'an ended pin never asks');
+});
+
 test('a second request is not sent while one is out', async () => {
   const layer = loadLayer();
   await flush();

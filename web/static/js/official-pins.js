@@ -39,7 +39,10 @@
 // Refresh. One request on load, one on a timer every 5 minutes, and one after a
 // pinalert:feed-centre event when the last request is 5 minutes old or older.
 // The pins are not tied to the reader's place, so the event is only a cue that
-// the reader is looking at the map.
+// the reader is looking at the map. When a drawn pin's Until time passes before
+// the next timed load, one more request goes out just after that time, so a card
+// never keeps an Until already past (quick 261127-vlu review). The script only
+// asks again; the word stays the server's.
 (function () {
   'use strict';
 
@@ -52,6 +55,9 @@
   var CHOSEN_Z_OFFSET = 1000;
   var GDACS_PREFIX = 'https://www.gdacs.org/';
   var MAX_NAME = 200;
+  // How long after a pin's Until time the layer asks again, so the server's
+  // clock has passed it too.
+  var END_SLACK_MS = 1000;
 
   // The hazard kinds the layer knows, by GDACS's two letter type. The word and
   // the glyph class come from this table, never from the feed.
@@ -84,6 +90,7 @@
   var cardSeq = 0; // numbers the card titles
   var openId = null; // the pin id of the open card, or null
   var lastFetchAt = 0;
+  var endTimer = null; // the ask at the next Until time, or null
 
   // ---- Small helpers ------------------------------------------------------
 
@@ -445,6 +452,37 @@
     }
     closeOpenCard();
     entries = {};
+    stopEndTimer();
+  }
+
+  function stopEndTimer() {
+    if (endTimer !== null) {
+      clearTimeout(endTimer);
+      endTimer = null;
+    }
+  }
+
+  // askAtNextEnd sets one request for just after the earliest Until time still
+  // ahead among the drawn pins, when that comes before the next timed load. A
+  // time already passed on this clock sets nothing, so a phone whose clock runs
+  // ahead of the server waits for the timed load instead of asking in a loop.
+  function askAtNextEnd() {
+    stopEndTimer();
+    var now = Date.now();
+    var next = null;
+    var ids = Object.keys(entries);
+    for (var i = 0; i < ids.length; i += 1) {
+      var pin = entries[ids[i]].pin;
+      if (!pin.ended && pin.endAt !== null && pin.endAt > now && (next === null || pin.endAt < next)) {
+        next = pin.endAt;
+      }
+    }
+    if (next !== null && next - now < REFRESH_MS) {
+      endTimer = setTimeout(function () {
+        endTimer = null;
+        loadPins();
+      }, next - now + END_SLACK_MS);
+    }
   }
 
   // drawPins draws one answer and says how many pins it drew. Only an answer
@@ -494,6 +532,7 @@
         delete entries[ids[j]];
       }
     }
+    askAtNextEnd();
     return count;
   }
 
