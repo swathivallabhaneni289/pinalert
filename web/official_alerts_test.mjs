@@ -15,7 +15,7 @@
 //     fresh with any row, the visible text never holds "No official alerts in
 //     force for your area", "No alerts", "all clear" or "nothing in force",
 //     including when the page is drawn again after a fresh and empty answer;
-//   - loading shows the skeleton and "Checking for official alerts" only;
+//   - loading shows the skeleton and "Checking…" only;
 //   - ticking: the minutes move once a minute from the server's age plus the
 //     time that passed here, with no new request;
 //   - relative words: just now, 1 minute ago, N minutes ago, 1 hour ago, N hours
@@ -28,7 +28,7 @@
 //     the order the server sends them;
 //   - details: pressing a row toggles aria-expanded and its panel, which draws
 //     only the parts present: What it says, What to do, Original text (Telugu)
-//     with a lang attribute when the code maps, Areas, Source, No end time was
+//     with a lang attribute when the code maps, Areas, Source, No end time
 //     given., and the grouped line;
 //   - feed text enters the page through textContent only: a headline of
 //     "<img src=x onerror=1>" is text, never an element;
@@ -43,6 +43,20 @@
 // \u00a0), so "11:20 pm" never breaks before "pm". The words are unchanged.
 // The row cases read text through textOf, which folds every space to one, and
 // keep their plain space.
+//
+// Amended 2026-11-26 (owner, quick 261126-wsp): the page says it in fewer
+// words. Loading says "Checking…"; the stale notice is the fixed sentence
+// "Could not check for new alerts." and the unavailable line is "Check your
+// state disaster management authority for warnings.", both with no age (the
+// age is in the status line, and "As of <time>" heads a stale list); the
+// empty line is "Check your state disaster management authority for anything
+// else." under the unchanged title; area unknown says "Allow location in
+// Nearby, or add a home area on your profile."; the panel notes are "No end
+// time given." and "Showing the newest of N."; the hazard line reads "Hazard
+// events checked <age>", "Hazard events not checked since <time>" or "Hazard
+// events not checked yet"; and the list ends with the line "Global Disaster
+// Alert and Coordination System, GDACS" when a drawn row is from GDACS, never
+// on the Demo. CLAIMS, assertNoClaim and hasClaim are unchanged.
 //
 // Run it with: node --test web/official_alerts_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -357,7 +371,8 @@ test('the script leaves quietly on a page without the markup', () => {
 test('loading shows the skeleton and the checking words and nothing else', async () => {
   const page = loadPage();
   await flush();
-  assert.equal(status(page), 'Checking for official alerts…');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the loading words are short.
+  assert.equal(status(page), 'Checking…');
   assert.equal(shown(page, 'official-skeleton'), true);
   for (const id of ['official-section', 'official-empty', 'official-unavailable', 'official-noarea', 'official-error', 'official-notice']) {
     assert.equal(shown(page, id), false, id + ' stays hidden while loading');
@@ -402,8 +417,10 @@ test('fresh and empty is the only state that says no official alert is in force'
   assert.equal(status(page), 'Last checked 4 minutes ago');
   assert.equal(shown(page, 'official-empty'), true);
   assert.equal(el(page, 'official-empty-title').textContent, 'No official alerts in force for your area');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the line under the title no
+  // longer says the title again. The title is unchanged, word for word.
   assert.equal(el(page, 'official-empty-body').textContent,
-    'Nothing is in force for where you are or for your home area. Check your state disaster management authority for anything else.');
+    'Check your state disaster management authority for anything else.');
   assert.equal(shown(page, 'official-section'), false);
   assert.equal(shown(page, 'official-notice'), false);
 });
@@ -412,7 +429,9 @@ test('stale: notice, Last known alerts, As of, and never In force now', async ()
   const page = await open({}, withRows(staleAt()));
   assert.equal(status(page), 'Last checked 2 hours ago');
   assert.equal(shown(page, 'official-notice'), true);
-  assert.equal(el(page, 'official-notice-text').textContent, 'We could not check for alerts since 2:05\u00a0pm (2 hours ago).');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the notice is one fixed
+  // sentence; the time is in the status line and in "As of" below.
+  assert.equal(el(page, 'official-notice-text').textContent, 'Could not check for new alerts.');
   assert.equal(el(page, 'official-title').textContent, 'Last known alerts 2');
   assert.equal(el(page, 'official-districts').textContent, 'As of 2:05\u00a0pm');
   assert.doesNotMatch(visibleText(page.doc.body), /in force now/i);
@@ -436,8 +455,10 @@ test('unavailable with a last good time says it could not be checked and lists n
   assert.equal(status(page), 'Last checked 7 hours ago');
   assert.equal(shown(page, 'official-unavailable'), true);
   assert.equal(el(page, 'official-unavailable-title').textContent, 'Official alerts could not be checked');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the line says only what to
+  // do; "Last checked 7 hours ago" above carries the time.
   assert.equal(el(page, 'official-unavailable-body').textContent,
-    'Pinalert could not reach the official feed since 9:10\u00a0am (7 hours ago). Check your state disaster management authority for warnings.');
+    'Check your state disaster management authority for warnings.');
   assert.equal(shown(page, 'official-section'), false);
   assertNoClaim(page, 'unavailable');
 });
@@ -446,8 +467,10 @@ test('never checked says Not checked yet and the never body', async () => {
   const page = await open({}, view({ state: 'unavailable', age_seconds: null, last_success_at: null }));
   assert.equal(status(page), 'Not checked yet');
   assert.equal(el(page, 'official-unavailable-title').textContent, 'Official alerts could not be checked');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the same short line;
+  // "Not checked yet" above says it was never checked.
   assert.equal(el(page, 'official-unavailable-body').textContent,
-    'Pinalert has not been able to check the official feed yet. Check your state disaster management authority for warnings.');
+    'Check your state disaster management authority for warnings.');
   assertNoClaim(page, 'never checked');
 });
 
@@ -455,8 +478,10 @@ test('area unknown says the page needs the area, not that nothing is in force', 
   const page = await open({}, view({ area_known: false }));
   assert.equal(shown(page, 'official-noarea'), true);
   assert.equal(el(page, 'official-noarea-title').textContent, 'Official alerts need your area');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): shorter, and the home area
+  // is on the profile since quick 261113-t4y.
   assert.equal(el(page, 'official-noarea-body').textContent,
-    'Open Nearby and allow location, or add a home area in Settings, then come back.');
+    'Allow location in Nearby, or add a home area on your profile.');
   assert.equal(shown(page, 'official-empty'), false);
   assert.equal(shown(page, 'official-section'), false);
   assertNoClaim(page, 'area unknown');
@@ -537,12 +562,14 @@ test('the minutes move once a minute with no new request', async () => {
   assert.equal(page.requests.length, 1);
 });
 
-test('the stale sentence keeps its age in step too', async () => {
+test('stale: the status line age moves over an hour of stale answers and the notice stays the same', async () => {
   const page = await open({}, withRows(staleAt()));
   // Amended 2026-10-29 by the Phase 5 review fix (CR-B01): a stale answer is now
   // asked about again every five minutes, so the hour passes with the server
   // answering each new request with the same stale feed and its own age, as the
-  // real route does. The words at the end of the hour are unchanged.
+  // real route does.
+  // Renamed 2026-11-27 (quick 261126-wsp review fix): the old name said the
+  // stale sentence keeps its age in step, but the notice has no age now.
   for (let minute = 1; minute <= 60; minute++) {
     page.advance(60000);
     await flush();
@@ -554,13 +581,19 @@ test('the stale sentence keeps its age in step too', async () => {
     await flush();
   }
   assert.ok(page.requests.length > 1, 'the stale feed was asked about again');
-  assert.equal(el(page, 'official-notice-text').textContent, 'We could not check for alerts since 2:05\u00a0pm (3 hours ago).');
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the notice carries no age
+  // now, so it stays the same sentence; the age moves in the status line, and
+  // the stale list keeps "As of" with the last good time.
+  assert.equal(el(page, 'official-notice-text').textContent, 'Could not check for new alerts.');
   assert.equal(status(page), 'Last checked 3 hours ago');
+  assert.equal(el(page, 'official-districts').textContent, 'As of 2:05\u00a0pm');
 });
 
-test('the stale sentence keeps its age in step between two requests', async () => {
+test('stale: the status line moves between two requests with no new ask', async () => {
   // Added 2026-10-29 by the Phase 5 review fix (CR-B01): the minute tick still
   // moves the stale age with no request while the answer is under five minutes old.
+  // Renamed 2026-11-27 (quick 261126-wsp review fix): the age is in the status
+  // line only now, which is all this test checks.
   const page = await open({}, withRows({ state: 'stale', age_seconds: 2000, last_success_at: '2026-10-29T10:00:40Z' }));
   assert.equal(status(page), 'Last checked 33 minutes ago');
   page.advance(4 * 60000);
@@ -731,7 +764,9 @@ test('the panel draws only the parts the feed carried', async () => {
   const bareText = textOf(el(none, bare.getAttribute('aria-controls')));
   assert.ok(bareText.includes('Source'));
   assert.ok(bareText.includes('NDMA SACHET'));
-  for (const absent of ['What it says', 'What to do', 'Original text', 'Areas', 'No end time was given.', 'alerts like this']) {
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the two notes have their new
+  // words, so the absent list names those, not the old ones.
+  for (const absent of ['What it says', 'What to do', 'Original text', 'Areas', 'No end time given.', 'Showing the newest', 'alerts like this']) {
     assert.ok(!bareText.includes(absent), 'a bare panel does not hold ' + absent);
   }
 
@@ -752,10 +787,11 @@ test('the panel draws only the parts the feed carried', async () => {
   fire(r, 'click');
   const panel = el(page, r.getAttribute('aria-controls'));
   const text = textOf(panel);
+  // Amended 2026-11-26 (owner, quick 261126-wsp): the shorter panel notes.
   for (const want of [
     'What it says', 'Heavy rain.', 'What to do', 'Stay indoors.', 'Original text (Telugu)', 'భారీ వర్షం',
-    'Areas', 'Vijayawada, Guntur', 'Source', 'NDMA SACHET', 'No end time was given.',
-    '45 alerts like this are in force. This shows the newest.'
+    'Areas', 'Vijayawada, Guntur', 'Source', 'NDMA SACHET', 'No end time given.',
+    'Showing the newest of 45.'
   ]) {
     assert.ok(text.includes(want), 'panel holds ' + want + ': ' + text);
   }
@@ -865,6 +901,10 @@ test('window.PinalertApiBase beats the page attribute', async () => {
 // muted, sits under the status line, and is drawn from hazards_state,
 // hazards_age_seconds and hazards_last_success_at. The SACHET line, the notice
 // and every other block are unchanged in every case below.
+// Amended 2026-11-26 (owner, quick 261126-wsp): the line no longer names GDACS
+// (the credit at the foot of the page does): "Hazard events checked <age>",
+// "Hazard events not checked since <time>" with no full stop, and "Hazard
+// events not checked yet". The cases below take those words.
 
 const hazardLine = (page) => el(page, 'official-hazard-status').textContent;
 const withHazards = (over = {}) => view({
@@ -876,20 +916,20 @@ const withHazards = (over = {}) => view({
 
 test('hazard line: fresh says when hazard events from GDACS were last checked', async () => {
   const page = await open({ hazardLine: true }, withHazards());
-  assert.equal(hazardLine(page), 'Hazard events from GDACS: last checked 6 minutes ago');
+  assert.equal(hazardLine(page), 'Hazard events checked 6 minutes ago');
   assert.equal(status(page), 'Last checked 4 minutes ago', 'the SACHET line is unchanged');
 });
 
 test('hazard line: fresh and under a minute says just now', async () => {
   const page = await open({ hazardLine: true }, withHazards({ hazards_age_seconds: 20 }));
-  assert.equal(hazardLine(page), 'Hazard events from GDACS: last checked just now');
+  assert.equal(hazardLine(page), 'Hazard events checked just now');
 });
 
 test('hazard line: stale says they could not be checked since a time', async () => {
   const page = await open({ hazardLine: true }, withHazards({
     hazards_state: 'stale', hazards_age_seconds: 7200, hazards_last_success_at: '2026-10-29T08:35:00Z'
   }));
-  assert.equal(hazardLine(page), 'Hazard events from GDACS could not be checked since 2:05\u00a0pm.');
+  assert.equal(hazardLine(page), 'Hazard events not checked since 2:05\u00a0pm');
   assert.equal(status(page), 'Last checked 4 minutes ago', 'the SACHET line is unchanged');
 });
 
@@ -897,14 +937,14 @@ test('hazard line: unavailable with a last good time says the same, with the wee
   const page = await open({ hazardLine: true }, withHazards({
     hazards_state: 'unavailable', hazards_age_seconds: 90000, hazards_last_success_at: '2026-10-28T08:35:00Z'
   }));
-  assert.equal(hazardLine(page), 'Hazard events from GDACS could not be checked since Wed 2:05\u00a0pm.');
+  assert.equal(hazardLine(page), 'Hazard events not checked since Wed 2:05\u00a0pm');
 });
 
 test('hazard line: never checked says they have not been checked yet', async () => {
   const page = await open({ hazardLine: true }, withHazards({
     hazards_state: 'unavailable', hazards_age_seconds: null, hazards_last_success_at: null
   }));
-  assert.equal(hazardLine(page), 'Hazard events from GDACS have not been checked yet.');
+  assert.equal(hazardLine(page), 'Hazard events not checked yet');
   assert.equal(status(page), 'Last checked 4 minutes ago', 'the SACHET line is unchanged');
 });
 
@@ -923,7 +963,7 @@ test('hazard line: a word the route never sends draws no line', async () => {
 test('hazard line: the minutes move with the first line, with no new request', async () => {
   const page = await open({ hazardLine: true }, withHazards());
   page.advance(120000);
-  assert.equal(hazardLine(page), 'Hazard events from GDACS: last checked 8 minutes ago');
+  assert.equal(hazardLine(page), 'Hazard events checked 8 minutes ago');
   assert.equal(status(page), 'Last checked 6 minutes ago');
   assert.equal(page.requests.length, 1);
 });
@@ -931,7 +971,7 @@ test('hazard line: the minutes move with the first line, with no new request', a
 test('hazard line: shown with every state of the SACHET feed, none of them changing its words', async () => {
   for (const base of [withRows(), staleAt(), { state: 'unavailable', age_seconds: null, last_success_at: null }]) {
     const page = await open({ hazardLine: true }, withHazards(base));
-    assert.match(hazardLine(page), /^Hazard events from GDACS/, 'state ' + base.state);
+    assert.match(hazardLine(page), /^Hazard events /, 'state ' + base.state);
   }
 });
 
@@ -1148,12 +1188,14 @@ test('IN-B04: a real page whose data-api-base fails the check asks /api', async 
 // ---- The clock never breaks before am or pm (Phase 5 review fix WR-T02) ----
 // Added 2026-10-29.
 
-test('WR-T02: the character before pm in the stale notice and a row Until is a no break space', async () => {
+// Amended 2026-11-26 (owner, quick 261126-wsp): the stale notice has no clock
+// now, so the check moves to the "As of 2:05 pm" line over the stale list.
+test('WR-T02: the character before pm in the stale As of line and a row Until is a no break space', async () => {
   const page = await open({}, withRows(staleAt()));
-  const notice = el(page, 'official-notice-text').textContent;
-  const at = notice.indexOf('pm');
-  assert.ok(at > 0, notice);
-  assert.equal(notice.charCodeAt(at - 1), 0xa0, 'U+00A0 before pm');
+  const asOf = el(page, 'official-districts').textContent;
+  const at = asOf.indexOf('pm');
+  assert.ok(at > 0, asOf);
+  assert.equal(asOf.charCodeAt(at - 1), 0xa0, 'U+00A0 before pm');
   assert.equal(page.api.untilText('2026-10-29T15:05:00Z', false).charCodeAt('Until 8:35'.length), 0xa0);
   assert.doesNotMatch(visibleText(page.doc.body), /\d:\d\d [ap]m/, 'no plain space before am or pm anywhere');
 });
@@ -1162,6 +1204,8 @@ test('WR-T02: the character before pm in the stale notice and a row Until is a n
 // Added 2026-10-29. The notice carries an age that moves every minute, so it is
 // never a live region: a screen reader would hear it once a minute. The page
 // already shows it on load; nothing needs announcing later.
+// Amended 2026-11-26 (owner, quick 261126-wsp): the notice is now a fixed
+// sentence with no age, and it is still never a live region.
 
 const liveRegions = (page) => findAll(page.doc.body, (n) => n.hasAttribute('role') || n.hasAttribute('aria-live'));
 
@@ -1258,6 +1302,27 @@ test('WR-S04-browser: an ended GDACS row is listed, marked Ended and not counted
   assert.ok(/Ended/.test(ended), ended);
   assert.ok(!/Until/.test(ended), 'an ended row never says Until: ' + ended);
   assert.ok(!/Ended/.test(textOf(rows[0])), 'a row in force is not marked');
+});
+
+// Added 2026-11-27 (owner, quick 261126-wsp review fix): Issued and Until sit
+// together in one footer after the issuer and before the chevron, so the phone
+// can keep them on one line; the reading order is unchanged. "Ended" is not a
+// clipped column word, so the laptop's Until cell says Ended too.
+test('261126-wsp: Issued and Until share one footer, and Ended is never a clipped word', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district', [row(), gdacs()])], count: 1 }));
+  const rows = rowsOf(page);
+  for (const r of rows) {
+    const kids = r.children.map((c) => c.className);
+    assert.deepEqual(kids, ['official-row__level', 'official-row__alert', 'official-row__issuer', 'official-row__when', 'official-row__chevron'], kids.join(' '));
+    const when = byClass(r, 'official-row__when')[0];
+    assert.deepEqual(when.children.map((c) => c.className), ['official-row__issued', 'official-row__until']);
+  }
+  const live = byClass(rows[0], 'official-row__until')[0];
+  assert.equal(byClass(live, 'official-prefix')[0].textContent, 'Until ', 'Until stays the clipped column word');
+  const ended = byClass(rows[1], 'official-row__until')[0];
+  assert.ok(/^Ended /.test(textOf(ended)), textOf(ended));
+  assert.equal(byClass(ended, 'official-prefix').length, 0, 'Ended shows on the laptop too');
+  assert.equal(byClass(ended, 'official-row__ended')[0].textContent, 'Ended ');
 });
 
 test('WR-S04-browser: with only ended rows the page neither claims nothing is in force nor says In force now', async () => {
@@ -1497,4 +1562,128 @@ test('NP-4: focus the reader moved elsewhere is never pulled back to a row', asy
   await flush();
   assert.ok(page.doc.activeElement === elsewhere, 'focus stays where the reader put it');
   assert.equal(rowsOf(page)[1].getAttribute('aria-expanded'), 'true', 'the open row is still open again');
+});
+
+// ---- Fewer words and the GDACS line (quick 261126-wsp) ----------------------
+// Added 2026-11-26 (owner, quick 261126-wsp). The credit at the foot of the
+// page is short, so the list itself ends with the acknowledgement GDACS asks
+// for wherever its events are shown (internal/official/gdacs.go), only when a
+// drawn row is from GDACS, and never on the Demo, whose rows are made up. The
+// fixed sentences carry no age, so they never move with the minute tick, and
+// none of them ever says that nothing is in force.
+
+const GDACS_LINE = 'Global Disaster Alert and Coordination System, GDACS';
+const gdacsLines = (page) => byClass(page.doc.body, 'official-gdacs');
+const lastOfList = (page) => {
+  const kids = el(page, 'official-list').children;
+  return kids[kids.length - 1];
+};
+const liveGdacs = (over = {}) => gdacs({ ended: false, expires_at: '2026-10-29T15:05:00Z', ...over });
+const unavailableAt = (over = {}) => view({ state: 'unavailable', age_seconds: 25200, last_success_at: '2026-10-29T03:40:00Z', ...over });
+
+test('261126-wsp: a fresh answer with a GDACS row ends the list with the GDACS line', async () => {
+  const page = await open({ hazardLine: true }, withHazards({
+    groups: [group('reader', 'Where you are: Ntr district', [row(), liveGdacs()])], count: 2
+  }));
+  assert.equal(gdacsLines(page).length, 1, 'one GDACS line');
+  const last = lastOfList(page);
+  assert.ok(hasClass(last, 'official-gdacs'), 'it is the last child of the list: ' + last.className);
+  assert.equal(last.tagName, 'P');
+  assert.equal(last.textContent, GDACS_LINE);
+  assert.equal(last.children.length, 0, 'plain text, no markup');
+  assert.ok(shown(page, 'official-list'));
+});
+
+test('261126-wsp: fresh GDACS rows under the unavailable box end with the GDACS line (IN-S05)', async () => {
+  const page = await open({ hazardLine: true }, unavailableAt({
+    hazards_state: 'fresh', hazards_age_seconds: 300, hazards_last_success_at: '2026-10-29T10:29:00Z',
+    groups: [group('reader', 'Where you are: Ntr district', [liveGdacs()])], count: 1
+  }));
+  assert.ok(shown(page, 'official-unavailable'));
+  assert.ok(shown(page, 'official-section'));
+  assert.ok(hasClass(lastOfList(page), 'official-gdacs'));
+  assert.equal(lastOfList(page).textContent, GDACS_LINE);
+  assertNoClaim(page, 'unavailable with GDACS rows and the GDACS line');
+});
+
+test('261126-wsp: the GDACS line is absent with no GDACS row drawn', async () => {
+  const cases = [
+    ['only SACHET rows', withRows()],
+    ['empty', view()],
+    ['stale with no rows', view(staleAt())],
+    ['stale with SACHET rows', withRows(staleAt())],
+    ['unavailable with no GDACS rows', unavailableAt({ hazards_state: 'fresh', hazards_age_seconds: 300,
+      hazards_last_success_at: '2026-10-29T10:29:00Z', groups: [group('reader', 'Where you are', [row()])], count: 1 })],
+    ['unavailable with GDACS rows that are not fresh', unavailableAt({ hazards_state: 'stale',
+      groups: [group('reader', 'Where you are', [liveGdacs()])], count: 1 })],
+    ['no area, even with a GDACS row in the answer', view({ area_known: false,
+      groups: [group('reader', 'Where you are', [liveGdacs()])], count: 1 })]
+  ];
+  for (const [label, body] of cases) {
+    const page = await open({ hazardLine: true }, body);
+    assert.equal(gdacsLines(page).length, 0, label);
+  }
+  const failed = await open({}, { error: 'nope' }, 503);
+  assert.equal(gdacsLines(failed).length, 0, 'error');
+});
+
+test('261126-wsp: a Demo page never draws the GDACS line, even for a row marked gdacs', async () => {
+  const page = await open(demoShell(), withRows({ age_seconds: 0, last_success_at: '2026-10-29T10:34:00Z',
+    groups: [group('reader', 'Where you are', [liveGdacs({ demo: true, badge: '' })])], count: 1 }));
+  assert.equal(rowsOf(page).length, 1, 'the row is drawn');
+  assert.equal(gdacsLines(page).length, 0, 'no GDACS line on the Demo');
+});
+
+test('261126-wsp: a headline of markup next to the GDACS line is still text', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are', [liveGdacs({ headline: '<img src=x onerror=1>' })])], count: 1 }));
+  assert.equal(findAll(page.doc.body, (n) => n.tagName === 'IMG').length, 0, 'no element is built from the headline');
+  assert.ok(visibleText(page.doc.body).includes('<img src=x onerror=1>'), 'the headline shows as text');
+  assert.equal(lastOfList(page).textContent, GDACS_LINE);
+});
+
+test('261126-wsp: the stale notice and the unavailable line stay the same over two minute ticks while the status line moves', async () => {
+  const stale = await open({}, withRows({ state: 'stale', age_seconds: 2000, last_success_at: '2026-10-29T10:00:40Z' }));
+  const notice = el(stale, 'official-notice-text').textContent;
+  assert.equal(notice, 'Could not check for new alerts.');
+  assert.equal(status(stale), 'Last checked 33 minutes ago');
+  stale.advance(60000);
+  stale.advance(60000);
+  assert.equal(el(stale, 'official-notice-text').textContent, notice, 'the notice does not move');
+  assert.equal(status(stale), 'Last checked 35 minutes ago', 'the status line moves');
+
+  const down = await open({}, unavailableAt({ age_seconds: 2000, last_success_at: '2026-10-29T10:00:40Z' }));
+  const line = el(down, 'official-unavailable-body').textContent;
+  assert.equal(line, 'Check your state disaster management authority for warnings.');
+  down.advance(60000);
+  down.advance(60000);
+  assert.equal(el(down, 'official-unavailable-body').textContent, line, 'the unavailable line does not move');
+  assert.equal(status(down), 'Last checked 35 minutes ago');
+});
+
+test('261126-wsp: the honesty sweep, no new line ever holds a claim', async () => {
+  const lines = [];
+  const stale = await open({}, view(staleAt()));
+  lines.push(['stale notice', el(stale, 'official-notice-text').textContent]);
+  const down = await open({}, unavailableAt());
+  lines.push(['unavailable line', el(down, 'official-unavailable-body').textContent]);
+  const never = await open({}, view({ state: 'unavailable', age_seconds: null, last_success_at: null }));
+  lines.push(['never checked line', el(never, 'official-unavailable-body').textContent]);
+  const noarea = await open({}, view({ area_known: false }));
+  lines.push(['no area line', el(noarea, 'official-noarea-body').textContent]);
+  const withLine = await open({}, view({ groups: [group('reader', 'Where you are', [liveGdacs()])], count: 1 }));
+  lines.push(['GDACS line', lastOfList(withLine).textContent]);
+  for (const hazards of [
+    { hazards_state: 'fresh', hazards_age_seconds: 360, hazards_last_success_at: '2026-10-29T10:28:00Z' },
+    { hazards_state: 'stale', hazards_age_seconds: 7200, hazards_last_success_at: '2026-10-29T08:35:00Z' },
+    { hazards_state: 'unavailable', hazards_age_seconds: null, hazards_last_success_at: null }
+  ]) {
+    const page = await open({ hazardLine: true }, view(hazards));
+    lines.push(['hazard line ' + hazards.hazards_state, hazardLine(page)]);
+  }
+  for (const [label, text] of lines) {
+    assert.notEqual(text, '', label + ' is drawn');
+    for (const claim of CLAIMS) {
+      assert.doesNotMatch(text, claim, label + ' holds ' + claim);
+    }
+  }
 });

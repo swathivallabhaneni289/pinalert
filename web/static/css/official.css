@@ -15,6 +15,18 @@
  * that would beat the hidden attribute (.empty-state flex, .place-section grid)
  * are answered by an id scoped display none. Loads after places.css and before
  * phone.css.
+ *
+ * Quick 261126-wsp (owner, 2026-11-26: "this page looks all over the place
+ * with too much text stacked"): one left edge and even spacing. On the phone
+ * every block starts 16px under the one above, except the hazard line, 4px
+ * under the status line. On the laptop the status lines keep their 8px bottom
+ * padding (the band's hairline sits 8px under them, as under the heading on
+ * the other places), so a box under them starts 24px down, the band's heading
+ * 32px down (the hairline, then its 24px top padding), and the hazard line
+ * stays 4px under the status line. The stale notice and the unavailable box
+ * share the amber notice look; empty, no area and error share the profile box
+ * (.person-reports__state, copied here as .official-state because person.css
+ * is not loaded on this page). Nothing on the page is centred.
  */
 
 /* ---- Hidden answers to the shared display rules --------------------------- */
@@ -31,7 +43,7 @@
 
 .official-status {
   margin: 0;
-  padding: var(--space-12) var(--space-md) 0;
+  padding: var(--space-md) var(--space-md) 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
@@ -48,7 +60,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
-  margin: var(--space-12) var(--space-md) 0;
+  margin: var(--space-md) var(--space-md) 0;
   padding: var(--space-sm) var(--space-12);
   border: 1px solid var(--color-severity-medium);
   border-radius: 8px;
@@ -75,6 +87,59 @@
 
 .official-notice__text {
   min-width: 0;
+}
+
+/* The unavailable box (quick 261126-wsp): the amber notice with a title and a
+   line, both the notice's own type in the text colour, never muted. */
+.official-notice__title,
+.official-notice__line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+}
+
+.official-notice__line {
+  margin-top: var(--space-xs);
+}
+
+/* ---- State boxes: empty, no area, error ----------------------------------- */
+
+/* The profile box (quick 261113-k9t), left aligned, over the centred look
+   main.css gives .empty-state. main.css sets the display, so none is set here
+   (the id rules above keep a hidden box hidden). The title is the Settings
+   row label type and the line the Settings row sub line type. */
+.official-state {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0;
+  box-sizing: border-box;
+  margin: var(--space-md) var(--space-md) 0;
+  padding: var(--space-lg) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  text-align: left;
+}
+
+.official-state h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+}
+
+.official-state p {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.official-state .btn {
+  margin-top: var(--space-sm);
 }
 
 .official-skeleton:not([hidden]) {
@@ -197,8 +262,15 @@
 
 .official-row__issued,
 .official-row__until {
+  min-width: 0;
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
+}
+
+/* Issued and Until share one footer element. On the laptop it draws no box,
+   so both stay cells of the row's columns (quick 261126-wsp review fix). */
+.official-row__when {
+  display: contents;
 }
 
 .official-row__chevron {
@@ -370,6 +442,17 @@
   line-height: var(--line-height-label);
 }
 
+/* The acknowledgement GDACS asks for wherever its events are shown, the last
+   line of the list when a drawn row is from GDACS (quick 261126-wsp). On the
+   laptop it is the box's last line, under the box's own hairline. */
+.official-gdacs {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
 /* ---- Attribution -------------------------------------------------------------- */
 
 .official-attribution {
@@ -383,6 +466,26 @@
 /* ---- Phone: the card --------------------------------------------------------- */
 
 @media (max-width: 899.98px) {
+  /* The section ends at its last card, so the credit sits 16px under it, the
+     same as every other block (quick 261126-wsp). */
+  .official-section {
+    padding-bottom: 0;
+  }
+
+  /* A stale answer with no rows ends at its "As of" line. With no bottom
+     padding on the section, the line's 12px margin would fall through it and
+     add to the credit's own 16px, so the line drops it when the list under it
+     is hidden. */
+  .official-section__head:has(+ .official-list[hidden]) .place-section__line {
+    margin-bottom: 0;
+  }
+
+  /* Under the last card, 12px, as the cards sit apart from each other. */
+  .official-gdacs {
+    margin: var(--space-12) 0 0;
+    padding: 0;
+  }
+
   /* The cards stand alone on the page: the box around the list is dropped. */
   .official-list {
     border: 0;
@@ -422,13 +525,15 @@
     border-top: 1px solid var(--color-border);
   }
 
+  /* The chevron has a column of its own, so the footer cannot move it and it
+     never sits on the level chip (quick 261126-wsp review fix). */
   .official-row.official-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "level chevron"
       "alert alert"
       "issuer issuer"
-      "issued until";
+      "when when";
     column-gap: 0;
     row-gap: var(--space-12);
     align-items: start;
@@ -446,6 +551,7 @@
   .official-card .official-row__chevron {
     grid-area: chevron;
     align-self: center;
+    justify-self: end;
   }
 
   .official-card .official-row__alert {
@@ -466,17 +572,17 @@
     gap: var(--space-sm);
   }
 
-  .official-card .official-row__issued {
-    grid-area: issued;
+  /* The footer: Issued on the left and Until on the right, on one line over a
+     hairline. When both do not fit (a narrow phone or large text), Until drops
+     whole onto the next line, left aligned, and never squeezes Issued. */
+  .official-card .official-row__when {
+    grid-area: when;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-sm);
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-border);
-  }
-
-  .official-card .official-row__until {
-    grid-area: until;
-    padding-top: var(--space-12);
-    border-top: 1px solid var(--color-border);
-    text-align: right;
   }
 
   .official-details:not([hidden]) {
@@ -499,7 +605,11 @@
   }
 
   .official-notice:not([hidden]) {
-    margin: var(--space-12) var(--space-lg) 0;
+    margin: var(--space-md) var(--space-lg) 0;
+  }
+
+  .official-state {
+    margin: var(--space-md) var(--space-lg) 0;
   }
 
   .official-skeleton:not([hidden]) {
@@ -538,6 +648,10 @@
   .official-about {
     text-transform: capitalize;
   }
+
+  .official-row__ended + .official-about {
+    text-transform: none;
+  }
 }
 
 /* ---- Forced colours ------------------------------------------------------------- */
@@ -547,7 +661,8 @@
   .official-badge,
   .official-tag,
   .official-notice,
-  .official-item {
+  .official-item,
+  .official-state {
     border-color: CanvasText;
   }
 
@@ -563,6 +678,13 @@
   .official-badge__icon,
   .official-notice__icon,
   .official-row__chevron {
+    background-color: CanvasText;
+  }
+
+  /* The level icons' own colour rules are more specific than the rule above,
+     so without this they are forced to the chip's Canvas and vanish (quick
+     261126-wsp review fix). */
+  .official-chip .official-chip__icon {
     background-color: CanvasText;
   }
 }

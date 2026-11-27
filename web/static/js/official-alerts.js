@@ -6,7 +6,11 @@
 // labels, the row count, the level words, the badge, the districts line); this
 // script recomputes none of them. It only chooses which of the page's blocks to
 // show, writes the sentences of UI-SPEC P5-C2 to P5-C12, and formats times in
-// the reader's own time zone.
+// the reader's own time zone. Since quick 261126-wsp (owner, 2026-11-26) the
+// sentences are short: the age of the last good check is said once, in the
+// status line ("Last checked 2 hours ago"), and a stale list is headed by
+// "As of" with its time; the stale notice and the unavailable line are fixed
+// sentences with no age in them.
 //
 // Honesty (T-34-17, T-05-47). The sentence that says no official alert is in
 // force is written in exactly one place, behind exactly one test: the state is
@@ -93,10 +97,11 @@
     }
   }
 
-  // The stale notice carries an age that moves once a minute, so it is never a
-  // live region (Phase 5 review fix WR-B06, WR-T05): a screen reader would hear
-  // it every minute, and the page already shows it on load. A template that
-  // still marks it live is corrected here, so the Demo's page is covered too.
+  // The stale notice is never a live region (Phase 5 review fix WR-B06,
+  // WR-T05): the page already shows it on load. Since quick 261126-wsp it is
+  // one fixed sentence with no age in it (the age is in the status line), but
+  // each redraw would still be heard again. A template that still marks it
+  // live is corrected here, so the Demo's page is covered too.
   noticeEl.removeAttribute('role');
   noticeEl.removeAttribute('aria-live');
 
@@ -348,7 +353,7 @@
   function showLoading() {
     hideBlocks();
     clearHazardLine();
-    statusEl.textContent = 'Checking for official alerts…';
+    statusEl.textContent = 'Checking…';
     setHidden(skeletonEl, false);
   }
 
@@ -393,37 +398,28 @@
     var haveAge = typeof view.hazards_age_seconds === 'number' && isFinite(view.hazards_age_seconds);
     var age = haveAge ? Math.max(0, view.hazards_age_seconds) + Math.max(0, elapsedMs || 0) / 1000 : null;
     var words;
+    // The short words of quick 261126-wsp (owner, 2026-11-26). The credit at
+    // the foot of the page names GDACS, so this line need not.
     if (state === 'fresh' && age !== null) {
-      words = 'Hazard events from GDACS: last checked ' + relativeAge(age);
+      words = 'Hazard events checked ' + relativeAge(age);
     } else if (state !== 'fresh' && age !== null && isFinite(last)) {
       var now = last + Math.max(0, view.hazards_age_seconds) * 1000 + Math.max(0, elapsedMs || 0);
-      words = 'Hazard events from GDACS could not be checked since ' + clockWithDay(view.hazards_last_success_at, now) + '.';
+      words = 'Hazard events not checked since ' + clockWithDay(view.hazards_last_success_at, now);
     } else {
-      words = 'Hazard events from GDACS have not been checked yet.';
+      words = 'Hazard events not checked yet';
     }
     hazardEl.textContent = words;
     hazardEl.hidden = false;
   }
 
-  // renderStatus writes the status line and the two sentences that carry the age
-  // of the last good check (the stale notice and the unavailable body). elapsedMs
-  // is the time that passed here since the answer was drawn.
+  // renderStatus writes the two lines that carry an age: the status line and the
+  // hazard line. elapsedMs is the time that passed here since the answer was
+  // drawn. Since quick 261126-wsp the stale notice and the unavailable line are
+  // fixed sentences written by render, so the age is said once, here.
   function renderStatus(view, elapsedMs) {
     renderHazardLine(view, elapsedMs);
     var age = ageOf(view, elapsedMs);
-    var hasLast = isFinite(Date.parse(view.last_success_at));
     statusEl.textContent = age === null ? 'Not checked yet' : 'Last checked ' + relativeAge(age);
-    if (age === null || !hasLast) {
-      noticeTextEl.textContent = 'We could not check for alerts for some time.';
-      unavailableBodyEl.textContent = 'Pinalert has not been able to check the official feed yet. ' +
-        'Check your state disaster management authority for warnings.';
-      return;
-    }
-    var now = serverNow(view) + Math.max(0, elapsedMs || 0);
-    var since = clockWithDay(view.last_success_at, now);
-    noticeTextEl.textContent = 'We could not check for alerts since ' + since + ' (' + relativeAge(age) + ').';
-    unavailableBodyEl.textContent = 'Pinalert could not reach the official feed since ' + since + ' (' +
-      relativeAge(age) + '). Check your state disaster management authority for warnings.';
   }
 
   // ---- Rows ---------------------------------------------------------------
@@ -511,11 +507,10 @@
       addPart(panel, 'Source', [d.source_line], '');
     }
     if (row.expires_inferred) {
-      panel.appendChild(make('p', 'official-detail__note', 'No end time was given.'));
+      panel.appendChild(make('p', 'official-detail__note', 'No end time given.'));
     }
     if (row.grouped_count > 1) {
-      panel.appendChild(make('p', 'official-detail__note',
-        row.grouped_count + ' alerts like this are in force. This shows the newest.'));
+      panel.appendChild(make('p', 'official-detail__note', 'Showing the newest of ' + row.grouped_count + '.'));
     }
   }
 
@@ -581,24 +576,32 @@
     issuer.appendChild(make('span', 'official-row__issuer-name', String(row.issuer || '')));
     button.appendChild(issuer);
 
+    // Issued and Until share one footer, so on the phone they sit on one line and
+    // a long Until drops whole under Issued instead of squeezing it. On the
+    // laptop the footer draws no box of its own, so both stay columns of the
+    // row (quick 261126-wsp review fix).
+    var when = make('span', 'official-row__when');
     var issued = make('span', 'official-row__issued');
     var issuedMs = Date.parse(row.issued_at);
     if (isFinite(issuedMs)) {
       issued.appendChild(prefix('Issued '));
       issued.appendChild(make('span', 'official-row__time', lowerFirst(relativeIssued((serverNowAtRender - issuedMs) / 1000))));
     }
-    button.appendChild(issued);
+    when.appendChild(issued);
 
     var until = make('span', 'official-row__until');
     var endClock = clockWithDay(row.expires_at, serverNowAtRender);
     if (endClock !== '') {
-      until.appendChild(prefix(ended ? 'Ended ' : 'Until '));
+      // "Until" is the laptop column head, so its word is clipped there; "Ended"
+      // is not, so the laptop cell says Ended too (quick 261126-wsp review fix).
+      until.appendChild(ended ? make('span', 'official-row__ended', 'Ended ') : prefix('Until '));
       if (row.expires_inferred) {
         until.appendChild(make('span', 'official-about', 'about '));
       }
       until.appendChild(make('span', 'official-row__time', endClock));
     }
-    button.appendChild(until);
+    when.appendChild(until);
+    button.appendChild(when);
 
     button.appendChild(make('span', 'official-row__chevron'));
     button.addEventListener('click', function () {
@@ -750,8 +753,18 @@
     return countListed(only) > 0 ? only : null;
   }
 
+  // hasGdacsRow says whether any row drawn from this answer came from GDACS.
+  function hasGdacsRow(view) {
+    return countWhere(view, function (r) {
+      return !!r && r.source === 'gdacs';
+    }) > 0;
+  }
+
   // renderGroups draws the column head row (laptop) and the groups in the order
-  // the server sent them. A group with no rows is not drawn.
+  // the server sent them. A group with no rows is not drawn. When a drawn row is
+  // from GDACS, the list ends with the acknowledgement GDACS asks for wherever
+  // its events are shown (internal/official/gdacs.go), never on the Demo, whose
+  // rows are made up (quick 261126-wsp).
   function renderGroups(view) {
     clearList();
     if (countListed(view) === 0) {
@@ -775,6 +788,9 @@
         box.appendChild(renderRow(source.rows[r], source.kind));
       }
       listEl.appendChild(box);
+    }
+    if (!demoPage && hasGdacsRow(view)) {
+      listEl.appendChild(make('p', 'official-gdacs', 'Global Disaster Alert and Coordination System, GDACS'));
     }
   }
 
@@ -808,8 +824,11 @@
     renderStatus(view, 0);
 
     if (view.state === 'unavailable') {
-      unavailableTitleEl.textContent = 'Official alerts could not be checked';
-      setHidden(unavailableEl, false);
+      // The last good check is in the status line ("Last checked 7 hours ago"
+      // or "Not checked yet"), so the box says only what to do (quick
+      // 261126-wsp).
+      showState(unavailableEl, unavailableTitleEl, 'Official alerts could not be checked', unavailableBodyEl,
+        'Check your state disaster management authority for warnings.');
       // Fresh GDACS rows are still drawn under the notice, by the GDACS state
       // alone (IN-S05), under their own title: never In force now, which is
       // the SACHET claim, and never a SACHET row.
@@ -824,18 +843,20 @@
       return;
     }
     if (view.state === 'stale') {
+      // One fixed sentence: the time is in "Last checked" above and in "As of"
+      // over the list (quick 261126-wsp).
+      noticeTextEl.textContent = 'Could not check for new alerts.';
       setHidden(noticeEl, false);
     }
     if (view.area_known !== true) {
       showState(noareaEl, noareaTitleEl, 'Official alerts need your area', noareaBodyEl,
-        'Open Nearby and allow location, or add a home area in Settings, then come back.');
+        'Allow location in Nearby, or add a home area on your profile.');
       return;
     }
     var rows = countRows(view);
     var listed = countListed(view);
     if (view.state === 'fresh' && listed === 0) {
       showState(emptyEl, emptyTitleEl, 'No official alerts in force for your area', emptyBodyEl,
-        'Nothing is in force for where you are or for your home area. ' +
         'Check your state disaster management authority for anything else.');
       return;
     }

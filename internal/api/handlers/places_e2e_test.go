@@ -57,7 +57,8 @@ func TestAlertsPageRenders(t *testing.T) {
 	for _, want := range []string{
 		"<title>Pinalert: Official alerts</title>",
 		"Turn on JavaScript to see official alerts, or check your state disaster management authority.",
-		"Alerts are copied from NDMA SACHET. Pinalert is not an official channel. Hazard events come from the Global Disaster Alert and Coordination System, GDACS.",
+		// Amended 2026-11-26 (owner, quick 261126-wsp): the short credit.
+		"Alerts are copied from NDMA SACHET and hazard events from GDACS. Pinalert is not an official channel.",
 		`id="official-status"`,
 		`id="official-list"`,
 		`/static/js/official-alerts.js`,

@@ -13,7 +13,7 @@ Official items are read only. They are never counted in any crowd number, never 
 | NASA Blue Marble through NASA GIBS | 85 small Earth pictures for the sign in page. | NASA data is CC0 unless marked, may be reproduced without further permission, and NASA is to be acknowledged. The 85 pictures were downloaded once (2026-11-18) and ship with Pinalert, built into the server; the server never contacts NASA. |
 | GDACS | Current hazard events (earthquake, cyclone, flood, volcano, wildfire) from its SEARCH API, two small requests per refresh. Drawn as official pins on Nearby and listed on Official alerts. See "GDACS hazard pins". | GDACS asks to be acknowledged as `Global Disaster Alert and Coordination System, GDACS`, and says its automatic estimates do not replace local or national authorities. |
 
-Where the credits appear: the Policy page names SACHET, GDACS and the district file, and carries NASA's acknowledgement sentence; the sign in page carries a credit line under the Earth. The Policy page also says, before anyone agrees to anything, which hosts the sign in page contacts: unpkg.com for the map library, and Pinalert itself for the Earth pictures. The Policy wording is a draft the owner picks the final words of.
+Where the credits appear: the Policy page names SACHET, GDACS and the district file, and carries NASA's acknowledgement sentence; the sign in page carries a credit line under the Earth. Official alerts carries one short credit line at the foot of the page, "Alerts are copied from NDMA SACHET and hazard events from GDACS. Pinalert is not an official channel.", and, under any GDACS rows it lists, GDACS's own acknowledgement, "Global Disaster Alert and Coordination System, GDACS" (quick 261126-wsp). The Demo's alerts page names neither source, because its alerts are made up. The Policy page also says, before anyone agrees to anything, which hosts the sign in page contacts: unpkg.com for the map library, and Pinalert itself for the Earth pictures. The Policy wording is a draft the owner picks the final words of.
 
 The District file is built offline by `cmd/buildareas` from the compiler's download (which is never kept in the repo) into `internal/areas/data/districts.json.gz`, about 345 KB. The package header of `internal/areas` repeats the source, the licence and the build recipe.
 
@@ -52,8 +52,8 @@ The server decides how far the stored alerts can be trusted and sends the answer
 | State | When | Official alerts page | Nearby banner | Phone |
 |-------|------|----------------------|---------------|-------|
 | fresh | last good check at most 30 minutes ago | the list, and Last checked N minutes ago | shown if the rule below says so | normal |
-| stale | 30 minutes to 6 hours ago | a notice that the feed could not be checked since the last good time, then the last known alerts that have not ended, under Last known alerts | hidden | nothing new can arrive; queued notes are dropped unless the alert itself was seen in the last 30 minutes |
-| unavailable | never checked, or more than 6 hours ago | a notice that official alerts could not be checked, with the last good time or never, and no list | hidden | none |
+| stale | 30 minutes to 6 hours ago | an amber notice, "Could not check for new alerts.", then the last known alerts that have not ended, under Last known alerts with "As of" and the last good time; the status line keeps "Last checked N hours ago" | hidden | nothing new can arrive; queued notes are dropped unless the alert itself was seen in the last 30 minutes |
+| unavailable | never checked, or more than 6 hours ago | an amber box that says official alerts could not be checked and to check the state disaster management authority; the last good check is in the status line ("Last checked 7 hours ago" or "Not checked yet"). No SACHET row is drawn; fresh GDACS rows may still be listed under the box | hidden | none |
 
 The two windows are named in one constant block, `FreshWindow` and `StaleLimit`, and a test pins them.
 
@@ -155,7 +155,7 @@ Never the banner, never a push. GDACS rows are listed on Official alerts for a r
 
 The stale rule. The pins route answers no pins unless the GDACS feed is fresh (the last good check within 30 minutes; stale up to 6 hours; unavailable after that or never). The script checks the state again, and a stale or unavailable answer, a failed request and an answer of the wrong shape all clear the layer, so an old hazard is never shown as current. The layer asks again every 5 minutes and when the reader moves the map to a new place, but never more often than every 5 minutes. A card already open is not closed by a refresh.
 
-The separate status line. Official alerts keeps its own line for SACHET ("Last checked 4 minutes ago") and adds a second, muted line under it for GDACS: "Hazard events from GDACS: last checked 6 minutes ago", or "Hazard events from GDACS could not be checked since 2:05 pm.", or "Hazard events from GDACS have not been checked yet." The minutes move once a minute with no new request. The Demo page has no such line, because the Demo has no hazards.
+The separate status line. Official alerts keeps its own line for SACHET ("Last checked 4 minutes ago") and adds a second, muted line under it for GDACS: "Hazard events checked 6 minutes ago", or "Hazard events not checked since 2:05 pm", or "Hazard events not checked yet" (shortened in quick 261126-wsp; the credit at the foot of the page names GDACS). The minutes move once a minute with no new request. The Demo page has no such line, because the Demo has no hazards.
 
 Near an Indian reader GDACS often draws nothing, because current events rarely include India. That is correct. The Demo, not GDACS, is what makes a first visit look populated.
 
