@@ -153,6 +153,15 @@
   background: var(--severity-base);
 }
 
+/* Quick 261127-kn7 (owner 2026-11-27): a moderator's message on a row about
+   the reader's own report or comment, whole (one message per row at most). */
+.bell-row__message {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
 .bell-row__trust {
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
@@ -622,13 +631,19 @@ button.urow__link {
 }
 
 /* The Why line and the one state line are body text; the note box is the
-   flag note's field. */
+   flag note's field. Quick 261127-kn7: the moderator's message line is body
+   text too, and may wrap anywhere. */
 .review-ask__why,
+.review-ask__message,
 .review-ask__state {
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+}
+
+.review-ask__message {
+  overflow-wrap: anywhere;
 }
 
 /* After an ask, focus moves to the state line shown (tabindex -1) so a screen

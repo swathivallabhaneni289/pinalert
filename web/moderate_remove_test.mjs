@@ -347,7 +347,9 @@ test('Remove sends one remove with the picked reason and closes the box', async 
   buttonOf(row, 'remove').click();
   env.reasons[1].click();
   env.go.click();
-  assert.equal(env.box.open, false);
+  // Amended 2026-11-27 (owner, quick 261127-kn7): the box stays open, busy,
+  // until the answer, and closes on the 200.
+  assert.equal(env.box.open, true);
   assert.equal(env.fetches.length, 2);
   const sent = env.fetches[1];
   assert.equal(sent.url, '/api/moderation/reports/3/remove');
@@ -355,6 +357,7 @@ test('Remove sends one remove with the picked reason and closes the box', async 
   assert.deepEqual(JSON.parse(sent.init.body), { reason: 'abusive' });
   env.answer(1, 200, { report: report(3, { moderation: 'removed', removed_reason: 'abusive' }) });
   await flush();
+  assert.equal(env.box.open, false);
   assert.equal(rowsOf(env, 'people').length, 0);
   assert.equal(env.doc.byId['mod-count-people'].textContent, '(0)');
   assert.deepEqual(env.toasts, ['Report 3 removed.']);

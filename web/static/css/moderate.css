@@ -1017,10 +1017,62 @@
   }
 }
 
+
+/* Quick 261127-kn7 (owner 2026-11-27, a message on every decision): the
+   optional message field on every item with a button and in the Why remove?
+   box. The label sits above the field, the field takes the whole width and the
+   house field look of the flag note and the review note, at least 44px tall,
+   with the global focus ring. The counter shows only in the last 40. The label
+   and the counter are body size: kcd's type floor keeps the label size for
+   its four quiet parts only. */
+.mod-message:not([hidden]) {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-md);
+}
+
+.mod-message label {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-message textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: var(--space-sm) var(--space-12);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-text-muted);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.mod-message__counter {
+  margin: 0;
+  justify-self: end;
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* In the box the field sits under the reasons, whose own gap spaces it. */
+#mod-remove-confirm .mod-message:not([hidden]) {
+  margin-bottom: 0;
+}
+
 @media (forced-colors: active) {
   .mod-row,
   .mod-row__state:not([hidden]),
   .mod-find input,
+  .mod-message textarea,
   .mod-card,
   .mod-menu__rows:not([hidden]) {
     border: 1px solid CanvasText;

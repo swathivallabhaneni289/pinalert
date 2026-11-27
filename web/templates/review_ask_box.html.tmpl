@@ -37,6 +37,12 @@
   Every page that loads updates.js includes it as a direct child of the body,
   never inside the bell dropdown, so no scrolling or clipped parent can cut it
   off on iPhone Safari.
+
+  Amended 2026-11-27 (owner, quick 261127-kn7: "yes do both", and a message on
+  every decision): under the Why line the box shows the moderator's message
+  on the removal or on keeping it removed, marked as from a moderator, set as
+  text by updates.js and hidden while the report is in review. It still never
+  shows flag counts, who flagged, places or the moderator's name.
 */}}
   <dialog id="review-ask-box" class="logout-confirm review-ask" aria-labelledby="review-ask-title">
     <div class="app-window__head">
@@ -51,6 +57,7 @@
       </div>
       <p class="review-ask__state" id="review-ask-in-review" hidden>Hidden from others while a moderator reviews it.</p>
       <p class="review-ask__why" id="review-ask-why" hidden></p>
+      <p class="review-ask__message" id="review-ask-message" hidden></p>
       <div class="review-ask__note" id="review-ask-form" hidden>
         <label for="review-ask-note">Note (optional)</label>
         <textarea id="review-ask-note" maxlength="200" rows="3" autocomplete="off"></textarea>

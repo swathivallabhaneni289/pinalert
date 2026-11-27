@@ -241,6 +241,19 @@
   var WAITING_SHORT = 'Waiting under a minute';
   var COMMENT_WORD = 'Comment';
   var GONE_LINE = 'That item is no longer in this list.';
+  // Quick 261127-kn7 (owner 2026-11-27: "yes do both", and a message on every
+  // decision): the optional message field on every item with a button and in
+  // the Why remove? box. It counts code points as the comment box does and
+  // shows how many are left only in the last 40, with the 40, 10 and 0 bands
+  // each spoken once. The server is the authority on the rules.
+  var MESSAGE_LABEL = 'Message to the author (optional)';
+  var MESSAGE_MAX = 280;
+  var MESSAGE_COUNTER_FROM = 40;
+  var MESSAGE_COUNTER_NEAR = 10;
+  var MESSAGE_COUNTER_END = 0;
+  // The box's Remove reads this word again after Sending; it is the same word
+  // as the rating Remove.
+  var REMOVE_BOX_GO_LABEL = RATING_REMOVE_LABEL;
 
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
@@ -337,11 +350,31 @@
         reasons: Array.prototype.slice.call(group.querySelectorAll('[data-mod-reason]')),
         cancel: cancel,
         go: go,
+        goWords: REMOVE_BOX_GO_LABEL,
         entry: null,
-        reason: ''
+        reason: '',
+        // Quick 261127-kn7: the box's own message field and error line, both
+        // optional, and the entry whose Remove is on its way (the box stays
+        // open until the answer).
+        field: null,
+        error: document.getElementById('mod-remove-error'),
+        sending: null
       };
+      var input = document.getElementById('mod-remove-message');
+      var counter = document.getElementById('mod-remove-message-counter');
+      var status = document.getElementById('mod-remove-message-status');
+      if (input && counter && status) {
+        removeBox.field = { el: input.parentNode, input: input, counter: counter, status: status, band: Infinity };
+      }
     }
   }());
+
+  // messageFields maps a message textarea's id to its field, so the one input
+  // listener of the page finds the counter of the textarea typed in.
+  var messageFields = {};
+  if (removeBox && removeBox.field) {
+    messageFields[removeBox.field.input.id] = removeBox.field;
+  }
 
   // The state. counts holds the server's numbers and only dropReport lowers
   // them. membership maps a report id to the list keys it was in at the last
@@ -435,6 +468,18 @@
       }
     };
     return withinLimit(fetch(path, options)).then(function (res) {
+      // Quick 261127-kn7: a 400 or 422 carries the server's line (a refused
+      // message, say), read inside the same time limit; a body that does not
+      // parse gives null. Every other failure keeps body null.
+      if (!res.ok && (res.status === 400 || res.status === 422) && typeof res.json === 'function') {
+        return withinLimit(res.json()).then(function (body) {
+          clearLimit();
+          return { status: res.status, ok: false, body: body };
+        }, function () {
+          clearLimit();
+          return { status: res.status, ok: false, body: null };
+        });
+      }
       if (!res.ok) {
         clearLimit();
         return { status: res.status, ok: false, body: null };
@@ -961,9 +1006,125 @@
     return blocks;
   }
 
+  // ---- The message field (quick 261127-kn7) --------------------------------
+
+  // messageLeft is how many code points are left of MESSAGE_MAX; it may go
+  // below 0, as in the comment box.
+  function messageLeft(words) {
+    return MESSAGE_MAX - Array.from(String(words || '')).length;
+  }
+
+  // writeMessageCounter shows "N left" in the last MESSAGE_COUNTER_FROM and
+  // hides it before; each of the three bands is spoken once through the
+  // field's status line, again only after the words went back above it.
+  function writeMessageCounter(field) {
+    if (!field) {
+      return;
+    }
+    var left = messageLeft(field.input.value);
+    field.counter.hidden = left > MESSAGE_COUNTER_FROM;
+    if (left > MESSAGE_COUNTER_FROM) {
+      Pinalert.setText(field.counter, '');
+      field.band = Infinity;
+      return;
+    }
+    var words = left + ' left';
+    Pinalert.setText(field.counter, words);
+    var band = left <= MESSAGE_COUNTER_END ? MESSAGE_COUNTER_END : (left <= MESSAGE_COUNTER_NEAR ? MESSAGE_COUNTER_NEAR : MESSAGE_COUNTER_FROM);
+    if (band < field.band) {
+      Pinalert.setText(field.status, words);
+    }
+    field.band = band;
+  }
+
+  // buildMessageField draws one field: the label, the textarea (no
+  // placeholder, no length cap, the server decides), the counter and its
+  // spoken status line. idBase is the textarea's id.
+  function buildMessageField(idBase) {
+    var el = makeEl('div', 'mod-message');
+    var label = makeEl('label', '');
+    label.setAttribute('for', idBase);
+    Pinalert.setText(label, MESSAGE_LABEL);
+    el.appendChild(label);
+    var input = document.createElement('textarea');
+    input.setAttribute('id', idBase);
+    input.setAttribute('data-mod-message', '');
+    input.setAttribute('rows', '3');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocapitalize', 'sentences');
+    input.value = '';
+    el.appendChild(input);
+    var counter = makeEl('p', 'mod-message__counter');
+    counter.setAttribute('id', idBase + '-counter');
+    counter.hidden = true;
+    el.appendChild(counter);
+    var status = makeEl('p', 'visually-hidden');
+    status.setAttribute('id', idBase + '-status');
+    status.setAttribute('role', 'status');
+    el.appendChild(status);
+    var field = { el: el, input: input, counter: counter, status: status, band: Infinity };
+    messageFields[idBase] = field;
+    return field;
+  }
+
+  // messageOf is the words of a field, '' without one.
+  function messageOf(field) {
+    return field && typeof field.input.value === 'string' ? field.input.value : '';
+  }
+
+  // setFieldBusy makes a field read only while its decision is on its way.
+  function setFieldBusy(field, busy) {
+    if (!field) {
+      return;
+    }
+    field.input.readOnly = busy;
+    if (busy) {
+      field.input.setAttribute('readonly', '');
+    } else {
+      field.input.removeAttribute('readonly');
+    }
+  }
+
+  // messageErrorOf is the server's line of a 400 or 422 on field message, ''
+  // for any other answer.
+  function messageErrorOf(res) {
+    if (!res || (res.status !== 400 && res.status !== 422)) {
+      return '';
+    }
+    var error = res.body && res.body.error;
+    if (!error || error.field !== 'message' || typeof error.message !== 'string') {
+      return '';
+    }
+    return error.message;
+  }
+
+  // withMessage adds the entry's message to a decision body only when it has
+  // words after trimming, so an empty field sends exactly the old body.
+  function withMessage(payload, entry) {
+    var words = typeof entry.message === 'string' ? entry.message : '';
+    if (words.trim() === '') {
+      return payload;
+    }
+    payload = payload || {};
+    payload.message = words;
+    return payload;
+  }
+
+  // onRootInput updates the counter of the message field typed in.
+  function onRootInput(evt) {
+    var target = evt && evt.target;
+    if (!target || typeof target.getAttribute !== 'function' || target.getAttribute('data-mod-message') === null) {
+      return;
+    }
+    writeMessageCounter(messageFields[target.id]);
+  }
+
   // buildAnswerParts adds the buttons of the asks and removed lists: Restore,
-  // and Keep removed on an ask.
+  // and Keep removed on an ask. Quick 261127-kn7: the message field comes
+  // right before them.
   function buildAnswerParts(entry, report, list) {
+    entry.messageField = buildMessageField('mod-message-' + entry.slug + '-' + report.id);
+    entry.row.appendChild(entry.messageField.el);
     var actions = makeEl('div', 'mod-row__actions');
     entry.restoreBtn = makeButton('btn', 'restore', RESTORE_LABEL, 'Restore report ' + report.id);
     actions.appendChild(entry.restoreBtn);
@@ -1009,6 +1170,10 @@
       removeBtn: null,
       restoreBtn: null,
       keepRemovedBtn: null,
+      // Quick 261127-kn7: the message field and the words sent with the
+      // decision on its way.
+      messageField: null,
+      message: '',
       error: null,
       busy: false,
       // Quick 261124-v8n: the newest decision id the server sent, sent back
@@ -1058,6 +1223,9 @@
     if (answers) {
       buildAnswerParts(entry, report, list);
     } else if (decides) {
+      // Quick 261127-kn7: the message field right before the buttons.
+      entry.messageField = buildMessageField('mod-message-' + slug + '-' + report.id);
+      row.appendChild(entry.messageField.el);
       var actions = makeEl('div', 'mod-row__actions');
       if (hasKeep) {
         entry.keepBtn = makeButton('btn', 'keep', KEEP_LABEL, 'Keep report ' + report.id);
@@ -1484,13 +1652,22 @@
 
   // openRemoveConfirm opens the box for the row whose Remove report was
   // pressed, with no reason picked. The title takes the first focus, so no
-  // button looks chosen.
+  // button looks chosen. Quick 261127-kn7: the box's message field takes the
+  // words typed in the item's field, and its error line is cleared.
   function openRemoveConfirm(entry) {
-    if (!removeBox) {
+    if (!removeBox || removeBox.sending) {
       return;
     }
     removeBox.entry = entry;
     setRemoveReason('');
+    if (removeBox.field) {
+      removeBox.field.input.value = messageOf(entry.messageField);
+      removeBox.field.band = Infinity;
+      writeMessageCounter(removeBox.field);
+    }
+    if (removeBox.error) {
+      removeBox.error.hidden = true;
+    }
     if (typeof removeBox.box.showModal === 'function') {
       removeBox.box.showModal();
     } else {
@@ -1516,21 +1693,73 @@
     }
   }
 
+  // cancelRemoveConfirm is Cancel and Escape (quick 261127-kn7): the box's
+  // words go back into the item's field, then the box closes with focus back
+  // on Remove report.
+  function cancelRemoveConfirm() {
+    var entry = removeBox.entry;
+    if (removeBox.field && entry && entry.messageField) {
+      entry.messageField.input.value = messageOf(removeBox.field);
+      writeMessageCounter(entry.messageField);
+    }
+    closeRemoveConfirm(true);
+  }
+
+  // setRemoveBoxBusy holds the box while its Remove is on its way (quick
+  // 261127-kn7): Remove reads Sending, the box's buttons are off and its field
+  // is read only. aria-disabled does not stop a click, so onRemoveBoxClick and
+  // the cancel event check removeBox.sending too.
+  function setRemoveBoxBusy(entry) {
+    removeBox.sending = entry;
+    var busy = entry !== null;
+    removeBox.reasons.concat([removeBox.cancel]).forEach(function (button) {
+      if (busy) {
+        button.setAttribute('aria-disabled', 'true');
+      } else {
+        button.removeAttribute('aria-disabled');
+      }
+    });
+    if (busy) {
+      removeBox.go.setAttribute('aria-disabled', 'true');
+      Pinalert.setText(removeBox.go, SENDING_LABEL);
+    } else {
+      Pinalert.setText(removeBox.go, removeBox.goWords);
+      setButtonOff(removeBox.go, removeBox.reason === '');
+    }
+    setFieldBusy(removeBox.field, busy);
+  }
+
+  // showRemoveBoxError shows a line in the box and puts focus on target.
+  function showRemoveBoxError(words, target) {
+    Pinalert.setText(removeBox.error, words);
+    removeBox.error.hidden = false;
+    if (target) {
+      target.focus();
+    }
+  }
+
   // confirmRemove sends the Remove of the row that opened the box with the
-  // picked reason. Without a reason it does nothing: Remove is off.
+  // picked reason. Without a reason it does nothing: Remove is off. Amended
+  // 2026-11-27 (owner, quick 261127-kn7): it sends the box's message and the
+  // box stays open, busy, until the answer (sendAction closes it).
   function confirmRemove() {
     var entry = removeBox.entry;
     var reason = removeBox.reason;
-    if (!entry || reason === '' || entry.busy) {
+    if (!entry || reason === '' || entry.busy || removeBox.sending) {
       return;
     }
-    closeRemoveConfirm(false);
+    entry.message = removeBox.field ? messageOf(removeBox.field) : messageOf(entry.messageField);
+    setRemoveBoxBusy(entry);
     sendAction(entry, 'remove', reason);
   }
 
   // onRemoveBoxClick answers the box's own buttons: a reason, Cancel and
-  // Remove. A press anywhere else in the box does nothing.
+  // Remove. A press anywhere else in the box does nothing, and so does every
+  // press while its Remove is on its way (quick 261127-kn7).
   function onRemoveBoxClick(target) {
+    if (removeBox.sending) {
+      return;
+    }
     var reasonButton = target.closest('[data-mod-reason]');
     if (reasonButton) {
       setRemoveReason(reasonButton.getAttribute('data-mod-reason'));
@@ -1541,7 +1770,7 @@
       return;
     }
     if (boxButton.getAttribute('data-mod-remove-box') === 'cancel') {
-      closeRemoveConfirm(true);
+      cancelRemoveConfirm();
     } else {
       confirmRemove();
     }
@@ -1550,6 +1779,9 @@
   // onRemoveBoxKeydown moves the pick with the arrow keys, as in any radio
   // group, and wraps at the ends.
   function onRemoveBoxKeydown(evt) {
+    if (removeBox.sending) {
+      return;
+    }
     var current = evt.target.closest('[data-mod-reason]');
     if (!current) {
       return;
@@ -1571,10 +1803,14 @@
   }
 
   // onRemoveBoxCancel is the browser's cancel event (Escape): the same as
-  // Cancel, so focus goes back to the row's Remove report.
+  // Cancel, so focus goes back to the row's Remove report. While the box's
+  // Remove is on its way it does nothing (quick 261127-kn7).
   function onRemoveBoxCancel(evt) {
     evt.preventDefault();
-    closeRemoveConfirm(true);
+    if (removeBox.sending) {
+      return;
+    }
+    cancelRemoveConfirm();
   }
 
   // ---- Sending an action ---------------------------------------------------
@@ -1595,6 +1831,8 @@
 
   function setBusy(entry, busy, action) {
     entry.busy = busy;
+    // Quick 261127-kn7: the item's message field is read only while busy.
+    setFieldBusy(entry.messageField, busy);
     if (busy) {
       entry.row.setAttribute('aria-busy', 'true');
       if (entry.error) {
@@ -1809,19 +2047,74 @@
       payload = payload || {};
       payload.seen_action = entry.lastAction;
     }
+    // Quick 261127-kn7: the moderator's message, only when it has words.
+    payload = withMessage(payload, entry);
+    // inBox is a Remove sent from the Why remove? box, which stays open until
+    // this answer.
+    var inBox = !!removeBox && removeBox.sending === entry;
+    var leaveBox = function (close) {
+      if (!inBox) {
+        return;
+      }
+      setRemoveBoxBusy(null);
+      if (close) {
+        closeRemoveConfirm(false);
+      }
+    };
     apiRequest('POST', '/api/moderation/reports/' + entry.id + ACTION_SUFFIX[action], 0, payload).then(function (res) {
+      var refused = messageErrorOf(res);
       if (res.ok) {
+        leaveBox(true);
         actionDone(entry, action, res.body);
       } else if (res.status === 404 || res.status === 409) {
+        leaveBox(true);
         actionFailed(entry, action, ACTION_HANDLED_MESSAGE);
         noteHandled(entry.slug === 'find' ? 'find' : partOfList(entry.listKey), entry.id);
         refreshAfterHandled();
+      } else if (refused !== '') {
+        messageRefused(entry, action, refused, inBox);
       } else {
-        actionFailed(entry, action, ACTION_FAILED_MESSAGE);
+        sendFailed(entry, action, ACTION_FAILED_MESSAGE, inBox);
       }
     }, function () {
-      actionFailed(entry, action, ACTION_OFFLINE_MESSAGE);
+      sendFailed(entry, action, ACTION_OFFLINE_MESSAGE, inBox);
     });
+  }
+
+  // messageRefused answers a 400 or 422 on the message (quick 261127-kn7):
+  // the server's line, the words kept and focus on the textarea, in the box
+  // when the Remove came from it, else on the item.
+  function messageRefused(entry, action, words, inBox) {
+    setBusy(entry, false, action);
+    if (inBox && removeBox.error) {
+      setRemoveBoxBusy(null);
+      showRemoveBoxError(words, removeBox.field ? removeBox.field.input : removeBox.go);
+      return;
+    }
+    if (inBox) {
+      setRemoveBoxBusy(null);
+      closeRemoveConfirm(false);
+    }
+    showRowError(entry, words);
+    if (entry.messageField) {
+      entry.messageField.input.focus();
+    }
+  }
+
+  // sendFailed answers any other failure: in the box with focus on Remove
+  // when the Remove came from it, else as actionFailed does.
+  function sendFailed(entry, action, words, inBox) {
+    if (inBox && removeBox.error) {
+      setBusy(entry, false, action);
+      setRemoveBoxBusy(null);
+      showRemoveBoxError(words, removeBox.go);
+      return;
+    }
+    if (inBox) {
+      setRemoveBoxBusy(null);
+      closeRemoveConfirm(false);
+    }
+    actionFailed(entry, action, words);
   }
 
   // The Comments section (Phase 8 plan 18, D-14). A row shows the reason words
@@ -1889,7 +2182,7 @@
     row.setAttribute('data-mod-comment-key', String(id));
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
-    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false, messageField: null, message: '',
       name: buildName('mod-comment-' + id + '-name', 'Comment ' + id),
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
@@ -1914,6 +2207,9 @@
 
     row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
 
+    // Quick 261127-kn7: the message field right before the buttons.
+    entry.messageField = buildMessageField('mod-message-comment-' + id);
+    row.appendChild(entry.messageField.el);
     var actions = makeEl('div', 'mod-row__actions');
     entry.keepBtn = makeCommentButton('keep', COMMENT_KEEP_LABEL, 'Keep comment ' + id);
     entry.removeBtn = makeCommentButton('remove', COMMENT_REMOVE_LABEL, 'Remove comment ' + id);
@@ -1988,6 +2284,7 @@
 
   function setCommentBusy(entry, busy) {
     entry.busy = busy;
+    setFieldBusy(entry.messageField, busy);
     if (busy) {
       entry.row.setAttribute('aria-busy', 'true');
       if (entry.error) {
@@ -2054,13 +2351,23 @@
     // The caller passes only keep or remove, the two comment routes.
     // Quick 261124-v8n: the decision id the row was drawn with, as for reports.
     var payload = typeof entry.lastAction === 'number' ? { seen_action: entry.lastAction } : undefined;
+    // Quick 261127-kn7: the moderator's message, only when it has words.
+    payload = withMessage(payload, entry);
     apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload).then(function (res) {
+      var refused = messageErrorOf(res);
       if (res.ok) {
         commentActionDone(entry, action);
       } else if (res.status === 404 || res.status === 409) {
         commentActionFailed(entry, COMMENT_HANDLED_MESSAGE);
         noteHandled('comments', entry.id);
         refreshAfterHandled();
+      } else if (refused !== '') {
+        // Quick 261127-kn7: the server's line on the item, the words kept and
+        // focus on the textarea.
+        commentActionFailed(entry, refused);
+        if (entry.messageField) {
+          entry.messageField.input.focus();
+        }
       } else {
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
       }
@@ -2077,6 +2384,8 @@
     }
     var action = button.getAttribute('data-mod-comment-action');
     if (action === 'keep' || action === 'remove') {
+      // Quick 261127-kn7: every button sends what is typed in the field.
+      entry.message = messageOf(entry.messageField);
       sendCommentAction(entry, action);
     }
   }
@@ -2889,6 +3198,9 @@
       return;
     }
     var action = button.getAttribute('data-mod-action');
+    // Quick 261127-kn7: every button sends what is typed in the field; Remove
+    // takes the box's words instead (confirmRemove).
+    entry.message = messageOf(entry.messageField);
     if (action === 'keep') { sendAction(entry, 'keep'); return; }
     if (action === 'remove') { openRemoveConfirm(entry); return; }
     if (action === 'restore') { sendAction(entry, 'restore'); return; }
@@ -2908,6 +3220,9 @@
 
   root.addEventListener('click', onRootClick);
   root.addEventListener('keydown', onRootKeydown);
+  // Quick 261127-kn7: one delegated listener writes the counter of the
+  // message field typed in.
+  root.addEventListener('input', onRootInput);
   findForm.addEventListener('submit', onFindSubmit);
   if (ratingsUi) {
     ratingsUi.form.addEventListener('submit', onRatingsSubmit);

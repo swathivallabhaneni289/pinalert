@@ -55,6 +55,11 @@
 
   // The address of the reader's box for one report (quick 261118-rz6), built
   // only around an id that passes ID_PATTERN.
+  // Quick 261127-kn7 (owner 2026-11-27): a moderator's message on a decision
+  // about the reader's own report or comment is shown after this mark. The
+  // server holds the same words once (service.ModeratorMessagePrefix).
+  var MODERATOR_MESSAGE_PREFIX = 'From a moderator: ';
+
   var REVIEW_ASK_PREFIX = '/api/reports/';
   var REVIEW_ASK_SUFFIX = '/review-ask';
 
@@ -311,6 +316,11 @@
       what.appendChild(dot);
       what.appendChild(document.createTextNode(typeLine(u)));
       el.appendChild(what);
+    }
+    // Quick 261127-kn7: the moderator's message, after the type line and
+    // before the trust line and the time, as text.
+    if (text(u.moderator_message) !== '') {
+      el.appendChild(span('bell-row__message', MODERATOR_MESSAGE_PREFIX + u.moderator_message));
     }
     if (text(u.trust) !== '') {
       el.appendChild(span('bell-row__trust', u.trust));
@@ -666,6 +676,11 @@
         break;
       }
     }
+    // Quick 261127-kn7: the moderator's message line. Optional, so a page
+    // drawn from an older template still opens the box.
+    if (ask) {
+      ask.message = document.getElementById('review-ask-message');
+    }
   }
 
   function askAddress(id) {
@@ -730,6 +745,13 @@
     ask.inReview.hidden = !inReview;
     ask.why.textContent = inReview ? '' : why;
     ask.why.hidden = inReview || why === '';
+    // Quick 261127-kn7: the moderator's message, under Why, never while the
+    // report is in review.
+    if (ask.message) {
+      var message = body && typeof body.moderator_message === 'string' ? body.moderator_message : '';
+      ask.message.textContent = inReview || message === '' ? '' : MODERATOR_MESSAGE_PREFIX + message;
+      ask.message.hidden = inReview || message === '';
+    }
     ask.form.hidden = state !== 'can_ask';
     ask.send.hidden = state !== 'can_ask';
     ask.asked.hidden = state !== 'asked';

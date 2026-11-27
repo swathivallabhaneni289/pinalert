@@ -145,9 +145,10 @@ function report(id, over = {}) {
   };
 }
 
+// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
 const PARTS = [
-  ['people', 'people', 'Flagged by people'], ['check', 'auto', 'Flagged by the check'], ['comments', 'comments', 'Comments'],
-  ['asks', 'asks', 'Review asks'], ['pending', 'pending', 'Text check not finished'], ['removed', 'removed', 'Removed'],
+  ['people', 'people', 'Flagged by people'], ['check', 'auto', 'Flagged by word check'], ['comments', 'comments', 'Flagged comments'],
+  ['asks', 'asks', 'Asked to look again'], ['pending', 'pending', 'Not checked yet'], ['removed', 'removed', 'Removed'],
   ['find', 'find', 'Find a report'], ['ratings', 'ratings', 'Ratings'],
 ];
 
@@ -971,8 +972,10 @@ function kcdShape(env, want, label) {
 }
 
 test('kcd: every part draws its item as words, who, evidence, facts, buttons and the link', async () => {
-  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions', 'mod-row__link'];
-  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions'];
+  // Amended 2026-11-27 (owner, quick 261127-kn7): the message field sits right
+  // before the buttons on every item that has them.
+  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-message', 'mod-row__actions', 'mod-row__link'];
+  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-message', 'mod-row__actions'];
   kcdShape(await kcdOpen('people', 'people', 0), full, 'people');
   kcdShape(await kcdOpen('check', 'auto', 0), full, 'check');
   kcdShape(await kcdOpen('pending', 'pending', 0), noLink, 'pending held');

@@ -159,7 +159,8 @@ func TestModeratorPageRenders(t *testing.T) {
 	} {
 		once("line", text)
 	}
-	for _, name := range []string{"Flagged by the check", "Flagged by people", "Text check not finished"} {
+	// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
+	for _, name := range []string{"Flagged by word check", "Flagged by people", "Not checked yet", "Flagged comments", "Asked to look again"} {
 		if got := strings.Count(body, ">"+name+"<") + strings.Count(body, ">"+name+" <"); got != 2 {
 			t.Errorf("%q is drawn %d times, want 2 (its menu row and its heading)", name, got)
 		}
