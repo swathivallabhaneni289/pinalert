@@ -26,6 +26,11 @@
 // that is not shaped like the route's clear the layer, so an old hazard is never
 // shown as current.
 //
+// The end line is the server's (quick 261127-vlu). Each pin carries ended (the
+// map gets current events only, so it is false), ongoing and end_at; GDACS's
+// to_date is the date of its latest data, not an end, and is never compared
+// with the clock here.
+//
 // Trust boundary (T-05-114, T-05-115). Every feed string enters the page through
 // textContent or an attribute, never as markup. The card's link is drawn only
 // when it starts with https://www.gdacs.org/ and opens in a new tab with
@@ -214,6 +219,12 @@
       lon: raw.lon,
       from: timeOf(raw.from_date),
       to: timeOf(raw.to_date),
+      // The server says whether GDACS ended the event, whether it is ongoing
+      // and the end time; the card never works one out from to_date, which is
+      // the date of GDACS's latest data (quick 261127-vlu).
+      ended: raw.ended === true,
+      ongoing: raw.ongoing === true,
+      endAt: timeOf(raw.end_at),
       severity: typeof raw.severity_text === 'string' ? raw.severity_text.trim() : '',
       url: safeGdacsLink(raw.report_url)
     };
@@ -243,14 +254,16 @@
   }
 
   // buildCard makes the read only card of one pin (UI-SPEC 3b) in four blocks:
-  // the head row (a small copy of the pin, the level chip and, once the end has
-  // passed, an Ended tag), the alert block (the name, the kind word when the
-  // name lacks it, GDACS's own detail text), the time line (Issued, then Until,
-  // Ended or Ongoing) and the foot (the honesty line, the GDACS page button for
-  // a gdacs.org link, the quiet credit).
+  // the head row (a small copy of the pin, the level chip and, only when the
+  // server says GDACS ended the event, an Ended tag), the alert block (the
+  // name, the kind word when the name lacks it, GDACS's own detail text), the
+  // time line (Issued, then Until, Ended or Ongoing, or nothing for an
+  // earthquake, as the server says) and the foot (the honesty line, the GDACS
+  // page button for a gdacs.org link, the quiet credit). The card never
+  // compares to_date with the clock (quick 261127-vlu).
   function buildCard(pin) {
     var now = Date.now();
-    var ended = pin.to !== null && pin.to < now;
+    var ended = pin.ended;
     var card = make('div', 'official-card');
     card.setAttribute('tabindex', '-1');
 
@@ -290,11 +303,17 @@
     if (pin.from !== null) {
       when.appendChild(make('p', 'official-card__issued', 'Issued ' + agoText(pin.from, now)));
     }
-    var end = 'Ongoing';
-    if (pin.to !== null) {
-      end = (ended ? 'Ended ' : 'Until ') + clockWithDay(pin.to, now);
+    var end = '';
+    if (ended) {
+      end = pin.endAt !== null ? 'Ended ' + clockWithDay(pin.endAt, now) : '';
+    } else if (pin.endAt !== null) {
+      end = 'Until ' + clockWithDay(pin.endAt, now);
+    } else if (pin.ongoing) {
+      end = 'Ongoing';
     }
-    when.appendChild(make('p', 'official-card__until', end));
+    if (end !== '') {
+      when.appendChild(make('p', 'official-card__until', end));
+    }
 
     var foot = make('div', 'official-card__foot');
     foot.appendChild(make('p', 'official-card__honesty',
@@ -450,7 +469,7 @@
       }
       seen[pin.id] = true;
       var key = JSON.stringify([pin.kind.glyph, pin.level.word, pin.name, pin.lat, pin.lon, pin.from, pin.to,
-        pin.severity, pin.url]);
+        pin.severity, pin.url, pin.ended, pin.ongoing, pin.endAt]);
       var existing = entries[pin.id];
       if (existing && existing.key === key) {
         count += 1;

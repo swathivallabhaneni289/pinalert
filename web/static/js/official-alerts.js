@@ -611,6 +611,11 @@
         until.appendChild(make('span', 'official-about', 'about '));
       }
       until.appendChild(make('span', 'official-row__time', endClock));
+    } else if (row.ongoing === true && !ended) {
+      // A current GDACS event whose GDACS date has passed: the server says
+      // ongoing (quick 261127-vlu). A visible span, not the clipped prefix, so
+      // the laptop shows it under the Until column head.
+      until.appendChild(make('span', 'official-row__time', 'Ongoing'));
     }
     when.appendChild(until);
     button.appendChild(when);
