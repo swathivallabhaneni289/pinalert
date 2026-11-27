@@ -12,6 +12,12 @@
 // "As of" with its time; the stale notice and the unavailable line are fixed
 // sentences with no age in them.
 //
+// Since quick 261127-jwe a GDACS event whose end has passed is never drawn
+// under "In force now": the server sends it in one last group of kind ended,
+// and the page draws that group in its own section after the main one, under
+// the server's label, latest end first. The main title, its count, the
+// districts line and the main list hold live rows only.
+//
 // Honesty (T-34-17, T-05-47). The sentence that says no official alert is in
 // force is written in exactly one place, behind exactly one test: the state is
 // fresh, the server knows the reader's area, and every group is empty. Every
@@ -69,6 +75,11 @@
   var titleEl = document.getElementById('official-title');
   var districtsEl = document.getElementById('official-districts');
   var listEl = document.getElementById('official-list');
+  // The section of GDACS events whose end has passed, drawn after every live
+  // group (quick 261127-jwe). Its title is the server's label for that group.
+  var endedEl = document.getElementById('official-ended');
+  var endedTitleEl = document.getElementById('official-ended-title');
+  var endedListEl = document.getElementById('official-ended-list');
   var skeletonEl = document.getElementById('official-skeleton');
   var emptyEl = document.getElementById('official-empty');
   var emptyTitleEl = document.getElementById('official-empty-title');
@@ -88,7 +99,8 @@
   // has no such line and keeps drawing without it, so it is not in the list below.
   var hazardEl = document.getElementById('official-hazard-status');
 
-  var required = [pageEl, statusEl, noticeEl, noticeTextEl, sectionEl, titleEl, districtsEl, listEl, skeletonEl,
+  var required = [pageEl, statusEl, noticeEl, noticeTextEl, sectionEl, titleEl, districtsEl, listEl, endedEl,
+    endedTitleEl, endedListEl, skeletonEl,
     emptyEl, emptyTitleEl, emptyBodyEl, unavailableEl, unavailableTitleEl, unavailableBodyEl, noareaEl,
     noareaTitleEl, noareaBodyEl, errorEl, errorTitleEl, errorBodyEl, retryEl];
   for (var i = 0; i < required.length; i += 1) {
@@ -338,7 +350,7 @@
   }
 
   function hideBlocks() {
-    var blocks = [noticeEl, sectionEl, skeletonEl, emptyEl, unavailableEl, noareaEl, errorEl];
+    var blocks = [noticeEl, sectionEl, endedEl, skeletonEl, emptyEl, unavailableEl, noareaEl, errorEl];
     for (var k = 0; k < blocks.length; k += 1) {
       setHidden(blocks[k], true);
     }
@@ -627,9 +639,10 @@
     }
   }
 
-  // clearList empties the list and forgets its row buttons.
+  // clearList empties both lists and forgets their row buttons.
   function clearList() {
     listEl.textContent = '';
+    endedListEl.textContent = '';
     rowButtons = [];
   }
 
@@ -665,7 +678,7 @@
   }
 
   function shownTitle() {
-    var titles = [[sectionEl, titleEl], [emptyEl, emptyTitleEl], [unavailableEl, unavailableTitleEl],
+    var titles = [[sectionEl, titleEl], [endedEl, endedTitleEl], [emptyEl, emptyTitleEl], [unavailableEl, unavailableTitleEl],
       [noareaEl, noareaTitleEl], [errorEl, errorTitleEl]];
     for (var k = 0; k < titles.length; k += 1) {
       if (!titles[k][0].hidden) {
@@ -747,10 +760,33 @@
       var kept = rows.filter(function (r) {
         return !!r && r.source === 'gdacs';
       });
-      groups.push({ label: source ? source.label : '', rows: kept });
+      // The kind is kept, so the ended group is still known here.
+      groups.push({ kind: source ? source.kind : '', label: source ? source.label : '', rows: kept });
     }
     var only = { groups: groups };
     return countListed(only) > 0 ? only : null;
+  }
+
+  // splitEnded parts an answer by group kind (quick 261127-jwe): live holds
+  // every group but the ended one, ended holds the group of GDACS events whose
+  // end has passed, and label is that group's server label. The server places
+  // every row; the script only routes by kind.
+  function splitEnded(view) {
+    var live = [];
+    var ended = [];
+    var label = '';
+    for (var g = 0; g < view.groups.length; g += 1) {
+      var source = view.groups[g];
+      if (source && source.kind === 'ended') {
+        ended.push(source);
+        if (label === '') {
+          label = String(source.label || '');
+        }
+      } else {
+        live.push(source);
+      }
+    }
+    return { live: { groups: live }, ended: { groups: ended }, label: label };
   }
 
   // hasGdacsRow says whether any row drawn from this answer came from GDACS.
@@ -760,15 +796,14 @@
     }) > 0;
   }
 
-  // renderGroups draws the column head row (laptop) and the groups in the order
-  // the server sent them. A group with no rows is not drawn. When a drawn row is
-  // from GDACS, the list ends with the acknowledgement GDACS asks for wherever
-  // its events are shown (internal/official/gdacs.go), never on the Demo, whose
-  // rows are made up (quick 261126-wsp).
-  function renderGroups(view) {
-    clearList();
+  // renderGroups draws the column head row (laptop) and the groups into target,
+  // in the order the server sent them. A group with no rows is not drawn. A
+  // flat list (the ended section, whose title already names it) is one group
+  // box with no label. It says whether a drawn row came from GDACS, so render
+  // can end the right list with the GDACS line.
+  function renderGroups(view, target, flat) {
     if (countListed(view) === 0) {
-      return;
+      return false;
     }
     var head = make('div', 'official-columns');
     head.setAttribute('aria-hidden', 'true');
@@ -776,21 +811,50 @@
     for (var k = 0; k < names.length; k += 1) {
       head.appendChild(make('span', 'official-columns__name', names[k]));
     }
-    listEl.appendChild(head);
+    target.appendChild(head);
+    var box = null;
     for (var g = 0; g < view.groups.length; g += 1) {
       var source = view.groups[g];
       if (!source || !Array.isArray(source.rows) || source.rows.length === 0) {
         continue;
       }
-      var box = make('div', 'official-group');
-      box.appendChild(make('h3', 'official-group__label', String(source.label || '')));
+      if (!flat || !box) {
+        box = make('div', 'official-group');
+        if (!flat) {
+          box.appendChild(make('h3', 'official-group__label', String(source.label || '')));
+        }
+        target.appendChild(box);
+      }
       for (var r = 0; r < source.rows.length; r += 1) {
         box.appendChild(renderRow(source.rows[r], source.kind));
       }
-      listEl.appendChild(box);
     }
-    if (!demoPage && hasGdacsRow(view)) {
-      listEl.appendChild(make('p', 'official-gdacs', 'Global Disaster Alert and Coordination System, GDACS'));
+    return hasGdacsRow(view);
+  }
+
+  // renderEnded draws the ended section after the main one and says whether it
+  // drew a GDACS row. Nothing is drawn when the answer has no ended row.
+  function renderEnded(parts) {
+    if (countListed(parts.ended) === 0) {
+      return false;
+    }
+    endedTitleEl.textContent = parts.label;
+    var drew = renderGroups(parts.ended, endedListEl, true);
+    setHidden(endedEl, false);
+    return drew;
+  }
+
+  // gdacsCredit ends the last drawn list that holds a GDACS row with the
+  // acknowledgement GDACS asks for wherever its events are shown
+  // (internal/official/gdacs.go): the ended list when it holds one, else the
+  // main list. Never on the Demo, whose rows are made up (quick 261126-wsp).
+  function gdacsCredit(mainDrew, endedDrew) {
+    if (demoPage) {
+      return;
+    }
+    var target = endedDrew ? endedListEl : (mainDrew ? listEl : null);
+    if (target) {
+      target.appendChild(make('p', 'official-gdacs', 'Global Disaster Alert and Coordination System, GDACS'));
     }
   }
 
@@ -832,13 +896,20 @@
       // Fresh GDACS rows are still drawn under the notice, by the GDACS state
       // alone (IN-S05), under their own title: never In force now, which is
       // the SACHET claim, and never a SACHET row.
+      // GDACS events that have ended go to their own section after it (quick
+      // 261127-jwe); the title is drawn only over live GDACS rows.
       var hazards = gdacsOnly(view);
       if (hazards) {
-        setTitle('Hazard events from GDACS', countRows(hazards));
-        setHidden(districtsEl, true);
-        renderGroups(hazards);
-        setHidden(listEl, false);
-        setHidden(sectionEl, false);
+        var hazardParts = splitEnded(hazards);
+        var hazardDrew = false;
+        if (countListed(hazardParts.live) > 0) {
+          setTitle('Hazard events from GDACS', countRows(hazardParts.live));
+          setHidden(districtsEl, true);
+          hazardDrew = renderGroups(hazardParts.live, listEl, false);
+          setHidden(listEl, false);
+          setHidden(sectionEl, false);
+        }
+        gdacsCredit(hazardDrew, renderEnded(hazardParts));
       }
       return;
     }
@@ -853,30 +924,39 @@
         'Allow location in Nearby, or add a home area on your profile.');
       return;
     }
-    var rows = countRows(view);
-    var listed = countListed(view);
-    if (view.state === 'fresh' && listed === 0) {
+    // The empty claim counts every group, the ended one included, so a page
+    // with only ended rows never says that nothing is in force.
+    if (view.state === 'fresh' && countListed(view) === 0) {
       showState(emptyEl, emptyTitleEl, 'No official alerts in force for your area', emptyBodyEl,
         'Check your state disaster management authority for anything else.');
       return;
     }
+    // Ended GDACS events have their own section after the live groups (quick
+    // 261127-jwe), so the title, its count, the districts line and the main
+    // list hold live rows only.
+    var parts = splitEnded(view);
+    var rows = countRows(parts.live);
+    var listed = countListed(parts.live);
+    var mainDrew = false;
     if (view.state === 'stale') {
       setTitle('Last known alerts', rows);
       districtsEl.textContent = 'As of ' + clockWithDay(view.last_success_at, serverNowAtRender);
       setHidden(districtsEl, false);
-    } else if (rows === 0) {
-      // Only GDACS rows that have ended (WR-S04): listed, but nothing is said
-      // to be in force, and the page does not claim that nothing is.
-      setTitle('Recently ended', 0);
-      setHidden(districtsEl, true);
-    } else {
+      mainDrew = renderGroups(parts.live, listEl, false);
+      setHidden(listEl, listed === 0);
+      setHidden(sectionEl, false);
+    } else if (rows > 0) {
+      // In force now is written only over rows in force (WR-S04). With none,
+      // the main section stays hidden: only ended rows are left, and they are
+      // drawn below with no claim either way.
       setTitle('In force now', rows);
       districtsEl.textContent = typeof view.districts_line === 'string' ? view.districts_line : '';
       setHidden(districtsEl, districtsEl.textContent === '');
+      mainDrew = renderGroups(parts.live, listEl, false);
+      setHidden(listEl, false);
+      setHidden(sectionEl, false);
     }
-    renderGroups(view);
-    setHidden(listEl, listed === 0);
-    setHidden(sectionEl, false);
+    gdacsCredit(mainDrew, renderEnded(parts));
   }
 
   // load makes the one request and draws the answer. A press while a request is

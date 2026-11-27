@@ -148,9 +148,13 @@ function visibleText(el) {
   return [el.own, ...el.children.map(visibleText)].join(' ');
 }
 
+// Amended 2026-11-27 (quick 261127-jwe): the Recently ended section and its
+// title and list, right after the main section as in both templates. The script
+// needs all three, so without them it leaves and every case fails.
 const ids = [
   'official-status', 'official-notice', 'official-notice-text', 'official-section', 'official-title',
-  'official-districts', 'official-list', 'official-skeleton', 'official-empty', 'official-empty-title',
+  'official-districts', 'official-list', 'official-ended', 'official-ended-title', 'official-ended-list',
+  'official-skeleton', 'official-empty', 'official-empty-title',
   'official-empty-body', 'official-unavailable', 'official-unavailable-title', 'official-unavailable-body',
   'official-noarea', 'official-noarea-title', 'official-noarea-body', 'official-error', 'official-error-title',
   'official-error-body', 'official-retry', 'official-attribution'
@@ -193,12 +197,13 @@ function buildPage({ withMarkup = true, account = '7', fixedLat, fixedLon, dataA
   const parentOf = {
     'official-notice-text': 'official-notice',
     'official-title': 'official-section', 'official-districts': 'official-section', 'official-list': 'official-section',
+    'official-ended-title': 'official-ended', 'official-ended-list': 'official-ended',
     'official-empty-title': 'official-empty', 'official-empty-body': 'official-empty',
     'official-unavailable-title': 'official-unavailable', 'official-unavailable-body': 'official-unavailable',
     'official-noarea-title': 'official-noarea', 'official-noarea-body': 'official-noarea',
     'official-error-title': 'official-error', 'official-error-body': 'official-error', 'official-retry': 'official-error'
   };
-  const startHidden = ['official-notice', 'official-section', 'official-skeleton', 'official-empty',
+  const startHidden = ['official-notice', 'official-section', 'official-ended', 'official-skeleton', 'official-empty',
     'official-unavailable', 'official-noarea', 'official-error'];
   for (const id of ids) {
     const tag = id === 'official-retry' ? 'button' : (/-title$/.test(id) && id !== 'official-title' ? 'h2' : 'div');
@@ -1292,16 +1297,25 @@ const gdacs = (over = {}) => row({
   id: 900, source: 'gdacs', level: 'severe', level_word: 'Orange', badge: 'GDACS', headline: 'Earthquake in Krishna district',
   issuer: 'GDACS', area_text: '', issued_at: '2026-10-28T04:30:00Z', expires_at: '2026-10-28T04:30:00Z', ended: true, ...over
 });
+// Added 2026-11-27 (quick 261127-jwe): the server's last group, the GDACS
+// events whose end has passed, and the rows the page draws from it.
+const endedGroup = (rows) => group('ended', 'Recently ended', rows);
+const endedRowsOf = (page) => byClass(el(page, 'official-ended-list'), 'official-row');
 
+// Amended 2026-11-27 (quick 261127-jwe): the server sends the ended row in its
+// own ended group, and the page draws it in the Recently ended section, not in
+// the main list under In force now.
 test('WR-S04-browser: an ended GDACS row is listed, marked Ended and not counted in In force now', async () => {
-  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district', [row(), gdacs()])], count: 1 }));
+  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district', [row()]), endedGroup([gdacs()])], count: 1 }));
   assert.equal(el(page, 'official-title').textContent, 'In force now 1', 'only the row in force is counted');
   const rows = rowsOf(page);
-  assert.equal(rows.length, 2, 'the ended row is still listed');
-  const ended = textOf(rows[1]);
+  assert.equal(rows.length, 1, 'the main list holds the row in force only');
+  assert.ok(!/Ended/.test(textOf(rows[0])), 'a row in force is not marked');
+  const endedRows = endedRowsOf(page);
+  assert.equal(endedRows.length, 1, 'the ended row is still listed, in Recently ended');
+  const ended = textOf(endedRows[0]);
   assert.ok(/Ended/.test(ended), ended);
   assert.ok(!/Until/.test(ended), 'an ended row never says Until: ' + ended);
-  assert.ok(!/Ended/.test(textOf(rows[0])), 'a row in force is not marked');
 });
 
 // Added 2026-11-27 (owner, quick 261126-wsp review fix): Issued and Until sit
@@ -1325,12 +1339,16 @@ test('261126-wsp: Issued and Until share one footer, and Ended is never a clippe
   assert.equal(byClass(ended, 'official-row__ended')[0].textContent, 'Ended ');
 });
 
+// Amended 2026-11-27 (quick 261127-jwe): the ended row comes in the ended
+// group, its title is on the Recently ended section, and the main section
+// stays hidden.
 test('WR-S04-browser: with only ended rows the page neither claims nothing is in force nor says In force now', async () => {
-  const page = await open({}, view({ groups: [group('reader', 'Where you are', [gdacs()])], count: 0 }));
+  const page = await open({}, view({ groups: [endedGroup([gdacs()])], count: 0 }));
   assertNoClaim(page, 'only ended rows');
   assert.equal(hasInForce(page), false);
-  assert.equal(el(page, 'official-title').textContent, 'Recently ended');
-  assert.equal(rowsOf(page).length, 1);
+  assert.equal(shown(page, 'official-section'), false);
+  assert.equal(el(page, 'official-ended-title').textContent, 'Recently ended');
+  assert.equal(endedRowsOf(page).length, 1);
 });
 
 test('WR-S04-browser: an empty GDACS date draws no date at all', async () => {
@@ -1686,4 +1704,177 @@ test('261126-wsp: the honesty sweep, no new line ever holds a claim', async () =
       assert.doesNotMatch(text, claim, label + ' holds ' + claim);
     }
   }
+});
+
+// ---- Recently ended is its own section (quick 261127-jwe) -------------------
+// Added 2026-11-27. Seen live: an ended Red GDACS cyclone sat second under
+// "In force now 6". The server now sends ended GDACS events in one last group
+// of kind ended, and the page draws it in #official-ended after the main
+// section, in the order sent, under the server's label. The main title, its
+// count, the districts line and the main list hold live rows only. The cases
+// follow the plan's state table, one per cell.
+
+const mixedGroups = () => [
+  group('reader', 'Where you are: Ntr district', [row()]),
+  endedGroup([gdacs({ id: 901, headline: 'Tropical Cyclone MONTHA-26' }), gdacs({ id: 902, headline: 'Flood in India' })])
+];
+const endedIds = (page) => endedRowsOf(page).map((b) => b.getAttribute('data-row-key'));
+const countOf = (text, word) => text.split(word).length - 1;
+
+test('261127-jwe: fresh with live and ended rows draws Recently ended after In force now', async () => {
+  const page = await open({}, view({ groups: mixedGroups(), count: 1 }));
+  assert.equal(el(page, 'official-title').textContent, 'In force now 1');
+  assert.ok(shown(page, 'official-districts'), 'the districts line is shown');
+  const live = rowsOf(page);
+  assert.equal(live.length, 1, 'the main list holds the live row only');
+  assert.ok(!/Ended/.test(textOf(live[0])), textOf(live[0]));
+  assert.ok(shown(page, 'official-section'));
+  assert.ok(shown(page, 'official-ended'));
+  assert.equal(el(page, 'official-ended-title').textContent, 'Recently ended');
+  assert.deepEqual(endedIds(page), ['ended:gdacs:901', 'ended:gdacs:902'], 'in the order sent');
+  for (const r of endedRowsOf(page)) {
+    assert.ok(/Ended/.test(textOf(r)), textOf(r));
+  }
+  const main = visibleText(el(page, 'official-section'));
+  assert.ok(!/Ended/.test(main), 'the main section says nothing ended: ' + main);
+  assert.ok(!/Recently ended/.test(main));
+  const kids = el(page, 'official-page').children;
+  assert.ok(kids.indexOf(el(page, 'official-ended')) > kids.indexOf(el(page, 'official-section')), 'after the main section');
+  assertNoClaim(page, 'fresh mixed');
+});
+
+test('261127-jwe: fresh with only ended rows shows Recently ended alone, with no claim either way', async () => {
+  const page = await open({}, view({ groups: [endedGroup([gdacs()])], count: 0 }));
+  assert.equal(shown(page, 'official-section'), false);
+  assert.equal(hasInForce(page), false);
+  assert.ok(shown(page, 'official-ended'));
+  assert.equal(el(page, 'official-ended-title').textContent, 'Recently ended');
+  assert.equal(countOf(visibleText(page.doc.body), 'Recently ended'), 1, 'said once, as the title, with no group label under it');
+  assert.equal(byClass(el(page, 'official-ended-list'), 'official-group__label').length, 0);
+  assert.equal(shown(page, 'official-empty'), false);
+  assertNoClaim(page, 'fresh all ended');
+});
+
+test('261127-jwe: stale keeps Last known alerts and As of, then Recently ended', async () => {
+  const mixed = await open({}, view({ ...staleAt(), groups: mixedGroups(), count: 1 }));
+  assert.equal(el(mixed, 'official-title').textContent, 'Last known alerts 1');
+  assert.ok(/^As of /.test(el(mixed, 'official-districts').textContent));
+  assert.ok(shown(mixed, 'official-list'));
+  assert.equal(rowsOf(mixed).length, 1);
+  assert.ok(shown(mixed, 'official-ended'));
+  assert.equal(endedRowsOf(mixed).length, 2);
+  assert.equal(hasInForce(mixed), false);
+  assertNoClaim(mixed, 'stale mixed');
+
+  const allEnded = await open({}, view({ ...staleAt(), groups: [endedGroup([gdacs()])], count: 0 }));
+  assert.ok(shown(allEnded, 'official-section'), 'the stale heading still shows');
+  assert.equal(el(allEnded, 'official-title').textContent, 'Last known alerts');
+  assert.ok(/^As of /.test(el(allEnded, 'official-districts').textContent));
+  assert.equal(shown(allEnded, 'official-list'), false, 'the main list is hidden with no live rows');
+  assert.ok(shown(allEnded, 'official-ended'));
+  assert.equal(endedRowsOf(allEnded).length, 1);
+  assert.equal(hasInForce(allEnded), false);
+  assertNoClaim(allEnded, 'stale all ended');
+});
+
+test('261127-jwe: unavailable with fresh GDACS draws live hazards, then Recently ended, never a SACHET row', async () => {
+  const fresh = { hazards_state: 'fresh', hazards_age_seconds: 300, hazards_last_success_at: '2026-10-29T10:29:00Z' };
+  const both = await open({}, unavailableAt({ ...fresh,
+    groups: [group('reader', 'Where you are: Ntr district', [row(), liveGdacs()]), endedGroup([gdacs()])], count: 2 }));
+  assert.ok(shown(both, 'official-unavailable'));
+  assert.equal(el(both, 'official-title').textContent, 'Hazard events from GDACS 1');
+  assert.equal(rowsOf(both).length, 1, 'the live GDACS row only');
+  assert.equal(rowsOf(both)[0].getAttribute('data-row-key'), 'reader:gdacs:900');
+  assert.ok(shown(both, 'official-ended'));
+  assert.equal(endedRowsOf(both).length, 1);
+  assert.equal(findAll(both.doc.body, (n) => hasClass(n, 'official-row') && /sachet/.test(n.getAttribute('data-row-key') || '')).length, 0);
+  assertNoClaim(both, 'unavailable, live and ended');
+
+  const onlyEnded = await open({}, unavailableAt({ ...fresh,
+    groups: [group('reader', 'Where you are', [row()]), endedGroup([gdacs()])], count: 1 }));
+  assert.ok(shown(onlyEnded, 'official-unavailable'));
+  assert.equal(shown(onlyEnded, 'official-section'), false, 'no bare GDACS title with nothing under it');
+  assert.ok(shown(onlyEnded, 'official-ended'));
+  assert.equal(endedRowsOf(onlyEnded).length, 1);
+  assert.equal(rowsOf(onlyEnded).length, 0, 'no SACHET row from an unavailable feed');
+  assertNoClaim(onlyEnded, 'unavailable, only ended');
+
+  for (const hazards of ['stale', 'unavailable', undefined]) {
+    const page = await open({}, unavailableAt({ hazards_state: hazards,
+      groups: [group('reader', 'Where you are', [liveGdacs()]), endedGroup([gdacs()])], count: 1 }));
+    assert.equal(shown(page, 'official-section'), false, String(hazards));
+    assert.equal(shown(page, 'official-ended'), false, String(hazards));
+  }
+});
+
+test('261127-jwe: the Demo page draws Recently ended the same way, with no GDACS line', async () => {
+  const page = await open(demoShell(), withRows({ age_seconds: 0, last_success_at: '2026-10-29T10:34:00Z',
+    groups: [group('reader', 'Where you are', [row({ demo: true })]), endedGroup([gdacs({ demo: true, badge: '' })])], count: 1 }));
+  assert.equal(el(page, 'official-title').textContent, 'In force now 1');
+  assert.ok(shown(page, 'official-ended'));
+  assert.equal(el(page, 'official-ended-title').textContent, 'Recently ended');
+  assert.equal(endedRowsOf(page).length, 1);
+  assert.equal(gdacsLines(page).length, 0, 'no GDACS line on the Demo');
+});
+
+test('261127-jwe: one GDACS line, at the end of the last list that holds a GDACS row', async () => {
+  const withEnded = await open({}, view({ groups: [group('reader', 'Where you are', [row(), liveGdacs()]), endedGroup([gdacs()])], count: 2 }));
+  assert.equal(gdacsLines(withEnded).length, 1);
+  const endedKids = el(withEnded, 'official-ended-list').children;
+  assert.ok(hasClass(endedKids[endedKids.length - 1], 'official-gdacs'), 'the last child of the ended list');
+  assert.equal(endedKids[endedKids.length - 1].textContent, GDACS_LINE);
+  assert.ok(!hasClass(lastOfList(withEnded), 'official-gdacs'), 'not in the main list as well');
+
+  const noEnded = await open({}, view({ groups: [group('reader', 'Where you are', [row(), liveGdacs()])], count: 2 }));
+  assert.equal(gdacsLines(noEnded).length, 1);
+  assert.ok(hasClass(lastOfList(noEnded), 'official-gdacs'), 'still the last child of the main list');
+  assert.equal(shown(noEnded, 'official-ended'), false);
+
+  const sachetAndEnded = await open({}, view({ groups: mixedGroups(), count: 1 }));
+  assert.equal(gdacsLines(sachetAndEnded).length, 1);
+  assert.ok(!hasClass(lastOfList(sachetAndEnded), 'official-gdacs'));
+});
+
+test('261127-jwe: each drawn list has its own column head row', async () => {
+  const both = await open({}, view({ groups: mixedGroups(), count: 1 }));
+  assert.equal(byClass(both.doc.body, 'official-columns').length, 2);
+  assert.equal(byClass(el(both, 'official-list'), 'official-columns').length, 1);
+  assert.equal(byClass(el(both, 'official-ended-list'), 'official-columns').length, 1);
+  const one = await open({}, withRows());
+  assert.equal(byClass(one.doc.body, 'official-columns').length, 1);
+});
+
+test('261127-jwe: loading, a load error and an answer with no ended group hide Recently ended', async () => {
+  const page = await open({}, view({ groups: mixedGroups(), count: 1 }));
+  assert.ok(shown(page, 'official-ended'));
+  el(page, 'official-retry').disabled = false;
+  fire(el(page, 'official-retry'), 'click');
+  await flush();
+  assert.equal(shown(page, 'official-ended'), false, 'loading hides it');
+  answer(page.requests[1], 503, { error: 'nope' });
+  await flush();
+  assert.ok(shown(page, 'official-error'));
+  assert.equal(shown(page, 'official-ended'), false, 'the load error hides it');
+  assert.equal(el(page, 'official-ended-list').children.length, 0, 'and empties its list');
+
+  const again = await open({}, view({ groups: mixedGroups(), count: 1 }));
+  fire(el(again, 'official-retry'), 'click');
+  await flush();
+  answer(again.requests[1], 200, withRows());
+  await flush();
+  assert.equal(shown(again, 'official-ended'), false, 'an answer with no ended group hides it again');
+  assert.equal(el(again, 'official-ended-list').children.length, 0);
+  assert.equal(rowsOf(again).length, 2);
+});
+
+test('261127-jwe: an ended row that held focus moves to Recently ended and focus lands on a shown title', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are', [row(), liveGdacs({ expires_at: '2026-10-29T10:40:00Z' })])], count: 2 }));
+  rowsOf(page)[1].focus();
+  for (let i = 0; i < 10 && page.requests.length < 2; i++) { page.advance(60000); await flush(); }
+  await flush();
+  assert.equal(page.requests.length, 2, 'the row that ended is asked about again');
+  answer(page.requests[1], 200, view({ groups: [group('reader', 'Where you are', [row()]), endedGroup([gdacs({ expires_at: '2026-10-29T10:40:00Z' })])], count: 1 }));
+  await flush();
+  assert.ok(page.doc.activeElement === el(page, 'official-title'), 'focus is on the main title, never the page body');
+  assert.equal(endedRowsOf(page).length, 1);
 });

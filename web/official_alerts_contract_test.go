@@ -86,10 +86,29 @@ func TestOfficialAlertsShell(t *testing.T) {
 		if name == "alerts.html.tmpl" {
 			order = append(order, `id="official-hazard-status"`)
 		}
+		// Amended 2026-11-27 (quick 261127-jwe): the Recently ended section
+		// comes right after the main section, in both templates.
 		order = append(order, `id="official-notice"`, `id="official-unavailable"`, `id="official-skeleton"`,
-			`id="official-section"`, `id="official-empty"`, `id="official-noarea"`, `id="official-error"`,
+			`id="official-section"`, `id="official-ended"`, `id="official-empty"`, `id="official-noarea"`, `id="official-error"`,
 			`id="official-attribution"`)
 		p421InOrder(t, name+" block order", tmpl, order...)
+		if !regexp.MustCompile(`id="official-list"></div>\s*</section>\s*<section[^>]*id="official-ended"`).MatchString(tmpl) {
+			t.Errorf("%s: #official-ended does not come right after #official-section", name)
+		}
+		for _, id := range []string{"official-ended", "official-ended-title", "official-ended-list"} {
+			if got := strings.Count(tmpl, `id="`+id+`"`); got != 1 {
+				t.Errorf("%s has %d elements with id %q, want 1", name, got, id)
+			}
+		}
+		ended := bellTagWith(t, tmpl, `id="official-ended"`)
+		for _, part := range []string{" hidden", `aria-labelledby="official-ended-title"`, "official-section--ended", "place-section"} {
+			if !strings.Contains(ended, part) {
+				t.Errorf("%s: #official-ended lacks %q: %s", name, part, ended)
+			}
+		}
+		if strings.Contains(ended, "role=") || strings.Contains(ended, "aria-live") {
+			t.Errorf("%s: #official-ended is a live region: %s", name, ended)
+		}
 		tag := bellTagWith(t, tmpl, `id="official-unavailable"`)
 		if !strings.Contains(tag, "official-notice") || strings.Contains(tag, "empty-state") {
 			t.Errorf("%s: #official-unavailable is not the amber notice box: %s", name, tag)
@@ -587,5 +606,33 @@ func TestOfficialStateBoxesAreCalm(t *testing.T) {
 	css := stripCSSComments(p421ReadStatic(t, "css/official.css"))
 	if strings.Contains(css, "text-align: center") {
 		t.Errorf("official.css centres text; the page has one left edge")
+	}
+}
+
+// TestOfficialRecentlyEndedSection pins quick 261127-jwe (2026-11-27): GDACS
+// events whose end has passed are drawn in their own section after the main
+// one. The id scoped display none keeps the laptop grid of .place-section from
+// beating hidden, and on the phone the first card sits 12px under the title,
+// as the cards sit apart from each other. The section holds no words: the
+// script writes the server's label into its title.
+func TestOfficialRecentlyEndedSection(t *testing.T) {
+	const phone = "@media (max-width: 899.98px)"
+	p16MustDecl(t, "#official-ended[hidden]", officialRule(t, "", "#official-ended[hidden]"), map[string]string{"display": "none"})
+	p16MustDecl(t, "phone ended list", officialRule(t, phone, ".official-section--ended .official-list"),
+		map[string]string{"margin-top": "var(--space-12)"})
+	for _, name := range []string{officialTemplate, "demo_alerts.html.tmpl"} {
+		tmpl := p421ReadTemplate(t, name)
+		start := strings.Index(tmpl, `id="official-ended"`)
+		if start == -1 {
+			t.Fatalf("%s: no Recently ended section", name)
+		}
+		end := strings.Index(tmpl[start:], "</section>")
+		if end == -1 {
+			t.Fatalf("%s: the Recently ended section is not closed", name)
+		}
+		body := tmpl[start : start+end]
+		if words := regexp.MustCompile(`>\s*[^<\s][^<]*<`).FindString(body); words != "" {
+			t.Errorf("%s: the Recently ended section holds words %q; the script writes its title", name, words)
+		}
 	}
 }
