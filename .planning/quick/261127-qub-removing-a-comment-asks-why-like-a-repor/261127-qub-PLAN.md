@@ -140,7 +140,7 @@ removed that".
   `env -i PATH="$PATH" HOME="$HOME" TZ=UTC DATABASE_URL='postgres://localhost:5432/p9_qub_t1?sslmode=disable' go test -p 1 ./internal/...`.
 - No Python at all. Go, shell tools and node only.
 - Wording: no long dashes (U+2014, U+2013) in any file, comment, test name or commit; few plain
-  words on screens; never mention job applications, portfolios, recruiters, interviews or hiring.
+  words on screens; neutral wording about the project's purpose (the orchestrator's word list).
   No moderator name and no flagger name ever reaches a writer.
 - Every pinned test you change keeps its meaning and gets a note "Amended 2026-11-27 (owner, quick
   261127-qub): ..." that says why. Never weaken a privacy, two moderator, 404 or audit pin: when an
@@ -238,9 +238,12 @@ Steps:
    which without a reason would answer on field reason instead of message). Service callers:
    commentmoderation_test.go (each `m.svc.Remove` with a valid reason, so the gone and 409 checks
    still reach those paths), modmessage_db_test.go (`RemoveWithMessage`), commentworker_test.go
-   (the direct `RemoveComment` call takes the params). `TestMigration00029` reads the audit
-   columns after a full Up: add `comment_moderation_actions.reason` to `wantAudit` with a dated
-   note (a closed slug, not free text). Grep the migration tests for any other column pin on
+   (the direct `RemoveComment` call takes the params). `TestMigration00029` compares the audit
+   columns twice: after a full Up (now with 00030, so `comment_moderation_actions.reason` comes
+   after `comment_moderation_actions.created_at`, the query orders by position) and after
+   `goose.DownTo(version-1)` (00030's Down has run, so no reason column, today's list). Give the
+   after Up comparison its own want string with the reason and keep today's `wantAudit` for the
+   after Down one, with a dated note (a closed slug, not free text). Grep the migration tests for any other column pin on
    `comments` or `comment_moderation_actions`. node: the comment Remove in "kn7: with words every
    decision sends them as message" (and "kn7: with an empty field every decision sends exactly
    the old body" if it presses comment Remove) now opens the box, picks a reason and presses
@@ -349,6 +352,11 @@ Steps:
    names only the three docs files and their added lines are the `why` field only. If more moves,
    stop and report it rather than commit it.
 7. Tests:
+   - The flip changes update counts beyond the two kn7 tests: `v8nOwnNotices`
+     (moderator_view_only_e2e_test.go) counts `kind LIKE 'own_%'` per report, so it now includes
+     own_comment_removed. Grep the test files for `FROM updates` and `own_%` counts that run after
+     a comment Remove, and amend each to exactly one own_comment_removed row for the writer and
+     none for anyone else, with a dated note. Never narrow the shared helper: report pins use it.
    - modmessage_db_test.go: rename `TestKn7CommentDecisionsTellTheWriterOnlyWithAMessage` to
      `TestKn7CommentDecisionsTellTheWriter` with a dated note; fixed expectations instead of the
      branch on the constant: a Keep with no message gives no row; a Remove with no message gives
@@ -423,8 +431,8 @@ Steps:
    No long dash in any file this quick task changed:
    `git diff --name-only 330bfc28 | xargs grep -l -e "$(printf '\342\200\224')" -e "$(printf '\342\200\223')"`
    prints nothing [HEAD=0].
-   No neutral wording slip: `git diff 330bfc28 -- . ':!.planning' | grep -i -E 'portfolio|recruit|interview|hiring|job application'`
-   prints nothing. `git status --short` shows nothing uncommitted outside the SUMMARY. Drop
+   No neutral wording slip: `git diff 330bfc28 -- . ':!.planning'` grepped case blind for the
+   purpose words in the orchestrator's list prints nothing. `git status --short` shows nothing uncommitted outside the SUMMARY. Drop
    p9_qub_final.
 
 Verify: the final gate above passes; `grep -c 'When a moderator removes a comment, the bell
