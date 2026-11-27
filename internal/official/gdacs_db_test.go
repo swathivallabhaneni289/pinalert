@@ -167,19 +167,22 @@ func TestGdacsRefreshStores(t *testing.T) {
 		for _, r := range rows {
 			got = append(got, r.EventType+":"+strconv.FormatInt(r.EventID, 10))
 		}
-		// Ended more than 48 hours before: TC 1001338 (25 Oct 18:00) and EQ 1573845 (25 Oct 22:01).
-		if want := "TC:1001345,EQ:1574196,EQ:1574148"; strings.Join(got, ",") != want {
+		// Amended 2026-11-27 (quick 261127-vlu): all five are current pins.
+		// TC 1001338 (todate 25 Oct 18:00) and EQ 1573845 (25 Oct 22:01) were
+		// dropped by todate before, while GDACS still marked them current. The
+		// keep is now the refresher's last sight of each.
+		if want := "TC:1001345,TC:1001338,EQ:1574196,EQ:1574148,EQ:1573845"; strings.Join(got, ",") != want {
 			t.Errorf("current hazards = %s, want %s", strings.Join(got, ","), want)
 		}
 
 		// A box around Vijayawada and the Godavari delta holds the cyclone's point.
 		box, err := e.q.OfficialHazardsInBox(ctx, sqlcgen.OfficialHazardsInBoxParams{
-			EndedAfter: now.Add(-GdacsEndedKeep), MinLat: 15.5, MaxLat: 17.5, MinLon: 80, MaxLon: 82})
+			SeenAfter: now.Add(-GdacsEndedKeep), MinLat: 15.5, MaxLat: 17.5, MinLon: 80, MaxLon: 82})
 		if err != nil || len(box) != 1 || box[0].EventID != 1001345 {
 			t.Errorf("hazards in the box = %+v, %v; want only the cyclone", box, err)
 		}
 		none, err := e.q.OfficialHazardsInBox(ctx, sqlcgen.OfficialHazardsInBoxParams{
-			EndedAfter: now.Add(-GdacsEndedKeep), MinLat: 10, MaxLat: 12, MinLon: 76, MaxLon: 78})
+			SeenAfter: now.Add(-GdacsEndedKeep), MinLat: 10, MaxLat: 12, MinLon: 76, MaxLon: 78})
 		if err != nil || len(none) != 0 {
 			t.Errorf("hazards in an empty box = %+v, %v", none, err)
 		}
@@ -199,6 +202,27 @@ func TestGdacsRefreshStores(t *testing.T) {
 		for _, r := range rows {
 			if r.EventType == "EQ" {
 				t.Errorf("EQ %d is still current after GDACS marked it not current", r.EventID)
+			}
+		}
+	})
+
+	// Quick 261127-vlu: the end query is the only path to not current, and it
+	// sets last_seen_at once, so the time an ended event shows (and the 48 hour
+	// keep of the Recently ended row) is the refresh that first saw it end.
+	t.Run("a second refresh with the same answer keeps the ended time", func(t *testing.T) {
+		endedAt := e.clk.now()
+		for _, id := range []int64{1574196, 1574148, 1573845} {
+			if h := e.hazard(t, "EQ", id); h.IsCurrent || !h.LastSeenAt.Equal(endedAt) {
+				t.Fatalf("EQ %d = current %v last seen %v, want ended at %v", id, h.IsCurrent, h.LastSeenAt, endedAt)
+			}
+		}
+		if _, err := e.refresh(t); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+		for _, id := range []int64{1574196, 1574148, 1573845} {
+			if h := e.hazard(t, "EQ", id); h.IsCurrent || !h.LastSeenAt.Equal(endedAt) {
+				t.Errorf("EQ %d = current %v last seen %v, want still ended at %v, the first refresh that saw it end",
+					id, h.IsCurrent, h.LastSeenAt, endedAt)
 			}
 		}
 	})
@@ -240,11 +264,28 @@ func TestGdacsRefreshStores(t *testing.T) {
 			t.Errorf("TC 1001338 is still current after request A marked it not current")
 		}
 	})
+
+	// Quick 261127-vlu and WR-S03: a row that was never current is never
+	// stored. B's copies are all not current here; one gets an id never seen.
+	t.Run("a not current B event in the box that was never stored makes no row", func(t *testing.T) {
+		e.srv.mu.Lock()
+		e.srv.b = bytes.Replace(e.srv.b, []byte(`"eventid": 1574196,`), []byte(`"eventid": 1579999,`), 1)
+		e.srv.mu.Unlock()
+		if _, err := e.refresh(t); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+		if n := e.count(t, `SELECT count(*) FROM official_hazards WHERE event_type = 'EQ' AND event_id = 1579999`); n != 0 {
+			t.Errorf("EQ 1579999, never current, was stored")
+		}
+	})
 }
 
-// TestGdacsHazardWithoutEndDate: a current hazard with no end date counts as
-// ended when it was last seen more than 48 hours ago, so a row GDACS stopped
-// mentioning cannot stay on the map for ever.
+// TestGdacsHazardWithoutEndDate: a current hazard with no end date leaves when
+// it was last seen more than 48 hours ago, so a row GDACS stopped mentioning
+// cannot stay on the map for ever.
+//
+// Amended 2026-11-27 (quick 261127-vlu): comment only. The keep is the
+// refresher's last sight for every row now, with or without an end date.
 func TestGdacsHazardWithoutEndDate(t *testing.T) {
 	e := newGdacsEnv(t)
 	insert := func(id int64, lastSeen time.Time) {
@@ -393,10 +434,14 @@ func TestAlertsListHazardsFromTheDatabase(t *testing.T) {
 	testutil.SetOfficialFeedStatus(t, e.pool, "sachet", &recent, &recent, 20)
 	testutil.SetOfficialFeedStatus(t, e.pool, "gdacs", &recent, &recent, 5)
 
-	seedHazardRow(t, e, 1, "Red", lat, lon, gdacsNow.Add(-time.Hour))                                 // in the district, ended an hour ago
+	// Amended 2026-11-27 (quick 261127-vlu): seedHazardRow stores last_seen_at
+	// as the given todate minus 6 hours, and the keep reads last_seen_at, never
+	// todate. Hazard 3 was last seen 55 hours ago, so it is gone; hazard 4 was
+	// last seen (and ended) 5.5 hours ago.
+	seedHazardRow(t, e, 1, "Red", lat, lon, gdacsNow.Add(-time.Hour))                                 // in the district, todate an hour ago, current
 	seedHazardRow(t, e, 2, "Orange", 28.6, 77.2, gdacsNow.Add(time.Hour))                             // Delhi: another district
-	seedHazardRow(t, e, 3, "Green", lat, lon, gdacsNow.Add(-GdacsEndedKeep-time.Hour))                // ended long ago
-	seedHazardRow(t, e, 4, "Green", lat+0.0005, lon+0.0005, gdacsNow.Add(30*time.Minute))             // in the district, still going
+	seedHazardRow(t, e, 3, "Green", lat, lon, gdacsNow.Add(-GdacsEndedKeep-time.Hour))                // last seen 55 hours ago
+	seedHazardRow(t, e, 4, "Green", lat+0.0005, lon+0.0005, gdacsNow.Add(30*time.Minute))             // in the district, todate ahead
 	seedHazardRow(t, e, 5, "Red", -33.9, 151.2, gdacsNow.Add(time.Hour))                              // Sydney: no district
 	testutil.MustExec(t, e.pool, `UPDATE official_hazards SET is_current = false WHERE event_id = 4`) // GDACS says not current
 
@@ -407,12 +452,26 @@ func TestAlertsListHazardsFromTheDatabase(t *testing.T) {
 	if v.HazardState != StateFresh {
 		t.Fatalf("hazard state = %q", v.HazardState)
 	}
-	// Amended 2026-11-27 (quick 261127-jwe): hazard 1 ended an hour ago, and an
-	// ended event is listed in its own Recently ended group, never in the
-	// reader's group.
-	if len(v.Groups) != 1 || v.Groups[0].Kind != GroupEnded || v.Groups[0].Label != "Recently ended" ||
-		len(v.Groups[0].Rows) != 1 || v.Groups[0].Rows[0].LevelWord != "Red" || !v.Groups[0].Rows[0].Ended {
-		t.Fatalf("groups = %+v, want one Recently ended group holding the one ended Red hazard", v.Groups)
+	// Amended 2026-11-27 (quick 261127-jwe): an ended event is listed in its
+	// own Recently ended group, never in the reader's group.
+	// Amended 2026-11-27 (quick 261127-vlu): hazard 1 is current, so it is
+	// live in the reader's group whatever its todate (an earthquake: nothing
+	// on the right). Hazard 4, which GDACS no longer marks current, is the one
+	// Recently ended row, at the time it was last seen.
+	if got := strings.Join(groupKinds(v), ","); got != "reader,ended" {
+		t.Fatalf("groups = %s (%+v), want reader then ended", got, v.Groups)
+	}
+	live := v.Groups[0].Rows
+	if len(live) != 1 || live[0].LevelWord != "Red" || live[0].Ended || live[0].Ongoing || !live[0].ExpiresAt.IsZero() {
+		t.Errorf("reader rows = %+v, want the one live Red earthquake with no end shown", live)
+	}
+	ended := v.Groups[1]
+	if ended.Label != "Recently ended" || len(ended.Rows) != 1 || ended.Rows[0].LevelWord != "Green" || !ended.Rows[0].Ended ||
+		!ended.Rows[0].ExpiresAt.Equal(gdacsNow.Add(30*time.Minute-6*time.Hour)) {
+		t.Errorf("ended group = %+v, want hazard 4 ended at its last sight", ended)
+	}
+	if v.Count != 1 {
+		t.Errorf("Count = %d, want 1", v.Count)
 	}
 	if v.Banner != nil {
 		t.Errorf("banner = %+v, want none", *v.Banner)
@@ -423,7 +482,12 @@ func TestAlertsListHazardsFromTheDatabase(t *testing.T) {
 		t.Fatalf("Pins: %v", err)
 	}
 	if pins.State != StateFresh || len(pins.Pins) != 3 {
-		t.Fatalf("pins = %+v, want 3 current hazards (1, 2 and 5; 3 ended long ago and 4 is not current)", pins)
+		t.Fatalf("pins = %+v, want 3 current hazards (1, 2 and 5; 3 was last seen long ago and 4 is not current)", pins)
+	}
+	for _, p := range pins.Pins {
+		if !p.IsCurrent {
+			t.Errorf("pin %d is not current", p.ID)
+		}
 	}
 	for _, p := range pins.Pins {
 		if p.ReportURL != "https://www.gdacs.org/report.aspx?eventid=1" {
@@ -510,8 +574,8 @@ func TestGdacsRefreshAllNoContent(t *testing.T) {
 // TestGdacsNoContentLikeEmptyList shows that a 204 from request A leaves the
 // table and the status row exactly as a 200 with an empty features list does
 // (quick 261127-s9w). Nothing is deleted and nothing is ended by A: a row only A
-// returned keeps its last_seen_at and leaves the map by its own end plus the 48
-// hour keep.
+// returned keeps its last_seen_at and leaves the map 48 hours after it was last
+// seen (amended 2026-11-27, quick 261127-vlu).
 func TestGdacsNoContentLikeEmptyList(t *testing.T) {
 	ctx := context.Background()
 	run := func(mode string) (string, *gdacsEnv, time.Time, time.Time) {
@@ -583,6 +647,52 @@ func TestGdacsNoContentLikeEmptyList(t *testing.T) {
 	}{{"TC", 1001345}, {"EQ", 1574196}, {"EQ", 1574148}, {"EQ", 1573845}} {
 		if h := e.hazard(t, id.t, id.id); !h.LastSeenAt.Equal(second) {
 			t.Errorf("%s %d last seen %v, want the second refresh %v", id.t, id.id, h.LastSeenAt, second)
+		}
+	}
+}
+
+// TestGdacsKeepByLastSeen pins quick 261127-vlu: GDACS's todate is the date of
+// its latest data and never ends a row. A current event stays while a search
+// returned it in the last 48 hours; an ended one is listed (never a pin) for 48
+// hours from the refresh that saw GDACS end it. Neither keep reads to_date.
+func TestGdacsKeepByLastSeen(t *testing.T) {
+	e := newGdacsEnv(t)
+	ctx := context.Background()
+	insert := func(id int64, typ string, current bool, to, lastSeen time.Time) {
+		testutil.MustExec(t, e.pool,
+			`INSERT INTO official_hazards (event_type, event_id, name, alert_level, latitude, longitude, to_date, is_current, first_seen_at, last_seen_at)
+			 VALUES ($1, $2, 'keep case', 'Orange', 20, 78, $3, $4, $5, $5)`, typ, id, to, current, lastSeen)
+	}
+	insert(1, "FL", true, gdacsNow.Add(-72*time.Hour), gdacsNow)                    // current, todate 3 days ago, seen now
+	insert(2, "TC", true, gdacsNow.Add(24*time.Hour), gdacsNow.Add(-49*time.Hour))  // current, todate ahead, seen 49 hours ago
+	insert(3, "FL", false, gdacsNow.Add(24*time.Hour), gdacsNow.Add(-2*time.Hour))  // ended 2 hours ago
+	insert(4, "FL", false, gdacsNow.Add(24*time.Hour), gdacsNow.Add(-49*time.Hour)) // ended 49 hours ago
+
+	ids := func(rows []sqlcgen.OfficialHazard) string {
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.EventType+":"+strconv.FormatInt(r.EventID, 10))
+		}
+		return strings.Join(got, ",")
+	}
+	cur, err := e.q.CurrentOfficialHazards(ctx, gdacsNow.Add(-GdacsEndedKeep))
+	if err != nil {
+		t.Fatalf("CurrentOfficialHazards: %v", err)
+	}
+	if got := ids(cur); got != "FL:1" {
+		t.Errorf("current hazards = %s, want FL:1 only (the TC was last seen 49 hours ago, the FLs 3 and 4 are ended)", got)
+	}
+	box, err := e.q.OfficialHazardsInBox(ctx, sqlcgen.OfficialHazardsInBoxParams{
+		SeenAfter: gdacsNow.Add(-GdacsEndedKeep), MinLat: 19, MaxLat: 21, MinLon: 77, MaxLon: 79})
+	if err != nil {
+		t.Fatalf("OfficialHazardsInBox: %v", err)
+	}
+	if got := ids(box); got != "FL:1,FL:3" {
+		t.Errorf("hazards in the box = %s, want FL:1 (current) and FL:3 (ended 2 hours ago)", got)
+	}
+	for _, r := range box {
+		if r.EventID == 3 && r.IsCurrent {
+			t.Errorf("FL 3 reads current in the box")
 		}
 	}
 }

@@ -38,16 +38,17 @@ const currentOfficialHazards = `-- name: CurrentOfficialHazards :many
 SELECT id, event_type, event_id, episode_id, name, alert_level, country, latitude, longitude, from_date, to_date, is_current, severity_text, report_url, date_modified, first_seen_at, last_seen_at
 FROM official_hazards
 WHERE is_current
-  AND COALESCE(to_date, last_seen_at) > $1::timestamptz
+  AND last_seen_at > $1::timestamptz
 ORDER BY id
 `
 
-// The hazards a pin may be drawn for: marked current by GDACS and not ended
-// before ended_after (the caller passes now minus the 48 hour keep). A hazard
-// with no end date counts as ended when it was last seen before ended_after,
-// so a row GDACS stopped mentioning cannot stay on the map for ever.
-func (q *Queries) CurrentOfficialHazards(ctx context.Context, endedAfter time.Time) ([]OfficialHazard, error) {
-	rows, err := q.db.Query(ctx, currentOfficialHazards, endedAfter)
+// The hazards a pin may be drawn for: marked current by GDACS and last seen by
+// the refresher after seen_after (the caller passes now minus the 48 hour
+// keep), so a row GDACS stopped mentioning cannot stay on the map for ever.
+// to_date is GDACS's latest data date, which moves on while an event lasts;
+// it is not an end and is never read here (quick 261127-vlu).
+func (q *Queries) CurrentOfficialHazards(ctx context.Context, seenAfter time.Time) ([]OfficialHazard, error) {
+	rows, err := q.db.Query(ctx, currentOfficialHazards, seenAfter)
 	if err != nil {
 		return nil, err
 	}
@@ -109,9 +110,11 @@ type EndOfficialHazardParams struct {
 	EventID   int64
 }
 
-// Request A marked a stored event not current and request B did not return it:
+// GDACS marked a stored event not current (the merged copy of request A or B):
 // the row leaves the map now (WR-S03 of the Phase 5 review). A row that is not
-// stored is not made.
+// stored is not made. It is the only writer of is_current false, and it sets
+// last_seen_at once, so that is when the event was seen to end (quick
+// 261127-vlu).
 func (q *Queries) EndOfficialHazard(ctx context.Context, arg EndOfficialHazardParams) error {
 	_, err := q.db.Exec(ctx, endOfficialHazard, arg.Now, arg.EventType, arg.EventID)
 	return err
@@ -473,26 +476,29 @@ func (q *Queries) OfficialAlertsInForce(ctx context.Context, arg OfficialAlertsI
 const officialHazardsInBox = `-- name: OfficialHazardsInBox :many
 SELECT id, event_type, event_id, episode_id, name, alert_level, country, latitude, longitude, from_date, to_date, is_current, severity_text, report_url, date_modified, first_seen_at, last_seen_at
 FROM official_hazards
-WHERE is_current
-  AND COALESCE(to_date, last_seen_at) > $1::timestamptz
+WHERE last_seen_at > $1::timestamptz
   AND latitude BETWEEN $2::float8 AND $3::float8
   AND longitude BETWEEN $4::float8 AND $5::float8
 ORDER BY id
 `
 
 type OfficialHazardsInBoxParams struct {
-	EndedAfter time.Time
-	MinLat     float64
-	MaxLat     float64
-	MinLon     float64
-	MaxLon     float64
+	SeenAfter time.Time
+	MinLat    float64
+	MaxLat    float64
+	MinLon    float64
+	MaxLon    float64
 }
 
-// The same current hazards whose point lies inside a bounding box. The view
+// The hazards last seen after seen_after whose point lies inside a bounding
+// box: the current ones and the recently ended ones. An ended row's
+// last_seen_at is the refresh that saw GDACS end it (EndOfficialHazard sets it
+// once), so it stays listed for 48 hours from then. The view tells the two
+// apart by is_current. to_date is never read here (quick 261127-vlu). The view
 // then tests the district in Go, so the box only has to be a cheap first cut.
 func (q *Queries) OfficialHazardsInBox(ctx context.Context, arg OfficialHazardsInBoxParams) ([]OfficialHazard, error) {
 	rows, err := q.db.Query(ctx, officialHazardsInBox,
-		arg.EndedAfter,
+		arg.SeenAfter,
 		arg.MinLat,
 		arg.MaxLat,
 		arg.MinLon,

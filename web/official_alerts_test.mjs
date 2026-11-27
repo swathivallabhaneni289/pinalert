@@ -1351,6 +1351,30 @@ test('WR-S04-browser: with only ended rows the page neither claims nothing is in
   assert.equal(endedRowsOf(page).length, 1);
 });
 
+// Added 2026-11-27 (quick 261127-vlu): GDACS's todate is the date of its latest
+// data, not an end. A current flood whose date has passed comes with ongoing
+// true and no expires_at, and the row says Ongoing where Until would be.
+test('261127-vlu: a current GDACS row whose date has passed reads Ongoing', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district',
+    [gdacs({ headline: 'Flood in Krishna district', ended: false, expires_at: '', ongoing: true })])], count: 1 }));
+  assert.equal(el(page, 'official-title').textContent, 'In force now 1', 'the live row is counted');
+  const rows = rowsOf(page);
+  assert.equal(rows.length, 1);
+  const until = byClass(rows[0], 'official-row__until')[0];
+  assert.equal(textOf(until), 'Ongoing');
+  assert.equal(byClass(rows[0], 'official-row__ended').length, 0, 'no Ended tag');
+  assert.ok(!/Ended|Until/.test(textOf(rows[0])), textOf(rows[0]));
+});
+
+test('261127-vlu: a current earthquake row has an empty end cell', async () => {
+  const page = await open({}, view({ groups: [group('reader', 'Where you are: Ntr district',
+    [gdacs({ ended: false, expires_at: '', ongoing: false })])], count: 1 }));
+  const rows = rowsOf(page);
+  const until = byClass(rows[0], 'official-row__until')[0];
+  assert.equal(textOf(until), '');
+  assert.ok(!/Ended|Until|Ongoing/.test(textOf(rows[0])), textOf(rows[0]));
+});
+
 test('WR-S04-browser: an empty GDACS date draws no date at all', async () => {
   const page = await open({}, view({ groups: [group('reader', 'Where you are', [row(), gdacs({ issued_at: '', expires_at: '', ended: false })])], count: 2 }));
   const text = textOf(rowsOf(page)[1]);

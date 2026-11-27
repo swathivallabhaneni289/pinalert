@@ -228,6 +228,10 @@ const fire = (target, type, extra) => {
 const hoursAgo = (h) => new Date(NOW - h * 3600 * 1000).toISOString();
 const hoursAhead = (h) => new Date(NOW + h * 3600 * 1000).toISOString();
 
+// Amended 2026-11-27 (quick 261127-vlu): a pin carries the server's ended,
+// ongoing and end_at, and the card reads only those for its end. GDACS's
+// to_date is the date of its latest data, not an end. The default pin is
+// current with an end time ahead, so the main card test still reads Until.
 function pin(over = {}) {
   return {
     id: 7,
@@ -242,6 +246,9 @@ function pin(over = {}) {
     to_date: hoursAhead(5),
     severity_text: 'Magnitude 6.5M, Depth 10 km',
     report_url: 'https://www.gdacs.org/report.aspx?eventid=1&episodeid=2&eventtype=EQ',
+    ended: false,
+    ongoing: false,
+    end_at: hoursAhead(5),
     ...over
   };
 }
@@ -449,8 +456,12 @@ test('the level chip word and class follow the level: Red extreme, Orange severe
 
 // Amended 2026-11-27 (owner, quick 261127-tm1): with no end date the end reads
 // Ongoing; the Issued by GDACS line is gone.
+// Amended 2026-11-27 (quick 261127-vlu): Ongoing is the server's word, sent as
+// ongoing true for a flood; the same pin with ongoing false (an earthquake)
+// has nothing on the right of the time line.
 test('Issued is left out and the end reads Ongoing when GDACS sent no date, and the severity line is left out when it sent no text', async () => {
-  const layer = await open(fresh([pin({ from_date: null, to_date: null, severity_text: '' })]));
+  const layer = await open(fresh([pin({ event_type: 'FL', name: 'Flood in India', from_date: null, to_date: null,
+    end_at: null, ongoing: true, severity_text: '' })]));
   fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
   const card = layer.cards[0].node;
   const text = textOf(card);
@@ -460,10 +471,16 @@ test('Issued is left out and the end reads Ongoing when GDACS sent no date, and 
   assert.equal(byClass(card, 'official-card__tag').length, 0);
   assert.equal(byClass(card, 'official-card__until')[0].textContent, 'Ongoing');
   assert.doesNotMatch(text, /Magnitude/);
+
+  const quake = await open(fresh([pin({ from_date: null, to_date: null, end_at: null, ongoing: false })]));
+  fire(markersOf(quake)[0].el, 'keydown', { key: 'Enter' });
+  assert.equal(byClass(quake.cards[0].node, 'official-card__until').length, 0);
 });
 
+// Amended 2026-11-27 (quick 261127-vlu): ended is the server's flag and the
+// time is end_at. The to_date ahead proves the card does not read it.
 test('an ended event shows the Ended tag and an Ended time, never Until', async () => {
-  const layer = await open(fresh([pin({ to_date: hoursAgo(5) })]));
+  const layer = await open(fresh([pin({ ended: true, end_at: hoursAgo(5), to_date: hoursAhead(5) })]));
   fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
   const card = layer.cards[0].node;
   const tags = byClass(card, 'official-card__tag');
@@ -471,6 +488,43 @@ test('an ended event shows the Ended tag and an Ended time, never Until', async 
   assert.equal(tags[0].textContent, 'Ended');
   assert.match(byClass(card, 'official-card__until')[0].textContent, /^Ended .*\d:\d\d\u00a0[ap]m$/);
   assert.doesNotMatch(textOf(card), /Until/);
+});
+
+// Quick 261127-vlu: GDACS's todate of a flood is the date of its latest data
+// and moves on while the flood lasts. A current flood whose date has passed is
+// live: the server sends ongoing true and no end_at.
+test('a current flood whose GDACS date has passed reads Ongoing and has no Ended tag', async () => {
+  const layer = await open(fresh([pin({ event_type: 'FL', name: 'Flood in Peru', to_date: hoursAgo(72),
+    end_at: null, ongoing: true })]));
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  const card = layer.cards[0].node;
+  const text = textOf(card);
+  assert.equal(byClass(card, 'official-card__until')[0].textContent, 'Ongoing');
+  assert.equal(byClass(card, 'official-card__tag').length, 0);
+  assert.doesNotMatch(text, /Ended/);
+  assert.doesNotMatch(text, /Until/);
+});
+
+test('a current earthquake shows nothing on the right of the time line', async () => {
+  const layer = await open(fresh([pin({ to_date: hoursAgo(3), end_at: null, ongoing: false })]));
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  const card = layer.cards[0].node;
+  const text = textOf(card);
+  assert.equal(byClass(card, 'official-card__until').length, 0);
+  assert.equal(byClass(card, 'official-card__tag').length, 0);
+  assert.doesNotMatch(text, /Until/);
+  assert.doesNotMatch(text, /Ended/);
+  assert.doesNotMatch(text, /Ongoing/);
+  assert.match(text, /Issued 3 hours ago/);
+});
+
+test('a current cyclone with a date ahead reads Until', async () => {
+  const layer = await open(fresh([pin({ event_type: 'TC', name: 'Tropical Cyclone ARNAB-26',
+    to_date: hoursAhead(20), end_at: hoursAhead(20) })]));
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  const card = layer.cards[0].node;
+  assert.match(byClass(card, 'official-card__until')[0].textContent, /^Until .*\d:\d\d\u00a0[ap]m$/);
+  assert.equal(byClass(card, 'official-card__tag').length, 0);
 });
 
 test('the kind word shows only when the name lacks it: Merapi reads Volcano', async () => {
@@ -578,6 +632,47 @@ test('a feed-centre event refetches at most every 5 minutes and a timer refetche
   layer.emit('pinalert:feed-centre', { lat: 17, lon: 81 });
   await flush();
   assert.ok(layer.requests.length >= 3);
+});
+
+// Added 2026-11-27 (quick 261127-vlu review). A drawn pin whose Until time
+// passes before the next 5 minute load asks the server again just after that
+// time, so the card never keeps an Until already past. The script only asks;
+// the word stays the server's.
+test('a pin whose Until time passes before the next load makes the layer ask again', async () => {
+  const layer = await open(fresh([pin({ event_type: 'FL', name: 'Flood in India', end_at: hoursAhead(2 / 60) })]));
+  layer.advance(119000);
+  await flush();
+  assert.equal(layer.requests.length, 1, 'nothing is asked before the end time');
+  layer.advance(2000);
+  await flush();
+  assert.equal(layer.requests.length, 2, 'the layer asks again once the end time passes');
+  answer(layer.requests[1], 200, fresh([pin({ event_type: 'FL', name: 'Flood in India', end_at: null, ongoing: true })]));
+  await flush();
+  fire(markersOf(layer)[0].el, 'keydown', { key: 'Enter' });
+  assert.match(textOf(layer.cards[layer.cards.length - 1].node), /Ongoing/, 'the new answer is drawn');
+  layer.advance(60000);
+  await flush();
+  assert.equal(layer.requests.length, 2, 'an end time already passed never asks again before the timer');
+});
+
+test('an end time already passed, far ahead or cleared adds no request before the 5 minute timer', async () => {
+  const passed = await open(fresh([pin({ end_at: hoursAgo(1) })]));
+  passed.advance(299000);
+  await flush();
+  assert.equal(passed.requests.length, 1, 'a past end time does not ask again at once');
+  const far = await open(fresh([pin({ end_at: hoursAhead(1) })]));
+  far.advance(299000);
+  await flush();
+  assert.equal(far.requests.length, 1, 'an end time past the next load waits for the timer');
+  const cleared = await open(fresh([pin({ end_at: hoursAhead(2 / 60) })]));
+  cleared.api.drawPins({ state: 'stale', pins: [] });
+  cleared.advance(299000);
+  await flush();
+  assert.equal(cleared.requests.length, 1, 'a cleared layer drops the end time ask');
+  const ended = await open(fresh([pin({ ended: true, end_at: hoursAhead(2 / 60) })]));
+  ended.advance(299000);
+  await flush();
+  assert.equal(ended.requests.length, 1, 'an ended pin never asks');
 });
 
 test('a second request is not sent while one is out', async () => {
