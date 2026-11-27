@@ -488,12 +488,24 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 		t.Error("the person replied to has the reply's message in the bell")
 	}
 
-	// A Remove with no message: the target's comment, no row for the target.
+	// A Remove with no message: the target's comment. The owner's open choice
+	// decides whether the target is told (service.CommentRemoveTellsWriterWithoutMessage,
+	// false: no row); either way the row carries no message.
 	plain := kn7PostComment(t, e, e.target, "Another view", 0)
 	kn7FlagComment(t, e, e.walker, plain)
 	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{}`, http.StatusOK)
-	if got := kn7RowsOfKind(kn7Rows(t, e, e.target), "own_comment_removed"); len(got) != 0 {
-		t.Errorf("a Remove with no message gave the writer %v", got)
+	want := 0
+	if service.CommentRemoveTellsWriterWithoutMessage {
+		want = 1
+	}
+	got := kn7RowsOfKind(kn7Rows(t, e, e.target), "own_comment_removed")
+	if len(got) != want {
+		t.Errorf("a Remove with no message gave the writer %v, want %d rows", got, want)
+	}
+	for _, r := range got {
+		if _, has := r["moderator_message"]; has {
+			t.Errorf("a Remove with no message carries a message: %v", r)
+		}
 	}
 
 	if n := v8nCount(t, e.pool, `SELECT count(*) FROM push_outbox o JOIN accounts a ON a.id = o.account_id WHERE a.email IN ($1, $2, $3)`,
