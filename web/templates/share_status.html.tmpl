@@ -12,6 +12,12 @@
   Every value goes through html/template, attributes included. The Open Graph
   title is the h1 text and the description is the fixed line, so a link preview
   carries no count and no claim. The separators are the middle dot.
+
+  Amended 2026-11-27 (owner, quick 261127-sji): the page shows the reporter's
+  words, .Words, as one paragraph that opens the box column, only for a shown
+  report and only where the signed in report page shows them. They are in the
+  body only: the title tag and the Open Graph tags stay the title line and the
+  fixed line, so a forward never carries the words without the status beside them.
 */}}
 {{define "share_status"}}<!DOCTYPE html>
 <html lang="en">
@@ -40,7 +46,8 @@
       {{if .Chip}}<span class="public-chip">{{.Chip}}</span>{{end}}
     </div>
     <div class="public-main">
-      {{if .TooMany}}<p class="public-line">{{.TooManyLine}}</p>{{end}}
+      {{if .Words}}<p class="public-words">{{.Words}}</p>
+      {{end}}{{if .TooMany}}<p class="public-line">{{.TooManyLine}}</p>{{end}}
       {{if .Chip}}<div class="public-box">
         <p class="public-box__lead">{{.Sentence}}</p>
         <dl class="public-rows">

@@ -59,6 +59,11 @@ func TestPublicPageHasNoScript(t *testing.T) {
 		}
 	}
 	// The page names no field that could hold the reporter's words or a place.
+	//
+	// Amended 2026-11-27 (owner, quick 261127-sji): the page reads the
+	// reporter's words only as .Words, in the body
+	// (TestSjiPublicPageWordsInBodyOnly). Every entry below stays banned,
+	// .Description included.
 	for _, banned := range []string{".Description", ".Latitude", ".Longitude", ".Distance", ".Username", ".Email", ".Comments"} {
 		if strings.Contains(markup, banned) {
 			t.Errorf("%s reads %q: the public page shows no such field", publicPageTemplate, banned)
@@ -89,6 +94,62 @@ func TestPublicPageControlsMeetTouchTarget(t *testing.T) {
 	} {
 		if !strings.Contains(markup, want) {
 			t.Errorf("%s does not draw %q as a .btn", publicPageTemplate, want)
+		}
+	}
+}
+
+// TestSjiPublicPageWordsInBodyOnly (owner, quick 261127-sji, 2026-11-27): the
+// page shows the reporter's words as one paragraph that opens the box column,
+// and only in the body, so the head and the link preview never carry them. The
+// rule is a plain reading paragraph: no display, no opacity, no white-space and
+// no line clamp, and long words wrap.
+func TestSjiPublicPageWordsInBodyOnly(t *testing.T) {
+	markup := publicPageMarkup(t)
+	for _, once := range []string{"{{.Words}}", "{{if .Words}}"} {
+		if got := strings.Count(markup, once); got != 1 {
+			t.Errorf("%s holds %q %d times, want 1", publicPageTemplate, once, got)
+		}
+	}
+	head, body, ok := strings.Cut(markup, "</head>")
+	if !ok {
+		t.Fatalf("%s has no </head>", publicPageTemplate)
+	}
+	if strings.Contains(head, ".Words") {
+		t.Errorf("%s reads .Words in the head: the preview must carry none of the words", publicPageTemplate)
+	}
+	const para = `<p class="public-words">{{.Words}}</p>`
+	main := strings.Index(body, `<div class="public-main">`)
+	at := strings.Index(body, para)
+	tooMany := strings.Index(body, "{{if .TooMany}}")
+	if main < 0 || at < 0 || tooMany < 0 || !(main < at && at < tooMany) {
+		t.Errorf("%s: %q is at %d, want after <div class=\"public-main\"> (%d) and before {{if .TooMany}} (%d)", publicPageTemplate, para, at, main, tooMany)
+	}
+
+	raw, err := fs.ReadFile(StaticFS, publicPageCSS)
+	if err != nil {
+		t.Fatalf("reading %s: %v", publicPageCSS, err)
+	}
+	rule, ok := ruleBySelector(parseCSSRules(string(raw)), ".public-words")
+	if !ok {
+		t.Fatalf("%s has no .public-words rule", publicPageCSS)
+	}
+	decls := declsOf(rule.declBody)
+	for name, want := range map[string]string{
+		"margin":        "0 0 var(--space-md)",
+		"max-width":     "72ch",
+		"color":         "var(--color-text)",
+		"font-size":     "var(--font-size-heading)",
+		"line-height":   "var(--line-height-body)",
+		"font-weight":   "var(--font-weight-regular)",
+		"overflow-wrap": "anywhere",
+	} {
+		if got := decls[name]; got != want {
+			t.Errorf(".public-words %s = %q, want %q", name, got, want)
+		}
+	}
+	for name := range decls {
+		if name == "display" || name == "opacity" || name == "white-space" || strings.Contains(name, "line-clamp") {
+			t.Errorf(".public-words sets %s: the words are a plain paragraph", name)
 		}
 	}
 }

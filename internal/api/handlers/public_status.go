@@ -6,6 +6,13 @@
 // own confirmed or disputed sentence, the severity, and when. It never shows
 // the reporter's words, a name, a comment, a distance, a map or the exact spot,
 // because the view model below has no field that could hold one.
+//
+// Amended 2026-11-27 (owner, quick 261127-sji): the page now shows the
+// reporter's words, the view model's Words field, as one paragraph in the body,
+// only for a shown report and only where the signed in report page shows them.
+// They are never in the head, so the title tag and the link preview stay the
+// title line and the fixed line. It still never shows a name, a comment, a
+// distance, a map or the exact spot.
 
 package handlers
 
@@ -39,6 +46,10 @@ const publicStatusRetryAfter = "60"
 // no field for a description, a coordinate, a distance, a username, a comment
 // or the trust facts, so none of them can reach the page (T-08-19). Every
 // string is escaped by html/template, attributes included (T-08-16).
+//
+// Amended 2026-11-27 (owner, quick 261127-sji): Words carries the reporter's
+// words, a plain string the template prints once in the body, never in the
+// head, so the link preview still carries none of them.
 type publicStatusViewModel struct {
 	AssetVersion string
 	Chrome       Chrome
@@ -70,6 +81,10 @@ type publicStatusViewModel struct {
 	// states only.
 	EndedLabel string
 	EndedText  string
+	// Words is the reporter's words, the same text the signed in report page
+	// shows, for a shown report only. It is a string, so html/template escapes
+	// it, and the template reads it in the body only.
+	Words string
 
 	// TooMany marks the rate limited page: the h1, the line and the buttons only.
 	TooMany     bool
@@ -133,6 +148,7 @@ func PublicStatusPage(tmpl *template.Template, cfg AuthConfig, svc *service.Shar
 			vm.SeverityWord = st.SeverityWord
 			vm.SeverityClass = "sev-" + string(st.Severity)
 			vm.Happening = st.Happening
+			vm.Words = st.Words
 			vm.PostedText = service.PublicAgo(st.PostedAt, now)
 			if st.EndedLabel != "" {
 				vm.EndedLabel = st.EndedLabel

@@ -14,6 +14,13 @@ package service
 // Nothing here reads or returns the reporter's words, a coordinate, a name or a
 // reporter tag. The status words are the trust block's own sentences, taken
 // from the ReportView the app already builds, never recounted.
+//
+// Amended 2026-11-27 (owner, quick 261127-sji): PublicStatus now returns the
+// reporter's words in Words, taken from the same Focus view the signed in
+// report page reads. A finished Rescue report has none (CoarsenFinishedRescue
+// blanks them), and a held, hidden or removed report never gets that far. The
+// share title and the fixed line still never carry them, and nothing here
+// returns a coordinate, a name or a reporter tag.
 
 import (
 	"context"
@@ -204,9 +211,15 @@ const (
 )
 
 // PublicStatus is everything the no account page may show. It has no field for
-// the reporter's words, a coordinate, a distance, a name or a comment. Chip and
-// Sentence are empty for the removed and unavailable states, and so are the
-// severity, the happening word, the times and the ended label.
+// a coordinate, a distance, a name or a comment. Chip and Sentence are empty for
+// the removed and unavailable states, and so are the severity, the happening
+// word, the times and the ended label.
+//
+// Amended 2026-11-27 (owner, quick 261127-sji): Words is the reporter's words,
+// the Description of the Focus view the signed in report page reads, so a
+// finished Rescue report has none and a withheld report never gets this far.
+// It is empty for the removed and unavailable states. The share title and the
+// fixed line never carry it.
 type PublicStatus struct {
 	State        PublicState
 	Title        string
@@ -220,6 +233,8 @@ type PublicStatus struct {
 	// two finished states only.
 	EndedLabel string
 	EndedAt    *time.Time
+	// Words is the reporter's words for the four shown states, "" otherwise.
+	Words string
 }
 
 func unavailableStatus() PublicStatus {
@@ -282,6 +297,10 @@ func (s *ShareService) PublicStatus(ctx context.Context, token string) (PublicSt
 	if severity == SeverityCritical && facts.Happening != nil {
 		out.Happening = HappeningWord(Happening(*facts.Happening))
 	}
+	// The words of the view the signed in page reads (quick 261127-sji). The
+	// default branch below returns unavailableStatus, so an unlisted view still
+	// carries none.
+	out.Words = view.Description
 
 	switch view.View {
 	case FeedViewActive:
