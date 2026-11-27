@@ -175,6 +175,8 @@ async function load() {
   // item view and a menu now; the script needs the heading and the item view.
   make('h1', '', root);
   const itemView = make('div', 'mod-item-view', root);
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name has its own slot in the top row.
+  make('div', 'mod-item-name', itemView);
   make('p', 'mod-item-place', itemView);
   make('div', 'mod-item', itemView);
   const box = make('dialog', 'mod-ratings-confirm', root);

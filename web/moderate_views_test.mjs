@@ -235,6 +235,8 @@ async function load(opts = {}) {
   itemView.hidden = true;
   const itemBack = make('button', '', itemView);
   itemBack.setAttribute('data-mod-back', '');
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name has its own slot in the top row.
+  make('div', 'mod-item-name', itemView);
   make('p', 'mod-item-place', itemView);
   make('div', 'mod-item', itemView);
   const ratingsBox = make('dialog', 'mod-ratings-confirm', root);
@@ -390,10 +392,13 @@ test('a card opens the whole item with its actions, and Back returns to the list
   assert.equal(env.location.search, '?part=people&item=4');
   assert.equal(env.doc.byId['mod-item-place'].textContent, '2 of 3');
   const row = env.item();
-  assert.match(row.textContent, /Report 4/);
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 4/);
   assert.match(row.textContent, /Hidden by flags/);
   assert.match(row.textContent, /Water on the road 4/);
-  assert.match(row.textContent, /5 people flagged this\./);
+  // Amended 2026-11-27 (quick 261127-kcd): the reasons are labels with their counts, and no sentence counts the flags.
+  assert.match(row.textContent, /False or a hoax, 4/);
+  assert.doesNotMatch(row.textContent, /flagged this/);
   assert.ok(button(row, 'keep'));
   assert.ok(button(row, 'remove'));
   assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name'], 'focus goes to the item heading');
@@ -496,7 +501,7 @@ test('a 409 says Already handled, reads the lists again and moves on to the next
   env.answer(4, 200, { comments: COMMENTS });
   await flush();
   assert.equal(env.location.search, '?part=people&item=4');
-  assert.match(env.item().textContent, /Report 4/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 4/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
   assert.equal(env.doc.activeElement, env.doc.byId['mod-people-4-name']);
 });
 
@@ -534,14 +539,14 @@ test('an Already handled answer after the moderator opened another item does not
   env.answer(4, 200, { comments: COMMENTS });
   await flush();
   assert.equal(env.location.search, '?part=people&item=5', 'the item the moderator opened stays');
-  assert.match(env.item().textContent, /Report 5/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 5/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
 });
 
 test('a comment decision moves on to the next comment', async () => {
   const env = await load();
   env.rows.comments.click();
   env.card('comments', 0).click();
-  assert.match(env.item().textContent, /Comment 31/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Comment 31/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
   assert.match(env.item().textContent, /Flood report 3/);
   env.item().querySelector('button[data-mod-comment-action="keep"]').click();
   assert.equal(env.fetches[2].url, '/api/moderation/comments/31/keep');
@@ -583,7 +588,7 @@ test('a reload on an item opens it once the lists are in', async () => {
   await flush();
   assert.equal(env.view(), 'item');
   assert.equal(env.location.search, '?part=people&item=5');
-  assert.match(env.item().textContent, /Report 5/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 5/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
   // Back from a reloaded item has no list entry behind it, so it replaces.
   env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
   await flush();
@@ -627,7 +632,7 @@ test('a reload on a found report looks it up again', async () => {
   look.resolve({ ok: true, status: 200, json: async () => ({ report: report(42), lists: [] }) });
   await flush();
   assert.equal(env.view(), 'item');
-  assert.match(env.item().textContent, /Report 42/);
+  assert.match(env.doc.byId['mod-item-name'].textContent, /Report 42/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
 });
 
 test('the Ratings view shows its section and its form', async () => {
@@ -778,14 +783,19 @@ test('a found report links with list=find', async () => {
 });
 
 // Quick 261126-w3y (owner 2026-11-26, "yeah do both"): the one item view says
-// who posted and who flagged, in two lines right after the meta line; the
+// who posted and who flagged, in two lines (since quick 261127-kcd right under the words); the
 // cards never name anyone. Kept in one block at the end of this file.
 
 const w3yPeople = (row) => row.querySelectorAll('.mod-row__people').map((el) => el.textContent);
-const w3yAfterMeta = (row) => {
-  const at = row.children.findIndex((c) => c.className === 'mod-row__meta');
-  assert.ok(at >= 0, 'the row has its meta line');
-  return row.children.slice(at + 1).map((c) => c.className + '|' + c.textContent);
+// Amended 2026-11-27 (owner, quick 261127-kcd: the words first, "then who
+// reported it and who flagged"): the two lines sit in the who group right
+// under the item's words, inside the lead group, with the class
+// mod-row__people only. w3yLead answers the words, then each who line.
+const w3yLead = (row) => {
+  const lead = row.children[0];
+  assert.equal(lead.className, 'mod-row__lead', 'the row starts with its lead group');
+  const [text, who] = lead.children;
+  return [text.className + '|' + text.textContent, ...(who ? who.children.map((c) => c.className + '|' + c.textContent) : [])];
 };
 async function w3yOpenFlagged(over) {
   const env = await load({ queue: { ...QUEUE, flagged: [report(3, over)], counts: { ...QUEUE.counts, flagged: 1 } } });
@@ -794,13 +804,13 @@ async function w3yOpenFlagged(over) {
   return env.item();
 }
 
-test('w3y: a flagged report item says Posted by after the meta line, then Flagged by, then the text', async () => {
+test('w3y: a flagged report item says the text, then Posted by, then Flagged by', async () => {
   const row = await w3yOpenFlagged({ posted_by: 'v8n_author', flagged_by: ['v8n_target', 'v8n_walker', 'v8n_reader'],
     flags: { total: 3, reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 3 }], notes: [] } });
-  const after = w3yAfterMeta(row);
-  assert.equal(after[0], 'mod-row__meta mod-row__people|Posted by v8n_author');
-  assert.equal(after[1], 'mod-row__meta mod-row__people|Flagged by v8n_target, v8n_walker and v8n_reader');
-  assert.equal(after[2], 'mod-row__text|Water on the road 3');
+  const after = w3yLead(row);
+  assert.equal(after[0], 'mod-row__text|Water on the road 3');
+  assert.equal(after[1], 'mod-row__people|Posted by v8n_author');
+  assert.equal(after[2], 'mod-row__people|Flagged by v8n_target, v8n_walker and v8n_reader');
   assert.equal(row.querySelectorAll('.mod-row__people').length, 2);
 });
 
@@ -853,15 +863,15 @@ test('w3y: an item from Flagged by the check and a found report also show Flagge
   assert.deepEqual(w3yPeople(env.item()), ['Posted by v8n_author', 'Flagged by a, b and 3\u00a0more']);
 });
 
-test('w3y: a comment item says Posted by and Flagged by after its meta line, before the words', async () => {
+test('w3y: a comment item says its words, then Posted by and Flagged by', async () => {
   const comments = [{ ...COMMENTS[0], posted_by: 'v8n_reader', flagged_by: ['v8n_target', 'v8n_walker'] }, COMMENTS[1]];
   const env = await load({ comments });
   env.rows.comments.click();
   env.card('comments', 0).click();
-  const after = w3yAfterMeta(env.item());
-  assert.equal(after[0], 'mod-row__meta mod-row__people|Posted by v8n_reader');
-  assert.equal(after[1], 'mod-row__meta mod-row__people|Flagged by v8n_target and v8n_walker');
-  assert.equal(after[2], 'mod-row__text mod-row__text--comment|Not true any more');
+  const after = w3yLead(env.item());
+  assert.equal(after[0], 'mod-row__text mod-row__text--comment|Not true any more');
+  assert.equal(after[1], 'mod-row__people|Posted by v8n_reader');
+  assert.equal(after[2], 'mod-row__people|Flagged by v8n_target and v8n_walker');
 });
 
 test('w3y: no card of any part names anyone, with names in the data', async () => {
@@ -897,4 +907,282 @@ test('w3y: a name that looks like markup is drawn as plain text and adds no elem
   assert.deepEqual(lines.map((l) => l.textContent), ['Posted by ' + bad, 'Flagged by ' + bad]);
   lines.forEach((l) => assert.equal(l.children.length, 0, 'the line holds text only'));
   assert.equal(row.querySelectorAll('img').length, 0);
+});
+
+// Quick 261127-kcd (owner 2026-11-27: "can you make the complain in bold and
+// that should be the first thing to be seen clearly and then who reported it
+// and who flagged and i think we can display it better without using too much
+// text", and "all the text in the moderator page is like too small with no
+// designing rules"): every part's item reads in one order: the words, then
+// who, then the evidence as labels, then one quiet line with at most one
+// chip, then the buttons and the main page link. The name sits in the top row
+// beside Back. Kept in one block at the end of this file.
+
+const kcdName = (env) => env.doc.byId['mod-item-name'];
+const kcdTags = (row) => row.querySelectorAll('.mod-tag').map((t) => t.textContent);
+const kcdChips = (row) => row.querySelectorAll('.mod-row__state').map((c) => c.textContent);
+const kcdOrder = (row) => row.children.map((c) => c.className.split(' ')[0]);
+const KCD_PENDING = [
+  report(51, { moderation: 'pending', serious: false, view: 'none', visibility_word: undefined }),
+  report(52, { moderation: 'pending', serious: true }),
+];
+const KCD_QUEUE = {
+  ...QUEUE,
+  asks: [report(41, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', ask_note: 'Please look again' })],
+  pending: KCD_PENDING,
+  counts: { ...QUEUE.counts, asks: 1, pending: 2 },
+};
+
+async function kcdOpen(part, slug, at = 0, opts = {}) {
+  const env = await load({ queue: opts.queue || KCD_QUEUE, comments: opts.comments });
+  env.rows[part].click();
+  env.card(slug, at).click();
+  return env;
+}
+
+async function kcdFind(over, lists) {
+  const env = await load({ queue: KCD_QUEUE });
+  env.rows.find.click();
+  env.doc.byId['mod-find'].value = '42';
+  env.doc.byId['mod-find-form'].fire('submit');
+  const at = env.fetches.findIndex((f) => f.url === '/api/moderation/reports/42');
+  env.answer(at, 200, { report: report(42, over), lists });
+  await flush();
+  return env;
+}
+
+// kcdShape checks the slot, the name and the order of the row's groups.
+function kcdShape(env, want, label) {
+  const row = env.item();
+  const slot = kcdName(env);
+  assert.equal(slot.children.length, 1, label + ': the slot holds one name');
+  const name = slot.children[0];
+  assert.equal(name.tagName, 'H2', label);
+  assert.equal(row.getAttribute('aria-labelledby'), name.id, label + ': the row is named by the heading in the slot');
+  assert.equal(row.querySelectorAll('h2').length, 0, label + ': the name is not inside the item');
+  assert.deepEqual(kcdOrder(row), want, label);
+  const lead = row.children[0];
+  assert.equal(lead.children[0].className.split(' ')[0], 'mod-row__text', label + ': the words come first');
+  lead.children.slice(1).forEach((c) => assert.equal(c.className, 'mod-row__who', label));
+}
+
+test('kcd: every part draws its item as words, who, evidence, facts, buttons and the link', async () => {
+  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions', 'mod-row__link'];
+  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions'];
+  kcdShape(await kcdOpen('people', 'people', 0), full, 'people');
+  kcdShape(await kcdOpen('check', 'auto', 0), full, 'check');
+  kcdShape(await kcdOpen('pending', 'pending', 0), noLink, 'pending held');
+  kcdShape(await kcdOpen('pending', 'pending', 1), full, 'pending serious');
+  kcdShape(await kcdOpen('asks', 'asks', 0), noLink, 'asks');
+  kcdShape(await kcdOpen('removed', 'removed', 0), noLink, 'removed');
+  kcdShape(await kcdOpen('comments', 'comments', 0), noLink, 'comments');
+  kcdShape(await kcdFind({}, ['flagged']), full, 'find');
+  // A found removed report has no buttons and no link, and no sentence.
+  const gone = await kcdFind({ moderation: 'removed', view: 'none', visibility_word: undefined, decided_action: 'remove', decided_by: 'Asha' }, []);
+  kcdShape(gone, ['mod-row__lead', 'mod-row__facts'], 'find removed');
+  assert.deepEqual(kcdChips(gone.item()), ['Removed']);
+  assert.deepEqual(gone.item().querySelectorAll('.mod-row__by').map((l) => l.textContent), ['Removed by Asha']);
+  // The who lines follow the words, in order.
+  const named = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { posted_by: 'kcd_author', flagged_by: ['kcd_flagger'] })] } });
+  const lead = named.item().children[0];
+  assert.deepEqual(lead.children.map((c) => c.className + '|' + c.textContent),
+    ['mod-row__text|Water on the road 3', 'mod-row__who|Posted by kcd_authorFlagged by kcd_flagger and 4 more']);
+});
+
+test('kcd: an item shows at most one chip, in the agreed order', async () => {
+  const cases = [
+    [report(61, { moderation: 'removed', view: 'none', visibility_word: undefined }), ['Removed']],
+    [report(62, { moderation: 'review', view: 'none', visibility_word: undefined }), ['Hidden by flags']],
+    [report(63, { moderation: 'pending', serious: false, view: 'none', visibility_word: undefined }), ['Hidden until checked']],
+    [report(64, { moderation: 'pending', serious: true }), ['Showing to everyone']],
+    [report(65, { being_checked: true }), ['Still showing']],
+    [report(66), ['Showing to everyone']],
+    [report(67, { view: 'none', visibility_word: undefined }), []],
+    [report(68, { moderation: 'review', being_checked: true, view: 'none', visibility_word: 'Showing to everyone' }), ['Hidden by flags']],
+  ];
+  const queue = { ...QUEUE, flagged: cases.map((c) => c[0]), counts: { ...QUEUE.counts, flagged: cases.length } };
+  const env = await load({ queue });
+  env.rows.people.click();
+  for (const [i, [r, want]] of cases.entries()) {
+    env.card('people', i).click();
+    assert.deepEqual(kcdChips(env.item()), want, 'report ' + r.id);
+    assert.ok(kcdChips(env.item()).length <= 1);
+    env.history.back();
+    await flush();
+  }
+  const comments = [{ ...COMMENTS[1], held: true }, { ...COMMENTS[0], held: false }];
+  const c = await load({ comments });
+  c.rows.comments.click();
+  c.card('comments', 0).click();
+  assert.deepEqual(kcdChips(c.item()), ['Hidden until checked'], 'a held comment');
+  c.history.back();
+  await flush();
+  c.card('comments', 1).click();
+  assert.deepEqual(kcdChips(c.item()), [], 'a comment that is not held');
+});
+
+test('kcd: the evidence is labels with counts, notes and captions', async () => {
+  const flagged = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 3,
+    reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 2 }, { reason: 'false', label: 'False or a hoax', count: 1 }, { reason: 'other', label: 'Something else', count: 0 }],
+    notes: [{ note: 'Not there now', reasons: [{ label: 'False or a hoax' }] }, { note: '', reasons: [] }] } })] } });
+  const row = flagged.item();
+  assert.deepEqual(kcdTags(row), ['Spam or gibberish, 2', 'False or a hoax, 1'], 'a reason under 1 is left out');
+  const tag = row.querySelector('.mod-tag');
+  assert.deepEqual(tag.children.map((c) => c.className), ['mod-tag__words', 'visually-hidden', 'mod-tag__count']);
+  assert.equal(row.querySelector('.mod-tags').getAttribute('aria-label'), 'Flag reasons');
+  const notes = row.querySelector('.mod-flag-notes');
+  assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
+  assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
+    [['mod-flag-note__reasons|False or a hoax', 'mod-flag-note__text|Not there now']]);
+  assert.doesNotMatch(row.textContent, /What people wrote|flagged this/);
+
+  const words = await kcdOpen('check', 'auto', 0, { queue: { ...KCD_QUEUE, review: [report(22, { model: 'pinalert-wordlist-7', scores: { profanity: 0.5 } })] } });
+  assert.deepEqual(kcdTags(words.item()), ['Near the line', 'Swearing']);
+  assert.equal(words.item().querySelectorAll('details').length, 0, 'no Show all scores for the word check');
+  assert.doesNotMatch(words.item().querySelector('.mod-row__evidence').textContent, /[0-9]/, 'no number for the word check');
+  assert.equal(words.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Check result');
+
+  const scored = await kcdOpen('check', 'auto', 0);
+  assert.deepEqual(kcdTags(scored.item()), ['Near the line', 'Harassment, 0.41', 'Violence, 0.20']);
+  const details = scored.item().querySelector('details');
+  assert.ok(details, 'another model keeps Show all scores');
+  assert.equal(details.querySelector('summary').textContent, 'Show all scores');
+
+  const pending = await kcdOpen('pending', 'pending', 0);
+  assert.deepEqual(kcdTags(pending.item()), ['Check not finished', 'Waiting 2 hours']);
+  assert.equal(pending.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Check status');
+
+  const ask = await kcdOpen('asks', 'asks', 0);
+  assert.deepEqual(kcdTags(ask.item()), ['False']);
+  assert.equal(ask.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Why it was removed');
+  assert.deepEqual(ask.item().querySelector('.mod-row__ask-note').children.map((c) => c.textContent), ["Author's note", 'Please look again']);
+
+  const removed = await kcdOpen('removed', 'removed', 0);
+  assert.deepEqual(kcdTags(removed.item()), ['Spam']);
+
+  const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Spam or gibberish', 'False or a hoax'], needs_review: true, held: true }, COMMENTS[1]] });
+  assert.deepEqual(kcdTags(comment.item()), ['Spam or gibberish', 'False or a hoax', 'Near the line', 'Check not finished']);
+  assert.equal(comment.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Why it is here');
+  const plain = await kcdOpen('comments', 'comments', 1);
+  assert.deepEqual(kcdTags(plain.item()), ['Check not finished'], 'a held comment nobody flagged');
+});
+
+test('kcd: no item says what its buttons do; only a report flags hid keeps its one note', async () => {
+  const does = /Keep clears|Remove hides|tells the author|Keep lets|Keep shows/;
+  const seen = [];
+  for (const [part, slug, n] of [['people', 'people', 3], ['check', 'auto', 1], ['pending', 'pending', 2], ['asks', 'asks', 1], ['removed', 'removed', 1], ['comments', 'comments', 2]]) {
+    for (let i = 0; i < n; i += 1) {
+      const env = await kcdOpen(part, slug, i);
+      const row = env.item();
+      assert.doesNotMatch(row.textContent, does, part + ' ' + i);
+      assert.doesNotMatch(row.textContent, /Removed after review|The check scored|hasn't finished|Why: |Note: /, part + ' ' + i);
+      seen.push([part + ' ' + i, row.querySelectorAll('.mod-row__keep-note').map((p) => p.textContent)]);
+    }
+  }
+  const withNote = seen.filter(([, notes]) => notes.length > 0);
+  assert.deepEqual(withNote, [['people 1', ["Once kept, flags can't hide it again."]]], 'only report 4, hidden by flags');
+  const find = await kcdFind({}, ['flagged']);
+  assert.doesNotMatch(find.item().textContent, does);
+});
+
+test('kcd: the name slot is emptied and filled again on every draw', async () => {
+  const env = await kcdOpen('people', 'people', 0);
+  assert.equal(kcdName(env).textContent, 'Report 3');
+  env.history.back();
+  await flush();
+  env.card('people', 1).click();
+  assert.equal(kcdName(env).children.length, 1);
+  assert.equal(kcdName(env).textContent, 'Report 4');
+
+  const keep = await kcdOpen('people', 'people', 0);
+  button(keep.item(), 'keep').click();
+  keep.answer(2, 200, { report: report(3) });
+  await flush();
+  assert.equal(keep.location.search, '?part=people&item=4');
+  assert.equal(kcdName(keep).children.length, 1);
+  assert.equal(kcdName(keep).textContent, 'Report 4', 'after Keep moves on');
+
+  const handled = await kcdOpen('people', 'people', 0);
+  button(handled.item(), 'keep').click();
+  handled.answer(2, 409, { error: { field: 'id', message: 'x' } });
+  await flush();
+  handled.answer(3, 200, { ...KCD_QUEUE, flagged: [report(4), report(5)], counts: { ...KCD_QUEUE.counts, flagged: 2 } });
+  await flush();
+  handled.answer(4, 200, { comments: COMMENTS });
+  await flush();
+  assert.equal(kcdName(handled).children.length, 1);
+  assert.equal(kcdName(handled).textContent, 'Report 4', 'after a 409');
+
+  const stale = await kcdOpen('people', 'people', 0);
+  stale.history.pushState(null, '', '?part=people&item=999');
+  stale.history.back();
+  await flush();
+  stale.history.forward();
+  await flush();
+  assert.equal(kcdName(stale).children.length, 0, 'an item that is gone leaves no name behind');
+  const cold = await load({ queue: KCD_QUEUE, search: '?part=people&item=999' });
+  assert.equal(kcdName(cold).children.length, 0);
+});
+
+test('kcd: names appear only in the who group, never beside a reason, a note or the facts', async () => {
+  const named = { posted_by: 'kcd_author', flagged_by: ['kcd_flagger', 'kcd_walker'], decided_action: 'remove', decided_by: 'kcd_mod',
+    flags: { total: 2, reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 2 }], notes: [{ note: 'Fake', reasons: [{ label: 'Spam or gibberish' }] }] } };
+  const queue = { ...KCD_QUEUE, flagged: [report(3, named)], review: [report(21, { scores: { hate: 0.6 }, ...named })] };
+  const comments = [{ ...COMMENTS[0], posted_by: 'kcd_author', flagged_by: ['kcd_flagger'] }];
+  const opened = [await kcdOpen('people', 'people', 0, { queue }), await kcdOpen('check', 'auto', 0, { queue }),
+    await kcdOpen('comments', 'comments', 0, { comments }), await kcdFind(named, ['flagged'])];
+  opened.forEach((env, i) => {
+    const row = env.item();
+    ['.mod-row__evidence', '.mod-row__facts'].forEach((sel) => {
+      const part = row.querySelector(sel);
+      if (part) {
+        assert.ok(!/kcd_/.test(part.textContent), i + ' ' + sel + ': ' + part.textContent);
+      }
+    });
+    assert.ok(/kcd_author/.test(row.querySelector('.mod-row__who').textContent), String(i));
+  });
+});
+
+test('kcd: the cards say Swearing for the word check, keep the removed line and hold no button or name', async () => {
+  const queue = { ...KCD_QUEUE, review: [report(22, { model: 'pinalert-wordlist-3', scores: { profanity: 0.5 }, posted_by: 'kcd_author' })] };
+  const env = await load({ queue });
+  env.rows.check.click();
+  const check = env.cards('auto')[0].textContent;
+  assert.match(check, /Swearing/);
+  assert.doesNotMatch(check, /0\.50|profanity/);
+  env.rows.removed.click();
+  assert.match(env.cards('removed')[0].textContent, /Spam · by Asha/);
+  for (const [part, slug] of [['people', 'people'], ['check', 'auto'], ['comments', 'comments'], ['asks', 'asks'], ['pending', 'pending'], ['removed', 'removed']]) {
+    env.rows[part].click();
+    for (const card of env.cards(slug)) {
+      assert.equal(card.querySelectorAll('button').length, 0, part);
+      assert.ok(!/kcd_|Posted by/.test(card.textContent), part);
+    }
+  }
+});
+
+test('kcd: View on the main page shows only for a report the public can see', async () => {
+  const link = (env) => env.item().querySelector('a.mod-row__link');
+  assert.equal(link(await kcdOpen('people', 'people', 1)), null, 'hidden by flags');
+  assert.equal(link(await kcdOpen('pending', 'pending', 0)), null, 'held while the check waits');
+  assert.equal(link(await kcdOpen('removed', 'removed', 0)), null, 'removed');
+  assert.equal(link(await kcdFind({ moderation: 'removed', view: 'active' }, [])), null, 'a found removed report');
+  const serious = link(await kcdOpen('pending', 'pending', 1));
+  assert.ok(serious, 'a serious report shows while the check waits');
+  assert.equal(serious.getAttribute('href'), '/?report=52&list=pending');
+});
+
+test('kcd: a label or a note that looks like markup is drawn as plain text and adds no element', async () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const env = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 1,
+    reasons: [{ reason: 'spam', label: bad, count: 1 }], notes: [{ note: bad, reasons: [{ label: bad }] }] } })] } });
+  const row = env.item();
+  assert.deepEqual(kcdTags(row), [bad + ', 1']);
+  assert.equal(row.querySelector('.mod-tag__words').children.length, 0);
+  assert.deepEqual(row.querySelectorAll('.mod-flag-note__reasons').map((p) => p.textContent), [bad]);
+  assert.deepEqual(row.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), [bad]);
+  assert.equal(row.querySelectorAll('img').length, 0);
+  const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: [bad] }] });
+  assert.deepEqual(kcdTags(comment.item()), [bad]);
+  assert.equal(comment.item().querySelectorAll('img').length, 0);
 });
