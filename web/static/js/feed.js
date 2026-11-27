@@ -46,6 +46,10 @@
   // could leave the site. The server ignores the parameter.
   var REDIRECT_MARK = '&from=link';
 
+  // The line a report link gets when the server cannot show the report, and on
+  // the Demo when it has finished (quick 261127-03h review).
+  var UNAVAILABLE_TOAST = "That report isn't available.";
+
   // The only shape of a report id taken from the store into an address.
   var REPORT_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
 
@@ -979,7 +983,8 @@
   // handleFocus acts on the server's answer to a ?report=ID link (D-04, D-11)
   // once per link: a report too old or not readable gets one plain message,
   // and a report that has finished (resolved or faded out) leaves Nearby for
-  // My activity, Ended nearby, with its id (D-18, orchestrator decision 6).
+  // My activity, Ended nearby, with its id (D-18, orchestrator decision 6),
+  // except on the Demo, which stays put with the not available line.
   // An active or disputed report stays where it is: both are drawn in All, the
   // disputed one in the last group. The address is replaced rather than added
   // to, so Back does not return to a page that would redirect again. Later
@@ -996,11 +1001,18 @@
       return;
     }
     if (focus.status === 'unavailable') {
-      Pinalert.showToast("That report isn't available.");
+      Pinalert.showToast(UNAVAILABLE_TOAST);
       return;
     }
     if (focus.status === 'ok' && focus.report &&
         (focus.report.view === 'resolved' || focus.report.view === 'past')) {
+      // The Demo never leaves for the real My activity (quick 261127-03h review):
+      // its report ids belong to the pretend world, and /profile asks for a sign
+      // in. It gets the not available line and stays in the Demo.
+      if (window.PinalertDemoPage === true) {
+        Pinalert.showToast(UNAVAILABLE_TOAST);
+        return;
+      }
       var finishedId = String(focus.report.id);
       if (REPORT_ID_PATTERN.test(finishedId)) {
         window.location.replace(ENDED_NEARBY_PATH + '&report=' + finishedId + REDIRECT_MARK);
