@@ -181,3 +181,91 @@ func TestOfficialAlertsNoPositionPassesNil(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficialPinEndFields pins quick 261127-vlu: each pin carries the server's
+// answer for the right side of the card's time line, from official.HazardEnd,
+// so the map never works out an end from to_date. GDACS's todate is the date
+// of its latest data, not an end.
+func TestOfficialPinEndFields(t *testing.T) {
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	ahead, passed, seen := now.Add(20*time.Hour), now.Add(-72*time.Hour), now.Add(-2*time.Hour)
+	v := official.PinsView{State: official.StateFresh, Now: now, Pins: []official.StoredHazard{
+		{ID: 1, EventType: "TC", IsCurrent: true, ToDate: ahead, LastSeenAt: now},
+		{ID: 2, EventType: "FL", IsCurrent: true, ToDate: passed, LastSeenAt: now},
+		{ID: 3, EventType: "EQ", IsCurrent: true, FromDate: now.Add(-3 * time.Hour), ToDate: now.Add(-3 * time.Hour), LastSeenAt: now},
+		// Pins never returns a row like this; it only proves the mapping.
+		{ID: 4, EventType: "FL", IsCurrent: false, ToDate: ahead, LastSeenAt: seen},
+	}}
+	raw, err := json.Marshal(officialPinsToResponse(v))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var got struct {
+		Pins []struct {
+			ID      int64   `json:"id"`
+			Ended   *bool   `json:"ended"`
+			Ongoing *bool   `json:"ongoing"`
+			EndAt   *string `json:"end_at"`
+		} `json:"pins"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(got.Pins) != 4 {
+		t.Fatalf("pins = %s", raw)
+	}
+	for _, p := range got.Pins {
+		if p.Ended == nil || p.Ongoing == nil || !strings.Contains(string(raw), `"end_at":`) {
+			t.Fatalf("pin %d lacks ended, ongoing or end_at: %s", p.ID, raw)
+		}
+	}
+	str := func(s *string) string {
+		if s == nil {
+			return "null"
+		}
+		return *s
+	}
+	for i, want := range []struct {
+		ended, ongoing bool
+		endAt          string
+	}{
+		{false, false, ahead.Format(time.RFC3339)},
+		{false, true, "null"},
+		{false, false, "null"},
+		{true, false, seen.Format(time.RFC3339)},
+	} {
+		p := got.Pins[i]
+		if *p.Ended != want.ended || *p.Ongoing != want.ongoing || str(p.EndAt) != want.endAt {
+			t.Errorf("pin %d: ended %v ongoing %v end_at %s, want %v %v %s", p.ID, *p.Ended, *p.Ongoing, str(p.EndAt),
+				want.ended, want.ongoing, want.endAt)
+		}
+	}
+}
+
+// TestOfficialRowOngoing pins quick 261127-vlu: a current GDACS row whose
+// GDACS date has passed is sent with ongoing true and no expires_at.
+func TestOfficialRowOngoing(t *testing.T) {
+	v := official.View{Groups: []official.Group{{Kind: "reader", Rows: []official.Row{
+		{ID: 1, Source: "gdacs", Ongoing: true},
+		{ID: 2, Source: "gdacs"},
+	}}}}
+	raw, err := json.Marshal(officialViewToResponse(v))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var got struct {
+		Groups []struct {
+			Rows []map[string]any `json:"rows"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	rows := got.Groups[0].Rows
+	if rows[0]["ongoing"] != true || rows[0]["expires_at"] != "" || rows[0]["ended"] != false {
+		t.Errorf("ongoing row = %v, want ongoing true, no expires_at, not ended", rows[0])
+	}
+	if rows[1]["ongoing"] != false {
+		t.Errorf("row = %v, want ongoing false", rows[1])
+	}
+}

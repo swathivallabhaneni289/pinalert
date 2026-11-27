@@ -96,13 +96,18 @@ type OfficialRowResponse struct {
 	AreaText             string `json:"area_text" example:"6 mandals"`
 	Issuer               string `json:"issuer" example:"IMD Chennai"`
 	IssuedAt             string `json:"issued_at" example:"2026-10-29T05:40:00Z"`
-	// ExpiresAt is the end time; for a grouped row, the latest end.
+	// ExpiresAt is the end time; for a grouped row, the latest end. For a GDACS
+	// row it is the Until time while GDACS's date is ahead, the time GDACS was
+	// seen ending it for an ended row, and empty otherwise.
 	ExpiresAt       string `json:"expires_at" example:"2026-10-29T14:35:00Z"`
 	ExpiresInferred bool   `json:"expires_inferred" example:"false"`
 	GroupedCount    int    `json:"grouped_count" example:"1"`
-	// Ended is true for a GDACS row whose end date has passed: it is listed but
-	// not in force, and count leaves it out.
-	Ended   bool                    `json:"ended" example:"false"`
+	// Ended is true for a GDACS event that GDACS no longer marks current: it is
+	// listed but not in force, and count leaves it out.
+	Ended bool `json:"ended" example:"false"`
+	// Ongoing is true for a current GDACS event whose GDACS date has passed,
+	// other than an earthquake; expires_at is then empty.
+	Ongoing bool                    `json:"ongoing" example:"false"`
 	Details OfficialDetailsResponse `json:"details"`
 }
 
@@ -150,7 +155,7 @@ type OfficialBannerResponse struct {
 // @Description Groups come in this order: where the reader is, the home area when it is another district, state level alerts
 // @Description for the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,
 // @Description Unknown, newest first. Near identical alerts are one row with grouped_count.
-// @Description GDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.
+// @Description GDACS events that GDACS no longer marks current come last, in one group of kind ended, latest end first, and are not counted.
 // @Description When the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.
 // @Description When it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as
 // @Description "no official alerts in force".
@@ -275,6 +280,7 @@ func officialViewToResponse(v official.View) OfficialAlertsResponse {
 				ExpiresInferred:      row.ExpiresInferred,
 				GroupedCount:         row.GroupedCount,
 				Ended:                row.Ended,
+				Ongoing:              row.Ongoing,
 				Details: OfficialDetailsResponse{
 					Description:         row.Details.Description,
 					Instruction:         row.Details.Instruction,
@@ -343,7 +349,8 @@ type OfficialPinResponse struct {
 	LevelWord  string  `json:"level_word" example:"Red"`
 	Lat        float64 `json:"lat" example:"16.4"`
 	Lon        float64 `json:"lon" example:"81.8"`
-	// FromDate and ToDate are the event's start and end by GDACS. Null when GDACS
+	// FromDate and ToDate are the start, and the date of GDACS's latest data,
+	// which moves on while the event lasts and is not an end. Null when GDACS
 	// sent none.
 	FromDate     *time.Time `json:"from_date" extensions:"x-nullable" example:"2026-10-26T00:00:00Z"`
 	ToDate       *time.Time `json:"to_date" extensions:"x-nullable" example:"2026-10-28T06:00:00Z"`
@@ -351,6 +358,15 @@ type OfficialPinResponse struct {
 	// ReportURL is a GDACS page link, and is empty unless it starts with
 	// https://www.gdacs.org/.
 	ReportURL string `json:"report_url" example:"https://www.gdacs.org/report.aspx?eventid=1001345&episodeid=10&eventtype=TC"`
+	// Ended is true when GDACS no longer marks the event current. The map gets
+	// current events only, so it is false on every pin it is sent.
+	Ended bool `json:"ended" example:"false"`
+	// Ongoing is true for a current event whose GDACS date has passed, other
+	// than an earthquake; end_at is then null.
+	Ongoing bool `json:"ongoing" example:"false"`
+	// EndAt is the time on the right of the card's time line: Until it for a
+	// current event, or Ended it for an ended one. Null otherwise.
+	EndAt *time.Time `json:"end_at" extensions:"x-nullable" example:"2026-10-28T06:00:00Z"`
 }
 
 // OfficialPins handles GET /api/official/pins.
@@ -358,7 +374,8 @@ type OfficialPinResponse struct {
 // @Summary GDACS hazard pins for the map
 // @Description Returns the current GDACS (Global Disaster Alert and Coordination System) hazard events for the map layer: cyclones, floods, earthquakes, volcanoes and wildfires, each with its hazard word, its Red, Orange or Green level word, its point, its dates and GDACS's severity text.
 // @Description A pin is an automatic estimate from GDACS, not an official warning and not a Pinalert report: it has no votes and no reliability tag, and it is never counted as a report. Follow your state disaster management authority.
-// @Description Current means GDACS marks the event current and it ended no more than 2 days ago. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.
+// @Description Current means GDACS marks the event current and a search returned it in the last 2 days. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.
+// @Description Each pin carries ended, ongoing and end_at, so a client never works out an end from to_date, which is the date of GDACS's latest data and not an end.
 // @Description report_url is a GDACS page link and is empty unless it starts with https://www.gdacs.org/. All text is GDACS text and must be drawn with textContent only.
 // @Description A read also starts a background refresh of the feeds that are due; it never delays the answer.
 // @Tags official
@@ -429,6 +446,13 @@ func officialPinsToResponse(v official.PinsView) OfficialPinsResponse {
 		if !h.ToDate.IsZero() {
 			t := h.ToDate.UTC()
 			pin.ToDate = &t
+		}
+		// The same rule the page rows use (quick 261127-vlu).
+		end := official.HazardEnd(h, v.Now)
+		pin.Ended, pin.Ongoing = end.Ended, end.Ongoing
+		if !end.At.IsZero() {
+			t := end.At.UTC()
+			pin.EndAt = &t
 		}
 		out.Pins = append(out.Pins, pin)
 	}

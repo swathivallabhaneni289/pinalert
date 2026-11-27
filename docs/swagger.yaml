@@ -972,13 +972,27 @@ definitions:
         - green
         example: red
         type: string
+      end_at:
+        description: |-
+          EndAt is the time on the right of the card's time line: Until it for a
+          current event, or Ended it for an ended one. Null otherwise.
+        example: "2026-10-28T06:00:00Z"
+        type: string
+        x-nullable: true
+      ended:
+        description: |-
+          Ended is true when GDACS no longer marks the event current. The map gets
+          current events only, so it is false on every pin it is sent.
+        example: false
+        type: boolean
       event_type:
         description: 'EventType is GDACS''s two letter type: EQ, TC, FL, VO or WF.'
         example: TC
         type: string
       from_date:
         description: |-
-          FromDate and ToDate are the event's start and end by GDACS. Null when GDACS
+          FromDate and ToDate are the start, and the date of GDACS's latest data,
+          which moves on while the event lasts and is not an end. Null when GDACS
           sent none.
         example: "2026-10-26T00:00:00Z"
         type: string
@@ -1001,6 +1015,12 @@ definitions:
       name:
         example: Tropical Cyclone ARNAB-26
         type: string
+      ongoing:
+        description: |-
+          Ongoing is true for a current event whose GDACS date has passed, other
+          than an earthquake; end_at is then null.
+        example: false
+        type: boolean
       report_url:
         description: |-
           ReportURL is a GDACS page link, and is empty unless it starts with
@@ -1058,12 +1078,15 @@ definitions:
         $ref: '#/definitions/handlers.OfficialDetailsResponse'
       ended:
         description: |-
-          Ended is true for a GDACS row whose end date has passed: it is listed but
-          not in force, and count leaves it out.
+          Ended is true for a GDACS event that GDACS no longer marks current: it is
+          listed but not in force, and count leaves it out.
         example: false
         type: boolean
       expires_at:
-        description: ExpiresAt is the end time; for a grouped row, the latest end.
+        description: |-
+          ExpiresAt is the end time; for a grouped row, the latest end. For a GDACS
+          row it is the Until time while GDACS's date is ahead, the time GDACS was
+          seen ending it for an ended row, and empty otherwise.
         example: "2026-10-29T14:35:00Z"
         type: string
       expires_inferred:
@@ -1103,6 +1126,12 @@ definitions:
       level_word:
         example: Severe
         type: string
+      ongoing:
+        description: |-
+          Ongoing is true for a current GDACS event whose GDACS date has passed,
+          other than an earthquake; expires_at is then empty.
+        example: false
+        type: boolean
       original_language_only:
         example: false
         type: boolean
@@ -3510,7 +3539,7 @@ paths:
         Groups come in this order: where the reader is, the home area when it is another district, state level alerts
         for the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,
         Unknown, newest first. Near identical alerts are one row with grouped_count.
-        GDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.
+        GDACS events that GDACS no longer marks current come last, in one group of kind ended, latest end first, and are not counted.
         When the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.
         When it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as
         "no official alerts in force".
@@ -3551,7 +3580,8 @@ paths:
       description: |-
         Returns the current GDACS (Global Disaster Alert and Coordination System) hazard events for the map layer: cyclones, floods, earthquakes, volcanoes and wildfires, each with its hazard word, its Red, Orange or Green level word, its point, its dates and GDACS's severity text.
         A pin is an automatic estimate from GDACS, not an official warning and not a Pinalert report: it has no votes and no reliability tag, and it is never counted as a report. Follow your state disaster management authority.
-        Current means GDACS marks the event current and it ended no more than 2 days ago. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.
+        Current means GDACS marks the event current and a search returned it in the last 2 days. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.
+        Each pin carries ended, ongoing and end_at, so a client never works out an end from to_date, which is the date of GDACS's latest data and not an end.
         report_url is a GDACS page link and is empty unless it starts with https://www.gdacs.org/. All text is GDACS text and must be drawn with textContent only.
         A read also starts a background refresh of the feeds that are due; it never delays the answer.
       produces:

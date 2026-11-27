@@ -547,6 +547,11 @@ type pinsJSON struct {
 		ToDate       *string `json:"to_date"`
 		SeverityText string  `json:"severity_text"`
 		ReportURL    string  `json:"report_url"`
+		// Amended 2026-11-27 (quick 261127-vlu): the server says ended, ongoing
+		// and the end time, so the card never reads an end from to_date.
+		Ended   *bool   `json:"ended"`
+		Ongoing *bool   `json:"ongoing"`
+		EndAt   *string `json:"end_at"`
 	} `json:"pins"`
 }
 
@@ -672,6 +677,23 @@ func TestOfficialPinsRoute(t *testing.T) {
 	}
 	if got.Pins[1].HazardWord != "Earthquake" || got.Pins[1].AlertLevel != "orange" || got.Pins[4].HazardWord != "Wildfire" {
 		t.Errorf("pins = %+v", got.Pins)
+	}
+
+	// Quick 261127-vlu: every pin is current, so none is ended; the end line
+	// is the server's.
+	for _, p := range got.Pins {
+		if p.Ended == nil || *p.Ended || p.Ongoing == nil {
+			t.Errorf("pin %d ended %v ongoing %v, want ended false and ongoing sent", p.ID, p.Ended, p.Ongoing)
+		}
+	}
+	if arnab := got.Pins[0]; arnab.EndAt == nil || arnab.ToDate == nil || *arnab.EndAt != *arnab.ToDate || arnab.Ongoing == nil || *arnab.Ongoing {
+		t.Errorf("ARNAB end_at %v to_date %v ongoing %v, want Until its to_date", arnab.EndAt, arnab.ToDate, arnab.Ongoing)
+	}
+	if eq := got.Pins[1]; eq.EndAt != nil || eq.Ongoing == nil || *eq.Ongoing {
+		t.Errorf("Orange earthquake end_at %v ongoing %v, want nothing on the right", eq.EndAt, eq.Ongoing)
+	}
+	if wf := got.Pins[4]; wf.EndAt != nil || wf.Ongoing == nil || !*wf.Ongoing {
+		t.Errorf("wildfire with no end date end_at %v ongoing %v, want Ongoing", wf.EndAt, wf.Ongoing)
 	}
 
 	// A pin has no vote, count or reliability field.

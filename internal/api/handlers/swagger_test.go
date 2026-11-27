@@ -1132,10 +1132,12 @@ func TestSwaggerOfficialAlerts(t *testing.T) {
 	p14AssertPropKeys(t, props, "handlers.OfficialGroupResponse", []string{"kind", "label", "rows"})
 	// Amended 2026-10-29 by the Phase 5 review fix (follow-up): the row carries an
 	// ended flag, true for a GDACS row whose end date has passed. The fifteen keys
-	// written before are all still required.
+	// written before are all still required. Amended 2026-11-27 (quick
+	// 261127-vlu): ended means GDACS no longer marks the event current, and the
+	// row gains ongoing, true for a current GDACS event whose date has passed.
 	p14AssertPropKeys(t, props, "handlers.OfficialRowResponse",
 		[]string{"id", "source", "level", "level_word", "badge", "demo", "headline", "original_language_only", "area_text",
-			"issuer", "issued_at", "expires_at", "expires_inferred", "grouped_count", "details", "ended"})
+			"issuer", "issued_at", "expires_at", "expires_inferred", "grouped_count", "details", "ended", "ongoing"})
 	p14AssertPropKeys(t, props, "handlers.OfficialDetailsResponse",
 		[]string{"description", "instruction", "original_headline", "original_description", "original_lang_label",
 			"original_lang_code", "areas", "source_line"})
@@ -1193,9 +1195,11 @@ func TestSwaggerOfficialPins(t *testing.T) {
 
 	_, props := p07WalkSwaggerDefinitions(t, spec.Definitions, []string{"handlers.OfficialPinsResponse"})
 	p14AssertPropKeys(t, props, "handlers.OfficialPinsResponse", []string{"state", "age_seconds", "pins"})
+	// Amended 2026-11-27 (quick 261127-vlu): a pin carries the server's ended,
+	// ongoing and end_at, so the map never works out an end from to_date.
 	p14AssertPropKeys(t, props, "handlers.OfficialPinResponse",
 		[]string{"id", "event_type", "hazard_word", "name", "alert_level", "level_word", "lat", "lon",
-			"from_date", "to_date", "severity_text", "report_url"})
+			"from_date", "to_date", "severity_text", "report_url", "ended", "ongoing", "end_at"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialPinsResponse", "state"), []string{"fresh", "stale", "unavailable"})
 	p14AssertEnum(t, p14SwaggerProp(t, props, "handlers.OfficialPinResponse", "alert_level"), []string{"red", "orange", "green"})
 	for _, key := range []string{"age_seconds"} {
@@ -1203,7 +1207,7 @@ func TestSwaggerOfficialPins(t *testing.T) {
 			t.Errorf("handlers.OfficialPinsResponse %q must carry x-nullable true", key)
 		}
 	}
-	for _, key := range []string{"from_date", "to_date"} {
+	for _, key := range []string{"from_date", "to_date", "end_at"} {
 		if v, _ := p14SwaggerProp(t, props, "handlers.OfficialPinResponse", key)["x-nullable"].(bool); !v {
 			t.Errorf("handlers.OfficialPinResponse %q must carry x-nullable true", key)
 		}

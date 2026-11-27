@@ -1791,7 +1791,7 @@
         },
         "/official/alerts": {
             "get": {
-                "description": "Returns the official alerts (NDMA SACHET) that cover the reader and whether that answer can be trusted right now.\nThe optional lat and lon (both or neither) are the position Nearby is using. The server turns them into a\ndistrict at once and keeps no reader location: it is neither stored nor logged. The home area saved on the\naccount is read in the same way and is never returned.\nThe server authors every fact in the answer: state (fresh within 30 minutes of the last good check, stale up to\n6 hours, unavailable after that or never), age_seconds from the server clock, the group labels, the row count,\nthe districts line, each row's level, authority badge, issuer and times, and the banner pick. The page recomputes none of it.\nGroups come in this order: where the reader is, the home area when it is another district, state level alerts\nfor the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,\nUnknown, newest first. Near identical alerts are one row with grouped_count.\nGDACS events whose end has passed come last, in one group of kind ended, latest end first, and are not counted.\nWhen the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.\nWhen it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as\n\"no official alerts in force\".\nA read also starts a background refresh of the feed when the last attempt is over 10 minutes old; it never delays the answer.",
+                "description": "Returns the official alerts (NDMA SACHET) that cover the reader and whether that answer can be trusted right now.\nThe optional lat and lon (both or neither) are the position Nearby is using. The server turns them into a\ndistrict at once and keeps no reader location: it is neither stored nor logged. The home area saved on the\naccount is read in the same way and is never returned.\nThe server authors every fact in the answer: state (fresh within 30 minutes of the last good check, stale up to\n6 hours, unavailable after that or never), age_seconds from the server clock, the group labels, the row count,\nthe districts line, each row's level, authority badge, issuer and times, and the banner pick. The page recomputes none of it.\nGroups come in this order: where the reader is, the home area when it is another district, state level alerts\nfor the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,\nUnknown, newest first. Near identical alerts are one row with grouped_count.\nGDACS events that GDACS no longer marks current come last, in one group of kind ended, latest end first, and are not counted.\nWhen the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.\nWhen it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as\n\"no official alerts in force\".\nA read also starts a background refresh of the feed when the last attempt is over 10 minutes old; it never delays the answer.",
                 "produces": [
                     "application/json"
                 ],
@@ -1843,7 +1843,7 @@
         },
         "/official/pins": {
             "get": {
-                "description": "Returns the current GDACS (Global Disaster Alert and Coordination System) hazard events for the map layer: cyclones, floods, earthquakes, volcanoes and wildfires, each with its hazard word, its Red, Orange or Green level word, its point, its dates and GDACS's severity text.\nA pin is an automatic estimate from GDACS, not an official warning and not a Pinalert report: it has no votes and no reliability tag, and it is never counted as a report. Follow your state disaster management authority.\nCurrent means GDACS marks the event current and it ended no more than 2 days ago. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.\nreport_url is a GDACS page link and is empty unless it starts with https://www.gdacs.org/. All text is GDACS text and must be drawn with textContent only.\nA read also starts a background refresh of the feeds that are due; it never delays the answer.",
+                "description": "Returns the current GDACS (Global Disaster Alert and Coordination System) hazard events for the map layer: cyclones, floods, earthquakes, volcanoes and wildfires, each with its hazard word, its Red, Orange or Green level word, its point, its dates and GDACS's severity text.\nA pin is an automatic estimate from GDACS, not an official warning and not a Pinalert report: it has no votes and no reliability tag, and it is never counted as a report. Follow your state disaster management authority.\nCurrent means GDACS marks the event current and a search returned it in the last 2 days. state is the GDACS feed's own freshness (fresh within 30 minutes of the last good check, stale up to 6 hours, unavailable after that or never). Unless the state is fresh, pins is empty: an old hazard is never drawn as current.\nEach pin carries ended, ongoing and end_at, so a client never works out an end from to_date, which is the date of GDACS's latest data and not an end.\nreport_url is a GDACS page link and is empty unless it starts with https://www.gdacs.org/. All text is GDACS text and must be drawn with textContent only.\nA read also starts a background refresh of the feeds that are due; it never delays the answer.",
                 "produces": [
                     "application/json"
                 ],
@@ -5321,13 +5321,24 @@
                     ],
                     "example": "red"
                 },
+                "end_at": {
+                    "description": "EndAt is the time on the right of the card's time line: Until it for a\ncurrent event, or Ended it for an ended one. Null otherwise.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-10-28T06:00:00Z"
+                },
+                "ended": {
+                    "description": "Ended is true when GDACS no longer marks the event current. The map gets\ncurrent events only, so it is false on every pin it is sent.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "event_type": {
                     "description": "EventType is GDACS's two letter type: EQ, TC, FL, VO or WF.",
                     "type": "string",
                     "example": "TC"
                 },
                 "from_date": {
-                    "description": "FromDate and ToDate are the event's start and end by GDACS. Null when GDACS\nsent none.",
+                    "description": "FromDate and ToDate are the start, and the date of GDACS's latest data,\nwhich moves on while the event lasts and is not an end. Null when GDACS\nsent none.",
                     "type": "string",
                     "x-nullable": true,
                     "example": "2026-10-26T00:00:00Z"
@@ -5355,6 +5366,11 @@
                 "name": {
                     "type": "string",
                     "example": "Tropical Cyclone ARNAB-26"
+                },
+                "ongoing": {
+                    "description": "Ongoing is true for a current event whose GDACS date has passed, other\nthan an earthquake; end_at is then null.",
+                    "type": "boolean",
+                    "example": false
                 },
                 "report_url": {
                     "description": "ReportURL is a GDACS page link, and is empty unless it starts with\nhttps://www.gdacs.org/.",
@@ -5420,12 +5436,12 @@
                     "$ref": "#/definitions/handlers.OfficialDetailsResponse"
                 },
                 "ended": {
-                    "description": "Ended is true for a GDACS row whose end date has passed: it is listed but\nnot in force, and count leaves it out.",
+                    "description": "Ended is true for a GDACS event that GDACS no longer marks current: it is\nlisted but not in force, and count leaves it out.",
                     "type": "boolean",
                     "example": false
                 },
                 "expires_at": {
-                    "description": "ExpiresAt is the end time; for a grouped row, the latest end.",
+                    "description": "ExpiresAt is the end time; for a grouped row, the latest end. For a GDACS\nrow it is the Until time while GDACS's date is ahead, the time GDACS was\nseen ending it for an ended row, and empty otherwise.",
                     "type": "string",
                     "example": "2026-10-29T14:35:00Z"
                 },
@@ -5470,6 +5486,11 @@
                 "level_word": {
                     "type": "string",
                     "example": "Severe"
+                },
+                "ongoing": {
+                    "description": "Ongoing is true for a current GDACS event whose GDACS date has passed,\nother than an earthquake; expires_at is then empty.",
+                    "type": "boolean",
+                    "example": false
                 },
                 "original_language_only": {
                     "type": "boolean",
