@@ -17,10 +17,14 @@
  * phone.css.
  *
  * Quick 261126-wsp (owner, 2026-11-26: "this page looks all over the place
- * with too much text stacked"): one left edge and even spacing. Every block
- * starts 16px under the one above, except the hazard line, 4px under the
- * status line. The stale notice and the unavailable box share the amber
- * notice look; empty, no area and error share the profile box
+ * with too much text stacked"): one left edge and even spacing. On the phone
+ * every block starts 16px under the one above, except the hazard line, 4px
+ * under the status line. On the laptop the status lines keep their 8px bottom
+ * padding (the band's hairline sits 8px under them, as under the heading on
+ * the other places), so a box under them starts 24px down, the band's heading
+ * 32px down (the hairline, then its 24px top padding), and the hazard line
+ * stays 4px under the status line. The stale notice and the unavailable box
+ * share the amber notice look; empty, no area and error share the profile box
  * (.person-reports__state, copied here as .official-state because person.css
  * is not loaded on this page). Nothing on the page is centred.
  */

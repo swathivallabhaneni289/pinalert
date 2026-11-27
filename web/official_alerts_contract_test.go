@@ -505,8 +505,10 @@ func TestOfficialRowHoverKeepsMutedTextReadable(t *testing.T) {
 func TestOfficialHazardLineSitsCloseOnBothSizes(t *testing.T) {
 	p16MustDecl(t, "hazard line", officialRule(t, "", ".official-status.official-status--hazards:not([hidden])"),
 		map[string]string{"padding-top": "var(--space-xs)"})
-	// Amended 2026-11-26 (owner, quick 261126-wsp): every block starts 16px
-	// under the one above, so the phone status line's top padding is 16px.
+	// Amended 2026-11-26 (owner, quick 261126-wsp): on the phone every block
+	// starts 16px under the one above, so the phone status line's top padding is
+	// 16px. (Scoped to the phone 2026-11-27, review fix: the laptop status lines
+	// keep their 8px bottom padding.)
 	p16MustDecl(t, "phone first status line", officialRule(t, "", ".official-status"),
 		map[string]string{"padding": "var(--space-md) var(--space-md) 0"})
 	p16MustDecl(t, "laptop first status line before the hazard line",
@@ -518,8 +520,10 @@ func TestOfficialHazardLineSitsCloseOnBothSizes(t *testing.T) {
 // "this page looks all over the place with too much text stacked"): one left
 // edge and even spacing. Empty, no area and error are the profile box of quick
 // 261113-k9t, left aligned with a regular body size title; the stale notice
-// and the unavailable box are the amber notice 16px under the status lines on
-// both sizes; the phone section ends at its last card so the credit sits 16px
+// and the unavailable box are the amber notice with a 16px top margin on both
+// sizes (16px under the status lines on the phone, 24px on the laptop, where
+// the status lines keep their 8px bottom padding; wording fixed 2026-11-27,
+// review fix); the phone section ends at its last card so the credit sits 16px
 // under it; the GDACS line is the box's last line; and forced colours draw the
 // state box edge.
 func TestOfficialStateBoxesAreCalm(t *testing.T) {

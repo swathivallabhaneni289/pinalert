@@ -562,12 +562,14 @@ test('the minutes move once a minute with no new request', async () => {
   assert.equal(page.requests.length, 1);
 });
 
-test('the stale sentence keeps its age in step too', async () => {
+test('stale: the status line age moves over an hour of stale answers and the notice stays the same', async () => {
   const page = await open({}, withRows(staleAt()));
   // Amended 2026-10-29 by the Phase 5 review fix (CR-B01): a stale answer is now
   // asked about again every five minutes, so the hour passes with the server
   // answering each new request with the same stale feed and its own age, as the
-  // real route does. The words at the end of the hour are unchanged.
+  // real route does.
+  // Renamed 2026-11-27 (quick 261126-wsp review fix): the old name said the
+  // stale sentence keeps its age in step, but the notice has no age now.
   for (let minute = 1; minute <= 60; minute++) {
     page.advance(60000);
     await flush();
@@ -587,9 +589,11 @@ test('the stale sentence keeps its age in step too', async () => {
   assert.equal(el(page, 'official-districts').textContent, 'As of 2:05\u00a0pm');
 });
 
-test('the stale sentence keeps its age in step between two requests', async () => {
+test('stale: the status line moves between two requests with no new ask', async () => {
   // Added 2026-10-29 by the Phase 5 review fix (CR-B01): the minute tick still
   // moves the stale age with no request while the answer is under five minutes old.
+  // Renamed 2026-11-27 (quick 261126-wsp review fix): the age is in the status
+  // line only now, which is all this test checks.
   const page = await open({}, withRows({ state: 'stale', age_seconds: 2000, last_success_at: '2026-10-29T10:00:40Z' }));
   assert.equal(status(page), 'Last checked 33 minutes ago');
   page.advance(4 * 60000);
