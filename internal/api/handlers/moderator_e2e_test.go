@@ -141,7 +141,9 @@ func TestModeratorPageRenders(t *testing.T) {
 	once("h1", `<h1>Moderator screen</h1>`)
 	for _, id := range []string{
 		`id="mod-refresh"`, `id="mod-refresh-error"`, `id="mod-find-form"`, `id="mod-find"`,
-		`id="mod-find-help"`, `id="mod-find-result"`, `<h2 id="mod-h-auto">`, `<h2 id="mod-h-people">`,
+		// Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): the
+		// Find help line, mod-find-help, left.
+		`id="mod-find-result"`, `<h2 id="mod-h-auto">`, `<h2 id="mod-h-people">`,
 		`<h2 id="mod-h-pending">`, `id="toast"`,
 	} {
 		once("element", id)

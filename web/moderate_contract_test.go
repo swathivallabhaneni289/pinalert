@@ -487,7 +487,9 @@ func TestModerateScreenCopy(t *testing.T) {
 	once := []string{
 		"Moderator screen", "Refresh lists",
 		"Couldn't refresh the lists. Try again.", "Report id or link",
-		"Type the report id, or paste a link that includes report=", "Find report",
+		// Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): the
+		// Find help line left; it is in the gone list below.
+		"Find report",
 		"Scored near the line, newest first.",
 		"Hidden by flags first, then most flags.",
 		"Still showing",
@@ -563,6 +565,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		"Serious report, already published while the check waits.",
 		"Removed after review", "What people wrote:", "Held, shown to no one",
 		"'1 person flagged this.'", "' people flagged this.'", "'Posted '", "'Why: '", "'Note: '",
+		// Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): the
+		// Find field has no help line; its label says what to type.
+		"Type the report id, or paste a link that includes report=", "mod-find-help", "mod-find__help",
 	} {
 		if strings.Contains(js, gone) || strings.Contains(tmpl, gone) {
 			t.Errorf("the moderator screen still says %q", gone)
@@ -590,9 +595,8 @@ func TestModerateScreenCopy(t *testing.T) {
 	if n := strings.Count(tmpl, "<title>Pinalert: Moderator screen</title>"); n != 1 {
 		t.Errorf("the title occurs %d times, want 1", n)
 	}
-	if !strings.Contains(tmpl, `includes report=</p>`) {
-		t.Error("the find help text must be followed directly by </p> with no full stop")
-	}
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the find help text
+	// left, so its no full stop check went with it.
 
 	self, err := os.ReadFile("moderate_contract_test.go")
 	if err != nil {
@@ -668,12 +672,16 @@ func TestModeratePageAssets(t *testing.T) {
 	refreshErr := findTagWindow(t, tmpl, `id="mod-refresh-error"`)
 	p426WantAll(t, "refresh error", refreshErr, `class="inline-error"`, `role="alert"`, "hidden")
 	input := findTagWindow(t, tmpl, `id="mod-find"`)
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the input points to
+	// no help line, because none is left.
 	p426WantAll(t, "find input", input, `type="text"`, `autocomplete="off"`, `autocapitalize="off"`,
-		`spellcheck="false"`, `aria-describedby="mod-find-help"`)
+		`spellcheck="false"`)
+	p426WantNone(t, "find input", input, "aria-describedby")
 	p426WantAll(t, "refresh button", findTagWindow(t, tmpl, `id="mod-refresh"`), `type="button"`)
 	p426WantAll(t, "find button", findTagWindow(t, tmpl, ">Find report<"), `type="submit"`, `class="btn btn--primary"`)
 
-	ids := []string{"mod-refresh", "mod-refresh-error", "mod-find-form", "mod-find", "mod-find-help", "mod-find-result",
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): mod-find-help left.
+	ids := []string{"mod-refresh", "mod-refresh-error", "mod-find-form", "mod-find", "mod-find-result",
 		"mod-h-auto", "mod-h-people", "mod-h-pending"}
 	for _, slug := range []string{"auto", "people", "pending"} {
 		ids = append(ids, "mod-count-"+slug, "mod-list-"+slug, "mod-empty-"+slug)
@@ -959,13 +967,16 @@ func TestModerateStylesheet(t *testing.T) {
 	// one box with a 12px corner, and the open part takes the surface fill.
 	want(".mod-section", "margin", "0", "padding", "0")
 	need(".mod-section__line")
-	// Amended 2026-11-27 (quick 261127-kcd): the cards are --space-12 apart.
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the cards are --space-12 apart.
 	want(".mod-list:not([hidden])", "display", "flex", "flex-direction", "column", "gap", "var(--space-12)")
-	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-border)", "border-radius", "8px",
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the card's and the
+	// menu box's edge is the muted colour, so it passes 3 to 1; the hairlines
+	// between menu rows stay soft.
+	want(".mod-card", "padding", "var(--space-md)", "border", "1px solid var(--color-text-muted)", "border-radius", "8px",
 		"min-height", "var(--touch-target-min)", "text-decoration", "none", "background", "var(--color-bg)")
 	want(".mod-card:not([hidden])", "display", "flex")
 	want(".mod-card__text:not([hidden])", "-webkit-line-clamp", "2", "overflow", "hidden")
-	want(".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-border)", "border-radius", "12px")
+	want(".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-text-muted)", "border-radius", "12px")
 	want(".mod-menu__rows > li + li", "border-top", "1px solid var(--color-border)")
 	want(".mod-menu__row", "min-height", "52px", "text-decoration", "none")
 	want(`.mod-menu__row[aria-current="page"]`, "background", "var(--color-surface)", "font-weight", "var(--font-weight-semibold)")
@@ -1026,7 +1037,7 @@ func TestModerateStylesheet(t *testing.T) {
 			t.Errorf(".mod-row__text declares %s, but the text is never clamped", banned)
 		}
 	}
-	// Amended 2026-11-27 (quick 261127-kcd): the field takes the app field look,
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the field takes the app field look,
 	// the 6px corner, and the phone buttons stack --space-12 apart.
 	want(".mod-find input", "border-radius", "6px")
 	want(".mod-row__actions:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr)",
@@ -1051,9 +1062,11 @@ func TestModerateStylesheet(t *testing.T) {
 	forced := parseCSSRules(forcedBlock)
 	// Amended 2026-11-25 (quick 261125-mds): a card and the menu box keep their
 	// hairline in forced colours too.
-	// Amended 2026-11-27 (quick 261127-kcd): the labels drop their fill there,
-	// so they take the edge too.
-	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])", ".mod-tag"} {
+	// Amended 2026-11-27 (owner, quick 261127-kcd): the labels drop their fill there,
+	// so they take the edge too. Amended 2026-11-27 (owner, quick 261127-kcd
+	// review): their edge is dashed, so a label never reads as a solid edged
+	// button; checked below.
+	for _, sel := range []string{".mod-row", ".mod-row__state:not([hidden])", ".mod-card", ".mod-menu__rows:not([hidden])"} {
 		r, ok := p426RuleWithSelector(forced, sel)
 		if !ok {
 			t.Errorf("the forced colors block has no rule for %q", sel)
@@ -1062,6 +1075,11 @@ func TestModerateStylesheet(t *testing.T) {
 		if got := declsOf(r.declBody)["border"]; got != "1px solid CanvasText" {
 			t.Errorf("%s in forced colors: border = %q", sel, got)
 		}
+	}
+	if r, ok := p426RuleWithSelector(forced, ".mod-tag"); !ok {
+		t.Error("the forced colors block has no rule for .mod-tag")
+	} else if got := declsOf(r.declBody)["border"]; got != "1px dashed CanvasText" {
+		t.Errorf(".mod-tag in forced colors: border = %q, want 1px dashed CanvasText", got)
 	}
 }
 

@@ -742,6 +742,11 @@ func TestModerateShowsFlagNotesAsText(t *testing.T) {
 	p424Contains(t, "buildFlagNotes", body,
 		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)", "Pinalert.setText(reasons, labels.join(', '))",
 		"list.setAttribute('aria-label', NOTES_NAME)", "'mod-flag-note__text'")
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the list states its
+	// role before its name, because Safari drops the list role of a list with
+	// no bullets and VoiceOver then never reads the name.
+	p424Ordered(t, "buildFlagNotes", body, "makeEl('ul', 'mod-flag-notes')", "list.setAttribute('role', 'list')",
+		"list.setAttribute('aria-label', NOTES_NAME)")
 	p424Lacks(t, "buildFlagNotes", body, "innerHTML", "account", "email", "flagger", "NOTES_HEAD")
 	p424Contains(t, "moderate.js", js, "var NOTES_NAME = 'What people wrote';")
 	p424Lacks(t, "moderate.js", js, "What people wrote:")

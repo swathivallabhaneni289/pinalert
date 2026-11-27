@@ -66,7 +66,16 @@
      two of at most 240px side by side from 900px, --space-12 apart.
    - On the phone a part or an item clips the page h1 instead of removing it,
      so a screen reader still finds one h1 while the view's h2 is the first
-     heading in sight. */
+     heading in sight.
+
+   Amended 2026-11-27 (owner, quick 261127-kcd review): the edges of the
+   menu box, the cards and the chip take the muted colour the Find field
+   already uses (about 4.8 to 1 light, 7.7 to 1 dark), so each part's edge
+   passes 3 to 1; the hairlines between menu rows and the label fill stay
+   soft. The buttons and View on the main page keep the app's shared
+   hairline (main.css, chrome.css, plan 42), which the owner decides. On the phone the line under a part's heading spans
+   both columns, so it starts at Back's left edge like the cards. The Find
+   help line left (no hint text); the label says what to type. */
 
 .mod-page {
   max-width: 640px;
@@ -110,7 +119,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -249,6 +258,13 @@
   grid-row: 1;
 }
 
+/* The line under the heading starts at Back's left edge, the cards' edge, so
+   a part has one left edge. This (0,2,0) rule comes after the column 2 rule
+   it overrides. */
+.mod-section__head > .mod-section__line {
+  grid-column: 1 / -1;
+}
+
 .mod-section h2 {
   margin: 0;
   font-size: var(--font-size-heading);
@@ -289,7 +305,7 @@
   box-sizing: border-box;
   min-height: var(--touch-target-min);
   padding: var(--space-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 8px;
   background: var(--color-bg);
   color: var(--color-text);
@@ -439,13 +455,6 @@
   line-height: var(--line-height-body);
 }
 
-.mod-find__help {
-  margin: 0;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  color: var(--color-text);
-}
-
 .mod-find button {
   justify-self: start;
 }
@@ -494,13 +503,20 @@
   min-width: 0;
 }
 
+/* Amended 2026-11-27 (owner, quick 261127-kcd review): the place reads apart
+   from the name, in the muted colour (about 4.8 to 1 light, 7.7 to 1 dark)
+   and --space-md from it, so "Report 7" and "3 of 4" are not one run. */
 .mod-item__place {
   min-width: 0;
   margin: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   font-weight: var(--font-weight-regular);
-  color: var(--color-text);
+  color: var(--color-text-muted);
+}
+
+.mod-item__name + .mod-item__place {
+  margin-left: var(--space-sm);
 }
 
 /* The item's name, beside Back, at body size on both widths: the words
@@ -548,7 +564,7 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Amended 2026-11-27 (quick 261127-kcd): the ratings rows read their name at
+/* Amended 2026-11-27 (owner, quick 261127-kcd): the ratings rows read their name at
    body size. */
 #mod-ratings-list .mod-row__id {
   font-size: var(--font-size-body);
@@ -630,7 +646,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-muted);
   border-radius: 12px;
   background: var(--color-bg);
   color: var(--color-text);
@@ -811,12 +827,16 @@
 }
 
 /* Plan 42 (owner, 2026-10-21: no underlined text): the outlined secondary
-   button, page colour, hairline, 8px corners. */
+   button, page colour, hairline, 8px corners. Amended 2026-11-27 (owner,
+   quick 261127-kcd review): the padding is the .btn padding, so wrapped words
+   keep room above and below. Its hairline is the app's shared outlined
+   button look (no_underline_contract_test.go), so it stays, as .btn does. */
 .mod-row__link:not([hidden]) {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   min-height: var(--touch-target-min);
-  padding: 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-bg);
@@ -843,7 +863,7 @@
     display: none;
   }
 
-  /* Amended 2026-11-27 (quick 261127-kcd): the menu column hides all but its
+  /* Amended 2026-11-27 (owner, quick 261127-kcd): the menu column hides all but its
      head, and the head all but the h1, which is clipped rather than removed
      (the .visually-hidden shape of main.css), so the page keeps one h1 for a
      screen reader while the part's or the item's h2 is the first heading in
@@ -947,14 +967,12 @@
   }
 
   /* Find a report and Ratings: the field (held near 480px) with its button
-     beside it on one line, the label above the field and the help line
-     under it. */
+     beside it on one line, the label above the field. */
   #mod-find-form:not([hidden]) {
     grid-template-columns: minmax(0, 480px) max-content;
     grid-template-areas:
       "label ."
-      "input button"
-      "help .";
+      "input button";
     column-gap: var(--space-sm);
     row-gap: var(--space-sm);
     align-items: center;
@@ -966,10 +984,6 @@
 
   #mod-find-form input {
     grid-area: input;
-  }
-
-  #mod-find-form .mod-find__help {
-    grid-area: help;
   }
 
   #mod-find-form button {
@@ -1008,9 +1022,15 @@
   .mod-row__state:not([hidden]),
   .mod-find input,
   .mod-card,
-  .mod-menu__rows:not([hidden]),
-  .mod-tag {
+  .mod-menu__rows:not([hidden]) {
     border: 1px solid CanvasText;
+  }
+
+  /* Amended 2026-11-27 (owner, quick 261127-kcd review): a label keeps an
+     edge so the labels do not run together, dashed so it never reads as the
+     solid edge of a button. */
+  .mod-tag {
+    border: 1px dashed CanvasText;
   }
 
   .mod-menu__rows > li + li {

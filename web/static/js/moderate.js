@@ -649,9 +649,13 @@
   // buildTags is one list of labels (quick 261127-kcd), named for a screen
   // reader by name. Each tag is { words, count }: the words, then, when there
   // is a count, a hidden comma and the count. A tag with no words is left
-  // out, and a list with no label answers null.
+  // out, and a list with no label answers null. Amended 2026-11-27 (owner,
+  // quick 261127-kcd review): the stylesheet drops the bullets, and Safari
+  // then drops the list role, so the list states it again and VoiceOver
+  // reads its name.
   function buildTags(name, tags) {
     var list = makeEl('ul', 'mod-tags');
+    list.setAttribute('role', 'list');
     list.setAttribute('aria-label', name);
     tags.forEach(function (tag) {
       if (!tag || typeof tag.words !== 'string' || tag.words === '') {
@@ -788,13 +792,15 @@
   // 04-31), newest first, each with the reasons the same flag gave. The note
   // is the flagger's own text and reaches the page only through setText, so
   // it is never read as markup. Nothing names who wrote it. Amended
-  // 2026-11-27 (quick 261127-kcd): the list is named for a screen reader and
-  // has no line above it.
+  // 2026-11-27 (owner, quick 261127-kcd): the list is named for a screen
+  // reader and has no line above it, and it states its list role, which
+  // Safari drops from a list with no bullets.
   function buildFlagNotes(notes) {
     if (!Array.isArray(notes)) {
       return null;
     }
     var list = makeEl('ul', 'mod-flag-notes');
+    list.setAttribute('role', 'list');
     list.setAttribute('aria-label', NOTES_NAME);
     notes.forEach(function (n) {
       if (!n || typeof n.note !== 'string' || n.note === '') {
@@ -928,15 +934,20 @@
     });
   }
 
+  // buildReasonTag is the reason a report was removed as one label, or No
+  // reason given when the server sends no known reason, the same words as
+  // its card. Amended 2026-11-27 (owner, quick 261127-kcd review): the card
+  // and the item now agree, and a found removed report shows it too.
+  function buildReasonTag(report) {
+    var word = reasonWord(report);
+    return buildTags(REMOVED_WHY_NAME, [{ words: word === '' ? REMOVED_LINE : word }]);
+  }
+
   // buildAnswerEvidence is the evidence of the asks and removed lists: the
-  // reason as a label when it is known, and on an ask the author's note under
-  // its caption (their own words, through setText only, naming nobody).
+  // reason as a label, and on an ask the author's note under its caption
+  // (their own words, through setText only, naming nobody).
   function buildAnswerEvidence(report, list) {
-    var blocks = [];
-    var reason = buildTags(REMOVED_WHY_NAME, [{ words: reasonWord(report) }]);
-    if (reason) {
-      blocks.push(reason);
-    }
+    var blocks = [buildReasonTag(report)];
     if (list.key === 'asks' && typeof report.ask_note === 'string' && report.ask_note !== '') {
       var note = makeEl('div', 'mod-flag-note mod-row__ask-note');
       var caption = makeEl('p', 'mod-flag-note__reasons');
@@ -1030,6 +1041,11 @@
 
     var evidence = makeEl('div', 'mod-row__evidence');
     var blocks = answers ? buildAnswerEvidence(report, list) : buildWhy(listKey, report, entry.lists);
+    // Amended 2026-11-27 (owner, quick 261127-kcd review): a found removed
+    // report shows why it was removed, as the Removed list's item does.
+    if (isFind && report.moderation === 'removed') {
+      blocks.push(buildReasonTag(report));
+    }
     blocks.forEach(function (block) {
       evidence.appendChild(block);
     });
@@ -1118,10 +1134,11 @@
   }
 
   // signalLine is the one fact that put a report in this list, the third line
-  // of its card. The moderator's name on a removed report shows on this
-  // screen only, as quick 261124-v8n built. Amended 2026-11-27 (quick
-  // 261127-kcd): the built in word check's card names the word it found, for
-  // example "Swearing", with no number.
+  // of its card. Amended 2026-11-27 (owner, quick 261127-kcd): the built in
+  // word check's card names the word it found, for example "Swearing", with
+  // no number. Amended 2026-11-27 (owner, quick 261127-kcd review: cards hold
+  // no names): a removed card shows only the reason; the moderator's name
+  // (quick 261124-v8n) is in the item's "Removed by" line.
   function signalLine(list, report) {
     if (list.key === 'flagged') {
       var flags = report.flags || {};
@@ -1143,12 +1160,7 @@
       return ASKED_LINE;
     }
     var slug = typeof report.removed_reason === 'string' ? report.removed_reason : '';
-    var word = Object.prototype.hasOwnProperty.call(REASON_WORDS, slug) ? REASON_WORDS[slug] : REMOVED_LINE;
-    var by = typeof report.decided_by === 'string' ? report.decided_by.trim() : '';
-    if (by !== '' && report.decided_action === 'remove') {
-      return word + CARD_JOINER + 'by ' + by;
-    }
-    return word;
+    return Object.prototype.hasOwnProperty.call(REASON_WORDS, slug) ? REASON_WORDS[slug] : REMOVED_LINE;
   }
 
   // hiddenFromPublic is true for a report flags hid until a moderator acts and

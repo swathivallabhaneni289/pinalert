@@ -70,7 +70,9 @@ func TestKcdItemOrder(t *testing.T) {
 	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"),
 		"hasKeep && report.moderation === 'review'")
 	tags := jsFunctionBody(t, js, "buildTags(name, tags)")
-	p426InOrder(t, "buildTags", tags, "makeEl('ul', 'mod-tags')", "setAttribute('aria-label', name)",
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the list states its
+	// role, which Safari drops from a list with no bullets, before its name.
+	p426InOrder(t, "buildTags", tags, "makeEl('ul', 'mod-tags')", "setAttribute('role', 'list')", "setAttribute('aria-label', name)",
 		"makeEl('li', 'mod-tag')", "'mod-tag__words'", "'visually-hidden'", "'mod-tag__count'")
 	p426WantNone(t, "the item builders", tags+facts+comment, "innerHTML", "textContent", "createTextNode")
 	// The severity label of the shared trust module left the item; severity is
@@ -200,7 +202,9 @@ func TestKcdTypeOfTheParts(t *testing.T) {
 		}
 	}
 	want(".mod-page .inline-note:not([hidden])", "font-size", "var(--font-size-body)")
-	for _, sel := range []string{".mod-section__line", ".mod-card__signal", ".mod-cap", ".mod-gone", ".mod-find__help",
+	// Amended 2026-11-27 (owner, quick 261127-kcd review): the Find help line
+	// left (TestKcdReviewFixes).
+	for _, sel := range []string{".mod-section__line", ".mod-card__signal", ".mod-cap", ".mod-gone",
 		".mod-find__status", ".mod-item__place", "#mod-ratings-list .mod-row__id", ".mod-row__people", ".mod-row__by",
 		".mod-row__keep-note", ".mod-tag", ".mod-scores", ".mod-item__top .mod-row__id"} {
 		want(sel, "font-size", "var(--font-size-body)")
@@ -293,4 +297,63 @@ func TestKcdLabelsAndTargets(t *testing.T) {
 			t.Errorf("moderate.css holds %q; this screen adds no motion", banned)
 		}
 	}
+}
+
+// TestKcdReviewFixes pins the review fixes of quick 261127-kcd (owner
+// 2026-11-27: "i think we can design it better by making it more
+// accessible"): one left edge in a part on the phone, edges of this screen's
+// own parts at 3 to 1, the item's place apart from its name, room inside View
+// on the main page, dashed labels in forced colours, no Find help line, no
+// name on a card, and a reason label wherever a removed report is shown.
+func TestKcdReviewFixes(t *testing.T) {
+	css := p426ReadCSS(t)
+	const laptop, forcedQ = "@media (min-width: 900px)", "@media (forced-colors: active)"
+	base := parseCSSRules(p426WithoutBlock(p426WithoutBlock(css, laptop), forcedQ))
+	want := func(rules []cssRule, sel string, pairs ...string) {
+		t.Helper()
+		r, ok := p426RuleWithSelector(rules, sel)
+		if !ok {
+			t.Errorf("no rule for %q", sel)
+			return
+		}
+		d := declsOf(r.declBody)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			if d[pairs[i]] != pairs[i+1] {
+				t.Errorf("%s: %s = %q, want %q", sel, pairs[i], d[pairs[i]], pairs[i+1])
+			}
+		}
+	}
+	// One left edge: the line under a part's heading spans both columns, and
+	// its rule comes after the column 2 rule it overrides.
+	want(base, ".mod-section__head > .mod-section__line", "grid-column", "1 / -1")
+	p426InOrder(t, "moderate.css", css, ".mod-section__head > :not(.mod-back) {", ".mod-section__head > .mod-section__line {")
+	// Edges this screen owns pass 3 to 1 with the muted colour.
+	want(base, ".mod-card", "border", "1px solid var(--color-text-muted)")
+	want(base, ".mod-menu__rows:not([hidden])", "border", "1px solid var(--color-text-muted)")
+	want(base, ".mod-row__state:not([hidden])", "border", "1px solid var(--color-text-muted)")
+	// The place reads apart from the name, at body size.
+	want(base, ".mod-item__place", "font-size", "var(--font-size-body)", "color", "var(--color-text-muted)")
+	want(base, ".mod-item__name + .mod-item__place", "margin-left", "var(--space-sm)")
+	// View on the main page keeps room when its words wrap.
+	want(base, ".mod-row__link:not([hidden])", "padding", "var(--space-sm) var(--space-md)",
+		"min-height", "var(--touch-target-min)")
+	// Labels are dashed in forced colours.
+	want(parseCSSRules(p426MediaBlock(css, forcedQ)), ".mod-tag", "border", "1px dashed CanvasText")
+	// No Find help line.
+	tmpl := p426ReadTemplate(t)
+	p426WantNone(t, "template", tmpl, "mod-find-help", "mod-find__help")
+	p426WantNone(t, "find input", findTagWindow(t, tmpl, `id="mod-find"`), "aria-describedby")
+	p426WantNone(t, "moderate.css", css, "mod-find__help", `"help ."`)
+	// Cards hold no names: a removed card shows only the reason.
+	js := p426ReadJS(t)
+	p426WantNone(t, "signalLine", jsFunctionBody(t, js, "signalLine(list, report)"), "decided_by", "'by '")
+	// A removed report always shows its reason label, No reason given when
+	// the server sends none, in its list item and in a Find result.
+	p426WantAll(t, "buildReasonTag", jsFunctionBody(t, js, "buildReasonTag(report)"),
+		"buildTags(REMOVED_WHY_NAME", "REMOVED_LINE")
+	p426WantAll(t, "buildAnswerEvidence", jsFunctionBody(t, js, "buildAnswerEvidence(report, list)"),
+		"buildReasonTag(report)")
+	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists)"), "'mod-row__evidence'",
+		"buildWhy(listKey, report, entry.lists)", "isFind && report.moderation === 'removed'",
+		"buildReasonTag(report)", "evidence.appendChild(block)")
 }

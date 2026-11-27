@@ -372,7 +372,9 @@ test('a part shows only its list as cards with no buttons, three lines each, and
   assert.equal(first.querySelector('.mod-card__mark'), null, 'a public report has no Hidden mark');
   assert.equal(env.card('people', 1).querySelector('.mod-card__mark').textContent, 'Hidden');
   assert.match(env.card('auto', 0).querySelector('.mod-card__signal').textContent, /^Harassment 0\.41$/);
-  assert.equal(env.card('removed', 0).querySelector('.mod-card__signal').textContent, 'Spam · by Asha');
+  // Amended 2026-11-27 (owner, quick 261127-kcd review: cards hold no names):
+  // a removed card shows the reason only; the item says who removed it.
+  assert.equal(env.card('removed', 0).querySelector('.mod-card__signal').textContent, 'Spam');
   assert.equal(env.card('comments', 0).querySelector('.mod-card__signal').textContent, '2 flags');
   assert.equal(env.card('comments', 1).querySelector('.mod-card__signal').textContent, 'Near the line');
   assert.equal(env.card('comments', 1).querySelector('.mod-card__mark').textContent, 'Hidden');
@@ -396,7 +398,7 @@ test('a card opens the whole item with its actions, and Back returns to the list
   assert.match(env.doc.byId['mod-item-name'].textContent, /Report 4/);
   assert.match(row.textContent, /Hidden by flags/);
   assert.match(row.textContent, /Water on the road 4/);
-  // Amended 2026-11-27 (quick 261127-kcd): the reasons are labels with their counts, and no sentence counts the flags.
+  // Amended 2026-11-27 (owner, quick 261127-kcd): the reasons are labels with their counts, and no sentence counts the flags.
   assert.match(row.textContent, /False or a hoax, 4/);
   assert.doesNotMatch(row.textContent, /flagged this/);
   assert.ok(button(row, 'keep'));
@@ -783,8 +785,10 @@ test('a found report links with list=find', async () => {
 });
 
 // Quick 261126-w3y (owner 2026-11-26, "yeah do both"): the one item view says
-// who posted and who flagged, in two lines (since quick 261127-kcd right under the words); the
+// who posted and who flagged, in two lines right after the meta line; the
 // cards never name anyone. Kept in one block at the end of this file.
+// Amended 2026-11-27 (owner, quick 261127-kcd): the two lines now sit right
+// under the item's words, before the evidence and the meta line.
 
 const w3yPeople = (row) => row.querySelectorAll('.mod-row__people').map((el) => el.textContent);
 // Amended 2026-11-27 (owner, quick 261127-kcd: the words first, "then who
@@ -978,8 +982,11 @@ test('kcd: every part draws its item as words, who, evidence, facts, buttons and
   kcdShape(await kcdOpen('comments', 'comments', 0), noLink, 'comments');
   kcdShape(await kcdFind({}, ['flagged']), full, 'find');
   // A found removed report has no buttons and no link, and no sentence.
+  // Amended 2026-11-27 (owner, quick 261127-kcd review): it shows its reason
+  // label, No reason given when the server sends none, as its card does.
   const gone = await kcdFind({ moderation: 'removed', view: 'none', visibility_word: undefined, decided_action: 'remove', decided_by: 'Asha' }, []);
-  kcdShape(gone, ['mod-row__lead', 'mod-row__facts'], 'find removed');
+  kcdShape(gone, ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts'], 'find removed');
+  assert.deepEqual(kcdTags(gone.item()), ['No reason given']);
   assert.deepEqual(kcdChips(gone.item()), ['Removed']);
   assert.deepEqual(gone.item().querySelectorAll('.mod-row__by').map((l) => l.textContent), ['Removed by Asha']);
   // The who lines follow the words, in order.
@@ -1032,6 +1039,11 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
   assert.equal(row.querySelector('.mod-tags').getAttribute('aria-label'), 'Flag reasons');
   const notes = row.querySelector('.mod-flag-notes');
   assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
+  // Amended 2026-11-27 (owner, quick 261127-kcd review): both lists state
+  // their role, which Safari drops from a list with no bullets, so VoiceOver
+  // reads their names.
+  assert.equal(row.querySelector('.mod-tags').getAttribute('role'), 'list');
+  assert.equal(notes.getAttribute('role'), 'list');
   assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
     [['mod-flag-note__reasons|False or a hoax', 'mod-flag-note__text|Not there now']]);
   assert.doesNotMatch(row.textContent, /What people wrote|flagged this/);
@@ -1059,10 +1071,24 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
 
   const removed = await kcdOpen('removed', 'removed', 0);
   assert.deepEqual(kcdTags(removed.item()), ['Spam']);
+  // Every list of labels states its role (quick 261127-kcd review).
+  for (const env of [words, scored, pending, ask, removed]) {
+    env.item().querySelectorAll('.mod-tags').forEach((l) => assert.equal(l.getAttribute('role'), 'list'));
+  }
+  // Amended 2026-11-27 (owner, quick 261127-kcd review): a removal with no
+  // known reason says No reason given in the item, as its card does.
+  const bare = await kcdOpen('removed', 'removed', 0, { queue: { ...KCD_QUEUE,
+    removed: [report(9, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: '' })] } });
+  assert.equal(bare.card('removed', 0).querySelector('.mod-card__signal').textContent, 'No reason given');
+  assert.deepEqual(kcdTags(bare.item()), ['No reason given']);
+  const foundFalse = await kcdFind({ moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false' }, []);
+  assert.deepEqual(kcdTags(foundFalse.item()), ['False'], 'a found removed report shows its reason');
+  assert.equal(foundFalse.item().querySelectorAll('button').length, 0, 'and still no Restore or other button');
 
   const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Spam or gibberish', 'False or a hoax'], needs_review: true, held: true }, COMMENTS[1]] });
   assert.deepEqual(kcdTags(comment.item()), ['Spam or gibberish', 'False or a hoax', 'Near the line', 'Check not finished']);
   assert.equal(comment.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Why it is here');
+  assert.equal(comment.item().querySelector('.mod-tags').getAttribute('role'), 'list');
   const plain = await kcdOpen('comments', 'comments', 1);
   assert.deepEqual(kcdTags(plain.item()), ['Check not finished'], 'a held comment nobody flagged');
 });
@@ -1151,7 +1177,10 @@ test('kcd: the cards say Swearing for the word check, keep the removed line and 
   assert.match(check, /Swearing/);
   assert.doesNotMatch(check, /0\.50|profanity/);
   env.rows.removed.click();
-  assert.match(env.cards('removed')[0].textContent, /Spam · by Asha/);
+  // Amended 2026-11-27 (owner, quick 261127-kcd review: cards hold no names):
+  // the removed card says the reason only, never who removed it.
+  assert.match(env.cards('removed')[0].textContent, /Spam/);
+  assert.doesNotMatch(env.cards('removed')[0].textContent, /Asha|by /);
   for (const [part, slug] of [['people', 'people'], ['check', 'auto'], ['comments', 'comments'], ['asks', 'asks'], ['pending', 'pending'], ['removed', 'removed']]) {
     env.rows[part].click();
     for (const card of env.cards(slug)) {

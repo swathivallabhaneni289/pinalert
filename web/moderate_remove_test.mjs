@@ -398,7 +398,9 @@ test('Review asks rows show Why and the note as text with Restore and Keep remov
   const removed = [0, 1, 2].map((i) => openItem(env, 'removed', i));
   assert.deepEqual(tagWords(removed[0]), ['False']);
   assert.deepEqual(tagWords(removed[1]), ['Text check']);
-  assert.deepEqual(tagWords(removed[2]), [], 'no reason label without a recorded reason');
+  // Amended 2026-11-27 (owner, quick 261127-kcd review): a removal with no
+  // recorded reason says No reason given, the words of its card.
+  assert.deepEqual(tagWords(removed[2]), ['No reason given'], 'No reason given without a recorded reason');
   removed.forEach((r) => {
     assert.ok(buttonOf(r, 'restore'));
     assert.equal(buttonOf(r, 'keep-removed'), null);

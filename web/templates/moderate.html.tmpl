@@ -127,7 +127,7 @@
         </section>
       </div>
 
-      {{/* Find a report: today's form. A found report opens in the one item view, and Back there returns here. */}}
+      {{/* Find a report: today's form. A found report opens in the one item view, and Back there returns here. Amended 2026-11-27 (owner, quick 261127-kcd review, no hint text): no help line under the field; the label says what to type, and an empty send says it again. */}}
       <div class="mod-view" data-mod-view-part="find" hidden>
         <section class="mod-section" aria-labelledby="mod-h-find">
           <div class="mod-section__head">
@@ -137,8 +137,7 @@
           <div class="mod-section__body">
             <form class="mod-find" id="mod-find-form">
               <label for="mod-find">Report id or link</label>
-              <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mod-find-help">
-              <p class="mod-find__help" id="mod-find-help">Type the report id, or paste a link that includes report=</p>
+              <input id="mod-find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
               <button type="submit" class="btn btn--primary">Find report</button>
             </form>
             <div id="mod-find-result" aria-live="polite"></div>
