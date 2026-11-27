@@ -1672,6 +1672,13 @@
   cursor: pointer;
 }
 
+/* Owner 2026-11-28 ("theres a gap between flag this report and the line"):
+   when Flag ends the buttons, the row's hairline sits right under it, so Flag
+   has the same space above and below. Without Flag the gap above stays. */
+.leaflet-container .popup-card__actions:has(> .flag-control:not([hidden]):last-child) + .popup-card__open-report:not([hidden]) {
+  margin-top: 0;
+}
+
 .leaflet-container .popup-card__open-report:not([hidden]):hover,
 .leaflet-container .popup-card__open-report:not([hidden]):focus-visible {
   background: var(--color-surface);

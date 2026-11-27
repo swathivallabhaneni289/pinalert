@@ -229,8 +229,11 @@ func TestTrustStateLineStyle(t *testing.T) {
 			hasHeads++
 		}
 	}
-	if hasHeads != 2 {
-		t.Errorf("trust.css has %d rule heads with :has(, want exactly 2 (A83)", hasHeads)
+	// Amended 2026-11-28 (owner, "theres a gap between flag this report and the
+	// line"): a third :has( head drops the Open report row's top gap when Flag
+	// ends the laptop bubble's buttons.
+	if hasHeads != 3 {
+		t.Errorf("trust.css has %d rule heads with :has(, want exactly 3 (A83, amended 2026-11-28)", hasHeads)
 	}
 
 	stripped := stripCSSComments(raw)
