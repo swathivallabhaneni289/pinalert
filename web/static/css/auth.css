@@ -273,6 +273,12 @@
 }
 
 @media (forced-colors: active) {
+  /* Each tab has a border here, so a small gap and a ring on the edge keep
+     the focus ring off the other tab's border. */
+  .login-choice:not([hidden]) {
+    gap: var(--space-xs);
+  }
+
   .login-choice__tab[aria-selected="true"] {
     forced-color-adjust: none;
     background: Highlight;
@@ -286,6 +292,7 @@
 
   .login-choice__tab:focus-visible {
     outline-color: CanvasText;
+    outline-offset: 0;
   }
 }
 

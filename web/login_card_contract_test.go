@@ -666,8 +666,14 @@ func TestLoginChoiceChosenIsClear(t *testing.T) {
 	p16MustDecl(t, "the plain tab in forced colours", p31mRule(t, file, forced, plain), map[string]string{
 		"border": "1px solid ButtonText",
 	})
+	// Both tabs carry a border here, so a 4px gap and a ring on the edge keep
+	// the 2px ring 2px clear of the other tab's border (review fix).
 	p16MustDecl(t, "the tab focus ring in forced colours", p31mRule(t, file, forced, focus), map[string]string{
-		"outline-color": "CanvasText",
+		"outline-color":  "CanvasText",
+		"outline-offset": "0",
+	})
+	p16MustDecl(t, "the track in forced colours", p31mRule(t, file, forced, ".login-choice:not([hidden])"), map[string]string{
+		"gap": "var(--space-xs)",
 	})
 
 	// The track is solid, and the globe sheet never restyles it, so the
