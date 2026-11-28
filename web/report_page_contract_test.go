@@ -131,7 +131,10 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 	build := jsFunctionBody(t, mapJS, "buildPopupCard(report)")
 	p13Ordered(t, build, "buildPopupCard",
 		"body.appendChild(actions)", "body.appendChild(page.el)", "el.appendChild(body)")
-	p13MustContain(t, "buildPopupCard", build, "actions.appendChild(page.share)", "page: page")
+	// Amended 2026-11-28 (owner, quick 261128-0cw): Share sits in the page's tools
+	// row with the Comments button, so the row joins the actions group.
+	p13MustContain(t, "buildPopupCard", build, "actions.appendChild(page.tools)", "page: page")
+	p13MustNotContain(t, "buildPopupCard", build, "actions.appendChild(page.share)")
 
 	// The page follows the card: update last, setHosted with the placement,
 	// open and close with the popup.
@@ -140,6 +143,11 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 	placement := jsFunctionBody(t, mapJS, "applyPopupPlacement(popup, card)")
 	p13Ordered(t, placement, "applyPopupPlacement", "arrangeCard(card, phone)", "card.page.setHosted(phone)")
 	p13MustContain(t, "onPopupOpen", jsFunctionBody(t, mapJS, "onPopupOpen(evt)"), "cards[id].page.open()")
+	// Added 2026-11-28 (owner, quick 261128-0cw): the comments mode follows the
+	// placement, and the comments host goes in the popup container before the
+	// page opens.
+	p13Ordered(t, placement, "applyPopupPlacement", "card.page.setHosted(phone)", "card.page.setCommentsMode(")
+	p13Ordered(t, jsFunctionBody(t, mapJS, "onPopupOpen(evt)"), "onPopupOpen", "container.appendChild(commentsHost)", "cards[id].page.open()")
 	p13MustContain(t, "onPopupClose", jsFunctionBody(t, mapJS, "onPopupClose(evt)"), "cards[id].page.close()")
 
 	// The two plan 39 markers stay, once each, byte for byte.

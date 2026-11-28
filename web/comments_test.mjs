@@ -2919,3 +2919,54 @@ test('lp0 r: without the keyboard room the box stayed under the keyboard (the en
   s.outer.scrollTo({ top: s.outer.scrollTop + 279, behavior: 'auto' });
   assert.equal(s.box.bottom, 763, 'clamped: nothing moved');
 });
+
+// ---- quick 261128-0cw (owner 2026-11-28: "i wish the comments open on the
+// side"): the report page asks for a head row with a close button and follows
+// the count. Without options the section is built as before. ----
+
+test('0cw: with closeLabel the heading and a Close comments button share a head row', async () => {
+  const env = load();
+  const mount = new FakeEl(env.doc, 'div');
+  const closes = [];
+  const counts = [];
+  const view = env.Comments.create(report({ comment_count: 2 }), mount, {
+    closeLabel: 'Close comments',
+    onClose: () => closes.push('close'),
+    onCount: (n) => counts.push(n)
+  });
+  const head = view.el.children[0];
+  assert.ok(head.hasClass('comments__head'), 'the head row is the section\'s first child');
+  assert.equal(head.children[0].tagName, 'H2');
+  assert.ok(head.children[0].hasClass('comments__heading'));
+  const x = head.children[1];
+  assert.ok(x.hasClass('comments__close-button'));
+  assert.equal(x.tagName, 'BUTTON');
+  assert.equal(x.getAttribute('type'), 'button');
+  assert.equal(x.getAttribute('aria-label'), 'Close comments');
+  assert.equal(x.getAttribute('title'), 'Close comments');
+  assert.equal(view.heading, head.children[0]);
+  assert.equal(view.closeButton, x);
+  const evt = x.fire('click');
+  assert.deepEqual(closes, ['close']);
+  assert.equal(evt.stopped, true, 'the press never reaches the map');
+
+  assert.deepEqual(counts, [2], 'the first count is told once');
+  view.open();
+  lastFetch(env).reply(200, body([cm('1'), cm('2')]));
+  await flush();
+  assert.deepEqual(counts, [2], 'the same count is not told again');
+  view.update(report({ comment_count: 3 }));
+  lastFetch(env).reply(200, body([cm('1'), cm('2'), cm('3')]));
+  await flush();
+  assert.deepEqual(counts, [2, 3], 'a new count is told once');
+});
+
+test('0cw: without options the heading is still the section\'s first child', () => {
+  const env = load();
+  const mount = new FakeEl(env.doc, 'div');
+  const view = env.Comments.create(report(), mount);
+  assert.ok(view.el.children[0].hasClass('comments__heading'));
+  assert.equal(findAll(view.el, 'comments__head').length, 0);
+  assert.equal(findAll(view.el, 'comments__close-button').length, 0);
+  assert.equal(view.closeButton, null);
+});

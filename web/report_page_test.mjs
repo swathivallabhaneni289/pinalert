@@ -126,6 +126,10 @@ function load({ online = true, visible = true, share = false, comments = false, 
     removeEventListener(type, fn) { doc.listeners[type] = (doc.listeners[type] || []).filter((f) => f !== fn); },
     dispatch(type) { (doc.listeners[type] || []).slice().forEach((fn) => fn({ type })); }
   };
+  // Added 2026-11-28 (quick 261128-0cw): the root carries data-comments-open.
+  doc.documentElement = new FakeEl(doc, 'html');
+  doc.body = new FakeEl(doc, 'body');
+  doc.documentElement.appendChild(doc.body);
   const fetches = [];
   const timers = { now: 0, nextId: 1, list: [] };
   const clock = {
@@ -187,10 +191,32 @@ function load({ online = true, visible = true, share = false, comments = false, 
     // the page's forwarding of update, open and close can be seen.
     sandbox.PinalertComments = {
       views: [],
-      create(rep, mount) {
+      create(rep, mount, opts) {
         const calls = [];
-        const view = { calls, rep, mount, el: null };
+        const view = { calls, rep, mount, opts, el: null };
         for (const name of ['update', 'open', 'close', 'refresh']) { view[name] = (arg) => calls.push(name + (arg ? ':' + arg.id : '')); }
+        // Amended 2026-11-28 (quick 261128-0cw): the fake builds a root with a
+        // heading and, when asked, the Close comments button, and can tell a
+        // count, as comments.js does.
+        const root = new FakeEl(doc, 'section');
+        root.className = 'comments';
+        const heading = new FakeEl(doc, 'h2');
+        heading.className = 'comments__heading';
+        heading.id = 'comments-1-heading';
+        root.appendChild(heading);
+        view.heading = heading;
+        view.closeButton = null;
+        if (opts && opts.closeLabel) {
+          const x = new FakeEl(doc, 'button');
+          x.className = 'comments__close-button';
+          x.setAttribute('aria-label', opts.closeLabel);
+          x.addEventListener('click', () => opts.onClose());
+          root.appendChild(x);
+          view.closeButton = x;
+        }
+        mount.appendChild(root);
+        view.el = root;
+        view.tell = (n) => opts.onCount(n);
         this.views.push(view);
         return view;
       }
@@ -249,10 +275,12 @@ test('build once', () => {
   const heading = walk(section).find((n) => n.tagName === 'H2');
   assert.equal(heading.textContent, 'What happened so far');
   assert.equal(walk(section).filter((n) => n.tagName === 'OL' && n.hasClass('report-timeline')).length, 1);
-  const comments = find(page.el, 'report-page__comments');
-  assert.ok(comments, 'the comments mount point');
-  assert.equal(comments.getAttribute('data-report-id'), 'r1');
-  assert.equal(comments.children.length, 0, 'the mount point is empty');
+  // Amended 2026-11-28 (owner, quick 261128-0cw): the comments live in their
+  // own host, outside el, and a page with no comments script has neither a
+  // host nor a Comments button.
+  assert.deepEqual(page.el.children, [section], 'el holds only the history');
+  assert.equal(page.commentsHost, null, 'no comments script, no host');
+  assert.equal(find(page.tools, 'report-page__comments-toggle'), null);
   assert.equal(page.share.tagName, 'BUTTON');
   assert.ok(page.share.hasClass('vote-btn') && page.share.hasClass('report-page__share'));
   assert.equal(page.share.textContent, 'Share');
@@ -569,7 +597,9 @@ test('the comments section is built into the mount and follows the page', () => 
   const page = env.Page.create(report());
   const views = env.sandbox.PinalertComments.views;
   assert.equal(views.length, 1, 'one comments section per page');
-  const mount = find(page.el, 'report-page__comments');
+  // Amended 2026-11-28 (owner, quick 261128-0cw): the mount sits in the
+  // comments host, not in el.
+  const mount = find(page.commentsHost, 'report-page__comments');
   assert.equal(views[0].mount, mount, 'built into the page mount point');
   assert.equal(views[0].rep.id, 'r1');
   page.open();
@@ -638,4 +668,183 @@ test('03h: a Demo page with no usable base sends no request and shows the error 
   assert.equal(env.fetches.length, 0, 'Try again sends nothing either');
   env.advance(30000);
   assert.equal(env.fetches.length, 0, 'the poll sends nothing');
+});
+
+// ---------------------------------------------------------------------------
+// Quick 261128-0cw (owner 2026-11-28: "i wish the comments open on the side"):
+// the comments host, the tools row, the Comments button and the column.
+// ---------------------------------------------------------------------------
+
+function columnPage(env, rep = report({ comment_count: 4 }), mode = 'column') {
+  const changes = [];
+  const page = env.Page.create(rep, { onCommentsChange: (open, m, reason) => changes.push([open, m, reason]) });
+  page.setHosted(true);
+  page.setCommentsMode(mode);
+  return { page, changes, toggle: find(page.tools, 'report-page__comments-toggle'), host: page.commentsHost };
+}
+
+test('0cw: the host is built once and holds the mount and the comments; el holds only the history', () => {
+  const env = load({ comments: true, share: true });
+  const { page, host } = columnPage(env);
+  assert.ok(host.hasClass('report-comments'));
+  assert.equal(host.tagName, 'DIV');
+  assert.match(host.id, /^report-comments-\d+$/);
+  assert.equal(host.hidden, true, 'born hidden');
+  const mount = host.children[0];
+  assert.ok(mount.hasClass('report-page') && mount.hasClass('report-page__comments'), 'the mount keeps the report-page scope');
+  assert.equal(mount.getAttribute('data-report-id'), 'r1');
+  assert.equal(find(mount, 'comments'), env.sandbox.PinalertComments.views[0].el);
+  assert.equal(page.el.children.length, 1);
+  assert.ok(page.el.children[0].hasClass('report-page__timeline'));
+  assert.equal(env.sandbox.PinalertComments.views[0].opts.closeLabel, 'Close comments');
+});
+
+test('0cw: the tools row is Share, then the Comments button', () => {
+  const env = load({ comments: true, share: true });
+  const { page, toggle, host } = columnPage(env);
+  assert.ok(page.tools.hasClass('report-page__tools'));
+  assert.deepEqual(page.tools.children, [page.share, toggle]);
+  assert.equal(toggle.tagName, 'BUTTON');
+  assert.ok(toggle.hasClass('vote-btn'));
+  assert.equal(toggle.getAttribute('type'), 'button');
+  assert.equal(toggle.getAttribute('aria-controls'), host.id);
+  assert.equal(toggle.children[0].textContent, 'Comments');
+  assert.equal(page.tools.hidden, false);
+  page.setHosted(false);
+  assert.equal(page.tools.hidden, true, 'the bubble shows no tools row');
+});
+
+test('0cw: the column opens with the report and says so', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  assert.equal(host.hidden, true, 'not open before the report opens');
+  page.open();
+  assert.equal(host.hidden, false);
+  assert.equal(page.commentsOpen(), true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  assert.deepEqual(changes, [[true, 'column', 'report']]);
+  assert.equal(env.doc.activeElement, null, 'opening with the report moves no focus');
+});
+
+test('0cw: the X closes the column and focus goes to the button when it was inside', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  page.open();
+  const view = env.sandbox.PinalertComments.views[0];
+  view.heading.focus();
+  view.closeButton.fire('click');
+  assert.equal(host.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.equal(env.doc.activeElement, toggle);
+  assert.deepEqual(changes[changes.length - 1], [false, 'column', 'reader']);
+  // Focus elsewhere in the report stays where it is.
+  toggle.fire('click');
+  assert.equal(host.hidden, false);
+  const other = env.doc.createElement('button');
+  env.doc.body.appendChild(other);
+  other.focus();
+  view.closeButton.fire('click');
+  assert.equal(env.doc.activeElement, other, 'focus the reader put elsewhere stays there');
+});
+
+test('0cw: the button toggles the column', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  page.open();
+  const evt = toggle.fire('click');
+  assert.equal(evt.stopped, true);
+  assert.equal(host.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  toggle.fire('click');
+  assert.equal(host.hidden, false);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(changes.slice(1), [[false, 'column', 'reader'], [true, 'column', 'reader']]);
+  const key = toggle.fire('keydown', { key: 'Enter' });
+  assert.equal(key.stopped, true, 'Enter stops at the button');
+});
+
+test('0cw: a close and an open in the same turn end open with the column mark', () => {
+  const env = load({ comments: true });
+  const a = columnPage(env, report({ id: 'r1' }));
+  const b = columnPage(env, report({ id: 'r2' }));
+  a.page.open();
+  // A switch: the old report closes, the new one opens.
+  a.page.close();
+  b.page.open();
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  // The other order: the new one opens first, then the old one closes.
+  b.page.close();
+  a.page.open();
+  b.page.close();
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column', 'a late close never takes the mark of the open page');
+  a.page.close();
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+});
+
+test('0cw: mode none keeps the comments hidden, and the button opens nothing', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env, report(), 'none');
+  page.open();
+  assert.equal(host.hidden, true);
+  toggle.fire('click');
+  assert.equal(host.hidden, true);
+  assert.equal(changes.length, 0);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+});
+
+test('0cw: a placement that does not change the mode never reopens a column the reader closed', () => {
+  const env = load({ comments: true });
+  const { page, toggle, host, changes } = columnPage(env);
+  page.open();
+  toggle.fire('click');
+  assert.equal(host.hidden, true);
+  for (let i = 0; i < 3; i += 1) {
+    page.setHosted(true);
+    page.setCommentsMode('column');
+  }
+  assert.equal(host.hidden, true, 'a resize inside the laptop width keeps it closed');
+  assert.equal(changes.length, 2);
+  // A new open of the full report opens it again.
+  page.close();
+  page.open();
+  assert.equal(host.hidden, false);
+});
+
+test('0cw: the count follows the comments heading; none reads Comments', () => {
+  const env = load({ comments: true });
+  const { page, toggle } = columnPage(env, report({ comment_count: 5 }));
+  const count = find(toggle, 'report-page__comments-count');
+  assert.equal(count.textContent, '5');
+  assert.equal(count.hidden, false);
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments, 5');
+  const view = env.sandbox.PinalertComments.views[0];
+  view.tell(6);
+  assert.equal(count.textContent, '6');
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments, 6');
+  view.tell(0);
+  assert.equal(count.textContent, '');
+  assert.equal(count.hidden, true);
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments');
+  assert.ok(toggle.getAttribute('aria-label').startsWith(toggle.children[0].textContent), 'the name starts with the visible word');
+  const fresh = columnPage(load({ comments: true }), report({ comment_count: 0 }));
+  assert.equal(fresh.toggle.getAttribute('aria-label'), 'Comments');
+  assert.equal(page.commentsOpen(), false);
+});
+
+test('0cw: twenty updates keep the same host, mount and button', () => {
+  const env = load({ comments: true, share: true });
+  const { page, toggle, host } = columnPage(env);
+  page.open();
+  const mount = host.children[0];
+  const tools = page.tools;
+  for (let i = 0; i < 20; i += 1) {
+    page.update(report({ comment_count: i, trust: { confirmed_places: i % 3, disputed_places: 0 } }));
+  }
+  assert.equal(page.commentsHost, host);
+  assert.equal(host.children[0], mount);
+  assert.equal(find(page.tools, 'report-page__comments-toggle'), toggle);
+  assert.equal(page.tools, tools);
+  assert.equal(host.hidden, false);
 });

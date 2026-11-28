@@ -82,6 +82,84 @@
   border-color: currentColor;
 }
 
+
+/* ---- The tools row: Share, then the Comments button (quick 261128-0cw) ----
+   Amended 2026-11-28 (owner: "i wish the comments open on the side"): one row
+   under Confirm and Dispute. The Comments button is the outlined .vote-btn
+   look on the page colour with the message glyph, the word and the count in
+   regular weight; while the comments are open it reads as on, the surface
+   fill and the muted edge. */
+.popup-card__actions .report-page__tools:not([hidden]) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.popup-card__actions .report-page__tools > .report-page__share:not([hidden]) {
+  flex: 1 1 0;
+  width: auto;
+  margin-top: 0;
+}
+
+.popup-card__actions .report-page__comments-toggle:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.popup-card__actions .report-page__comments-toggle:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+}
+
+.popup-card__actions .report-page__comments-toggle .report-page__comments-count {
+  font-weight: var(--font-weight-regular);
+}
+
+.popup-card__actions .report-page__comments-toggle:not([hidden]):hover,
+.popup-card__actions .report-page__comments-toggle:not([hidden]):active {
+  background: var(--color-bg);
+  border-color: currentColor;
+}
+
+.popup-card__actions .report-page__comments-toggle[aria-expanded="true"]:not([hidden]) {
+  background: var(--color-surface);
+  border-color: var(--color-text-muted);
+}
+
+/* ---- The comments host (quick 261128-0cw) ----
+   The host sits in the popup container beside the scrolling wrapper, so the
+   popup content's own font rules do not reach it: it states the page font
+   itself. The mount inside it takes no top margin. Where it sits (the laptop
+   column, the phone sheet) is report-panel.css and phone.css. */
+.leaflet-container .report-comments {
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.leaflet-container .report-comments > .report-page.report-page__comments:not([hidden]),
+.leaflet-container .report-comments > .report-page__comments:not(:empty) {
+  margin-top: 0;
+}
+
 /* ---- What happened so far ---- */
 
 .report-timeline {
@@ -250,6 +328,12 @@
   /* Quick 261124-f3c: the Share glyph is a mask on a button, so it takes the
      button colour; the head repeats the base head so it wins. */
   .popup-card__actions .report-page__share:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  /* Quick 261128-0cw: the Comments button glyph, the same way. */
+  .popup-card__actions .report-page__comments-toggle:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

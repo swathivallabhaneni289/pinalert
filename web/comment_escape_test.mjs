@@ -506,3 +506,162 @@ test('8. the Demo page: the menu and the reply close first too', async () => {
   env.escape();
   assert.equal(env.closes.n, 1);
 });
+
+// ---- quick 261128-0cw (owner 2026-11-28: "i wish the comments open on the
+// side"): the comments open in a column beside the laptop panel, or full
+// screen on a phone, from the real report-page.js. Escape closes the innermost
+// open thing first: the More menu or a held reply, then the comments, then
+// the report. ----
+
+// setupHosted builds the popup as map.js does: the close anchor, the wrapper
+// with the card's actions (the tools row) and the page, and the comments host
+// as the container's last child.
+async function setupHosted(comments, mode = 'column') {
+  const doc = makeDoc();
+  const fetches = [];
+  class FakeAbortController {
+    constructor() { this.signal = { aborted: false, addEventListener() {} }; }
+    abort() { this.signal.aborted = true; }
+  }
+  const sandbox = {
+    document: doc,
+    navigator: { onLine: true },
+    AbortController: FakeAbortController,
+    fetch(address, opts) {
+      return new Promise((resolve) => {
+        fetches.push({
+          address, opts,
+          reply(status, b) { resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(b) }); }
+        });
+      });
+    },
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    addEventListener() {},
+    removeEventListener() {},
+    location: { search: '', pathname: '/' },
+    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
+    URLSearchParams,
+    console
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(read('app.js'), sandbox, { filename: 'app.js' });
+  vm.runInContext(read('trust.js'), sandbox, { filename: 'trust.js' });
+  vm.runInContext(read('comments.js'), sandbox, { filename: 'comments.js' });
+  vm.runInContext(read('report-page.js'), sandbox, { filename: 'report-page.js' });
+
+  addBox(doc, { box: 'comment-delete-confirm', parts: ['comment-delete-title', 'comment-delete-cancel', 'comment-delete-yes'] });
+  addBox(doc, { box: 'comment-block-confirm', parts: ['comment-block-title', 'comment-block-text', 'comment-block-cancel', 'comment-block-yes'] });
+
+  const popup = doc.createElement('div');
+  popup.className = 'leaflet-popup';
+  popup.setAttribute('data-popup-open', 'true');
+  const closeButton = doc.createElement('a');
+  closeButton.className = 'leaflet-popup-close-button';
+  const closes = { n: 0 };
+  const rep = { id: 'r1', category: 'flood', severity: 'critical', created_at: '2026-10-29T08:00:00Z', comments_open: true, comment_count: comments.length };
+  const page = sandbox.PinalertReportPage.create(rep);
+  closeButton.addEventListener('click', () => {
+    closes.n += 1;
+    popup.removeAttribute('data-popup-open');
+    page.close();
+  });
+  popup.appendChild(closeButton);
+  const wrapper = doc.createElement('div');
+  wrapper.className = 'leaflet-popup-content-wrapper';
+  const confirm = doc.createElement('button');
+  confirm.className = 'vote-btn vote-btn--confirm';
+  wrapper.appendChild(confirm);
+  wrapper.appendChild(page.tools);
+  wrapper.appendChild(page.el);
+  popup.appendChild(wrapper);
+  popup.appendChild(page.commentsHost);
+  doc.body.appendChild(popup);
+  page.setHosted(true);
+  page.setCommentsMode(mode);
+  page.open();
+  const list = fetches.find((f) => /\/comments/.test(f.address));
+  list.reply(200, body(comments));
+  await flush();
+
+  const host = page.commentsHost;
+  const one = (cls) => host.querySelector('.' + cls);
+  return {
+    doc, popup, closes, page, host, confirm, fetches,
+    toggle: page.tools.querySelector('.report-page__comments-toggle'),
+    x: one('comments__close-button'),
+    input: one('composer__input'),
+    replying: one('composer__replying'),
+    items: () => host.querySelectorAll('li.comment'),
+    more: (li) => li.querySelector('.comment__more'),
+    menu: (li) => li.querySelector('.comment__menu'),
+    replyButton: (li) => li.querySelector('.comment__reply'),
+    escape() { return doc.dispatch(doc.activeElement || doc.body, 'keydown', { key: 'Escape' }); }
+  };
+}
+
+test('0cw 1. focus in the box with no reply: the first Escape closes the column, the panel stays', async () => {
+  const env = await setupHosted([cm(1)]);
+  assert.equal(env.host.hidden, false, 'the column is open with the report');
+  env.input.focus();
+  const evt = env.escape();
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(env.host.hidden, true, 'the column is closed');
+  assert.equal(env.closes.n, 0, 'the panel stays open');
+  assert.equal(env.doc.activeElement, env.toggle, 'focus is on the Comments button');
+  env.escape();
+  assert.equal(env.closes.n, 1, 'the next Escape closes the panel');
+});
+
+test('0cw 2. More open: the menu, then the column, then the panel', async () => {
+  const env = await setupHosted([cm(1, { is_own: true, can_delete: true })]);
+  const li = env.items()[0];
+  env.more(li).focus();
+  env.more(li).click();
+  assert.equal(env.menu(li).hidden, false);
+  env.escape();
+  assert.equal(env.menu(li).hidden, true, 'the menu first');
+  assert.equal(env.host.hidden, false);
+  env.escape();
+  assert.equal(env.host.hidden, true, 'then the column');
+  assert.equal(env.closes.n, 0);
+  env.escape();
+  assert.equal(env.closes.n, 1, 'then the panel');
+});
+
+test('0cw 3. a held reply, then the column, then the panel', async () => {
+  const env = await setupHosted([cm(1)]);
+  const li = env.items()[0];
+  env.replyButton(li).click();
+  assert.equal(env.replying.hidden, false);
+  env.escape();
+  assert.equal(env.replying.hidden, true, 'the reply first');
+  assert.equal(env.host.hidden, false);
+  env.escape();
+  assert.equal(env.host.hidden, true, 'then the column');
+  env.escape();
+  assert.equal(env.closes.n, 1, 'then the panel');
+});
+
+test('0cw 4. focus on a panel control with the column open: the column first', async () => {
+  const env = await setupHosted([cm(1)]);
+  env.confirm.focus();
+  env.escape();
+  assert.equal(env.host.hidden, true);
+  assert.equal(env.closes.n, 0);
+  assert.equal(env.doc.activeElement, env.confirm, 'focus the reader put on Confirm stays there');
+  env.escape();
+  assert.equal(env.closes.n, 1);
+});
+
+test('0cw 5. column closed: one Escape closes the panel, as before', async () => {
+  const env = await setupHosted([cm(1)]);
+  env.toggle.focus();
+  env.toggle.click();
+  assert.equal(env.host.hidden, true);
+  env.escape();
+  assert.equal(env.closes.n, 1);
+});

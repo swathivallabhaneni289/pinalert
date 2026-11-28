@@ -376,8 +376,18 @@ window.PinalertComments = (function () {
   }
 
   // create builds the comments section into mount. The nodes are made here,
-  // once. The returned object is { el, update, open, close, refresh }.
-  function create(report, mount) {
+  // once. The returned object is { el, heading, closeButton, update, open,
+  // close, refresh }.
+  //
+  // Amended 2026-11-28 (owner, quick 261128-0cw: "i wish the comments open on
+  // the side"): opts is optional. opts.closeLabel puts the heading in a head
+  // row with a 44px close button of that name, whose press calls
+  // opts.onClose; opts.onCount(total) is called whenever the count the heading
+  // shows changes. Without opts (the profile's report window) the section is
+  // built exactly as before.
+  function create(report, mount, opts) {
+    var options = opts || {};
+    var onCount = typeof options.onCount === 'function' ? options.onCount : null;
     var reportId = String(report.id);
     var current = report;
     var active = false;
@@ -526,7 +536,27 @@ window.PinalertComments = (function () {
       Pinalert.setText(listStatus, DELETED_STATUS);
     }
 
-    root.appendChild(heading);
+    // The head row (quick 261128-0cw): only when the host asks for a close
+    // button. It is a real button, 44px square, named by the host.
+    var closeButton = null;
+    if (typeof options.closeLabel === 'string' && options.closeLabel !== '') {
+      var head = element('div', 'comments__head');
+      closeButton = element('button', 'comments__close-button');
+      closeButton.setAttribute('type', 'button');
+      closeButton.setAttribute('aria-label', options.closeLabel);
+      closeButton.setAttribute('title', options.closeLabel);
+      closeButton.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        if (typeof options.onClose === 'function') {
+          options.onClose();
+        }
+      });
+      head.appendChild(heading);
+      head.appendChild(closeButton);
+      root.appendChild(head);
+    } else {
+      root.appendChild(heading);
+    }
     root.appendChild(listStatus);
     root.appendChild(list);
     root.appendChild(emptyLine);
@@ -1685,9 +1715,16 @@ window.PinalertComments = (function () {
       }
     }
 
+    var toldCount = null;
+
     function writeCount() {
       countNode.hidden = !(total > 0);
       writeText(countNode, total > 0 ? String(total) : '');
+      var shown = total > 0 ? total : 0;
+      if (onCount && shown !== toldCount) {
+        toldCount = shown;
+        onCount(shown);
+      }
     }
 
     // syncParts shows the pieces the mode and the report's state call for.
@@ -2649,7 +2686,7 @@ window.PinalertComments = (function () {
       }
     }
 
-    return { el: root, update: update, open: open, close: close, refresh: refresh };
+    return { el: root, heading: heading, closeButton: closeButton, update: update, open: open, close: close, refresh: refresh };
   }
 
   return { create: create };

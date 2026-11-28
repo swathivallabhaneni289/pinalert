@@ -91,32 +91,44 @@ func TestPolicyAndReadmeSharedPageFields(t *testing.T) {
 }
 
 // TestPanelComposerPinnedToPanelBottom (WR-T01): D-02, sketch 008 and UI-SPEC
-// 2b pin the laptop box to the bottom of the panel whatever the scroll. The box
-// is a child of .comments, and a sticky box only sticks while its parent is on
-// screen, so sticky is not enough. The box is fixed to the panel's own left
-// edge, width and bottom (the panel popup is itself fixed with no transform,
-// map.js clears it), and the popup content keeps a reserve of the box's height
-// below the last comment so it stays reachable.
+// 2b pin the laptop box to the bottom of the comments whatever the scroll.
+//
+// Amended 2026-11-28 (owner, quick 261128-0cw: "i wish the comments open on
+// the side"): the comments open in a column beside the panel, and the box is
+// pinned at the column's foot. The column's section is a flex column and its
+// one scroller, so a sticky box with margin-top auto sits at the foot and
+// stays there whatever the scroll (its parent is the scroller itself, which
+// is always on screen). The panel content keeps no padding reserve for the
+// box any more: the box is no longer over the panel.
 func TestPanelComposerPinnedToPanelBottom(t *testing.T) {
 	const media = "min-width: 900px"
 	const pane = "html[data-report-panel] .leaflet-container .leaflet-detail-pane"
+	const column = pane + " .report-comments .report-page .comments"
 	rules := commentRules(t, "static/css/report-panel.css")
 	popup := p16Rule(t, rules, media, pane+" .leaflet-popup")
-	box := p16Rule(t, rules, media, pane+" .report-page .comments .composer:not([hidden])")
+	box := p16Rule(t, rules, media, column+" .composer:not([hidden])")
+	scroller := p16Rule(t, rules, media, column+":not([hidden])")
 
-	// No composer rule anywhere is sticky: its parent is .comments. Amended
-	// 2026-11-23 (quick 261123-p5w): the one exception is the report window of
-	// a profile, where .comments and its host wrapper are display contents, so
-	// the box's containing block is the scrolling part itself (the comments
-	// column on a laptop, the whole window body on a phone) and sticky holds
-	// whatever the scroll. person.css must make both display contents for that.
+	// A sticky composer appears only where its parent is the scroller: the
+	// profile's report window (quick 261123-p5w, .comments and its host are
+	// display contents there) and the laptop column (this pin). The phone
+	// sheet is pinned in phone_layout_contract_test.go.
 	const windowBox = ".report-window .leaflet-container .report-page .comments .composer:not([hidden])"
 	for _, r := range p16AllCSS(t) {
 		if strings.Contains(r.Head, "composer") && r.Decls["position"] == "sticky" {
 			if r.File == "static/css/person.css" && r.Head == windowBox {
 				continue
 			}
-			t.Errorf("%s: %q is sticky, which sticks only while .comments is on screen", r.File, r.Head)
+			if r.File == "static/css/report-panel.css" && r.Head == column+" .composer:not([hidden])" {
+				continue
+			}
+			if r.File == "static/css/phone.css" && strings.Contains(r.Head, ".report-comments") {
+				continue
+			}
+			t.Errorf("%s: %q is sticky outside a scroller that holds it", r.File, r.Head)
+		}
+		if strings.Contains(r.Head, "composer") && r.Decls["position"] == "fixed" {
+			t.Errorf("%s: %q is fixed; the box is pinned inside its own column or sheet", r.File, r.Head)
 		}
 	}
 	personRules := commentRules(t, "static/css/person.css")
@@ -124,44 +136,22 @@ func TestPanelComposerPinnedToPanelBottom(t *testing.T) {
 	if contents.Decls["display"] != "contents" {
 		t.Errorf("person.css: the window's comments host and root are display %q, want contents so the sticky box holds", contents.Decls["display"])
 	}
-	if box.Decls["position"] != "fixed" || box.Decls["bottom"] != "0" {
-		t.Errorf("the panel box is position %q bottom %q, want fixed at 0", box.Decls["position"], box.Decls["bottom"])
-	}
-	for _, prop := range []string{"left", "width", "border-right"} {
-		if box.Decls[prop] == "" || box.Decls[prop] != popup.Decls[prop] {
-			t.Errorf("the panel box %s is %q, want the panel's own %q", prop, box.Decls[prop], popup.Decls[prop])
-		}
-	}
-	if box.Decls["box-sizing"] != "border-box" || popup.Decls["box-sizing"] != "border-box" {
-		t.Errorf("the box and the panel must both be border-box so equal widths match")
-	}
-	if box.Decls["margin"] != "0" {
-		t.Errorf("the fixed box has margin %q, want 0 (a negative margin moves it off the panel)", box.Decls["margin"])
-	}
-	// The popup is the containing block's stand in: it is fixed at the top
-	// left, so a transform on it would trap the box (map.js clears it).
+	p16MustDecl(t, "the column box", box, map[string]string{
+		"position": "sticky", "bottom": "0", "margin": "auto 0 0", "left": "auto", "width": "auto",
+	})
+	p16MustDecl(t, "the column scroller", scroller, map[string]string{
+		"display": "flex", "flex-direction": "column", "overflow-y": "auto", "min-height": "0",
+	})
+	// The popup is fixed with no transform (map.js clears Leaflet's), so the
+	// fixed column beside it is never trapped by it.
 	if popup.Decls["position"] != "fixed" || popup.Decls["transform"] != "" {
 		t.Errorf("the panel popup is position %q transform %q", popup.Decls["position"], popup.Decls["transform"])
 	}
-
-	// The reserve: the content keeps the box's height free at the end of the
-	// scroll, only while a box is shown, and one row more for Replying to.
-	height := p16Rule(t, rules, media, pane+" .leaflet-popup").Decls["--panel-composer-height"]
-	for _, part := range []string{"1px", "var(--space-12)", "var(--space-md)", "var(--line-height-body)", "var(--font-size-body)"} {
-		if !strings.Contains(height, part) {
-			t.Errorf("--panel-composer-height %q lacks %s, a part of the box's own height", height, part)
+	// No reserve for a box over the panel is left behind.
+	for _, r := range rules {
+		if strings.Contains(r.Head, ":has(.composer") || r.Decls["--panel-composer-height"] != "" {
+			t.Errorf("report-panel.css still keeps a reserve for the box: %q", r.Head)
 		}
-	}
-	if !strings.Contains(box.Decls["padding"], "var(--space-12)") || !strings.HasSuffix(box.Decls["padding"], "var(--space-md)") {
-		t.Errorf("the box padding %q no longer matches the reserve's parts", box.Decls["padding"])
-	}
-	reserve := p16Rule(t, rules, media, pane+" .leaflet-popup-content:has(.composer:not([hidden]))")
-	if reserve.Decls["padding-bottom"] != "var(--panel-composer-height)" {
-		t.Errorf("the content reserve is %q, want var(--panel-composer-height)", reserve.Decls["padding-bottom"])
-	}
-	replying := p16Rule(t, rules, media, pane+" .leaflet-popup-content:has(.composer__replying:not([hidden]))")
-	if replying.Decls["padding-bottom"] != "calc(var(--panel-composer-height) + var(--touch-target-min))" {
-		t.Errorf("the content reserve while replying is %q", replying.Decls["padding-bottom"])
 	}
 }
 

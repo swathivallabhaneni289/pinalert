@@ -47,6 +47,12 @@ window.PinalertReportPage = (function () {
   var OFFLINE_LINE = "You're offline, so the history can't load. Try again when you have a signal.";
   var RETRY_LABEL = 'Try again';
   var SHARE_LABEL = 'Share';
+  // The comments open beside the laptop panel, or full screen on a phone, from
+  // a Comments button beside Share (owner, quick 261128-0cw).
+  var COMMENTS_LABEL = 'Comments';
+  var CLOSE_COMMENTS_LABEL = 'Close comments';
+  var COMMENTS_ATTRIBUTE = 'data-comments-open';
+  var COMMENTS_MODES = ['column', 'sheet', 'none'];
   // A moderator account is view only (owner, 2026-11-24): its page, whose root
   // element is marked data-read-only, never shows Share; the server refuses
   // the share link for it.
@@ -57,6 +63,11 @@ window.PinalertReportPage = (function () {
   var TONES = ['good', 'neutral', 'bad'];
 
   var headingSeq = 0;
+  var commentsSeq = 0;
+  // The page whose comments set the root attribute last. A close takes the
+  // attribute away only when it is its own, so a close and an open in the same
+  // turn, in either order, end with the open page's value.
+  var commentsOwner = null;
 
   // The base of the history call: '/api' on every real page, the visit's
   // sandbox path on the Demo page (api-base.js sets window.PinalertApiBase).
@@ -157,9 +168,12 @@ window.PinalertReportPage = (function () {
   }
 
   // create builds the page for one report card. The nodes are made here, once.
-  // The returned object is { el, share, update, setHosted, open, close,
-  // refresh }.
-  function create(report) {
+  // The returned object is { el, share, tools, commentsHost, update,
+  // setHosted, open, close, refresh, setCommentsMode, openComments,
+  // closeComments, commentsOpen }. hooks is optional:
+  // hooks.onCommentsChange(open, mode, reason) is called after every change
+  // of the comments' open state (quick 261128-0cw).
+  function create(report, hooks) {
     var reportId = String(report.id);
     var current = report;
     var lastSig = signatureOf(report);
@@ -202,26 +216,89 @@ window.PinalertReportPage = (function () {
     section.appendChild(list);
     section.appendChild(errorBlock);
 
-    var comments = element('div', 'report-page__comments');
-    comments.setAttribute('data-report-id', reportId);
-    // The comments section is comments.js's own (plan 08-16). It is built once
-    // into the mount point, and a failed comments.js load leaves the page
-    // without comments, the same guard the Share button has.
-    var commentsView = null;
-    if (window.PinalertComments && typeof window.PinalertComments.create === 'function') {
-      commentsView = window.PinalertComments.create(report, comments);
-    }
-
     el.appendChild(section);
-    el.appendChild(comments);
 
-    // The Share button sits in the actions group of the card, not inside el
-    // (map.js places it). It is hidden until a host shows the page and the
-    // Share window script has loaded.
+    // The Share button sits in the tools row of the card's actions group, not
+    // inside el (map.js places the row). It is hidden until a host shows the
+    // page and the Share window script has loaded.
     var share = element('button', 'vote-btn report-page__share');
     share.setAttribute('type', 'button');
     share.hidden = true;
     Pinalert.setText(share, SHARE_LABEL);
+
+    // The tools row (quick 261128-0cw): Share, then the Comments button.
+    var tools = element('div', 'report-page__tools');
+    tools.hidden = true;
+    tools.appendChild(share);
+
+    // The comments host (quick 261128-0cw). Amended 2026-11-28 (owner: "the
+    // comments are placed too down", "i wish the comments open on the side"):
+    // the comments no longer sit at the foot of the page. They live in one
+    // host, report-comments, which map.js puts in the popup container beside
+    // the scrolling wrapper, never inside it, so a fixed column or sheet is
+    // never clipped. The host opens as a column beside the laptop panel or
+    // full screen on a phone. The mount keeps the report-page class so the
+    // comments.css scope still matches. The comments section is comments.js's
+    // own (plan 08-16), built once into the mount; a failed comments.js load
+    // leaves the page with no host and no Comments button.
+    var host = null;
+    var mount = null;
+    var toggle = null;
+    var toggleCount = null;
+    var commentsView = null;
+    var commentsMode = 'none';
+    var commentsShown = false;
+    var commentsTotal = typeof report.comment_count === 'number' && report.comment_count > 0 ? report.comment_count : 0;
+    var hooksIn = hooks || {};
+    var token = {};
+    if (window.PinalertComments && typeof window.PinalertComments.create === 'function') {
+      commentsSeq += 1;
+      host = element('div', 'report-comments');
+      host.id = 'report-comments-' + commentsSeq;
+      host.hidden = true;
+      mount = element('div', 'report-page report-page__comments');
+      mount.setAttribute('data-report-id', reportId);
+      host.appendChild(mount);
+      commentsView = window.PinalertComments.create(report, mount, {
+        closeLabel: CLOSE_COMMENTS_LABEL,
+        onClose: function () {
+          closeComments('reader');
+        },
+        onCount: function (total) {
+          writeToggleCount(total);
+        }
+      });
+      if (!commentsView) {
+        host = null;
+        mount = null;
+      }
+    }
+    if (commentsView) {
+      toggle = element('button', 'vote-btn report-page__comments-toggle');
+      toggle.setAttribute('type', 'button');
+      toggle.setAttribute('aria-controls', host.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      var toggleWord = element('span', 'report-page__comments-word');
+      Pinalert.setText(toggleWord, COMMENTS_LABEL);
+      toggleCount = element('span', 'report-page__comments-count');
+      toggle.appendChild(toggleWord);
+      toggle.appendChild(toggleCount);
+      tools.appendChild(toggle);
+      writeToggleCount(commentsTotal);
+      toggle.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        if (commentsShown) {
+          closeComments('reader');
+        } else {
+          openComments('reader');
+        }
+      });
+      toggle.addEventListener('keydown', function (evt) {
+        if (evt.key === 'Enter' || evt.key === ' ' || evt.key === 'Spacebar') {
+          evt.stopPropagation();
+        }
+      });
+    }
     share.addEventListener('click', function (evt) {
       evt.stopPropagation();
       if (window.PinalertShare && typeof window.PinalertShare.open === 'function') {
@@ -241,7 +318,142 @@ window.PinalertReportPage = (function () {
     function syncShare() {
       share.hidden = VIEW_ONLY || isDemoPage() ||
         !(hosted && window.PinalertShare && typeof window.PinalertShare.open === 'function');
+      if (toggle) {
+        toggle.hidden = !hosted;
+      }
+      tools.hidden = !hosted || (share.hidden && !toggle);
     }
+
+    // writeToggleCount writes the Comments button's count and name from the
+    // count the comments heading shows (comments.js onCount), seeded from the
+    // server's comment_count, so the two never disagree (D-03). No comments
+    // reads Comments alone.
+    function writeToggleCount(total) {
+      commentsTotal = typeof total === 'number' && isFinite(total) && total > 0 ? Math.floor(total) : 0;
+      if (!toggle) {
+        return;
+      }
+      var words = commentsTotal > 0 ? String(commentsTotal) : '';
+      if (toggleCount.textContent !== words) {
+        Pinalert.setText(toggleCount, words);
+      }
+      toggleCount.hidden = words === '';
+      toggle.setAttribute('aria-label', words === '' ? COMMENTS_LABEL : COMMENTS_LABEL + ', ' + words);
+    }
+
+    function rootEl() {
+      var root = document.documentElement;
+      return root && typeof root.setAttribute === 'function' ? root : null;
+    }
+
+    function setRootMark(value) {
+      var root = rootEl();
+      if (!root) {
+        return;
+      }
+      root.setAttribute(COMMENTS_ATTRIBUTE, value);
+      commentsOwner = token;
+    }
+
+    function clearRootMark() {
+      var root = rootEl();
+      if (!root || commentsOwner !== token) {
+        return;
+      }
+      root.removeAttribute(COMMENTS_ATTRIBUTE);
+      commentsOwner = null;
+    }
+
+    function focusLost() {
+      var active = document.activeElement;
+      return !active || active === document.body;
+    }
+
+    function focusInHost() {
+      var active = document.activeElement;
+      if (!active || !host) {
+        return false;
+      }
+      for (var n = active; n; n = n.parentNode) {
+        if (n === host) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function tellComments(open, reason) {
+      if (typeof hooksIn.onCommentsChange === 'function') {
+        hooksIn.onCommentsChange(open, commentsMode, reason);
+      }
+    }
+
+    // openComments shows the comments in the current mode: a column beside the
+    // laptop panel or the phone's full screen sheet. The laptop bubble has no
+    // comments of its own (mode none), so nothing opens there.
+    function openComments(reason) {
+      if (!host || commentsShown || commentsMode === 'none' || !isActive()) {
+        return;
+      }
+      commentsShown = true;
+      host.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      setRootMark(commentsMode);
+      if (commentsMode === 'sheet') {
+        openSheet();
+      }
+      tellComments(true, reason);
+    }
+
+    // closeComments hides them. A close the reader made (the button, the X,
+    // Escape, the browser's back) puts focus on the Comments button when focus
+    // was in the comments or lost; a close because the report closed or moved
+    // touches no focus.
+    function closeComments(reason) {
+      if (!host || !commentsShown) {
+        return;
+      }
+      var takeFocus = reason !== 'report' && (focusInHost() || focusLost());
+      commentsShown = false;
+      if (commentsMode === 'sheet') {
+        closeSheet();
+      }
+      host.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      clearRootMark();
+      if (takeFocus) {
+        toggle.focus({ preventScroll: true });
+      }
+      tellComments(false, reason);
+    }
+
+    // setCommentsMode is the host's say where the comments show: 'column'
+    // beside the laptop panel, 'sheet' full screen on a phone, 'none' in the
+    // laptop bubble. map.js calls it on every placement, so it acts only on a
+    // change: a resize that does not cross 900px never reopens a column the
+    // reader closed. The column opens whenever the full report opens; the
+    // sheet only from the button.
+    function setCommentsMode(next) {
+      var m = COMMENTS_MODES.indexOf(next) >= 0 ? next : 'none';
+      if (m === commentsMode) {
+        return;
+      }
+      closeComments('report');
+      commentsMode = m;
+      if (commentsMode === 'column') {
+        openComments('report');
+      }
+    }
+
+    function commentsOpen() {
+      return commentsShown;
+    }
+
+    // The phone sheet's dialog rules come with the sheet (quick 261128-0cw,
+    // task 2).
+    function openSheet() {}
+
+    function closeSheet() {}
 
     function clearList() {
       rows = [];
@@ -536,7 +748,11 @@ window.PinalertReportPage = (function () {
         if (commentsView) {
           commentsView.open();
         }
+        if (commentsMode === 'column') {
+          openComments('report');
+        }
       } else if (!hosted) {
+        closeComments('report');
         stopPolling();
         stopRequest();
         if (commentsView) {
@@ -558,9 +774,17 @@ window.PinalertReportPage = (function () {
       if (commentsView) {
         commentsView.open();
       }
+      // The column opens every time the full report opens; the phone sheet
+      // starts closed and opens only from the Comments button.
+      if (commentsMode === 'column') {
+        openComments('report');
+      } else {
+        closeComments('report');
+      }
     }
 
     function close() {
+      closeComments('report');
       opened = false;
       stopPolling();
       stopRequest();
@@ -580,11 +804,17 @@ window.PinalertReportPage = (function () {
     return {
       el: el,
       share: share,
+      tools: tools,
+      commentsHost: host,
       update: update,
       setHosted: setHosted,
       open: open,
       close: close,
-      refresh: refresh
+      refresh: refresh,
+      setCommentsMode: setCommentsMode,
+      openComments: openComments,
+      closeComments: closeComments,
+      commentsOpen: commentsOpen
     };
   }
 

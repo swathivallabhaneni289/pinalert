@@ -218,6 +218,11 @@ window.PinalertMap = (function () {
     // there. The Open report row is the bubble's alone.
     if (card && card.page) {
       card.page.setHosted(phone);
+      // Where the comments open (quick 261128-0cw): full screen on a phone, a
+      // column beside the laptop panel, nowhere in the laptop bubble.
+      if (typeof card.page.setCommentsMode === 'function') {
+        card.page.setCommentsMode(phoneDetail() ? 'sheet' : (panelOpen ? 'column' : 'none'));
+      }
     }
     if (card && card.openRow) {
       card.openRow.hidden = phone;
@@ -279,6 +284,54 @@ window.PinalertMap = (function () {
       place(flag);
     }
   }
+
+  // ---- The comments beside the report (quick 261128-0cw) ----
+  // Amended 2026-11-28 (owner: "i wish the comments open on the side"): on a
+  // laptop the comments open in a column beside the report panel and the map
+  // gives it room (report-panel.css narrows the grid while the root carries
+  // data-comments-open="column"). The map then puts the open report's pin in
+  // the middle of what is left. On a phone they open full screen, and the
+  // browser's back closes them first (noteSheetChange, in the report view
+  // section below).
+  // The one timer of the recentre, so it is never scheduled twice.
+  var recentreTimer = 0;
+
+  // onCommentsChange is every report page's hook (report-page.js). The column
+  // recentres when it opens with the report, and when the reader opens or
+  // closes it; a close because the report closed or moved (Back, the panel
+  // closing, a switch) moves nothing, as before.
+  function onCommentsChange(id, open, mode, reason) {
+    if (mode === 'column') {
+      if ((open && reason === 'report') || reason === 'reader') {
+        scheduleRecentre();
+      }
+      return;
+    }
+    if (mode === 'sheet' && typeof noteSheetChange === 'function') {
+      noteSheetChange(id, open, reason);
+    }
+  }
+
+  // scheduleRecentre measures the map again one turn later, once the grid
+  // has its new width, and moves the open report's pin to the middle of the
+  // map. moveTo keeps the reduced motion rule (no animation then).
+  function scheduleRecentre() {
+    if (recentreTimer) {
+      return;
+    }
+    recentreTimer = window.setTimeout(function () {
+      recentreTimer = 0;
+      var id = activePopup ? reportIdForPopup(activePopup) : null;
+      var marker = id !== null ? markers[id] : null;
+      if (!map || !marker || phoneDetail() || !panelOpen) {
+        return;
+      }
+      map.invalidateSize({ animate: false, pan: false });
+      var at = marker.getLatLng();
+      moveTo(at.lat, at.lng, map.getZoom());
+    }, 0);
+  }
+  // ---- End of the comments beside the report (quick 261128-0cw) ----
 
   // ---- The laptop report panel (Phase 8 plan 07) ----
   // D-18 default A (owner, 2026-10-19: "the laptop ver looks good i dont want
@@ -1160,9 +1213,17 @@ window.PinalertMap = (function () {
     // Demo page builds the page too, reading the history and the comments from
     // the visit's own Demo routes through the API base; report-page.js keeps
     // Share hidden there.
-    var page = window.PinalertReportPage ? PinalertReportPage.create(report) : null;
+    // Amended 2026-11-28 (owner, quick 261128-0cw): Share sits in the page's
+    // tools row with the Comments button, and the page tells this file when
+    // its comments open or close (onCommentsChange).
+    var reportKey = String(report.id);
+    var page = window.PinalertReportPage ? PinalertReportPage.create(report, {
+      onCommentsChange: function (open, mode, reason) {
+        onCommentsChange(reportKey, open, mode, reason);
+      }
+    }) : null;
     if (page) {
-      actions.appendChild(page.share);
+      actions.appendChild(page.tools);
     }
     // The Mute control (Phase 3.2, D-11) comes first, then the Flag control, so
     // the two are rows with Mute just above Flag (plan 04-30; arrangeCard puts
@@ -1398,8 +1459,16 @@ window.PinalertMap = (function () {
       close.setAttribute('aria-label', BACK_TO_LIST_LABEL);
     }
     // The report page starts its history read. It touches no focus, address or
-    // history entry.
+    // history entry. Its comments host goes in the popup container as its
+    // last child, beside the scrolling wrapper and never inside it, so a fixed
+    // column or sheet is never clipped (real iPhone Safari clips fixed
+    // children of a scroller). It moves only by appendChild and is never
+    // rebuilt (quick 261128-0cw).
     if (id !== null && cards[id] && cards[id].page) {
+      var commentsHost = cards[id].page.commentsHost;
+      if (commentsHost && container.lastChild !== commentsHost) {
+        container.appendChild(commentsHost);
+      }
       cards[id].page.open();
     }
 

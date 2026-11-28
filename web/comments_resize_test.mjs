@@ -1,0 +1,347 @@
+// comments_resize_test.mjs - checks the comments beside the report across the
+// laptop panel's enter, switch and exit and a resize across 900px (quick
+// 261128-0cw, owner 2026-11-28: "i wish the comments open on the side").
+//
+// It cuts the comments section, the laptop panel section, applyPopupPlacement,
+// arrangeCard and onMapResize out of the real map.js text and runs them with
+// the real report-page.js, a fake comments module, fake markers and popups and
+// a fake clock. Opening and closing a popup are simulated the way Leaflet
+// drives map.js: a close of the open report, then the open of the next one, in
+// the same turn. A rename in map.js fails here loudly instead of passing on
+// stale code.
+//
+//   - the full report opens in the panel with the comments column open, the
+//     root marked data-comments-open="column", and the map recentred once on
+//     the pin, one turn later;
+//   - a switch to another pin keeps the column open and recentres once, on the
+//     new pin; Back closes both and moves the map no more;
+//   - a resize across 900px with the column or the sheet open closes it, and
+//     leaves one host and one comments section, whatever the number of
+//     placements; reopening gives the sheet (closed) on a phone and the column
+//     (open) in the panel again.
+//
+// Run it with: node --test web/comments_resize_test.mjs
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import url from 'node:url';
+import vm from 'node:vm';
+
+const here = path.dirname(url.fileURLToPath(import.meta.url));
+const read = (name) => fs.readFileSync(path.join(here, 'static', 'js', name), 'utf8');
+const pageSource = read('report-page.js');
+const mapSource = read('map.js');
+
+function between(source, from, to) {
+  const start = source.indexOf(from);
+  const end = source.indexOf(to, start);
+  assert.ok(start >= 0 && end > start, 'the source no longer has the text between "' + from + '" and "' + to + '"');
+  return source.slice(start, end);
+}
+
+function fn(name) {
+  return between(mapSource, '  function ' + name + ' {', '\n  }\n') + '\n  }\n';
+}
+
+const mapParts = [
+  between(mapSource, '  // ---- The comments beside the report (quick 261128-0cw)', '  // ---- End of the comments beside the report'),
+  between(mapSource, '  // ---- The laptop report panel (Phase 8 plan 07)', '  // ---- End of the laptop report panel (Phase 8 plan 07)'),
+  fn('applyPopupPlacement(popup, card)'),
+  fn('arrangeCard(card, phone)'),
+  fn('onMapResize()')
+].join('\n');
+
+class FakeEl {
+  constructor(doc, tag) {
+    this.doc = doc;
+    this.nodeType = 1;
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.parentNode = null;
+    this.own = '';
+    this.attrs = {};
+    this.handlers = {};
+    this.className = '';
+    this.hidden = false;
+    this.id = '';
+    this.style = {};
+  }
+  get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
+  set textContent(v) { this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this.own = String(v); }
+  get lastChild() { return this.children[this.children.length - 1] || null; }
+  get firstChild() { return this.children[0] || null; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
+  hasAttribute(n) { return Object.hasOwn(this.attrs, n); }
+  removeAttribute(n) { delete this.attrs[n]; }
+  detach(node) {
+    if (node.parentNode) {
+      const sib = node.parentNode.children;
+      sib.splice(sib.indexOf(node), 1);
+      node.parentNode = null;
+    }
+  }
+  appendChild(node) { this.detach(node); this.children.push(node); node.parentNode = this; return node; }
+  insertBefore(node, ref) {
+    this.detach(node);
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) { this.children.push(node); } else { this.children.splice(at, 0, node); }
+    node.parentNode = this;
+    return node;
+  }
+  removeChild(node) { this.detach(node); return node; }
+  contains(node) { for (let n = node; n; n = n.parentNode) { if (n === this) { return true; } } return false; }
+  addEventListener(type, f) { (this.handlers[type] = this.handlers[type] || []).push(f); }
+  removeEventListener(type, f) { this.handlers[type] = (this.handlers[type] || []).filter((x) => x !== f); }
+  fire(type, evt = {}) {
+    const event = { type, target: this, preventDefault() {}, stopPropagation() {}, ...evt };
+    (this.handlers[type] || []).slice().forEach((f) => f(event));
+    return event;
+  }
+  focus() { this.doc.activeElement = this; }
+  hasClass(c) { return this.className.split(' ').includes(c); }
+}
+
+function walk(el, out = []) { out.push(el); el.children.forEach((c) => walk(c, out)); return out; }
+function count(el, cls) { return walk(el).filter((n) => n.hasClass && n.hasClass(cls)).length; }
+
+const PINS = { 7: { lat: 16.5, lng: 80.6 }, 8: { lat: 16.6, lng: 80.7 } };
+
+// load builds the sandbox. ids are the reports with a pin; wide is a laptop.
+function load({ ids = ['7', '8'], wide = true } = {}) {
+  const log = [];
+  const timers = [];
+  const doc = {
+    activeElement: null,
+    createElement(tag) { return new FakeEl(doc, tag); },
+    createTextNode(v) { const t = new FakeEl(doc, '#text'); t.nodeType = 3; t.own = String(v); return t; },
+    getElementById() { return null; },
+    querySelector(sel) { return sel === '.report-view-host' ? detailHost : null; },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  doc.documentElement = new FakeEl(doc, 'html');
+  doc.body = new FakeEl(doc, 'body');
+  doc.documentElement.appendChild(doc.body);
+  const detailHost = new FakeEl(doc, 'div');
+  detailHost.className = 'leaflet-container report-view-host';
+  doc.body.appendChild(detailHost);
+  const state = { wide };
+  const sandbox = {
+    document: doc,
+    navigator: { onLine: true },
+    AbortController: class { constructor() { this.signal = { aborted: false, addEventListener() {} }; } abort() { this.signal.aborted = true; } },
+    fetch() { return new Promise(() => {}); },
+    console,
+    isFinite,
+    Pinalert: { setText(el, v) { el.textContent = v === null || v === undefined ? '' : String(v); } },
+    PinalertComments: {
+      create(rep, mount, opts) {
+        const root = new FakeEl(doc, 'section');
+        root.className = 'comments';
+        const heading = new FakeEl(doc, 'h2');
+        heading.className = 'comments__heading';
+        heading.setAttribute('tabindex', '-1');
+        root.appendChild(heading);
+        const x = new FakeEl(doc, 'button');
+        x.className = 'comments__close-button';
+        x.addEventListener('click', () => opts.onClose());
+        root.appendChild(x);
+        mount.appendChild(root);
+        return { el: root, heading, closeButton: x, update() {}, open() {}, close() {}, refresh() {} };
+      }
+    }
+  };
+  sandbox.window = sandbox;
+  sandbox.setTimeout = (f) => { timers.push(f); return timers.length; };
+  sandbox.clearTimeout = (n) => { if (n > 0) { timers[n - 1] = null; } };
+  sandbox.setInterval = () => 0;
+  sandbox.clearInterval = () => {};
+  sandbox.env = {
+    log,
+    narrow: () => !state.wide,
+    map: {
+      closePopup() { if (sandbox.activePopup) { closeIt(sandbox.activePopup.id); } },
+      invalidateSize(o) { log.push('invalidateSize ' + JSON.stringify(o)); },
+      getZoom() { return 15; }
+    },
+    markers: {},
+    cards: {}
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(pageSource, sandbox, { filename: 'report-page.js' });
+  const preamble =
+    'var map = env.map; var markers = env.markers; var cards = env.cards; var activePopup = null;\n' +
+    'var reducedMotion = false; var lastNarrow = env.narrow(); var resizeClosing = false; var openedWhileHidden = false;\n' +
+    'var popupOpener = null;\n' +
+    'function phoneDetail() { return env.narrow(); }\n' +
+    'function refreshPanPadding() {} function applyPanPadding() {} function popupCardOf() { return null; }\n' +
+    'function reportIdForPopup(p) { return p ? p.id : null; }\n' +
+    'function moveTo(lat, lon, zoom) { env.log.push("moveTo " + lat + "," + lon + " z" + zoom); }\n' +
+    'function returnFocusToOpener(o) { env.log.push("focus " + o.id); }\n' +
+    'function isOfficialPopup() { return false; }\n';
+  vm.runInContext(preamble + mapParts, sandbox, { filename: 'map.js parts' });
+
+  const popups = {};
+  ids.forEach((id) => {
+    const container = new FakeEl(doc, 'div');
+    container.className = 'leaflet-popup';
+    const wrapper = new FakeEl(doc, 'div');
+    wrapper.className = 'leaflet-popup-content-wrapper';
+    container.appendChild(wrapper);
+    const popup = { id, options: {}, container, getElement() { return container; }, isOpen() { return sandbox.activePopup === popup; }, update() {} };
+    popups[id] = popup;
+    const page = sandbox.PinalertReportPage.create({ id, category: 'flood', created_at: '2026-10-29T08:00:00Z', comment_count: 2 }, {
+      onCommentsChange(open, mode, reason) { sandbox.onCommentsChange(id, open, mode, reason); }
+    });
+    wrapper.appendChild(page.tools);
+    wrapper.appendChild(page.el);
+    sandbox.env.cards[id] = { page, openRow: null };
+    sandbox.env.markers[id] = {
+      getPopup() { return popup; },
+      getLatLng() { return PINS[id]; },
+      openPopup() { openIt(id); },
+      closePopup() { if (sandbox.activePopup === popup) { closeIt(id); } }
+    };
+  });
+  // The first placement, as map.js binds each popup.
+  sandbox.replaceAllPlacements();
+
+  // openIt and closeIt stand for onPopupOpen and onPopupClose: the parts this
+  // feature touches (the host as the container's last child, the page's open
+  // and close, the panel's switch and exit notes).
+  function openIt(id) {
+    if (sandbox.activePopup && sandbox.activePopup.id !== id) {
+      closeIt(sandbox.activePopup.id);
+    }
+    const popup = popups[id];
+    const pane = popup.options.pane === 'detailPane' ? detailHost : doc.body;
+    pane.appendChild(popup.container);
+    sandbox.activePopup = popup;
+    sandbox.popupOpener = { id, kind: 'marker' };
+    sandbox.panelNoteOpen(popup.container);
+    const host = sandbox.env.cards[id].page.commentsHost;
+    if (host && popup.container.lastChild !== host) {
+      popup.container.appendChild(host);
+    }
+    sandbox.env.cards[id].page.open();
+  }
+  function closeIt(id) {
+    const popup = popups[id];
+    sandbox.env.cards[id].page.close();
+    sandbox.activePopup = null;
+    sandbox.panelNoteClose({ id, kind: 'marker' }, popup.container);
+    popup.container.parentNode && popup.container.parentNode.removeChild(popup.container);
+  }
+
+  return {
+    sandbox, doc, log, popups,
+    page: (id) => sandbox.env.cards[id].page,
+    open: openIt,
+    close: closeIt,
+    flush() {
+      while (timers.some((t) => t)) {
+        const i = timers.findIndex((t) => t);
+        const f = timers[i];
+        timers[i] = null;
+        f();
+      }
+    },
+    resize(toWide) { state.wide = toWide; sandbox.onMapResize(); },
+    rootMark: () => doc.documentElement.getAttribute('data-comments-open'),
+    moves: () => log.filter((l) => l.startsWith('moveTo'))
+  };
+}
+
+test('0cw: the full report opens in the panel with the column open and recentres once on the pin', () => {
+  const t = load();
+  t.open('7');
+  assert.equal(t.page('7').commentsHost.hidden, true, 'the bubble shows no comments');
+  assert.equal(t.rootMark(), null);
+  t.sandbox.enterPanel('7');
+  assert.equal(t.doc.documentElement.getAttribute('data-report-panel'), 'true');
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.equal(t.page('7').commentsHost.hidden, false);
+  assert.equal(t.rootMark(), 'column');
+  assert.equal(t.moves().length, 0, 'the recentre waits one turn for the new grid');
+  t.flush();
+  assert.deepEqual(t.log.filter((l) => l.startsWith('invalidateSize') || l.startsWith('moveTo')),
+    ['invalidateSize {"animate":false,"pan":false}', 'moveTo 16.5,80.6 z15'], 'measured, then moved, once');
+  assert.equal(t.popups['7'].container.lastChild, t.page('7').commentsHost, 'the host is the container\'s last child');
+});
+
+test('0cw: a switch keeps the column open and recentres once, on the new pin', () => {
+  const t = load();
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  t.log.length = 0;
+  t.open('8');
+  assert.equal(t.page('7').commentsHost.hidden, true);
+  assert.equal(t.page('8').commentsHost.hidden, false);
+  assert.equal(t.rootMark(), 'column');
+  t.flush();
+  assert.equal(t.doc.documentElement.getAttribute('data-report-panel'), 'true', 'the panel stays');
+  assert.deepEqual(t.moves(), ['moveTo 16.6,80.7 z15']);
+});
+
+test('0cw: the X and the button recentre; Back and the panel exit leave no mark and do not recentre', () => {
+  const t = load();
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  t.log.length = 0;
+  const host = t.page('7').commentsHost;
+  host.children[0].children[0].children[1].fire('click');
+  assert.equal(t.rootMark(), null, 'the X closes the column');
+  t.flush();
+  assert.equal(t.moves().length, 1, 'the map takes the width back and recentres');
+  t.page('7').tools.children[1].fire('click');
+  assert.equal(t.rootMark(), 'column');
+  t.flush();
+  assert.equal(t.moves().length, 2);
+  // Back: the popup closes, the panel exits a turn later.
+  t.sandbox.env.map.closePopup();
+  t.flush();
+  assert.equal(t.doc.documentElement.hasAttribute('data-report-panel'), false);
+  assert.equal(t.rootMark(), null, 'no mark is left behind');
+  assert.equal(t.moves().length, 2, 'Back does not recentre');
+  assert.equal(host.hidden, true);
+});
+
+test('0cw: a resize across 900px with the column open leaves one host, then the sheet, then the column again', () => {
+  const t = load({ ids: ['7'] });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const host = t.page('7').commentsHost;
+  // To a phone.
+  t.resize(false);
+  t.flush();
+  assert.equal(t.sandbox.activePopup, null, 'the popup is closed');
+  assert.equal(host.hidden, true);
+  assert.equal(t.rootMark(), null);
+  for (let i = 0; i < 3; i += 1) { t.sandbox.replaceAllPlacements(); }
+  t.open('7');
+  assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host');
+  assert.equal(count(t.doc.documentElement, 'comments'), 1, 'one comments section');
+  assert.equal(t.page('7').commentsOpen(), false, 'the sheet starts closed');
+  assert.equal(host.hidden, true);
+  t.page('7').tools.children[1].fire('click');
+  assert.equal(t.rootMark(), 'sheet', 'the button opens the sheet');
+  // Back to a laptop with the sheet open.
+  t.resize(true);
+  t.flush();
+  assert.equal(host.hidden, true);
+  assert.equal(t.rootMark(), null);
+  assert.equal(host.hasAttribute('role'), false);
+  t.open('7');
+  assert.equal(host.hidden, true, 'the bubble again: no comments');
+  t.sandbox.enterPanel('7');
+  assert.equal(host.hidden, false, 'the panel again: the column is open');
+  assert.equal(t.rootMark(), 'column');
+  assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'still one host');
+  assert.equal(count(t.doc.documentElement, 'comments'), 1, 'still one comments section');
+});

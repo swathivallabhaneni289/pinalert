@@ -401,6 +401,23 @@
     return closeOpenPopup(popupEl);
   }
 
+  // closeCommentsLevel presses the close button of the popup's open comments
+  // (the laptop column or the phone sheet, quick 261128-0cw) and says whether
+  // it did. The host is never marked data-escape-first: the comment box stops
+  // every key at its form, so a marked host would leave Escape dead there.
+  function closeCommentsLevel(popupEl) {
+    var host = popupEl.querySelector('.report-comments');
+    if (!host || host.hidden) {
+      return false;
+    }
+    var button = host.querySelector('.comments__close-button');
+    if (!button) {
+      return false;
+    }
+    button.click();
+    return true;
+  }
+
   // closeOneLevel resolves one Escape level and returns true only when it
   // acted (A23, A70). The report modal and the account menu keep their own
   // Escape, so this stays out of their way while either is open. The owner is
@@ -453,6 +470,15 @@
     // An open Mark resolved confirmation goes first, by its Cancel path.
     if (focusInside && window.PinalertVotes && typeof PinalertVotes.cancelResolveConfirm === 'function' &&
         PinalertVotes.cancelResolveConfirm(owner)) {
+      return true;
+    }
+
+    // Open comments beside the laptop panel or full screen on a phone close
+    // before the report does (quick 261128-0cw): Escape presses their own
+    // close button, so focus goes back to the Comments button. An open More
+    // menu or a held reply went first above, by its own handler.
+    if (owner.classList.contains('leaflet-popup') && (focusInside || isPopupMarker(active)) &&
+        closeCommentsLevel(owner)) {
       return true;
     }
 

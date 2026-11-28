@@ -37,12 +37,8 @@
 
   /* The panel: fixed at the left edge under the top bar, the full height of
      the content region, the page colour, a hairline on its right edge. The
-     top and the height are stated so Leaflet's inline bottom is ignored.
-     --panel-composer-height is the pinned comments box at rest: its 1px
-     hairline, 12px top padding, the field (a 1px border on each side, 12px
-     above and below one line of body text) and 16px bottom padding. */
+     top and the height are stated so Leaflet's inline bottom is ignored. */
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup {
-    --panel-composer-height: calc(1px + var(--space-12) + 2px + 2 * var(--space-12) + var(--line-height-body) * var(--font-size-body) + var(--space-md));
     position: fixed;
     top: calc(var(--disclaimer-bar-height) + var(--app-topbar-height));
     left: 0;
@@ -177,39 +173,112 @@
     margin-top: var(--space-lg);
   }
 
-  /* The comments box (Phase 8 plan 16, UI-SPEC 7c; review fix WR-T01): pinned
-     to the bottom of the panel whatever the scroll, the full panel width, on
-     the page colour with a hairline above it. The box is a child of .comments,
-     and sticky only holds while its parent is on screen, so it is fixed to the
-     panel's own left edge, width, right hairline and bottom instead. The panel
-     popup is fixed with no transform (map.js clears Leaflet's), so nothing
-     traps the box. The padding puts the field 24px from the edge. */
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-page .comments .composer:not([hidden]) {
+  /* ---- The comments column (quick 261128-0cw) ----
+     Amended 2026-11-28 (owner: "i wish the comments open on the side"): the
+     comments open in a column right beside the panel, open whenever the full
+     report opens. The map gives the column its room rather than being covered
+     by it, so the zoom buttons, the chips and the pin stay clear; map.js then
+     moves the pin to the middle of what is left. report-page.js keeps
+     data-comments-open on the root while the column is open. */
+  html[data-report-panel] {
+    --comments-col: clamp(360px, 28vw, 400px);
+  }
+
+  html[data-report-panel][data-comments-open="column"] .app-shell {
+    grid-template-columns: calc(520px + var(--comments-col)) minmax(0, 1fr);
+  }
+
+  /* The column: fixed beside the panel under the top bar, the full height of
+     the content region, the page colour, a hairline on its right edge. The
+     host is a child of the popup container, outside the panel's scrolling
+     wrapper, and the panel popup has no transform (map.js clears Leaflet's),
+     so nothing clips it. */
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
     position: fixed;
-    left: 0;
-    bottom: 0;
-    z-index: 1;
+    top: calc(var(--disclaimer-bar-height) + var(--app-topbar-height));
+    left: 520px;
+    z-index: 2;
     box-sizing: border-box;
-    width: 520px;
-    margin: 0;
-    padding: var(--space-12) var(--space-lg) var(--space-md);
+    display: flex;
+    flex-direction: column;
+    width: var(--comments-col);
+    height: calc(100dvh - var(--disclaimer-bar-height) - var(--app-topbar-height));
     border-right: 1px solid var(--color-border);
     background: var(--color-bg);
   }
 
-  /* The box is out of the flow, so the content keeps its resting height free
-     at the end of the scroll: the last comment stays reachable, with the
-     body's 24px of air above the box. One row more while Replying to shows. A
-     taller field or an error line while typing can cover the last lines. */
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup-content:has(.composer:not([hidden])) {
-    padding-bottom: var(--panel-composer-height);
+  /* The mount and the section fill the column; the section is its one
+     scroller. */
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments > .report-page__comments:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup-content:has(.composer__replying:not([hidden])) {
-    padding-bottom: calc(var(--panel-composer-height) + var(--touch-target-min));
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-page .comments .composer:not([hidden]):focus-within {
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments > * {
+    flex-shrink: 0;
+  }
+
+  /* The head row stays at the top: the heading and its count, the close
+     button at the right end, a hairline under it. */
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__head:not([hidden]) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    min-height: var(--touch-target-min);
+    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-lg);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__list:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__empty:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__closed:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__error:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__more:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__more-error:not([hidden]) {
+    margin-left: var(--space-lg);
+    margin-right: var(--space-lg);
+  }
+
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__list:not([hidden]) {
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
+  }
+
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__empty:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__closed:not([hidden]),
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__error:not([hidden]) {
+    margin-top: var(--space-md);
+  }
+
+  /* The box (UI-SPEC 7c): pinned at the foot of the column whatever the
+     scroll, on the page colour with a hairline above it. */
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .composer:not([hidden]) {
+    position: sticky;
+    left: auto;
+    bottom: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    width: auto;
+    margin: auto 0 0;
+    padding: var(--space-12) var(--space-lg) var(--space-md);
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .composer:not([hidden]):focus-within {
     box-shadow: var(--shadow-sheet);
   }
 }
