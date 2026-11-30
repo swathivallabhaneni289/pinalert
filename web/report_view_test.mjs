@@ -560,3 +560,78 @@ test('0cw: the laptop column never touches the history', () => {
   t.flush();
   assert.deepEqual(t.hist.calls.slice(before), ['back']);
 });
+
+// ---- Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+// see the main report"): a moderator's link /?report=R&list=comments&comment=C
+// [&thread=T]. The comment link part of map.js runs on its own here with the
+// map's parts faked: on a laptop the bubble first moves into the panel (one
+// turn later), then the link is used once, taken out of the address, and the
+// report page asked to reveal the comment; on a phone at once. ----
+
+function vb9Link({ start, phone }) {
+  const u = new URL(start, 'http://x');
+  const log = [];
+  const timers = [];
+  const state = { panelOpen: false };
+  const hist = { state: { keep: 1 }, pushes: 0, replaceState(s, t, addr) { log.push('replace ' + addr); const n = new URL(addr, 'http://x'); u.search = n.search; }, pushState() { hist.pushes += 1; } };
+  const sandbox = {
+    URLSearchParams,
+    window: null,
+    history: hist,
+    location: u,
+    log,
+    timers,
+    state,
+    cards: { 7: { page: { revealComment: (c, t) => log.push('reveal ' + c + ' ' + t) } } },
+    phoneDetail: () => phone,
+    hostSwitching: false,
+    enterPanel: (id) => { log.push('enterPanel ' + id); state.panelOpen = true; sandbox.onOpen(id); }
+  };
+  sandbox.window = sandbox;
+  sandbox.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+  vm.createContext(sandbox);
+  const code = [
+    "var REPORT_PARAM = 'report';",
+    'var REPORT_ID_TEXT = /^[1-9][0-9]{0,17}$/;',
+    between(mapSource, '  function currentReportParam() {', '  // Quick 261130-vb9'),
+    "Object.defineProperty(this, 'panelOpen', { get: function () { return state.panelOpen; } });",
+    between(mapSource, "  var COMMENT_PARAM = 'comment';", '  // writeReportAddress puts id'),
+    // The one line onPopupOpen runs after the report page opens.
+    'function onOpen(id) { if (pendingComment && pendingComment.report === String(id)) { useCommentLink(String(id)); } }',
+    'this.onOpen = onOpen; this.pending = function () { return pendingComment; };'
+  ].join('\n');
+  vm.runInContext(code, sandbox);
+  return sandbox;
+}
+
+test('vb9: on a laptop the comment link moves the report into the panel, reveals once and leaves the address', () => {
+  const t = vb9Link({ start: '/?report=7&list=comments&comment=12&thread=9', phone: false });
+  t.onOpen('7');
+  assert.deepEqual(t.log, [], 'nothing until one turn later');
+  t.timers.shift()();
+  assert.deepEqual(t.log, ['enterPanel 7', 'replace /?report=7&list=comments', 'reveal 12 9']);
+  assert.equal(t.location.search, '?report=7&list=comments');
+  assert.equal(t.history.pushes, 0);
+  t.onOpen('7');
+  assert.equal(t.log.length, 3, 'a later reopen of report 7 reveals nothing');
+});
+
+test('vb9: on a phone the link is used at once with no history entry; other reports, bad ids and no report are ignored', () => {
+  const t = vb9Link({ start: '/?report=7&list=comments&comment=12', phone: true });
+  t.onOpen('8');
+  assert.deepEqual(t.log, [], 'another report does not take the link');
+  t.onOpen('7');
+  assert.deepEqual(t.log, ['replace /?report=7&list=comments', 'reveal 12 null']);
+  assert.equal(t.history.pushes, 0);
+  for (const start of ['/?report=7&comment=12x', '/?comment=12', '/?report=7&comment=__proto__', '/?report=abc&comment=12']) {
+    assert.equal(vb9Link({ start, phone: true }).pending(), null, start);
+  }
+  assert.equal(vb9Link({ start: '/?report=7&comment=12&thread=9z', phone: true }).pending().thread, null);
+});
+
+test('vb9: map.js wires the link into the popup open and recentres the column on a link open', () => {
+  const popup = between(mapSource, '  function onPopupOpen(evt) {', "    container.setAttribute('role', 'dialog');");
+  assert.match(popup, /cards\[id\]\.page\.open\(\);\n\s+if \(pendingComment && pendingComment\.report === String\(id\)\) \{\n\s+useCommentLink\(String\(id\)\);/);
+  const change = between(mapSource, '  function onCommentsChange(id, open, mode, reason) {', '  // scheduleRecentre');
+  assert.match(change, /open && \(reason === 'report' \|\| reason === 'link'\)/);
+});

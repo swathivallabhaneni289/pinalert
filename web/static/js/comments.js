@@ -70,6 +70,10 @@
 window.PinalertComments = (function () {
   'use strict';
 
+  // Quick 261130-vb9: how long a comment a moderator's link names keeps its
+  // mark, and the plain digits such an id must be (map.js REPORT_ID_TEXT).
+  var LINKED_MARK_MS = 2000;
+  var LINK_ID_TEXT = /^[1-9][0-9]{0,17}$/;
   var COMMENTS_POLL_MS = 30000;
   var COMMENTS_TIMEOUT_MS = 10000;
   var COMMENT_MAX = 280;
@@ -432,6 +436,12 @@ window.PinalertComments = (function () {
     var nodes = {};
     var rootIds = [];
     var openThreads = {};
+    // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+    // see the main report"): the comment a moderator's link names, shown once
+    // the list is drawn (reveal), and the timer of its brief mark.
+    var pendingReveal = null;
+    var linkedTimer = null;
+    var linkedLi = null;
 
     seqId += 1;
     var uid = 'comments-' + seqId;
@@ -1843,6 +1853,9 @@ window.PinalertComments = (function () {
       }
       syncParts();
       writeOwnDisc();
+      if (pendingReveal) {
+        applyReveal();
+      }
     }
 
     // renderTail writes the last page read so far, from Show more or from the
@@ -2746,6 +2759,132 @@ window.PinalertComments = (function () {
       stopLoad();
       closeMenu(false);
       watchViewport(false);
+      pendingReveal = null;
+      clearLinked();
+    }
+
+    // ---- the linked comment (quick 261130-vb9) ----
+
+    // linkId takes a comment id from a moderator's link: plain digits only,
+    // so '__proto__' or any other word is never a key.
+    function linkId(value) {
+      var s = typeof value === 'number' ? String(value) : value;
+      return typeof s === 'string' && LINK_ID_TEXT.test(s) ? s : '';
+    }
+
+    function ownNode(id) {
+      return id !== '' && Object.prototype.hasOwnProperty.call(nodes, id) ? nodes[id] : null;
+    }
+
+    // reveal shows the comment a moderator's link names (owner, 2026-11-30:
+    // "but these complaints doesnt let me see the main report"): once the list
+    // is drawn, a loaded reply opens its thread, and the comment is scrolled
+    // into view and briefly marked. A comment the list does not hold opens the
+    // thread the link names, with no mark; otherwise nothing more happens.
+    function reveal(commentId, threadId) {
+      var comment = linkId(commentId);
+      if (comment === '') {
+        pendingReveal = null;
+        return;
+      }
+      pendingReveal = { comment: comment, thread: linkId(threadId) };
+      if (mode === 'rows') {
+        applyReveal();
+      }
+    }
+
+    function applyReveal() {
+      var want = pendingReveal;
+      pendingReveal = null;
+      if (!want) {
+        return;
+      }
+      var rec = ownNode(want.comment);
+      if (rec) {
+        var rootRec = rec.isReply ? ownNode(rec.rootId) : null;
+        if (rootRec) {
+          openThreads[rootRec.id] = true;
+          writeThread(rootRec);
+        }
+        revealLinked(rec.li);
+        markLinked(rec.li);
+        return;
+      }
+      var thread = ownNode(want.thread);
+      if (thread && !thread.isReply) {
+        openThreads[thread.id] = true;
+        writeThread(thread);
+        revealLinked(thread.li);
+      }
+    }
+
+    // revealLinked scrolls the comment's own scroller so its top sits under
+    // the pinned head row, found as revealPosted finds it; smooth, or at once
+    // with reduced motion. Without a scroller nothing moves: the comments
+    // scroll only their own scroller, never the page (the 0cw pin).
+    function revealLinked(li) {
+      if (!li) {
+        return;
+      }
+      var calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var behavior = calm ? 'auto' : 'smooth';
+      var scroller = null;
+      if (typeof li.getBoundingClientRect === 'function' && typeof window.getComputedStyle === 'function') {
+        for (var n = li.parentNode; n && n !== document.body && n.nodeType !== 9 && n.nodeType !== 11; n = n.parentNode) {
+          var style = window.getComputedStyle(n);
+          var overflowY = style ? style.overflowY : '';
+          if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > n.clientHeight &&
+              typeof n.scrollTo === 'function' && typeof n.getBoundingClientRect === 'function') {
+            scroller = n;
+            break;
+          }
+        }
+      }
+      if (!scroller) {
+        return;
+      }
+      var top = scroller.getBoundingClientRect().top;
+      var headRow = closeButton ? closeButton.parentNode : null;
+      if (headRow && typeof headRow.getBoundingClientRect === 'function') {
+        var headBox = headRow.getBoundingClientRect();
+        if (headBox.bottom > top) {
+          top = headBox.bottom;
+        }
+      }
+      var target = scroller.scrollTop + (li.getBoundingClientRect().top - top);
+      scroller.scrollTo({ top: Math.max(0, target), behavior: behavior });
+    }
+
+    // setLinkedClass adds or takes off comment--linked on an li, keeping its
+    // other classes.
+    function setLinkedClass(li, on) {
+      var parts = String(li.className || '').split(' ').filter(function (p) {
+        return p !== '' && p !== 'comment--linked';
+      });
+      if (on) {
+        parts.push('comment--linked');
+      }
+      li.className = parts.join(' ');
+    }
+
+    // markLinked gives the comment the soft fill for LINKED_MARK_MS; the
+    // stylesheet fades it, or drops it at once with reduced motion.
+    function markLinked(li) {
+      clearLinked();
+      linkedLi = li;
+      setLinkedClass(li, true);
+      linkedTimer = window.setTimeout(clearLinked, LINKED_MARK_MS);
+    }
+
+    function clearLinked() {
+      if (linkedTimer !== null) {
+        window.clearTimeout(linkedTimer);
+        linkedTimer = null;
+      }
+      if (linkedLi) {
+        setLinkedClass(linkedLi, false);
+        linkedLi = null;
+      }
     }
 
     function refresh() {
@@ -2754,7 +2893,8 @@ window.PinalertComments = (function () {
       }
     }
 
-    return { el: root, heading: heading, closeButton: closeButton, update: update, open: open, close: close, refresh: refresh };
+    return { el: root, heading: heading, closeButton: closeButton, update: update, open: open, close: close, refresh: refresh,
+      reveal: reveal };
   }
 
   return { create: create };

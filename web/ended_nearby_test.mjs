@@ -862,6 +862,21 @@ test('CR-01: a link to a finished report with no kept position reads once from t
   assert.equal(m.writes.length, 0, 'the fallback centre is never saved as a position');
 });
 
+// Quick 261130-vb9 (owner, 2026-11-30): a moderator who came for one ended
+// report sees its row and no "Ended needs your location" block under it.
+test('vb9: a moderator link shows the linked row with no location block', async () => {
+  const m = load({
+    search: '?part=ended&report=9&list=comments',
+    answers: [answer([resolvedReport(1)], { focus: { status: 'ok', report: resolvedReport(9) } })]
+  });
+  m.sandbox.PinalertModBack = Object.freeze({ word: 'comments' });
+  m.start();
+  await settle();
+  assert.deepEqual(rowsOf(m, 'ended-resolved-list').map((r) => r.dataset.reportId), ['9']);
+  assert.equal(shown(m.by('ended-resolved')), true);
+  assert.equal(shown(m.by('ended-location')), false, 'no location block under the linked row');
+});
+
 test('CR-01: the linked row shows no distance measured from the fallback centre', async () => {
   const m = load({
     search: '?part=ended&report=9',

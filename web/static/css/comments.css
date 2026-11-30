@@ -749,6 +749,27 @@
   color: var(--color-tone-bad);
 }
 
+/* Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+   the main report"): the comment a moderator's link names keeps a soft grey
+   fill for about two seconds, like the Ended chosen row. Every rule targets
+   the comment's own row, never the li: a root's li also holds its replies.
+   While marked, the small text takes the text colour for contrast. */
+.leaflet-container .report-page .comments .comment--linked > .comment__row {
+  background: var(--color-surface);
+}
+
+.leaflet-container .report-page .comments .comment--linked > .comment__row .comment__meta,
+.leaflet-container .report-page .comments .comment--linked > .comment__row .comment__time {
+  color: var(--color-text);
+}
+
+/* The fill fades out; with reduced motion it simply goes. */
+@media (prefers-reduced-motion: no-preference) {
+  .leaflet-container .report-page .comments .comment__row {
+    transition: background-color 1s ease-out;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .leaflet-container .report-page .comments .comment__bar {
     animation: none;
@@ -756,6 +777,10 @@
 }
 
 @media (forced-colors: active) {
+  .leaflet-container .report-page .comments .comment--linked > .comment__row {
+    outline: 2px solid Highlight;
+  }
+
   .leaflet-container .report-page .comments .comment__tag {
     border-color: CanvasText;
   }

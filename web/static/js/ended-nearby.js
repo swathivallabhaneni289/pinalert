@@ -332,6 +332,11 @@ window.PinalertEndedNearby = (function () {
   // position (CR-01): the linked row under its column heads with the location
   // state still on screen below it, or, with no row to show, the location state
   // alone. It answers the number of rows drawn.
+  //
+  // Amended 2026-11-30 (owner, quick 261130-vb9: a moderator came for one
+  // report): when the page came from a moderator's link (mod-back.js set
+  // window.PinalertModBack) and the row is shown, the location state stays
+  // hidden under it. Every other case is as CR-01 says.
   function finishLinkOnly(shown, told, quiet) {
     if (shown === 0) {
       showState('location');
@@ -339,11 +344,18 @@ window.PinalertEndedNearby = (function () {
     }
     showState('groups');
     setHidden(colsEl, false);
-    setHidden(locationEl, false);
+    setHidden(locationEl, fromModeratorLink());
     if (!told) {
       highlight(chosenId, quiet);
     }
     return shown;
+  }
+
+  // fromModeratorLink is true when mod-back.js, loaded before this file on the
+  // profile page, drew Back to list for a moderator (quick 261130-vb9).
+  function fromModeratorLink() {
+    var back = window.PinalertModBack;
+    return !!back && typeof back === 'object' && typeof back.word === 'string';
   }
 
   // render draws an answer of the Past read. Zero reports and no partial flag is

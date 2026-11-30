@@ -1362,3 +1362,26 @@ test('nrw: without the hook, or with it true, the column opens with the report a
     assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
   }
 });
+
+// ---- Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+// see the main report"): a moderator's link opens the comments and asks them
+// to show the linked comment. ----
+
+test('vb9: revealComment opens the column even where it starts closed, or the sheet, and asks for the comment', () => {
+  for (const mode of ['column', 'sheet']) {
+    const env = load({ comments: true });
+    const p = roomPage(env, false);
+    p.page.setHosted(true);
+    p.page.setCommentsMode(mode);
+    p.page.open();
+    assertClosed(env, p, mode + ' before the link');
+    const view = env.sandbox.PinalertComments.views[env.sandbox.PinalertComments.views.length - 1];
+    view.reveal = (c, t) => view.calls.push('reveal:' + c + ':' + t);
+    p.page.revealComment('12', '9');
+    assert.equal(p.host.hidden, false, mode + ': the comments show');
+    assert.equal(p.toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), mode);
+    assert.deepEqual(p.changes, [[true, mode, 'link']]);
+    assert.equal(view.calls[view.calls.length - 1], 'reveal:12:9');
+  }
+});

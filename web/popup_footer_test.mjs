@@ -224,8 +224,12 @@ test('list row keeps the bubble on a laptop', () => {
   const t = load();
   assert.equal(t.ctx.panelOpen, false);
   const callers = mapSource.split('enterPanel(').length - 1;
-  // The definition, the row's click and nothing else.
-  assert.equal(callers, 2, "enterPanel is defined once and called by the row only");
+  // The definition, the row's click and nothing else. Amended 2026-11-30
+  // (owner, quick 261130-vb9: "but these complaints doesnt let me see the main
+  // report"): and a moderator's comment link (useCommentLink), which opens the
+  // full report with its comments; a list row still never enters the panel.
+  assert.equal(callers, 3, "enterPanel is defined once and called by the row and the comment link only");
+  assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useCommentLink(id) {', '  // writeReportAddress')), true);
 });
 
 test('phone never enters the panel', () => {
