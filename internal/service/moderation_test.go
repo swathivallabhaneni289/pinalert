@@ -342,6 +342,11 @@ func (f *fakeModerationQuerier) ModerationNamesForReports(context.Context, []int
 	return nil, nil
 }
 
+// CommentReportsForModeration is quick 261130-vb9; no unit test here reads it.
+func (f *fakeModerationQuerier) CommentReportsForModeration(context.Context, []int64) ([]sqlcgen.CommentReportsForModerationRow, error) {
+	return nil, nil
+}
+
 func modStr(s string) *string { return &s }
 
 // modReviewRow, modFlagRow, modPendingRow and modDetailRow build one row of

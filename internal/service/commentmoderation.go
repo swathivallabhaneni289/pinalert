@@ -90,6 +90,11 @@ func PgxCommentModerationTx(db TxBeginner) CommentModerationTxFunc {
 type CommentModerationItem struct {
 	ID       int64
 	ReportID int64
+	// ThreadID is the id of the thread root a reply sits under, 0 for a top
+	// level comment (quick 261130-vb9, owner 2026-11-30: "but these
+	// complaints doesnt let me see the main report"), so the moderator's
+	// link can open the reply's thread.
+	ThreadID int64
 	// Category is the category slug of the comment's report.
 	Category string
 	// Words is the comment text as stored.
@@ -260,7 +265,12 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 		if err != nil {
 			return nil, fmt.Errorf("service: decoding flag notes of comment %d: %w", r.ID, err)
 		}
+		var threadID int64
+		if r.ParentID != nil {
+			threadID = *r.ParentID
+		}
 		out = append(out, CommentModerationItem{
+			ThreadID:    threadID,
 			ID:          r.ID,
 			ReportID:    r.ReportID,
 			Category:    r.Category,

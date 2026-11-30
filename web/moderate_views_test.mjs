@@ -761,24 +761,84 @@ test('View on the map carries the open list, check for the check list', async ()
   const cases = [['people', 3, '/?report=3&list=people'], ['check', 21, '/?report=21&list=check'],
     ['asks', 41, '/?report=41&list=asks'], ['pending', 51, '/?report=51&list=pending'],
     ['people', 6, '/profile?part=ended&report=6&list=people']];
+  // Amended 2026-11-30 (owner, quick 261130-vb9: the button says "View on the
+  // map" but opens My activity, Ended): an ended report's button reads See the
+  // ended report with the history icon; its href is unchanged.
   for (const [part, id, want] of cases) {
     const env = await load({ search: '?part=' + part + '&item=' + id, queue });
     assert.equal(env.view(), 'item', part + ' ' + id);
     const link = mainLink(env.item());
     assert.ok(link, part + ' ' + id + ' has a main page link');
     assert.equal(link.getAttribute('href'), want);
-    assert.equal(link.textContent, 'View on the map');
+    const ended = want.indexOf('/profile?part=ended') === 0;
+    const words = ended ? 'See the ended report' : 'View on the map';
+    assert.equal(link.textContent, words);
     assert.equal(link.tagName, 'A');
-    assert.equal(link.children.length, 2, 'the pin icon and the words');
-    assert.equal(link.children[0].className, 'auth-icon auth-icon--map-pin');
+    assert.equal(link.children.length, 2, 'the icon and the words');
+    assert.equal(link.children[0].className, ended ? 'auth-icon auth-icon--history' : 'auth-icon auth-icon--map-pin');
     assert.equal(link.children[0].getAttribute('aria-hidden'), 'true');
-    assert.equal(link.children[1].textContent, 'View on the map');
+    assert.equal(link.children[1].textContent, words);
   }
   // A report the public does not see still has no link.
   const hidden = await load({ search: '?part=people&item=4', queue });
   assert.equal(mainLink(hidden.item()), null, 'Hidden by flags draws no main page link');
   const removed = await load({ search: '?part=removed&item=9', queue });
   assert.equal(mainLink(removed.item()), null, 'Removed draws no main page link');
+});
+
+// Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+// the main report"): a comment item shows the report it is on under its facts
+// line, and the button to it, which names the comment and a reply's thread.
+const onReport = (row) => row.querySelector('.mod-row__on-report');
+const vb9Comment = (over = {}) => ({
+  id: 12, report_id: 3, category: 'flood', words: 'Not true any more', at: '2026-11-25T10:00:00Z', reasons: ['Flagged by people'],
+  flag_reasons: [], flags: 1, held: false,
+  report: { id: 3, category: 'flood', severity: 'medium', description: 'Water on <b>the</b> road', serious: false, moderation: 'clear', view: 'active', visibility_word: 'Showing' },
+  ...over,
+});
+
+test('vb9: a comment item shows On the report:, the words, the meta and View on the map', async () => {
+  const env = await load({ search: '?part=comments&item=12', comments: [vb9Comment()] });
+  assert.equal(env.view(), 'item');
+  const block = onReport(env.item());
+  assert.ok(block, 'the report block');
+  assert.equal(block.children[0].textContent, 'On the report:');
+  assert.equal(block.children[1].textContent, 'Water on <b>the</b> road', 'words go in as text');
+  assert.equal(block.children[1].children.length, 0);
+  assert.equal(block.children[2].textContent, 'Flood · Medium');
+  const link = mainLink(env.item());
+  assert.equal(link.getAttribute('href'), '/?report=3&list=comments&comment=12');
+  assert.equal(link.children[0].className, 'auth-icon auth-icon--map-pin');
+  assert.equal(link.children[1].textContent, 'View on the map');
+  const kids = block.parentNode.children;
+  const at = (el) => kids.indexOf(el);
+  assert.ok(at(block) > at(kids.find((el) => el.className === 'mod-row__meta')), 'after the facts line');
+  assert.ok(at(link) === at(block) + 1, 'the button right under the block');
+  assert.ok(at(link) < at(kids.find((el) => el.className === 'mod-row__actions')), 'before Keep and Remove');
+
+  const reply = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9 })] });
+  assert.equal(mainLink(reply.item()).getAttribute('href'), '/?report=3&list=comments&comment=12&thread=9');
+});
+
+test('vb9: an ended report says See the ended report; a removed or hidden one has its line and no button', async () => {
+  const ended = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9, report: { ...vb9Comment().report, view: 'past', visibility_word: 'Expired' } })] });
+  const link = mainLink(ended.item());
+  assert.equal(link.getAttribute('href'), '/profile?part=ended&report=3&list=comments');
+  assert.equal(link.children[0].className, 'auth-icon auth-icon--history');
+  assert.equal(link.children[1].textContent, 'See the ended report');
+
+  const removed = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: { ...vb9Comment().report, moderation: 'removed', view: 'none', visibility_word: undefined } })] });
+  assert.equal(mainLink(removed.item()), null);
+  assert.equal(onReport(removed.item()).querySelector('.mod-row__on-report-state').textContent, 'The report was removed');
+  assert.equal(onReport(removed.item()).children[1].textContent, 'Water on <b>the</b> road', 'its words still show');
+
+  const hidden = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: { ...vb9Comment().report, moderation: 'review' } })] });
+  assert.equal(mainLink(hidden.item()), null);
+  assert.equal(onReport(hidden.item()).querySelector('.mod-row__on-report-state').textContent, 'The report is hidden');
+
+  const none = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: undefined })] });
+  assert.equal(onReport(none.item()), null, 'no report object draws no block');
+  assert.equal(mainLink(none.item()), null);
 });
 
 test('a found report links with list=find', async () => {

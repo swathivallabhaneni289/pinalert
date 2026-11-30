@@ -8,6 +8,8 @@ package sqlcgen
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const commentModerationNames = `-- name: CommentModerationNames :many
@@ -76,6 +78,7 @@ const commentModerationQueue = `-- name: CommentModerationQueue :many
 
 SELECT c.id,
        c.report_id,
+       c.parent_id,
        r.category,
        c.body,
        c.created_at,
@@ -109,6 +112,7 @@ LIMIT $1
 type CommentModerationQueueRow struct {
 	ID              int64
 	ReportID        int64
+	ParentID        *int64
 	Category        string
 	Body            string
 	CreatedAt       time.Time
@@ -161,6 +165,10 @@ type CommentModerationQueueRow struct {
 // flag with a note, its reasons and its note, newest first, at most 20, '[]'
 // when none, the FlagQueue subquery over comment_flags. It is for moderators
 // only and names nobody; who flagged stays in CommentModerationNames.
+// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints doesnt
+// let me see the main report"): parent_id, the thread root of a reply (null
+// for a top level comment, migration 00018), so the moderator's link can open
+// the reply's thread.
 func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([]CommentModerationQueueRow, error) {
 	rows, err := q.db.Query(ctx, commentModerationQueue, rowLimit)
 	if err != nil {
@@ -173,6 +181,7 @@ func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.ReportID,
+			&i.ParentID,
 			&i.Category,
 			&i.Body,
 			&i.CreatedAt,
@@ -237,6 +246,67 @@ func (q *Queries) CommentModeratorMessagesForAccount(ctx context.Context, arg Co
 			&i.CreatedAt,
 			&i.Message,
 			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const commentReportsForModeration = `-- name: CommentReportsForModeration :many
+SELECT r.id,
+       r.category,
+       r.severity,
+       r.description,
+       r.created_at,
+       r.expires_at,
+       r.client_written_at,
+       r.moderation_state
+FROM reports r
+WHERE r.id = ANY($1::bigint[])
+ORDER BY r.id
+`
+
+type CommentReportsForModerationRow struct {
+	ID              int64
+	Category        string
+	Severity        string
+	Description     string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	ClientWrittenAt pgtype.Timestamptz
+	ModerationState string
+}
+
+// Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+// the main report"): the reports the comments of CommentModerationQueue are
+// on, read once for the whole list by id, so the moderator screen can show the
+// report each flagged comment answers. Moderator only (the moderation route
+// group); the columns are the report's own words and times and its moderation
+// state, and it reads no session, email or person. ModerationService builds
+// the view from them through buildRows, as for a report item.
+func (q *Queries) CommentReportsForModeration(ctx context.Context, reportIds []int64) ([]CommentReportsForModerationRow, error) {
+	rows, err := q.db.Query(ctx, commentReportsForModeration, reportIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommentReportsForModerationRow
+	for rows.Next() {
+		var i CommentReportsForModerationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Category,
+			&i.Severity,
+			&i.Description,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ClientWrittenAt,
+			&i.ModerationState,
 		); err != nil {
 			return nil, err
 		}

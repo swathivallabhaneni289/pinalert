@@ -674,6 +674,32 @@
   overflow-wrap: anywhere;
 }
 
+/* Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+   see the main report"): the report a comment item is on, under its facts
+   line. The label, the type line and the state line are .mod-row__meta; the
+   report's words are cut to two lines like a card's. */
+.mod-row__on-report:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.mod-row__on-report-text:not([hidden]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.mod-row__on-report-text {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
 .mod-row__keep-note {
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);

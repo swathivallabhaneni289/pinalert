@@ -511,6 +511,13 @@
   mask-image: url("/static/icons/map-pin.svg");
 }
 
+/* Quick 261130-vb9: the Ended part's glyph, on a moderator's See the ended
+   report button. */
+.auth-icon--history {
+  -webkit-mask-image: url("/static/icons/history.svg");
+  mask-image: url("/static/icons/history.svg");
+}
+
 .auth-icon--arrow-left {
   -webkit-mask-image: url("/static/icons/arrow-left.svg");
   mask-image: url("/static/icons/arrow-left.svg");

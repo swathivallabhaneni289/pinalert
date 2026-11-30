@@ -531,14 +531,25 @@ func ModerationReport(svc *service.ModerationService) http.HandlerFunc {
 // rule; still no email, account or real name. Amended 2026-11-30 (owner, quick
 // 261130-lqw: "they should answer what it is"): flag_notes carries what the
 // flaggers wrote, as a report's flags.notes does, for moderators only.
+// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints doesnt
+// let me see the main report"): report carries the report the comment is
+// on (its words, category, severity and view, never a person), and
+// thread_id the thread root of a reply, for moderators only.
 type modCommentJSON struct {
-	ID          int64     `json:"id"`
-	ReportID    int64     `json:"report_id"`
-	Category    string    `json:"category"`
-	Words       string    `json:"words"`
-	At          time.Time `json:"at"`
-	Reasons     []string  `json:"reasons"`
-	FlagReasons []string  `json:"flag_reasons"`
+	ID       int64 `json:"id"`
+	ReportID int64 `json:"report_id"`
+	// ThreadID is the thread root of a reply, absent for a top level
+	// comment (quick 261130-vb9).
+	ThreadID int64 `json:"thread_id,omitempty"`
+	// Report is the comment's report with modRowJSON's key names, so the
+	// screen builds its link as for a report item. Absent only when the
+	// report could not be read (quick 261130-vb9).
+	Report      *modCommentReportJSON `json:"report,omitempty"`
+	Category    string                `json:"category"`
+	Words       string                `json:"words"`
+	At          time.Time             `json:"at"`
+	Reasons     []string              `json:"reasons"`
+	FlagReasons []string              `json:"flag_reasons"`
 	// FlagNotes sits beside flag_reasons because a comment's flags is already
 	// the count. Each entry is the same {reasons: [{reason, label}], note} as a
 	// report's flags.notes: the open flags with a note, newest first, at most
@@ -557,6 +568,22 @@ type modCommentJSON struct {
 	FlaggedBy []string `json:"flagged_by"`
 }
 
+// modCommentReportJSON is the report a listed comment is on (quick
+// 261130-vb9, owner 2026-11-30: "but these complaints doesnt let me see the
+// main report"). Its keys are modRowJSON's, and view and visibility_word come
+// from the same buildRows as a report item's. It never carries who posted or
+// flagged the report, its flags or its scores.
+type modCommentReportJSON struct {
+	ID             int64  `json:"id"`
+	Category       string `json:"category"`
+	Severity       string `json:"severity"`
+	Description    string `json:"description"`
+	Serious        bool   `json:"serious"`
+	Moderation     string `json:"moderation"`
+	View           string `json:"view"`
+	VisibilityWord string `json:"visibility_word,omitempty"`
+}
+
 // modCommentsJSON is the answer of GET /api/moderation/comments.
 type modCommentsJSON struct {
 	Comments []modCommentJSON `json:"comments"`
@@ -570,8 +597,10 @@ type modCommentActionJSON struct {
 
 // ModerationComments produces the handler of GET /api/moderation/comments: the
 // comments that people flagged, that the check called near the line, or whose
-// check did not finish, newest first.
-func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc {
+// check did not finish, newest first. Amended 2026-11-30 (owner, quick
+// 261130-vb9): reports reads the comments' reports once, over their distinct
+// ids, so each item carries its report; nil (tests only) leaves it out.
+func ModerationComments(svc *service.CommentModerationService, reports *service.ModerationService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := modGuard(w, r, http.MethodGet); !ok {
 			return
@@ -582,11 +611,39 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
+		byReport := map[int64]service.ModerationRow{}
+		if reports != nil && len(items) > 0 {
+			ids := make([]int64, 0, len(items))
+			for _, it := range items {
+				ids = append(ids, it.ReportID)
+			}
+			byReport, err = reports.CommentReports(r.Context(), ids)
+			if err != nil {
+				log.Printf("handlers: ModerationComments: reports: %v", err)
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+				return
+			}
+		}
 		out := modCommentsJSON{Comments: make([]modCommentJSON, 0, len(items))}
 		for _, it := range items {
+			var rep *modCommentReportJSON
+			if row, ok := byReport[it.ReportID]; ok {
+				rep = &modCommentReportJSON{
+					ID:             row.ID,
+					Category:       string(row.Category),
+					Severity:       string(row.Severity),
+					Description:    row.Description,
+					Serious:        row.Serious,
+					Moderation:     string(row.Moderation),
+					View:           row.View,
+					VisibilityWord: row.VisibilityWord,
+				}
+			}
 			out.Comments = append(out.Comments, modCommentJSON{
 				ID:          it.ID,
 				ReportID:    it.ReportID,
+				ThreadID:    it.ThreadID,
+				Report:      rep,
 				Category:    it.Category,
 				Words:       it.Words,
 				At:          it.At,

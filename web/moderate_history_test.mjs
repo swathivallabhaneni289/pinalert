@@ -620,12 +620,19 @@ test('kn7: a report card reads Find, pushes the item, and Remove there sends the
   assert.equal(env.view(), 'part');
 });
 
-test('kn7: a comment card opens with no request; a kept comment offers Remove comment, a deleted one none', async () => {
+// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints doesnt
+// let me see the main report"): a comment card reads its report through Find
+// first, and opens whatever the answer (here a 404, so no report block).
+test('kn7: a comment card opens after the read of its report; a kept comment offers Remove comment, a deleted one none', async () => {
   const env = await openHistory({ ...DAY, decisions: [...DAY.decisions, decision(13, { item: 'comment', item_id: 32, words: '', state: 'deleted', action: 'remove' })] });
-  const before = env.fetches.length;
   env.card('history', 2).click();
-  assert.equal(env.fetches.length, before, 'no request');
+  const read = at(env, '/api/moderation/reports/3');
+  assert.ok(read >= 0, 'the report is read');
+  env.answer(read, 404, { error: 'not found' });
+  await flush();
+  const before = env.fetches.length;
   const item = env.item();
+  assert.equal(item.querySelector('.mod-row__on-report'), null, 'no report block after a 404');
   assert.equal(item.querySelector('button[data-mod-comment-action="keep"]'), null);
   const remove = item.querySelector('button[data-mod-comment-action="remove"]');
   assert.ok(remove);
@@ -650,6 +657,8 @@ test('kn7: a comment card opens with no request; a kept comment offers Remove co
   env.history.back();
   await flush();
   env.card('history', 3).click();
+  env.answer(env.fetches.length - 1, 404, { error: 'not found' });
+  await flush();
   assert.equal(env.item().querySelector('.mod-row__text').textContent, 'Comment deleted');
   assert.equal(env.item().querySelectorAll('button').length, 0);
 });
@@ -662,10 +671,40 @@ test('qub: a comment Remove shows its reason on the card and under Why it was re
   const card = env.card('history', 0);
   assert.equal(card.querySelector('.mod-card__signal').textContent, 'Removed by Asha · Abusive');
   card.click();
+  // Amended 2026-11-30 (owner, quick 261130-vb9): the item opens after the
+  // read of its report.
+  env.answer(at(env, '/api/moderation/reports/3'), 200, { report: report(3), lists: [] });
+  await flush();
   const why = env.item().querySelector('.mod-tags[aria-label="Why it was removed"]');
   assert.ok(why, 'the item has the Why it was removed labels');
   assert.equal(why.textContent, 'Abusive');
   assert.equal(env.item().querySelector('button[data-mod-comment-action="remove"]'), null, 'a removed comment has no button');
+});
+
+// Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+// the main report"): a History comment item shows its report, read through
+// Find, with the button to the map (no thread); a failed read still opens it.
+test('vb9: a History comment item shows its report and its button after the read', async () => {
+  const env = await openHistory({ ...DAY, count: 1, decisions: [decision(15, { item: 'comment', item_id: 12, words: 'Rude words', state: 'clear', action: 'keep' })] });
+  env.card('history', 0).click();
+  env.answer(at(env, '/api/moderation/reports/3'), 200, { report: report(3, { description: 'Water <b>here</b>' }), lists: ['flagged'] });
+  await flush();
+  const block = env.item().querySelector('.mod-row__on-report');
+  assert.ok(block, 'the report block');
+  assert.equal(block.children[0].textContent, 'On the report:');
+  assert.equal(block.children[1].textContent, 'Water <b>here</b>');
+  const link = env.item().querySelector('a.mod-row__link');
+  assert.equal(link.getAttribute('href'), '/?report=3&list=history&comment=12');
+  assert.equal(link.children[1].textContent, 'View on the map');
+
+  const failed = await openHistory({ ...DAY, count: 1, decisions: [decision(15, { item: 'comment', item_id: 12, words: 'Rude words', state: 'clear', action: 'keep' })] });
+  failed.card('history', 0).click();
+  failed.answer(at(failed, '/api/moderation/reports/3'), 500, {});
+  await flush();
+  assert.equal(failed.view(), 'item', 'a failed read still opens the item');
+  assert.equal(failed.item().querySelector('.mod-row__on-report'), null);
+  assert.equal(failed.item().querySelector('a.mod-row__link'), null);
+  assert.ok(failed.item().querySelector('button[data-mod-comment-action="remove"]'), 'its Remove stays');
 });
 
 test('kn7: a reload on an item address draws it after the read; an unknown key shows the gone line', async () => {

@@ -145,7 +145,11 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	// Amended 2026-11-26 (owner, quick 261126-vx7): buildRow passes the open
 	// part, so the main page link carries the list it was opened from.
 	// Amended 2026-11-27 (quick 261127-kn7): a History item passes history.
-	p426WantAll(t, "buildRow", row, "'href'", "mainPageHref(report, history ? 'history' : (list ? list.part : 'find'))")
+	// Amended 2026-11-30 (owner, quick 261130-vb9): the link itself, and its
+	// 'href', are made in buildMapButton, which buildRow and the comment items
+	// call; its href is still only mainPageHref's.
+	p426WantAll(t, "buildRow", row, "buildMapButton(href, report)", "mainPageHref(report, history ? 'history' : (list ? list.part : 'find'))")
+	p426WantAll(t, "buildMapButton", jsFunctionBody(t, js, "buildMapButton(href, report)"), "'href'")
 	// Amended 2026-11-25 (review of quick 261125-mds): buildCard takes the age on
 	// its own, so line 1 of a card never breaks inside it.
 	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, age, hidden, signal)"),
@@ -398,11 +402,16 @@ func TestModerateRowStructure(t *testing.T) {
 	// top row by drawItem, and the sentence about what the buttons do left.
 	// Amended 2026-11-30 (owner, quick 261130-klk): the map button, with the
 	// map pin icon, comes right after the facts line, before the buttons.
+	// Amended 2026-11-30 (owner, quick 261130-vb9: the button says "View on the
+	// map" but opens My activity, Ended): the button is built by
+	// buildMapButton, which holds the two icons and the two words.
 	p426InOrder(t, "buildRow", row, "buildName(", "'mod-row__lead'", "report.description", "appendPeopleLines(",
-		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "MAIN_PAGE_LINK_TEXT",
+		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "buildMapButton(",
 		"KEEP_LABEL", "'aria-haspopup', 'dialog'")
 	p426WantAll(t, "buildRow", row, "'aria-labelledby'", "'Keep report ' + ", "'Remove report ' + ", "'data-mod-key'",
-		"'Report ' + ", "'auth-icon auth-icon--map-pin'")
+		"'Report ' + ")
+	p426WantAll(t, "buildMapButton", jsFunctionBody(t, js, "buildMapButton(href, report)"), "'auth-icon auth-icon--map-pin'",
+		"'auth-icon auth-icon--history'", "MAIN_PAGE_LINK_TEXT", "ENDED_LINK_TEXT", "ENDED_VIEWS", "setAttribute('aria-hidden', 'true')")
 	p426WantNone(t, "buildRow", row, "'mod-row__does'", "PinalertTrust.")
 	p426InOrder(t, "reportFacts", jsFunctionBody(t, js, "reportFacts(report)"), "Pinalert.categoryLabel(report.category)",
 		"severityWord(report.severity)", "Pinalert.relativeTime(report.created_at)", "Pinalert.writtenLine(report)")
@@ -543,6 +552,10 @@ func TestModerateScreenCopy(t *testing.T) {
 		"Once kept, flags can't hide it again.", "Near the line", "Check not finished", "Author's note",
 		"Hidden until checked",
 		"Flag reasons", "What people wrote", "Check result", "Check status", "Why it was removed", "Why it is here",
+		// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints
+		// doesnt let me see the main report"): a comment item's report block
+		// and the ended report's button.
+		"On the report:", "The report was removed", "The report is hidden", "See the ended report",
 	}
 	for _, s := range once {
 		if n := p426CountTemplateText(tmpl, s) + p426CountQuoted(js, s); n != 1 {

@@ -58,14 +58,22 @@ func TestKcdDrawItemFillsTheSlot(t *testing.T) {
 // 261130-klk): the map button moved up from the end to right after the facts.
 func TestKcdItemOrder(t *testing.T) {
 	js := p426ReadJS(t)
+	// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints
+	// doesnt let me see the main report"): both builders draw the button with
+	// buildMapButton; a comment item draws the report it is on and its button
+	// (appendCommentReport) right after its facts, before Keep and Remove. The
+	// link and its 'href' are made only in buildMapButton.
 	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"'mod-row__lead'", "'mod-row__text'", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
-		"MAIN_PAGE_LINK_TEXT", "'mod-row__actions'")
+		"buildMapButton(", "'mod-row__actions'")
 	comment := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426InOrder(t, "buildCommentRow", comment,
 		"'mod-row__lead'", "'mod-row__text mod-row__text--comment'", "'mod-row__who'", "'mod-row__evidence'",
-		"buildFacts(", "'mod-row__actions'")
-	p426WantNone(t, "buildCommentRow", comment, "MAIN_PAGE_LINK_TEXT", "'href'")
+		"buildFacts(", "appendCommentReport(", "'mod-row__actions'")
+	p426WantNone(t, "buildCommentRow", comment, "'href'")
+	p426InOrder(t, "appendCommentReport", jsFunctionBody(t, js, "appendCommentReport(row, report, href)"),
+		"ON_REPORT_WORD", "report.description", "Pinalert.categoryLabel(report.category)", "severityWord(report.severity)",
+		"REPORT_REMOVED_LINE", "REPORT_HIDDEN_LINE", "buildMapButton(href, report)")
 	facts := jsFunctionBody(t, js, "buildFacts(words, state, keepNote)")
 	p426InOrder(t, "buildFacts", facts, "'mod-row__facts'", "'mod-row__meta'", "'visually-hidden'",
 		"'mod-row__state'", "KEEP_NOTE")

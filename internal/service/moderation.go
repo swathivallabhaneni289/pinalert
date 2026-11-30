@@ -175,6 +175,9 @@ type ModerationQuerier interface {
 	// Quick 261126-w3y: who posted and who flagged each report, for the
 	// moderator screen only.
 	ModerationNamesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ModerationNamesForReportsRow, error)
+	// Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+	// see the main report"): the reports of the flagged comments, read once.
+	CommentReportsForModeration(ctx context.Context, reportIds []int64) ([]sqlcgen.CommentReportsForModerationRow, error)
 }
 
 // seenActionKey is the context key of the decision id a moderator's screen saw
@@ -633,6 +636,52 @@ func recordFromRemoved(r sqlcgen.RemovedQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, nil, nil,
 		derefString(r.RemovedReason), "", false}
+}
+
+// recordFromCommentReport serves the report of a flagged comment (quick
+// 261130-vb9). It reads the report's words, times and moderation state only:
+// no check, no flags, so those fields stay zero.
+func recordFromCommentReport(r sqlcgen.CommentReportsForModerationRow) moderationRecord {
+	return moderationRecord{ID: r.ID, Category: r.Category, Severity: r.Severity, Description: r.Description,
+		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, ClientWrittenAt: r.ClientWrittenAt, ModerationState: r.ModerationState}
+}
+
+// CommentReports reads the reports the given ids name, once, and builds each
+// through buildRows, so its view, visibility word, serious and moderation are
+// exactly a report item's (quick 261130-vb9, owner 2026-11-30: "but these
+// complaints doesnt let me see the main report"). An empty ids reads nothing.
+// Duplicate ids are read once. A report that is gone is left out of the map.
+func (s *ModerationService) CommentReports(ctx context.Context, ids []int64) (map[int64]ModerationRow, error) {
+	out := map[int64]ModerationRow{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	uniq := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniq = append(uniq, id)
+	}
+	sort.Slice(uniq, func(i, j int) bool { return uniq[i] < uniq[j] })
+	got, err := s.q.CommentReportsForModeration(ctx, uniq)
+	if err != nil {
+		return nil, err
+	}
+	recs := make([]moderationRecord, 0, len(got))
+	for _, r := range got {
+		recs = append(recs, recordFromCommentReport(r))
+	}
+	rows, err := s.buildRows(ctx, recs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out, nil
 }
 
 // buildRows turns records into ModerationRows. An empty slice reads nothing.

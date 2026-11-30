@@ -262,7 +262,13 @@ func TestModerateComments(t *testing.T) {
 			// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer
 			// what it is"): flag_notes and its note, reason and label keys carry
 			// each flag's own words and reasons and name nobody.
-			"flag_notes": true, "note": true, "reason": true, "label": true}
+			"flag_notes": true, "note": true, "reason": true, "label": true,
+			// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints
+			// doesnt let me see the main report"): report is the comment's report
+			// with its words, severity, serious, moderation, view and
+			// visibility_word, and thread_id the root of a reply; none names a person.
+			"report": true, "description": true, "severity": true, "serious": true, "moderation": true,
+			"view": true, "visibility_word": true, "thread_id": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)

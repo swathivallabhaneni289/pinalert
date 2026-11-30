@@ -187,6 +187,15 @@
   var SHOW_ALL_SCORES = 'Show all scores';
   // Amended 2026-11-30 (owner, quick 261130-klk): the owner's words.
   var MAIN_PAGE_LINK_TEXT = 'View on the map';
+  // Quick 261130-vb9 (owner, 2026-11-30: the button says "View on the map"
+  // but opens My activity, Ended): an ended report's button names where it
+  // goes, with the history icon of the Ended part.
+  var ENDED_LINK_TEXT = 'See the ended report';
+  // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+  // see the main report"): the report block of a comment item.
+  var ON_REPORT_WORD = 'On the report:';
+  var REPORT_REMOVED_LINE = 'The report was removed';
+  var REPORT_HIDDEN_LINE = 'The report is hidden';
   // Amended 2026-11-27 (owner, quick 261127-kcd): the chip of a report held
   // while the check waits names the state as "hidden until checked", apart
   // from the one flags hid. The removed chip is the Ratings word, declared
@@ -719,6 +728,82 @@
       return '/profile?part=ended&report=' + report.id + list;
     }
     return '';
+  }
+
+  // buildMapButton draws the button under an item's facts line (quick
+  // 261130-klk), shared by report and comment items since quick 261130-vb9
+  // (owner, 2026-11-30: the button says "View on the map" but opens My
+  // activity, Ended). An ended report reads See the ended report with the
+  // history icon; any other reads View on the map with the pin. The icon and
+  // the words are two spans: setting text on the link itself would erase the
+  // icon.
+  function buildMapButton(href, report) {
+    var ended = ENDED_VIEWS.indexOf(report.view) !== -1;
+    var link = makeEl('a', 'mod-row__link');
+    link.setAttribute('href', href);
+    var icon = makeEl('span', ended ? 'auth-icon auth-icon--history' : 'auth-icon auth-icon--map-pin');
+    icon.setAttribute('aria-hidden', 'true');
+    link.appendChild(icon);
+    var words = makeEl('span', '');
+    Pinalert.setText(words, ended ? ENDED_LINK_TEXT : MAIN_PAGE_LINK_TEXT);
+    link.appendChild(words);
+    return link;
+  }
+
+  // commentHref is the link of a comment item's report (quick 261130-vb9):
+  // mainPageHref, and for a report on the map the comment, and the thread of
+  // a reply, so the main page opens the report with the comment shown. An
+  // ended report's link is mainPageHref alone. Ids that are not plain digits
+  // are left out.
+  function commentHref(report, part, commentId, threadId) {
+    var href = mainPageHref(report, part);
+    if (href === '' || href.indexOf('/?report=') !== 0) {
+      return href;
+    }
+    if (isReportId(commentId)) {
+      href += '&comment=' + commentId;
+      if (isReportId(threadId)) {
+        href += '&thread=' + threadId;
+      }
+    }
+    return href;
+  }
+
+  // appendCommentReport draws, under a comment item's facts line, the report
+  // the comment is on (quick 261130-vb9, owner 2026-11-30: "but these
+  // complaints doesnt let me see the main report"): On the report:, its words
+  // (cut to two lines by the stylesheet), its type and severity, then the
+  // button, or for a removed or hidden report its line and no button. Every
+  // word goes in as text.
+  function appendCommentReport(row, report, href) {
+    if (!report || typeof report !== 'object') {
+      return;
+    }
+    var block = makeEl('div', 'mod-row__on-report');
+    var label = makeEl('p', 'mod-row__meta mod-row__on-report-label');
+    Pinalert.setText(label, ON_REPORT_WORD);
+    block.appendChild(label);
+    var text = makeEl('p', 'mod-row__on-report-text');
+    Pinalert.setText(text, typeof report.description === 'string' ? report.description : '');
+    block.appendChild(text);
+    var meta = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      meta.push(severity);
+    }
+    var metaLine = makeEl('p', 'mod-row__meta');
+    Pinalert.setText(metaLine, meta.join(CARD_JOINER));
+    block.appendChild(metaLine);
+    var state = report.moderation === 'removed' ? REPORT_REMOVED_LINE : (hiddenFromPublic(report) ? REPORT_HIDDEN_LINE : '');
+    if (state !== '') {
+      var stateLine = makeEl('p', 'mod-row__meta mod-row__on-report-state');
+      Pinalert.setText(stateLine, state);
+      block.appendChild(stateLine);
+    }
+    row.appendChild(block);
+    if (href !== '') {
+      row.appendChild(buildMapButton(href, report));
+    }
   }
 
   function clearChildren(el) {
@@ -1305,19 +1390,12 @@
     // Quick 261126-vx7: the open part, so the check list sends check, not its
     // slug auto, and a Find result sends find.
     // Amended 2026-11-30 (owner, quick 261130-klk): right under the facts line,
-    // before the message field and the buttons. The pin icon and the words are
-    // two spans: setting text on the link itself would erase the icon.
+    // before the message field and the buttons. Amended 2026-11-30 (owner,
+    // quick 261130-vb9): drawn by buildMapButton, which names an ended
+    // report's button See the ended report.
     var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
     if (href !== '') {
-      var link = makeEl('a', 'mod-row__link');
-      link.setAttribute('href', href);
-      var mapIcon = makeEl('span', 'auth-icon auth-icon--map-pin');
-      mapIcon.setAttribute('aria-hidden', 'true');
-      link.appendChild(mapIcon);
-      var mapWords = makeEl('span', '');
-      Pinalert.setText(mapWords, MAIN_PAGE_LINK_TEXT);
-      link.appendChild(mapWords);
-      row.appendChild(link);
+      row.appendChild(buildMapButton(href, report));
     }
 
     if (history) {
@@ -2381,6 +2459,11 @@
     }
 
     row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
+    // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+    // see the main report"): the report it is on, and its button.
+    if (item.report && typeof item.report === 'object') {
+      appendCommentReport(row, item.report, commentHref(item.report, 'comments', id, item.thread_id));
+    }
 
     // Quick 261127-kn7: the message field right before the buttons.
     entry.messageField = buildMessageField('mod-message-comment-' + id);
@@ -3139,7 +3222,10 @@
   // buildHistoryCommentRow is a comment History item. A comment that is
   // neither removed nor deleted offers Remove comment with the message field;
   // its entry sits in commentEntries, so the comment button path answers it.
-  function buildHistoryCommentRow(d) {
+  // Amended 2026-11-30 (owner, quick 261130-vb9): report is the Find answer of
+  // the comment's report, drawn as on a Flagged comments item (no thread: the
+  // decision history has no parent id); null draws no report block.
+  function buildHistoryCommentRow(d, report) {
     var id = d.item_id;
     var shell = historyRowShell(d, COMMENT_WORD + ' ' + id);
     var row = shell.row;
@@ -3151,6 +3237,9 @@
     commentEntries[String(id)] = entry;
     var chip = d.state === 'removed' ? REMOVED_WORD : '';
     row.appendChild(buildFacts(commentReportWords(d) + REASON_JOINER + Pinalert.relativeTime(d.item_at), chip, false));
+    if (report && typeof report === 'object') {
+      appendCommentReport(row, report, commentHref(report, 'history', id, null));
+    }
     row.appendChild(buildHistoryDecision(d));
     if (d.state !== 'removed' && d.state !== 'deleted') {
       entry.messageField = buildMessageField('mod-message-history-comment-' + id);
@@ -3365,7 +3454,10 @@
       return;
     }
     var d = historyData[at];
-    if (d.item !== 'report' || (historyFound && historyFound.key === d.key)) {
+    // Amended 2026-11-30 (owner, quick 261130-vb9): a comment reads its
+    // report through Find too, and opens whatever the answer.
+    var comment = d.item === 'comment';
+    if ((d.item !== 'report' && !(comment && isReportId(d.report_id))) || (historyFound && historyFound.key === d.key)) {
       go('history', d.key, how, 'heading');
       return;
     }
@@ -3373,8 +3465,13 @@
       return;
     }
     historyReading = true;
-    apiRequest('GET', '/api/moderation/reports/' + d.item_id, REQUEST_TIMEOUT_MS).then(function (res) {
+    apiRequest('GET', '/api/moderation/reports/' + (comment ? d.report_id : d.item_id), REQUEST_TIMEOUT_MS).then(function (res) {
       historyReading = false;
+      if (comment) {
+        historyFound = { key: d.key, report: res.ok && res.body && res.body.report && isReportId(res.body.report.id) ? res.body.report : null, lists: [] };
+        go('history', d.key, how, 'heading');
+        return;
+      }
       if (res.ok && res.body && res.body.report && isReportId(res.body.report.id)) {
         var lists = (Array.isArray(res.body.lists) ? res.body.lists : []).filter(function (k) {
           return !!listByKey(k);
@@ -3392,6 +3489,11 @@
       go('history', d.key, how, 'heading');
     }, function () {
       historyReading = false;
+      if (comment) {
+        historyFound = { key: d.key, report: null, lists: [] };
+        go('history', d.key, how, 'heading');
+        return;
+      }
       Pinalert.showToast(FIND_OFFLINE_MESSAGE, null, TOAST_MS);
       if (how === 'none') {
         go('history', null, 'replace', 'keep');
@@ -3410,7 +3512,7 @@
     var d = historyData[at];
     var entry = null;
     if (d.item === 'comment') {
-      entry = buildHistoryCommentRow(d);
+      entry = buildHistoryCommentRow(d, historyFound && historyFound.key === d.key ? historyFound.report : null);
     } else if (historyFound && historyFound.key === d.key && historyFound.report) {
       entry = buildRow(historyFound.report, 'history', historyFound.lists, { history: d });
     } else {
@@ -3822,7 +3924,10 @@
           item = null;
           gone = true;
           fix = true;
-        } else if (historyData[at].item === 'report' && !(historyFound && historyFound.key === item)) {
+        } else if ((historyData[at].item === 'report' || (historyData[at].item === 'comment' && isReportId(historyData[at].report_id))) &&
+            !(historyFound && historyFound.key === item)) {
+          // Amended 2026-11-30 (owner, quick 261130-vb9): a comment reads its
+          // report first too.
           render('history', null, { focus: 'keep' });
           openHistoryItem(item, 'none');
           return;
