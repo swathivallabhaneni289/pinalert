@@ -652,11 +652,13 @@ test('nrw review: the full report recentres the pin once when it opens, at every
 });
 
 // focusPin fires the map's capture focus listener on a fake pin whose box,
-// in window pixels, is left to left + 44 and top to top + 44.
-function focusPin(t, left, top) {
+// in window pixels, is left to left + 44 and top to top + 44. A keyboard
+// focus matches :focus-visible; a press (press true) does not.
+function focusPin(t, left, top, press = false) {
   const pin = t.doc.createElement('div');
   pin.className = 'leaflet-marker-icon pin';
   pin.box = { left, right: left + 44, top, bottom: top + 44, width: 44, height: 44 };
+  pin.matches = (sel) => sel === ':focus-visible' && !press;
   t.sandbox.onPinFocus({ type: 'focus', target: pin });
   return t.log.filter((l) => l.startsWith('panBy'));
 }
@@ -679,6 +681,11 @@ test('nrw review: a focused pin under the column over the map moves right of it,
   t.log.length = 0;
   t.sandbox.env.reserve = 60;
   assert.deepEqual(focusPin(t, 1000, 20), ['panBy [0,-40] {"animate":false}']);
+  // A press focuses the pin before its click: no move under the pointer,
+  // under the column or under the tools layer.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 1000, 20, true), [], 'a press in the tools band');
+  assert.deepEqual(focusPin(t, 540, 300, true), [], 'a press under the column');
   t.sandbox.env.reserve = 0;
   // Not a pin: nothing.
   t.log.length = 0;

@@ -415,11 +415,16 @@ window.PinalertMap = (function () {
   // finds the pin in view and moves nothing. It also keeps the pin below the
   // tools layer (the chips and the zoom buttons, moved right of the column).
   // It works on every pin, the official ones included, and does nothing
-  // beside the panel.
+  // beside the panel. A press focuses the pin before its click, so only a
+  // keyboard focus moves it: a move under the pointer would send the click
+  // to the map.
   function onPinFocus(evt) {
     var el = evt ? evt.target : null;
     var root = document.documentElement;
     if (!map || !el || typeof el.className !== 'string' || (' ' + el.className + ' ').indexOf(' leaflet-marker-icon ') < 0) {
+      return;
+    }
+    if (!pinKeyboardFocus(el)) {
       return;
     }
     if (!root.hasAttribute(COLUMN_OVER_ATTRIBUTE) || root.getAttribute('data-comments-open') !== 'column') {
@@ -438,6 +443,19 @@ window.PinalertMap = (function () {
     var dy = shiftInto(pin.top - box.top, pin.bottom - box.top, Math.max(pad, toolsReserve()), box.height - pad);
     if (dx !== 0 || dy !== 0) {
       map.panBy([dx, dy], { animate: false });
+    }
+  }
+
+  // pinKeyboardFocus is false for a focus a press gave, as sheet.js's
+  // keyboardFocus. A browser without :focus-visible counts every focus.
+  function pinKeyboardFocus(el) {
+    if (typeof el.matches !== 'function') {
+      return true;
+    }
+    try {
+      return el.matches(':focus-visible');
+    } catch (e) {
+      return true;
     }
   }
 
