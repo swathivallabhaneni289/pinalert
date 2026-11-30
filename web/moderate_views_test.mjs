@@ -744,11 +744,13 @@ test('a list whose count disagrees with what it sends reads again once, then say
 });
 
 // Quick 261126-vx7 (owner 2026-11-26, "i think we should have like have an
-// option get me back to the list"): View on the main page carries the list it
+// option get me back to the list"): the main page link carries the list it
 // was opened from, so the page it opens can draw Back to list.
+// Amended 2026-11-30 (owner, quick 261130-klk): its words are View on the map,
+// after the map pin icon.
 const mainLink = (row) => row.querySelector('a.mod-row__link');
 
-test('View on the main page carries the open list, check for the check list', async () => {
+test('View on the map carries the open list, check for the check list', async () => {
   const queue = {
     ...QUEUE,
     asks: [report(41, { ask_note: 'Please look again' })],
@@ -765,7 +767,12 @@ test('View on the main page carries the open list, check for the check list', as
     const link = mainLink(env.item());
     assert.ok(link, part + ' ' + id + ' has a main page link');
     assert.equal(link.getAttribute('href'), want);
-    assert.equal(link.textContent, 'View on the main page');
+    assert.equal(link.textContent, 'View on the map');
+    assert.equal(link.tagName, 'A');
+    assert.equal(link.children.length, 2, 'the pin icon and the words');
+    assert.equal(link.children[0].className, 'auth-icon auth-icon--map-pin');
+    assert.equal(link.children[0].getAttribute('aria-hidden'), 'true');
+    assert.equal(link.children[1].textContent, 'View on the map');
   }
   // A report the public does not see still has no link.
   const hidden = await load({ search: '?part=people&item=4', queue });
@@ -922,6 +929,8 @@ test('w3y: a name that looks like markup is drawn as plain text and adds no elem
 // who, then the evidence as labels, then one quiet line with at most one
 // chip, then the buttons and the main page link. The name sits in the top row
 // beside Back. Kept in one block at the end of this file.
+// Amended 2026-11-30 (owner, quick 261130-klk): the map button comes right
+// after the facts line, before the message field and the buttons.
 
 const kcdName = (env) => env.doc.byId['mod-item-name'];
 const kcdTags = (row) => row.querySelectorAll('.mod-tag').map((t) => t.textContent);
@@ -971,10 +980,11 @@ function kcdShape(env, want, label) {
   lead.children.slice(1).forEach((c) => assert.equal(c.className, 'mod-row__who', label));
 }
 
-test('kcd: every part draws its item as words, who, evidence, facts, buttons and the link', async () => {
+test('kcd: every part draws its item as words, who, evidence, facts, the link, then the buttons', async () => {
   // Amended 2026-11-27 (owner, quick 261127-kn7): the message field sits right
   // before the buttons on every item that has them.
-  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-message', 'mod-row__actions', 'mod-row__link'];
+  // Amended 2026-11-30 (owner, quick 261130-klk): the link comes after the facts.
+  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__link', 'mod-message', 'mod-row__actions'];
   const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-message', 'mod-row__actions'];
   kcdShape(await kcdOpen('people', 'people', 0), full, 'people');
   kcdShape(await kcdOpen('check', 'auto', 0), full, 'check');
@@ -1193,7 +1203,7 @@ test('kcd: the cards say Swearing for the word check, keep the removed line and 
   }
 });
 
-test('kcd: View on the main page shows only for a report the public can see', async () => {
+test('kcd: View on the map shows only for a report the public can see', async () => {
   const link = (env) => env.item().querySelector('a.mod-row__link');
   assert.equal(link(await kcdOpen('people', 'people', 1)), null, 'hidden by flags');
   assert.equal(link(await kcdOpen('pending', 'pending', 0)), null, 'held while the check waits');
