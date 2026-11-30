@@ -51,6 +51,9 @@
   --shadow-sheet: 0 -2px 12px rgb(0 0 0 / 14%);
   --shadow-menu: 0 4px 16px rgb(0 0 0 / 18%);
   --shadow-window: 0 12px 40px rgb(0 0 0 / 30%);
+  /* The laptop comments column lying over the map (quick 261130-nrw): the
+     sheet's shadow, falling to the right. */
+  --shadow-column: 2px 0 12px rgb(0 0 0 / 14%);
 
   /* The chosen pin (Phase 3.4, D-17, UI-SPEC 2e): a deeper shadow and a white
      edge, the same in both themes because the basemap is light in both. */

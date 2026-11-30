@@ -20,6 +20,13 @@
 //     placements; reopening gives the sheet (closed) on a phone and the column
 //     (open) in the panel again.
 //
+// Added 2026-11-30 (quick 261130-nrw): the window width. From 1320px the
+// column sits beside the panel and the map narrows; below that it lies over
+// the map's left part (the root carries data-comments-over) and the pin is
+// recentred in the part of the map still visible; below 1120px it starts
+// closed when a report opens. A small model of the CSS gives the host and the
+// map their boxes.
+//
 // Run it with: node --test web/comments_resize_test.mjs
 
 import test from 'node:test';
@@ -108,6 +115,17 @@ class FakeEl {
   }
   focus() { this.doc.activeElement = this; }
   hasClass(c) { return this.className.split(' ').includes(c); }
+  // Added 2026-11-30 (quick 261130-nrw): boxes from the document's model of
+  // the CSS (load's rectOf), all zeros where it has none.
+  getBoundingClientRect() {
+    const r = this.doc.rectOf ? this.doc.rectOf(this) : null;
+    return r || { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+  }
+}
+
+// point is a Leaflet point with the one method the recentre uses.
+function point(x, y) {
+  return { x, y, subtract(d) { return point(x - d[0], y - d[1]); } };
 }
 
 function walk(el, out = []) { out.push(el); el.children.forEach((c) => walk(c, out)); return out; }
@@ -116,7 +134,7 @@ function count(el, cls) { return walk(el).filter((n) => n.hasClass && n.hasClass
 const PINS = { 7: { lat: 16.5, lng: 80.6 }, 8: { lat: 16.6, lng: 80.7 } };
 
 // load builds the sandbox. ids are the reports with a pin; wide is a laptop.
-function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
+function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
   const log = [];
   const timers = [];
   const doc = {
@@ -134,7 +152,32 @@ function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
   const detailHost = new FakeEl(doc, 'div');
   detailHost.className = 'leaflet-container report-view-host';
   doc.body.appendChild(detailHost);
-  const state = { wide };
+  // Added 2026-11-30 (quick 261130-nrw): the window width, 1440 when wide and
+  // 390 when narrow unless a test gives one.
+  const state = { wide, width: width === undefined ? (wide ? 1440 : 390) : width };
+  if (width !== undefined) { state.wide = width >= 900; }
+  // The map's own element, and the model of report-panel.css: the host is the
+  // column right of the 520px panel while it shows; the map starts right of
+  // the column while it is open beside the panel (no over mark), else right
+  // of the panel; it ends at the window's right edge.
+  const mapEl = new FakeEl(doc, 'div');
+  mapEl.id = 'map';
+  doc.rectOf = (el) => {
+    const root = doc.documentElement;
+    // Added 2026-11-30 (quick 261130-nrw review fix): a test pin's own box.
+    if (el.box) {
+      return el.box;
+    }
+    if (el === mapEl) {
+      const beside = root.getAttribute('data-comments-open') === 'column' && !root.hasAttribute('data-comments-over');
+      const left = beside ? 880 : 520;
+      return { left, right: state.width, top: 0, bottom: 800, width: state.width - left, height: 800 };
+    }
+    if (el.hasClass && el.hasClass('report-comments')) {
+      return el.hidden ? null : { left: 520, right: 880, top: 0, bottom: 800, width: 360, height: 800 };
+    }
+    return null;
+  };
   const sandbox = {
     document: doc,
     navigator: { onLine: true },
@@ -185,16 +228,26 @@ function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
   sandbox.env = {
     log,
     narrow: () => !state.wide,
+    width: () => state.width,
     map: {
       closePopup() { if (sandbox.activePopup) { closeIt(sandbox.activePopup.id); } },
       invalidateSize(o) { log.push('invalidateSize ' + JSON.stringify(o)); },
       getZoom() { return 15; },
       containerPointToLatLng() { return { lat: 16, lng: 80 }; },
-      project() { return { x: 0, y: 0 }; },
-      unproject() { return { lat: 16, lng: 80 }; },
+      // Amended 2026-11-30 (quick 261130-nrw): a fixed 1000 pixels per
+      // degree, so a shift in pixels reads back as a shift in degrees; the
+      // map's container is its own element with a box.
+      project(at) {
+        const lat = Array.isArray(at) ? at[0] : at.lat;
+        const lng = Array.isArray(at) ? at[1] : at.lng;
+        return point(lng * 1000, lat * 1000);
+      },
+      unproject(p) { return { lat: p.y / 1000, lng: p.x / 1000 }; },
       getSize() { return { x: 390, y: 160 }; },
       setView() {},
-      getContainer() { return doc.body; }
+      // Added 2026-11-30 (quick 261130-nrw review fix): the focused pin's move.
+      panBy(o, opts) { log.push('panBy ' + JSON.stringify(o) + ' ' + JSON.stringify(opts)); },
+      getContainer() { return mapEl; }
     },
     markers: {},
     cards: {}
@@ -206,7 +259,12 @@ function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
     'var reducedMotion = false; var lastNarrow = env.narrow(); var resizeClosing = false; var openedWhileHidden = false;\n' +
     'var popupOpener = null;\n' +
     'function phoneDetail() { return env.narrow(); }\n' +
+    // Added 2026-11-30 (quick 261130-nrw): a min-width query against the
+    // window width.
+    'function mediaMatches(q) { var m = /min-width:\\s*(\\d+)px/.exec(q); return m ? env.width() >= Number(m[1]) : false; }\n' +
     'function refreshPanPadding() {} function applyPanPadding() {} function popupCardOf() { return null; }\n' +
+    // Added 2026-11-30 (quick 261130-nrw review fix): --space-md.
+    'function readSpaceToken() { return 16; } function toolsReserve() { return env.reserve || 0; }\n' +
     'function reportIdForPopup(p) { return p ? p.id : null; }\n' +
     'function moveTo(lat, lon, zoom) { env.log.push("moveTo " + lat + "," + lon + " z" + zoom); }\n' +
     'function returnFocusToOpener(o) { env.log.push("focus " + o.id); }\n' +
@@ -223,7 +281,10 @@ function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
     const popup = { id, options: {}, container, getElement() { return container; }, isOpen() { return sandbox.activePopup === popup; }, update() {} };
     popups[id] = popup;
     const page = sandbox.PinalertReportPage.create({ id, category: 'flood', created_at: '2026-10-29T08:00:00Z', comment_count: 2 }, {
-      onCommentsChange(open, mode, reason) { sandbox.onCommentsChange(id, open, mode, reason); }
+      onCommentsChange(open, mode, reason) { sandbox.onCommentsChange(id, open, mode, reason); },
+      // Added 2026-11-30 (quick 261130-nrw): the real map.js rule, through
+      // the preamble's window width.
+      columnStartsOpen() { return sandbox.columnStartsOpen(); }
     });
     wrapper.appendChild(page.tools);
     wrapper.appendChild(page.el);
@@ -280,7 +341,18 @@ function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
         f();
       }
     },
-    resize(toWide) { state.wide = toWide; sandbox.onMapResize(); },
+    resize(toWide) { state.wide = toWide; state.width = toWide ? 1440 : 390; sandbox.onMapResize(); },
+    // Added 2026-11-30 (quick 261130-nrw): a resize to a width. The map's
+    // resize runs only across 900px; onColumnRoomChange stands in for the
+    // media listener on 1320px.
+    setWidth(n) {
+      const wasWide = state.wide;
+      state.width = n;
+      state.wide = n >= 900;
+      if (wasWide !== state.wide) { sandbox.onMapResize(); }
+      sandbox.onColumnRoomChange();
+    },
+    overMark: () => doc.documentElement.getAttribute('data-comments-over'),
     hist: { calls: histCalls, get url() { return entries[at].url; }, get index() { return at; }, get length() { return entries.length; } },
     deliverPop() { if (pendingPop) { pendingPop = false; sandbox.onReportPopState(); } },
     rootMark: () => doc.documentElement.getAttribute('data-comments-open'),
@@ -425,4 +497,258 @@ test('0cw: the laptop column never touches the history', () => {
   t.flush();
   assert.equal(t.rootMark(), 'column');
   assert.deepEqual(t.hist.calls.slice(before).filter((c) => !c.startsWith('replace')), [], 'no push, back or go for the column');
+});
+
+// ---- Added 2026-11-30 (quick 261130-nrw): the column over the map ----
+
+// moved reads one logged moveTo as numbers.
+function moved(entry) {
+  const m = /^moveTo ([-\d.e]+),([-\d.e]+) z(\d+)$/.exec(entry);
+  assert.ok(m, 'a moveTo line: ' + entry);
+  return { lat: Number(m[1]), lng: Number(m[2]), zoom: Number(m[3]) };
+}
+
+function assertShifted(entry, pin, px, label) {
+  const at = moved(entry);
+  assert.ok(Math.abs(at.lat - pin.lat) < 1e-9, label + ': the latitude stays');
+  assert.ok(Math.abs(at.lng - (pin.lng - px / 1000)) < 1e-9, label + ': ' + px + 'px left of the pin, got ' + at.lng);
+  assert.equal(at.zoom, 15);
+}
+
+test('nrw: at 1440 the column opens beside the panel with no over mark and recentres on the pin', () => {
+  const t = load({ width: 1440 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  assert.equal(t.overMark(), null);
+  assert.equal(t.rootMark(), 'column');
+  t.flush();
+  assert.deepEqual(t.moves(), ['moveTo 16.5,80.6 z15']);
+});
+
+test('nrw: at 1200 the column opens over the map and the pin moves to the middle of what is visible', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  assert.equal(t.overMark(), null, 'the bubble sets no mark');
+  t.sandbox.enterPanel('7');
+  assert.equal(t.overMark(), 'true');
+  assert.equal(t.rootMark(), 'column');
+  assert.equal(t.page('7').commentsOpen(), true);
+  t.flush();
+  assert.equal(t.moves().length, 1);
+  assertShifted(t.moves()[0], PINS[7], 180, 'the open');
+});
+
+test('nrw: resizes across 1320px with the column open keep it open and recentre once', () => {
+  const t = load({ width: 1440 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  t.log.length = 0;
+  t.setWidth(1400);
+  t.flush();
+  assert.equal(t.moves().length, 0, '1440 to 1400 moves nothing');
+  t.setWidth(1200);
+  assert.equal(t.overMark(), 'true');
+  assert.equal(t.page('7').commentsOpen(), true);
+  t.flush();
+  assert.equal(t.moves().length, 1);
+  assertShifted(t.moves()[0], PINS[7], 180, '1440 to 1200');
+  t.setWidth(1150);
+  t.flush();
+  assert.equal(t.moves().length, 1, '1200 to 1150 moves nothing');
+  t.setWidth(1440);
+  assert.equal(t.overMark(), null);
+  assert.equal(t.page('7').commentsOpen(), true);
+  t.flush();
+  assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], '1200 to 1440: one recentre, no shift');
+  assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host');
+});
+
+test('nrw: with the column closed by the X, crossing 1320px moves nothing', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const host = t.page('7').commentsHost;
+  host.children[0].children[0].children[1].fire('click');
+  assert.equal(host.hidden, true);
+  t.flush();
+  const after = t.moves();
+  assert.equal(after.length, 2, 'the X recentres');
+  assert.deepEqual(after[1], 'moveTo 16.5,80.6 z15', 'with the column closed there is no shift');
+  t.setWidth(1440);
+  t.flush();
+  t.setWidth(1200);
+  t.flush();
+  assert.equal(t.moves().length, 2, 'no recentre across 1320px with the column closed');
+  assert.equal(host.hidden, true, 'still closed');
+});
+
+test('nrw: Back and a resize to a phone leave no over mark', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.overMark(), 'true');
+  t.sandbox.env.map.closePopup();
+  t.flush();
+  assert.equal(t.doc.documentElement.hasAttribute('data-report-panel'), false);
+  assert.equal(t.overMark(), null, 'Back takes the mark away');
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.overMark(), 'true');
+  t.setWidth(390);
+  t.flush();
+  assert.equal(t.overMark(), null, 'a phone has no over mark');
+  assert.equal(t.rootMark(), null);
+});
+
+test('nrw: at 1000 the column starts closed; the button opens it over the map and the X closes it', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  const host = t.page('7').commentsHost;
+  assert.equal(t.page('7').commentsOpen(), false);
+  assert.equal(host.hidden, true);
+  assert.equal(t.rootMark(), null);
+  assert.equal(t.overMark(), 'true', 'the over mark follows the panel, not the column');
+  // Amended 2026-11-30 (quick 261130-nrw review fix): the open still puts
+  // the pin in the middle of the map, with no shift while the column is shut.
+  assert.equal(t.moves().length, 0, 'the recentre waits one turn');
+  t.flush();
+  assert.deepEqual(t.moves(), ['moveTo 16.5,80.6 z15'], 'the open recentres once, no shift');
+  t.page('7').tools.children[1].fire('click');
+  assert.equal(host.hidden, false);
+  assert.equal(t.rootMark(), 'column');
+  t.flush();
+  assert.equal(t.moves().length, 2);
+  assertShifted(t.moves()[1], PINS[7], 180, 'the button');
+  host.children[0].children[0].children[1].fire('click');
+  assert.equal(host.hidden, true);
+  t.flush();
+  assert.deepEqual(t.moves().slice(2), ['moveTo 16.5,80.6 z15'], 'the X: one recentre, no shift');
+});
+
+// Added 2026-11-30 (quick 261130-nrw review fix): the open of the full report
+// recentres once at every width, whether the column starts open or not.
+test('nrw review: the full report recentres the pin once when it opens, at every width', () => {
+  for (const w of [960, 1000, 1100, 1119, 1120, 1200, 1440]) {
+    const t = load({ width: w });
+    t.open('7');
+    t.sandbox.enterPanel('7');
+    t.flush();
+    const moves = t.moves();
+    assert.equal(moves.length, 1, 'one recentre at ' + w);
+    if (w < 1120) {
+      assert.equal(t.page('7').commentsOpen(), false, 'closed at ' + w);
+      assert.equal(moves[0], 'moveTo 16.5,80.6 z15', 'the middle of the map at ' + w);
+    } else if (w < 1320) {
+      assertShifted(moves[0], PINS[7], 180, 'open over the map at ' + w);
+    } else {
+      assert.equal(moves[0], 'moveTo 16.5,80.6 z15', 'beside the panel at ' + w);
+    }
+  }
+});
+
+// focusPin fires the map's capture focus listener on a fake pin whose box,
+// in window pixels, is left to left + 44 and top to top + 44. A keyboard
+// focus matches :focus-visible; a press (press true) does not.
+function focusPin(t, left, top, press = false) {
+  const pin = t.doc.createElement('div');
+  pin.className = 'leaflet-marker-icon pin';
+  pin.box = { left, right: left + 44, top, bottom: top + 44, width: 44, height: 44 };
+  pin.matches = (sel) => sel === ':focus-visible' && !press;
+  t.sandbox.onPinFocus({ type: 'focus', target: pin });
+  return t.log.filter((l) => l.startsWith('panBy'));
+}
+
+test('nrw review: a focused pin under the column over the map moves right of it, at once', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.overMark(), 'true');
+  // The column covers 520 to 880; the pin at 540 moves to 880 + 16.
+  assert.deepEqual(focusPin(t, 540, 300), ['panBy [-356,0] {"animate":false}']);
+  // A pin already right of the column moves nothing.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 1000, 300), []);
+  // A pin under the column and past the bottom moves on both axes.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 600, 790), ['panBy [-296,50] {"animate":false}']);
+  // A pin under the tools layer at the top moves below it.
+  t.log.length = 0;
+  t.sandbox.env.reserve = 60;
+  assert.deepEqual(focusPin(t, 1000, 20), ['panBy [0,-40] {"animate":false}']);
+  // A press focuses the pin before its click: no move under the pointer,
+  // under the column or under the tools layer.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 1000, 20, true), [], 'a press in the tools band');
+  assert.deepEqual(focusPin(t, 540, 300, true), [], 'a press under the column');
+  t.sandbox.env.reserve = 0;
+  // Not a pin: nothing.
+  t.log.length = 0;
+  const other = t.doc.createElement('button');
+  other.className = 'chip';
+  other.box = { left: 540, right: 600, top: 300, bottom: 344, width: 60, height: 44 };
+  t.sandbox.onPinFocus({ type: 'focus', target: other });
+  assert.deepEqual(t.log.filter((l) => l.startsWith('panBy')), []);
+});
+
+test('nrw review: beside the panel, with the column shut, or with no panel, the pin focus is left to Leaflet', () => {
+  const wide = load({ width: 1440 });
+  wide.open('7');
+  wide.sandbox.enterPanel('7');
+  wide.flush();
+  assert.deepEqual(focusPin(wide, 540, 300), [], 'beside the panel');
+  const shut = load({ width: 1000 });
+  shut.open('7');
+  shut.sandbox.enterPanel('7');
+  shut.flush();
+  assert.equal(shut.page('7').commentsOpen(), false);
+  assert.deepEqual(focusPin(shut, 540, 300), [], 'the column shut');
+  const bubble = load({ width: 1200 });
+  bubble.open('7');
+  assert.deepEqual(focusPin(bubble, 540, 300), [], 'the bubble, no panel');
+});
+
+test('nrw: at 1000 a switch starts closed again; at 1200 a switch opens the column', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.page('7').tools.children[1].fire('click');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true);
+  t.open('8');
+  t.flush();
+  assert.equal(t.page('8').commentsOpen(), false, 'the next report starts closed');
+  assert.equal(t.page('8').commentsHost.hidden, true);
+  assert.equal(t.rootMark(), null);
+  t.setWidth(1200);
+  t.open('7');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true, 'at 1200 it opens with the report');
+  assert.equal(t.rootMark(), 'column');
+});
+
+test('nrw: a resize never opens or closes the column', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true);
+  for (const w of [1000, 1440, 1000, 1200]) {
+    t.setWidth(w);
+    t.flush();
+    assert.equal(t.page('7').commentsOpen(), true, 'open at ' + w);
+    assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host at ' + w);
+  }
+  t.page('7').tools.children[1].fire('click');
+  t.setWidth(1000);
+  t.flush();
+  t.setWidth(1440);
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), false, 'closed at 1000, still closed at 1440');
+  assert.equal(t.overMark(), null);
 });

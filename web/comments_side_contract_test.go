@@ -20,6 +20,9 @@ const c0cwPane = "html[data-report-panel] .leaflet-container .leaflet-detail-pan
 // while it is open (never covered), and the column sits right beside the
 // 520px panel at clamp(360px, 28vw, 400px) wide, under the top bar, the full
 // height of the content region.
+//
+// Amended 2026-11-30 (quick 261130-nrw): the map narrows only from 1320px;
+// below that the column lies over it (comments_over_contract_test.go).
 func TestCommentsColumnBesideThePanel(t *testing.T) {
 	const media = "min-width: 900px"
 	rules := commentRules(t, "static/css/report-panel.css")
@@ -27,7 +30,7 @@ func TestCommentsColumnBesideThePanel(t *testing.T) {
 	if token.Decls["--comments-col"] != "clamp(360px, 28vw, 400px)" {
 		t.Errorf("--comments-col is %q, want clamp(360px, 28vw, 400px)", token.Decls["--comments-col"])
 	}
-	grid := p16Rule(t, rules, media, `html[data-report-panel][data-comments-open="column"] .app-shell`)
+	grid := p16Rule(t, rules, media, `html[data-report-panel][data-comments-open="column"]:not([data-comments-over]) .app-shell`)
 	if grid.Decls["grid-template-columns"] != "calc(520px + var(--comments-col)) minmax(0, 1fr)" {
 		t.Errorf("the grid with the column open is %q; the map must give the column its room", grid.Decls["grid-template-columns"])
 	}
