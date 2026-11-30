@@ -168,6 +168,16 @@ func TestColumnRoomScript(t *testing.T) {
 		"getBoundingClientRect().right", "map.getContainer().getBoundingClientRect().left")
 	p13MustNotContain(t, "moveTo", jsFunctionBody(t, mapJS, "moveTo(lat, lon, zoom)"),
 		"columnCover", "moveBesideColumn")
+	// Amended 2026-11-30 (quick 261130-nrw review fix): the open of the full
+	// report recentres when the column starts closed, after the reopen; a
+	// focused pin is moved clear of the column over the map by a capture
+	// listener, at once, before Leaflet's own focus pan.
+	p13Ordered(t, jsFunctionBody(t, mapJS, "enterPanel(id)"), "enterPanel",
+		"marker.openPopup()", "hostSwitching = false", "!opened.page.commentsOpen()", "scheduleRecentre()")
+	p13Ordered(t, jsFunctionBody(t, mapJS, "init()"), "init",
+		"watchColumnRoom()", "container.addEventListener('focus', onPinFocus, true)")
+	p13MustContain(t, "onPinFocus", jsFunctionBody(t, mapJS, "onPinFocus(evt)"),
+		"leaflet-marker-icon", "COLUMN_OVER_ATTRIBUTE", "columnCover(host)", "map.panBy([dx, dy], { animate: false })")
 
 	// Task 2: the column starts closed under 1120px. map.js passes the rule
 	// to every report page; report-page.js asks it in one helper, and only

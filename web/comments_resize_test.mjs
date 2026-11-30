@@ -164,6 +164,10 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
   mapEl.id = 'map';
   doc.rectOf = (el) => {
     const root = doc.documentElement;
+    // Added 2026-11-30 (quick 261130-nrw review fix): a test pin's own box.
+    if (el.box) {
+      return el.box;
+    }
     if (el === mapEl) {
       const beside = root.getAttribute('data-comments-open') === 'column' && !root.hasAttribute('data-comments-over');
       const left = beside ? 880 : 520;
@@ -241,6 +245,8 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
       unproject(p) { return { lat: p.y / 1000, lng: p.x / 1000 }; },
       getSize() { return { x: 390, y: 160 }; },
       setView() {},
+      // Added 2026-11-30 (quick 261130-nrw review fix): the focused pin's move.
+      panBy(o, opts) { log.push('panBy ' + JSON.stringify(o) + ' ' + JSON.stringify(opts)); },
       getContainer() { return mapEl; }
     },
     markers: {},
@@ -257,6 +263,8 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
     // window width.
     'function mediaMatches(q) { var m = /min-width:\\s*(\\d+)px/.exec(q); return m ? env.width() >= Number(m[1]) : false; }\n' +
     'function refreshPanPadding() {} function applyPanPadding() {} function popupCardOf() { return null; }\n' +
+    // Added 2026-11-30 (quick 261130-nrw review fix): --space-md.
+    'function readSpaceToken() { return 16; } function toolsReserve() { return env.reserve || 0; }\n' +
     'function reportIdForPopup(p) { return p ? p.id : null; }\n' +
     'function moveTo(lat, lon, zoom) { env.log.push("moveTo " + lat + "," + lon + " z" + zoom); }\n' +
     'function returnFocusToOpener(o) { env.log.push("focus " + o.id); }\n' +
@@ -605,18 +613,97 @@ test('nrw: at 1000 the column starts closed; the button opens it over the map an
   assert.equal(host.hidden, true);
   assert.equal(t.rootMark(), null);
   assert.equal(t.overMark(), 'true', 'the over mark follows the panel, not the column');
+  // Amended 2026-11-30 (quick 261130-nrw review fix): the open still puts
+  // the pin in the middle of the map, with no shift while the column is shut.
+  assert.equal(t.moves().length, 0, 'the recentre waits one turn');
   t.flush();
-  assert.equal(t.moves().length, 0, 'nothing recentres');
+  assert.deepEqual(t.moves(), ['moveTo 16.5,80.6 z15'], 'the open recentres once, no shift');
   t.page('7').tools.children[1].fire('click');
   assert.equal(host.hidden, false);
   assert.equal(t.rootMark(), 'column');
   t.flush();
-  assert.equal(t.moves().length, 1);
-  assertShifted(t.moves()[0], PINS[7], 180, 'the button');
+  assert.equal(t.moves().length, 2);
+  assertShifted(t.moves()[1], PINS[7], 180, 'the button');
   host.children[0].children[0].children[1].fire('click');
   assert.equal(host.hidden, true);
   t.flush();
-  assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], 'the X: one recentre, no shift');
+  assert.deepEqual(t.moves().slice(2), ['moveTo 16.5,80.6 z15'], 'the X: one recentre, no shift');
+});
+
+// Added 2026-11-30 (quick 261130-nrw review fix): the open of the full report
+// recentres once at every width, whether the column starts open or not.
+test('nrw review: the full report recentres the pin once when it opens, at every width', () => {
+  for (const w of [960, 1000, 1100, 1119, 1120, 1200, 1440]) {
+    const t = load({ width: w });
+    t.open('7');
+    t.sandbox.enterPanel('7');
+    t.flush();
+    const moves = t.moves();
+    assert.equal(moves.length, 1, 'one recentre at ' + w);
+    if (w < 1120) {
+      assert.equal(t.page('7').commentsOpen(), false, 'closed at ' + w);
+      assert.equal(moves[0], 'moveTo 16.5,80.6 z15', 'the middle of the map at ' + w);
+    } else if (w < 1320) {
+      assertShifted(moves[0], PINS[7], 180, 'open over the map at ' + w);
+    } else {
+      assert.equal(moves[0], 'moveTo 16.5,80.6 z15', 'beside the panel at ' + w);
+    }
+  }
+});
+
+// focusPin fires the map's capture focus listener on a fake pin whose box,
+// in window pixels, is left to left + 44 and top to top + 44.
+function focusPin(t, left, top) {
+  const pin = t.doc.createElement('div');
+  pin.className = 'leaflet-marker-icon pin';
+  pin.box = { left, right: left + 44, top, bottom: top + 44, width: 44, height: 44 };
+  t.sandbox.onPinFocus({ type: 'focus', target: pin });
+  return t.log.filter((l) => l.startsWith('panBy'));
+}
+
+test('nrw review: a focused pin under the column over the map moves right of it, at once', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.overMark(), 'true');
+  // The column covers 520 to 880; the pin at 540 moves to 880 + 16.
+  assert.deepEqual(focusPin(t, 540, 300), ['panBy [-356,0] {"animate":false}']);
+  // A pin already right of the column moves nothing.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 1000, 300), []);
+  // A pin under the column and past the bottom moves on both axes.
+  t.log.length = 0;
+  assert.deepEqual(focusPin(t, 600, 790), ['panBy [-296,50] {"animate":false}']);
+  // A pin under the tools layer at the top moves below it.
+  t.log.length = 0;
+  t.sandbox.env.reserve = 60;
+  assert.deepEqual(focusPin(t, 1000, 20), ['panBy [0,-40] {"animate":false}']);
+  t.sandbox.env.reserve = 0;
+  // Not a pin: nothing.
+  t.log.length = 0;
+  const other = t.doc.createElement('button');
+  other.className = 'chip';
+  other.box = { left: 540, right: 600, top: 300, bottom: 344, width: 60, height: 44 };
+  t.sandbox.onPinFocus({ type: 'focus', target: other });
+  assert.deepEqual(t.log.filter((l) => l.startsWith('panBy')), []);
+});
+
+test('nrw review: beside the panel, with the column shut, or with no panel, the pin focus is left to Leaflet', () => {
+  const wide = load({ width: 1440 });
+  wide.open('7');
+  wide.sandbox.enterPanel('7');
+  wide.flush();
+  assert.deepEqual(focusPin(wide, 540, 300), [], 'beside the panel');
+  const shut = load({ width: 1000 });
+  shut.open('7');
+  shut.sandbox.enterPanel('7');
+  shut.flush();
+  assert.equal(shut.page('7').commentsOpen(), false);
+  assert.deepEqual(focusPin(shut, 540, 300), [], 'the column shut');
+  const bubble = load({ width: 1200 });
+  bubble.open('7');
+  assert.deepEqual(focusPin(bubble, 540, 300), [], 'the bubble, no panel');
 });
 
 test('nrw: at 1000 a switch starts closed again; at 1200 a switch opens the column', () => {

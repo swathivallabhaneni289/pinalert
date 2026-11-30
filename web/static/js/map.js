@@ -408,6 +408,51 @@ window.PinalertMap = (function () {
     moveTo(spot.lat, spot.lng, zoom);
   }
 
+  // onPinFocus is a capture listener on the map (review fix, quick
+  // 261130-nrw). With the column open over the map, a pin that takes keyboard
+  // focus is moved clear of the column at once, before the pin's own focus
+  // pan (Leaflet's, which knows only the map's edges) runs: that pan then
+  // finds the pin in view and moves nothing. It also keeps the pin below the
+  // tools layer (the chips and the zoom buttons, moved right of the column).
+  // It works on every pin, the official ones included, and does nothing
+  // beside the panel.
+  function onPinFocus(evt) {
+    var el = evt ? evt.target : null;
+    var root = document.documentElement;
+    if (!map || !el || typeof el.className !== 'string' || (' ' + el.className + ' ').indexOf(' leaflet-marker-icon ') < 0) {
+      return;
+    }
+    if (!root.hasAttribute(COLUMN_OVER_ATTRIBUTE) || root.getAttribute('data-comments-open') !== 'column') {
+      return;
+    }
+    var id = activePopup ? reportIdForPopup(activePopup) : null;
+    var host = id !== null && cards[id] && cards[id].page ? cards[id].page.commentsHost : null;
+    var cover = columnCover(host);
+    if (cover === 0) {
+      return;
+    }
+    var box = map.getContainer().getBoundingClientRect();
+    var pin = el.getBoundingClientRect();
+    var pad = readSpaceToken('--space-md');
+    var dx = shiftInto(pin.left - box.left, pin.right - box.left, cover + pad, box.width - pad);
+    var dy = shiftInto(pin.top - box.top, pin.bottom - box.top, Math.max(pad, toolsReserve()), box.height - pad);
+    if (dx !== 0 || dy !== 0) {
+      map.panBy([dx, dy], { animate: false });
+    }
+  }
+
+  // shiftInto is how far the map moves so the span lo to hi sits between min
+  // and max; the start wins when the span is wider than the room.
+  function shiftInto(lo, hi, min, max) {
+    if (lo < min) {
+      return lo - min;
+    }
+    if (hi > max) {
+      return hi - max;
+    }
+    return 0;
+  }
+
   // onCommentsChange is every report page's hook (report-page.js). The column
   // recentres when it opens with the report, and when the reader opens or
   // closes it; a close because the report closed or moved (Back, the panel
@@ -587,6 +632,13 @@ window.PinalertMap = (function () {
     // The reopen above would otherwise record the pin as the opener.
     if (opener && popupOpener) {
       popupOpener = opener;
+    }
+    // Review fix (quick 261130-nrw): below 1120px the column starts closed,
+    // so nothing above asked for the recentre the column's open used to ask
+    // for. The pin goes to the middle of the map here instead.
+    var opened = typeof cards === 'object' && cards ? cards[String(id)] : null;
+    if (typeof scheduleRecentre === 'function' && opened && opened.page && !opened.page.commentsOpen()) {
+      scheduleRecentre();
     }
     return true;
   }
@@ -830,6 +882,9 @@ window.PinalertMap = (function () {
     watchMapBox(container);
     // The comments column beside or over the map at 1320px (quick 261130-nrw).
     watchColumnRoom();
+    // A focused pin is kept clear of the column over the map; capture, so it
+    // runs before the pin's own focus pan (review fix, quick 261130-nrw).
+    container.addEventListener('focus', onPinFocus, true);
     // The browser's back and forward close and open a report (plan 39).
     window.addEventListener('popstate', onReportPopState);
     wireReportGone();
