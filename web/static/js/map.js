@@ -1350,7 +1350,9 @@ window.PinalertMap = (function () {
     var page = window.PinalertReportPage ? PinalertReportPage.create(report, {
       onCommentsChange: function (open, mode, reason) {
         onCommentsChange(reportKey, open, mode, reason);
-      }
+      },
+      // The column starts closed on a narrow laptop window (quick 261130-nrw).
+      columnStartsOpen: columnStartsOpen
     }) : null;
     if (page) {
       actions.appendChild(page.tools);

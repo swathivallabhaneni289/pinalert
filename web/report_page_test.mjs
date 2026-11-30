@@ -1264,3 +1264,101 @@ test('0cw sheet: focus that leaves the open sheet comes back, but not from a dia
   t.view.closeButton.fire('click');
   assert.equal(focusin().length, 0, 'the listener goes with the sheet');
 });
+
+// ---- Added 2026-11-30 (quick 261130-nrw): the column starts closed where
+// the window has too little room for it (hooks.columnStartsOpen) ----
+
+function roomPage(env, startsOpen) {
+  const changes = [];
+  const rule = { asks: 0, answer: startsOpen };
+  const hooks = { onCommentsChange: (open, m, reason) => changes.push([open, m, reason]) };
+  if (startsOpen !== undefined) {
+    hooks.columnStartsOpen = () => { rule.asks += 1; return rule.answer; };
+  }
+  const page = env.Page.create(report({ comment_count: 4 }), hooks);
+  return { page, changes, rule, toggle: find(page.tools, 'report-page__comments-toggle'), host: page.commentsHost };
+}
+
+function assertClosed(env, { host, toggle, changes }, label) {
+  assert.equal(host.hidden, true, label + ': the host stays hidden');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false', label + ': aria-expanded');
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false, label + ': no root mark');
+  assert.equal(changes.length, 0, label + ': no hook call');
+}
+
+test('nrw: with columnStartsOpen false the column stays closed when the report opens, and the button opens it', () => {
+  const env = load({ comments: true });
+  const p = roomPage(env, false);
+  p.page.setHosted(true);
+  p.page.setCommentsMode('column');
+  p.page.open();
+  assertClosed(env, p, 'open()');
+  p.page.setHosted(false);
+  p.page.setHosted(true);
+  assertClosed(env, p, 'setHosted while opened');
+  p.page.setCommentsMode('none');
+  p.page.setCommentsMode('column');
+  assertClosed(env, p, 'a mode change to column');
+  p.toggle.fire('click');
+  assert.equal(p.host.hidden, false);
+  assert.equal(p.toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  assert.deepEqual(p.changes, [[true, 'column', 'reader']]);
+});
+
+test('nrw: the rule is asked only when the report opens, never on a placement, the button or the X', () => {
+  const env = load({ comments: true });
+  const p = roomPage(env, true);
+  p.page.setHosted(true);
+  p.page.setCommentsMode('column');
+  p.page.open();
+  assert.equal(p.host.hidden, false, 'it opens with the report');
+  const asked = p.rule.asks;
+  assert.ok(asked >= 1);
+  for (let i = 0; i < 3; i += 1) {
+    p.page.setHosted(true);
+    p.page.setCommentsMode('column');
+  }
+  p.toggle.fire('click');
+  assert.equal(p.host.hidden, true);
+  p.toggle.fire('click');
+  env.sandbox.PinalertComments.views[0].closeButton.fire('click');
+  assert.equal(p.host.hidden, true);
+  assert.equal(p.rule.asks, asked, 'a placement that keeps the mode, the button and the X ask nothing');
+  // The answer flips (a resize below 1120px): a placement neither opens nor
+  // closes the column.
+  p.toggle.fire('click');
+  assert.equal(p.host.hidden, false);
+  p.rule.answer = false;
+  for (let i = 0; i < 3; i += 1) {
+    p.page.setHosted(true);
+    p.page.setCommentsMode('column');
+  }
+  assert.equal(p.host.hidden, false, 'an open column stays open');
+  p.toggle.fire('click');
+  p.rule.answer = true;
+  for (let i = 0; i < 3; i += 1) {
+    p.page.setHosted(true);
+    p.page.setCommentsMode('column');
+  }
+  assert.equal(p.host.hidden, true, 'a closed column stays closed');
+  assert.equal(p.rule.asks, asked);
+  // The next open of the report asks again.
+  p.page.close();
+  p.page.open();
+  assert.equal(p.host.hidden, false);
+  assert.equal(p.rule.asks, asked + 1);
+});
+
+test('nrw: without the hook, or with it true, the column opens with the report as before', () => {
+  for (const startsOpen of [undefined, true]) {
+    const env = load({ comments: true });
+    const p = roomPage(env, startsOpen);
+    p.page.setHosted(true);
+    p.page.setCommentsMode('column');
+    p.page.open();
+    assert.equal(p.host.hidden, false, String(startsOpen));
+    assert.deepEqual(p.changes, [[true, 'column', 'report']]);
+    assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  }
+});

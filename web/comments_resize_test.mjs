@@ -273,7 +273,10 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
     const popup = { id, options: {}, container, getElement() { return container; }, isOpen() { return sandbox.activePopup === popup; }, update() {} };
     popups[id] = popup;
     const page = sandbox.PinalertReportPage.create({ id, category: 'flood', created_at: '2026-10-29T08:00:00Z', comment_count: 2 }, {
-      onCommentsChange(open, mode, reason) { sandbox.onCommentsChange(id, open, mode, reason); }
+      onCommentsChange(open, mode, reason) { sandbox.onCommentsChange(id, open, mode, reason); },
+      // Added 2026-11-30 (quick 261130-nrw): the real map.js rule, through
+      // the preamble's window width.
+      columnStartsOpen() { return sandbox.columnStartsOpen(); }
     });
     wrapper.appendChild(page.tools);
     wrapper.appendChild(page.el);
@@ -591,4 +594,67 @@ test('nrw: Back and a resize to a phone leave no over mark', () => {
   t.flush();
   assert.equal(t.overMark(), null, 'a phone has no over mark');
   assert.equal(t.rootMark(), null);
+});
+
+test('nrw: at 1000 the column starts closed; the button opens it over the map and the X closes it', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  const host = t.page('7').commentsHost;
+  assert.equal(t.page('7').commentsOpen(), false);
+  assert.equal(host.hidden, true);
+  assert.equal(t.rootMark(), null);
+  assert.equal(t.overMark(), 'true', 'the over mark follows the panel, not the column');
+  t.flush();
+  assert.equal(t.moves().length, 0, 'nothing recentres');
+  t.page('7').tools.children[1].fire('click');
+  assert.equal(host.hidden, false);
+  assert.equal(t.rootMark(), 'column');
+  t.flush();
+  assert.equal(t.moves().length, 1);
+  assertShifted(t.moves()[0], PINS[7], 180, 'the button');
+  host.children[0].children[0].children[1].fire('click');
+  assert.equal(host.hidden, true);
+  t.flush();
+  assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], 'the X: one recentre, no shift');
+});
+
+test('nrw: at 1000 a switch starts closed again; at 1200 a switch opens the column', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.page('7').tools.children[1].fire('click');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true);
+  t.open('8');
+  t.flush();
+  assert.equal(t.page('8').commentsOpen(), false, 'the next report starts closed');
+  assert.equal(t.page('8').commentsHost.hidden, true);
+  assert.equal(t.rootMark(), null);
+  t.setWidth(1200);
+  t.open('7');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true, 'at 1200 it opens with the report');
+  assert.equal(t.rootMark(), 'column');
+});
+
+test('nrw: a resize never opens or closes the column', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true);
+  for (const w of [1000, 1440, 1000, 1200]) {
+    t.setWidth(w);
+    t.flush();
+    assert.equal(t.page('7').commentsOpen(), true, 'open at ' + w);
+    assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host at ' + w);
+  }
+  t.page('7').tools.children[1].fire('click');
+  t.setWidth(1000);
+  t.flush();
+  t.setWidth(1440);
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), false, 'closed at 1000, still closed at 1440');
+  assert.equal(t.overMark(), null);
 });

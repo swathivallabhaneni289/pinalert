@@ -186,7 +186,9 @@ window.PinalertReportPage = (function () {
   // setHosted, open, close, refresh, setCommentsMode, openComments,
   // closeComments, commentsOpen }. hooks is optional:
   // hooks.onCommentsChange(open, mode, reason) is called after every change
-  // of the comments' open state (quick 261128-0cw).
+  // of the comments' open state (quick 261128-0cw). hooks.columnStartsOpen()
+  // returning false keeps the column closed when the report opens (quick
+  // 261130-nrw); without it the column opens as before.
   function create(report, hooks) {
     var reportId = String(report.id);
     var current = report;
@@ -407,6 +409,14 @@ window.PinalertReportPage = (function () {
       }
     }
 
+    // startsOpen says whether the column opens with the full report (quick
+    // 261130-nrw): the host may say no where the window leaves too little map
+    // beside it. It is asked only where the column would open with the
+    // report, never on a resize, so a resize never opens or closes it.
+    function startsOpen() {
+      return !(typeof hooksIn.columnStartsOpen === 'function' && hooksIn.columnStartsOpen() === false);
+    }
+
     // openComments shows the comments in the current mode: a column beside the
     // laptop panel or the phone's full screen sheet. The laptop bubble has no
     // comments of its own (mode none), so nothing opens there.
@@ -451,7 +461,8 @@ window.PinalertReportPage = (function () {
     // laptop bubble. map.js calls it on every placement, so it acts only on a
     // change: a resize that does not cross 900px never reopens a column the
     // reader closed. The column opens whenever the full report opens; the
-    // sheet only from the button.
+    // sheet only from the button. Amended 2026-11-30 (quick 261130-nrw):
+    // the column only where startsOpen says yes.
     function setCommentsMode(next) {
       var m = COMMENTS_MODES.indexOf(next) >= 0 ? next : 'none';
       if (m === commentsMode) {
@@ -459,7 +470,7 @@ window.PinalertReportPage = (function () {
       }
       closeComments('report');
       commentsMode = m;
-      if (commentsMode === 'column') {
+      if (commentsMode === 'column' && startsOpen()) {
         openComments('report');
       }
     }
@@ -969,7 +980,7 @@ window.PinalertReportPage = (function () {
         if (commentsView) {
           commentsView.open();
         }
-        if (commentsMode === 'column') {
+        if (commentsMode === 'column' && startsOpen()) {
           openComments('report');
         }
       } else if (!hosted) {
@@ -996,8 +1007,10 @@ window.PinalertReportPage = (function () {
         commentsView.open();
       }
       // The column opens every time the full report opens; the phone sheet
-      // starts closed and opens only from the Comments button.
-      if (commentsMode === 'column') {
+      // starts closed and opens only from the Comments button. Amended
+      // 2026-11-30 (quick 261130-nrw): the column too, where startsOpen says
+      // no (a narrow laptop window).
+      if (commentsMode === 'column' && startsOpen()) {
         openComments('report');
       } else {
         closeComments('report');

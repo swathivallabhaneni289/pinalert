@@ -166,4 +166,52 @@ func TestColumnRoomScript(t *testing.T) {
 		"getBoundingClientRect().right", "map.getContainer().getBoundingClientRect().left")
 	p13MustNotContain(t, "moveTo", jsFunctionBody(t, mapJS, "moveTo(lat, lon, zoom)"),
 		"columnCover", "moveBesideColumn")
+
+	// Task 2: the column starts closed under 1120px. map.js passes the rule
+	// to every report page; report-page.js asks it in one helper, and only
+	// where the column would open with the report.
+	p13MustContain(t, "buildPopupCard", jsFunctionBody(t, mapJS, "buildPopupCard("),
+		"columnStartsOpen: columnStartsOpen")
+	page := p13CodeLines(p13ReadStatic(t, "static/js/report-page.js"))
+	starts := cnrwInnerBody(t, page, "startsOpen()")
+	if n := strings.Count(page, "hooksIn.columnStartsOpen"); n != strings.Count(starts, "hooksIn.columnStartsOpen") || n == 0 {
+		t.Errorf("report-page.js names hooksIn.columnStartsOpen %d times; it belongs in startsOpen alone", n)
+	}
+	for _, name := range []string{"open()", "setHosted(on)", "setCommentsMode(next)"} {
+		body := cnrwInnerBody(t, page, name)
+		if !strings.Contains(body, "commentsMode === 'column' && startsOpen()") {
+			t.Errorf("%s does not ask startsOpen() before the column opens with the report", name)
+		}
+	}
+	for _, name := range []string{"openComments(reason)", "closeComments(reason)", "update(next)"} {
+		if body, ok := cnrwMaybeInnerBody(page, name); ok && strings.Contains(body, "startsOpen()") {
+			t.Errorf("%s asks startsOpen(); only a report opening may", name)
+		}
+	}
+}
+
+// cnrwInnerBody cuts one function nested one level deep (four spaces), from
+// its head to its closing brace, so a pin on it cannot pass on the text of
+// the functions after it.
+func cnrwInnerBody(t *testing.T, text, name string) string {
+	t.Helper()
+	body, ok := cnrwMaybeInnerBody(text, name)
+	if !ok {
+		t.Fatalf("could not cut the nested function %q", name)
+	}
+	return body
+}
+
+// cnrwMaybeInnerBody is cnrwInnerBody without the failure.
+func cnrwMaybeInnerBody(text, name string) (string, bool) {
+	head := "\n    function " + name + " {"
+	start := strings.Index(text, head)
+	if start == -1 {
+		return "", false
+	}
+	end := strings.Index(text[start:], "\n    }\n")
+	if end == -1 {
+		return "", false
+	}
+	return text[start : start+end+len("\n    }\n")], true
 }
