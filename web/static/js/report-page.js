@@ -483,6 +483,8 @@ window.PinalertReportPage = (function () {
     var FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex]';
     var sheetInert = [];
     var watchedViewport = null;
+    // True when the last Tab inside the sheet went backwards (Shift+Tab).
+    var tabBack = false;
 
     function headingOf() {
       return commentsView && commentsView.heading ? commentsView.heading : null;
@@ -513,6 +515,7 @@ window.PinalertReportPage = (function () {
       if (evt.key !== 'Tab' || !commentsShown || commentsMode !== 'sheet') {
         return;
       }
+      tabBack = evt.shiftKey === true;
       var stops = tabStops();
       var active = document.activeElement;
       var inside = focusInHost();
@@ -531,6 +534,34 @@ window.PinalertReportPage = (function () {
       } else if (!inside || active === last) {
         evt.preventDefault();
         first.focus();
+      }
+    }
+
+    // onSheetFocusIn brings focus back when it still leaves the open sheet.
+    // Safari's Tab skips buttons by default, so from the field it can go
+    // past the last stop the key listener knows to the map behind (found in
+    // the live check). Focus comes back to the first control, or to the last
+    // one after Shift+Tab. A dialog opened from the sheet (Delete, Block, a
+    // Flag) keeps its own focus: its box is a dialog element, or it locks the
+    // page (the root carries data-modal-open).
+    function onSheetFocusIn(evt) {
+      if (!host || !commentsShown || commentsMode !== 'sheet') {
+        return;
+      }
+      for (var n = evt.target; n && n.nodeType === 1; n = n.parentNode) {
+        if (n === host || n.tagName === 'DIALOG') {
+          return;
+        }
+      }
+      var root = document.documentElement;
+      if (root && typeof root.hasAttribute === 'function' && root.hasAttribute('data-modal-open')) {
+        return;
+      }
+      var stops = tabStops();
+      var to = stops.length > 0 ? (tabBack ? stops[stops.length - 1] : stops[0]) : headingOf();
+      tabBack = false;
+      if (to) {
+        to.focus({ preventScroll: true });
       }
     }
 
@@ -569,6 +600,10 @@ window.PinalertReportPage = (function () {
         vv.addEventListener('scroll', followViewport);
       }
       followViewport();
+      tabBack = false;
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('focusin', onSheetFocusIn, true);
+      }
       if (title) {
         title.setAttribute('tabindex', '-1');
         title.focus({ preventScroll: true });
@@ -576,6 +611,9 @@ window.PinalertReportPage = (function () {
     }
 
     function closeSheet() {
+      if (typeof document.removeEventListener === 'function') {
+        document.removeEventListener('focusin', onSheetFocusIn, true);
+      }
       for (var i = 0; i < sheetInert.length; i++) {
         sheetInert[i].removeAttribute('inert');
       }

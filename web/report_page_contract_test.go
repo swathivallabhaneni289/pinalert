@@ -132,12 +132,17 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 	mapJS := p13CodeLines(p13ReadStatic(t, "static/js/map.js"))
 
 	arrange := jsFunctionBody(t, mapJS, "arrangeCard(card, phone)")
+	// A node moves only when it is not in place already (put), because a
+	// move drops focus and the column resizes the map, which places the card
+	// again. The last rows are placed from the end backwards.
 	p13Ordered(t, arrange, "arrangeCard",
 		"var lastParent = phone ? body : actions;",
-		"lastParent.appendChild(mute.el)", "lastParent.appendChild(mute.error)",
-		"pills.appendChild(flag)", "actions.appendChild(flag)",
-		"PinalertFlag.setFlagShort(card.flag, pills !== null)")
-	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)")
+		"function put(parent, node, ref) {", "node.nextSibling !== ref", "parent.insertBefore(node, ref)",
+		"put(pills, flag, null)", "put(actions, flag, null)",
+		"PinalertFlag.setFlagShort(card.flag, pills !== null)",
+		"put(lastParent, mute.error, end)", "put(lastParent, mute.el, end)")
+	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)",
+		"lastParent.appendChild(mute.el)", "body.insertBefore(actions, trust)")
 	p13MustContain(t, "buildPopupCard", jsFunctionBody(t, mapJS, "buildPopupCard(report)"), "pills: pills")
 
 	build := jsFunctionBody(t, mapJS, "buildPopupCard(report)")

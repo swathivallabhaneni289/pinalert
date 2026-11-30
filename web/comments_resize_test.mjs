@@ -74,6 +74,9 @@ class FakeEl {
   get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) { this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this.own = String(v); }
   get lastChild() { return this.children[this.children.length - 1] || null; }
+  // Added 2026-11-28 (quick 261128-0cw): arrangeCard moves a node only when it
+  // is not in place already.
+  get nextSibling() { if (!this.parentNode) { return null; } const sib = this.parentNode.children; return sib[sib.indexOf(this) + 1] || null; }
   get firstChild() { return this.children[0] || null; }
   setAttribute(n, v) { this.attrs[n] = String(v); }
   getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }

@@ -47,6 +47,7 @@ function between(source, from, to) {
 class FakeEl {
   constructor(doc, tag) {
     this.doc = doc;
+    this.nodeType = 1;
     this.tagName = tag.toUpperCase();
     this.children = [];
     this.parentNode = null;
@@ -69,6 +70,9 @@ class FakeEl {
   }
   get firstChild() { return this.children[0] || null; }
   get lastChild() { return this.children[this.children.length - 1] || null; }
+  // Added 2026-11-28 (quick 261128-0cw): arrangeCard moves a node only when it
+  // is not in place already.
+  get nextSibling() { if (!this.parentNode) { return null; } const sib = this.parentNode.children; return sib[sib.indexOf(this) + 1] || null; }
   setAttribute(n, v) { this.attrs[n] = String(v); }
   getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
   hasAttribute(n) { return Object.hasOwn(this.attrs, n); }
@@ -1191,4 +1195,72 @@ test('0cw: Share has no visible words and is named and titled Share, and still o
   page.share.fire('click');
   assert.equal(env.sandbox.PinalertShare.calls.length, 1);
   assert.ok(env.sandbox.PinalertShare.calls[0].opener === page.share, 'focus returns to the icon button');
+});
+
+// Added 2026-11-28 (quick 261128-0cw, found in the live check): opening or
+// closing the laptop comments column resizes the map, and every map resize
+// places the card again. A move of a node that is already in place took the
+// focus off the Comments button (the browser drops focus from a moved node),
+// so arrangeCard moves a node only when it is not where it belongs.
+test('0cw: a repeat placement moves no node, so focus stays where it is', () => {
+  const source = between(mapSource, '  function arrangeCard(card, phone) {', '\n  }\n') + '\n  }\n';
+  const sandbox = { window: {} };
+  vm.createContext(sandbox);
+  vm.runInContext(source + '\nthis.arrangeCard = arrangeCard;', sandbox, { filename: 'arrangeCard' });
+  for (const phone of [true, false]) {
+    const fixture = buildOrderFixture();
+    sandbox.arrangeCard(fixture.card, phone);
+    let moves = 0;
+    for (const node of walk(fixture.body)) {
+      const insert = node.insertBefore.bind(node);
+      const append = node.appendChild.bind(node);
+      node.insertBefore = (n, r) => { moves += 1; return insert(n, r); };
+      node.appendChild = (n) => { moves += 1; return append(n); };
+    }
+    const before = walk(fixture.body).map((n) => n.className).join(',');
+    for (let i = 0; i < 3; i += 1) {
+      sandbox.arrangeCard(fixture.card, phone);
+    }
+    assert.equal(moves, 0, (phone ? 'the pane' : 'the bubble') + ': no node is moved when all are in place');
+    assert.equal(walk(fixture.body).map((n) => n.className).join(','), before);
+  }
+});
+
+// Added 2026-11-28 (quick 261128-0cw, found in the live check): Safari's Tab
+// skips buttons by default, so from the field focus went past the sheet to the
+// map behind. While the sheet is open a focusin listener brings it back: to
+// the first control, or the last after Shift+Tab; a dialog opened from the
+// sheet (Delete, Block) or a locked page (the Flag dialog) keeps its focus.
+test('0cw sheet: focus that leaves the open sheet comes back, but not from a dialog it opened', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  const focusin = () => (env.doc.listeners.focusin || []);
+  assert.equal(focusin().length, 1, 'listening while open');
+  const outside = env.doc.createElement('button');
+  env.doc.body.appendChild(outside);
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === t.view.closeButton, 'back to the first control');
+  t.host.fire('keydown', { key: 'Tab', shiftKey: true, preventDefault() {} });
+  t.field.focus();
+  t.host.fire('keydown', { key: 'Tab', shiftKey: true, preventDefault() {} });
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === t.post, 'after Shift+Tab, back to the last control');
+  const dialog = env.doc.createElement('dialog');
+  const yes = env.doc.createElement('button');
+  dialog.appendChild(yes);
+  env.doc.body.appendChild(dialog);
+  yes.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: yes }));
+  assert.ok(env.doc.activeElement === yes, 'a dialog opened from the sheet keeps its focus');
+  env.doc.documentElement.setAttribute('data-modal-open', 'true');
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === outside, 'a locked page (the Flag dialog) keeps its focus');
+  env.doc.documentElement.removeAttribute('data-modal-open');
+  t.view.closeButton.fire('click');
+  assert.equal(focusin().length, 0, 'the listener goes with the sheet');
 });

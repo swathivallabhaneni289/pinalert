@@ -253,11 +253,22 @@ window.PinalertMap = (function () {
     // comes before Flag in the tab order wherever they are.
     var mute = card.mute && card.mute.el ? card.mute : null;
     var lastParent = phone ? body : actions;
+    // put moves node to sit just before ref in parent (ref null: at the end),
+    // and only when it is not there already. Moving a node takes focus off it
+    // and off anything inside it, and the card is placed again on every map
+    // resize, which opening or closing the laptop comments column makes, so
+    // a move that changes nothing would drop the focus of the Comments
+    // button, Confirm or Flag (quick 261128-0cw).
+    function put(parent, node, ref) {
+      if (node.parentNode !== parent || node.nextSibling !== ref) {
+        parent.insertBefore(node, ref);
+      }
+    }
     if (phone) {
-      body.insertBefore(fade, trust);
-      body.insertBefore(actions, trust);
+      put(body, actions, trust);
+      put(body, fade, actions);
     } else {
-      body.insertBefore(trust, fade);
+      put(body, trust, fade);
     }
     // Amended 2026-11-28 (owner, quick 261128-0cw: "move the flag this report
     // to top or something when we open the full report", "i wamt smaller ver
@@ -271,21 +282,28 @@ window.PinalertMap = (function () {
     // so placing the card again, a resize across 900px included, leaves one
     // of each node in the same order.
     var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
-    if (mute) {
-      lastParent.appendChild(mute.el);
-      if (mute.error) {
-        lastParent.appendChild(mute.error);
-      }
-    }
+    // The last rows are placed from the end backwards, each before the one
+    // after it: Flag, then the Mute error line, then Mute.
+    var end = null;
     if (flag) {
       if (pills) {
-        pills.appendChild(flag);
+        put(pills, flag, null);
       } else {
-        actions.appendChild(flag);
+        put(actions, flag, null);
+        if (!phone) {
+          end = flag;
+        }
       }
       if (window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
         window.PinalertFlag.setFlagShort(card.flag, pills !== null);
       }
+    }
+    if (mute) {
+      if (mute.error) {
+        put(lastParent, mute.error, end);
+        end = mute.error;
+      }
+      put(lastParent, mute.el, end);
     }
   }
 
