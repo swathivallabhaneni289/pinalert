@@ -262,6 +262,14 @@
   // each spoken once. The server is the authority on the rules.
   var MESSAGE_LABEL = 'Message to the author (optional)';
   var MESSAGE_MAX = 280;
+  // Quick 261130-vb9 (owner, 2026-11-30: "yes it should have a written"): with
+  // the reason Other the Why remove? box's message is required: its label
+  // asks for it, and Remove with no visible character says so under the field.
+  // MESSAGE_WORDS is flag.js NOTE_WORDS (quick 261130-kns), the server's
+  // ModMessageHasWords rule.
+  var MESSAGE_NEEDED_LABEL = 'Tell the author why';
+  var MESSAGE_NEEDED_MESSAGE = 'Write why you removed it.';
+  var MESSAGE_WORDS = /[\p{L}\p{N}\p{P}\p{S}]/u;
   // Quick 261130-vb9 (owner, 2026-11-30: "If you're like removing it, it's
   // gonna pop up anyway, and if you're like even accepting it, you'll see that
   // pop up"): the title of the decision box for each decision but Remove.
@@ -1853,6 +1861,24 @@
       button.setAttribute('tabindex', picked || (removeBox.reason === '' && i === 0) ? '0' : '-1');
     });
     setButtonOff(removeBox.go, removeBox.reason === '');
+    // Quick 261130-vb9 (owner, 2026-11-30: "yes it should have a written"):
+    // Other makes the message required; any other pick, or none, makes it
+    // optional again, and a pick hides the box's line.
+    if (removeBox.field) {
+      var other = removeBox.reason === 'other';
+      var label = removeBox.field.el.querySelector('label');
+      if (label) {
+        Pinalert.setText(label, other ? MESSAGE_NEEDED_LABEL : MESSAGE_LABEL);
+      }
+      if (other) {
+        removeBox.field.input.setAttribute('aria-required', 'true');
+      } else {
+        removeBox.field.input.removeAttribute('aria-required');
+      }
+    }
+    if (removeBox.error) {
+      removeBox.error.hidden = true;
+    }
   }
 
   // showBox opens a box with an empty field and no error line; the title
@@ -2035,6 +2061,14 @@
       return;
     }
     entry.message = messageOf(removeBox.field);
+    // Quick 261130-vb9: Other with no visible character sends nothing and says
+    // so under the field, with focus there (the server answers the same).
+    if (reason === 'other' && !MESSAGE_WORDS.test(entry.message)) {
+      if (removeBox.error && removeBox.field) {
+        showBoxError(removeBox, MESSAGE_NEEDED_MESSAGE, removeBox.field.input);
+      }
+      return;
+    }
     setBoxBusy(removeBox, entry);
     if (entry.comment) {
       sendCommentAction(entry, 'remove', reason);

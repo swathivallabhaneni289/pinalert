@@ -34,7 +34,19 @@ const (
 	// ModMessageCharactersMessage answers a message with characters the
 	// comment rule refuses.
 	ModMessageCharactersMessage = "This message has characters that can't be sent."
+	// ModMessageNeededMessage answers a Remove with reason Other and no
+	// visible character in its message (quick 261130-vb9, owner 2026-11-30:
+	// "yes it should have a written").
+	ModMessageNeededMessage = "Write why you removed it."
 )
+
+// ModMessageHasWords reports whether a moderator's message has at least one
+// visible character: a letter, a number, a punctuation mark or a symbol. It is
+// the flag note rule (flagNoteHasWords, quick 261130-kns), word for word, so a
+// message of spaces or zero width characters is no message (quick 261130-vb9).
+func ModMessageHasWords(s string) bool {
+	return flagNoteHasWords(s)
+}
 
 // The word check results stored with a message.
 const (

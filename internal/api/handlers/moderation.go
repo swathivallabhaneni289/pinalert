@@ -326,6 +326,9 @@ const maxModMessageBodyBytes = 4096
 // Amended 2026-11-27 (owner, quick 261127-qub): it is the comment Remove body
 // too, with the same five reasons and the same answers; Message is then for
 // the comment's writer.
+//
+// Amended 2026-11-30 (owner, quick 261130-vb9): with reason other, Message
+// must have a visible character (modRemoveReason).
 type modRemoveRequest struct {
 	Reason     string `json:"reason"`
 	SeenAction *int64 `json:"seen_action"`
@@ -374,7 +377,11 @@ func withSeen(ctx context.Context, seen *int64) context.Context {
 
 // modRemoveReason reads the Remove body and answers 400 itself for a body that
 // is missing or malformed, or a reason that is not one of the five. It returns
-// the message too (quick 261127-kn7).
+// the message too (quick 261127-kn7). Amended 2026-11-30 (owner, quick
+// 261130-vb9: "yes it should have a written"): reason other with no visible
+// character in the message answers 400 on message, after the reason check and
+// before the service runs, so nothing is read or written. The rule lives here,
+// not in RemoveWithMessage, so Go callers may still remove with Other alone.
 func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalReason, context.Context, string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxModMessageBodyBytes)
 	dec := json.NewDecoder(r.Body)
@@ -387,6 +394,10 @@ func modRemoveReason(w http.ResponseWriter, r *http.Request) (service.RemovalRea
 	reason := service.RemovalReason(req.Reason)
 	if !reason.ModeratorValid() {
 		writeFieldError(w, http.StatusBadRequest, "reason", service.RemovalReasonMessage)
+		return "", nil, "", false
+	}
+	if reason == service.RemovalOther && !service.ModMessageHasWords(req.Message) {
+		writeFieldError(w, http.StatusBadRequest, "message", service.ModMessageNeededMessage)
 		return "", nil, "", false
 	}
 	return reason, withSeen(r.Context(), req.SeenAction), req.Message, true

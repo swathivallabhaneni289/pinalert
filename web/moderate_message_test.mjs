@@ -251,6 +251,10 @@ async function load(opts = {}) {
   // Quick 261127-kn7: the box's message field and error line, as the template.
   const boxField = make('div', '', box);
   boxField.className = 'mod-message';
+  // Quick 261130-vb9: the label, which Other turns into Tell the author why.
+  const boxLabel = make('label', '', boxField);
+  boxLabel.setAttribute('for', 'mod-remove-message');
+  boxLabel.own = 'Message to the author (optional)';
   const boxInput = make('textarea', 'mod-remove-message', boxField);
   boxInput.setAttribute('data-mod-message', '');
   make('p', 'mod-remove-message-counter', boxField).hidden = true;
@@ -684,4 +688,62 @@ test('qub: a 422 keeps the box open with its line; a 409 closes it with Already 
   assert.equal(env.doc.byId['mod-remove-error'].textContent, 'No signal. Nothing changed. Try again.');
   assert.equal(env.doc.activeElement, env.go);
   assert.equal(env.boxInput.value, 'Kept words');
+});
+
+// ---- Quick 261130-vb9 (owner 2026-11-30: "yes it should have a written"):
+// in the Why remove? box, Other makes the message required. ----
+
+const removeLabel = (env) => env.box.querySelector('label');
+
+test('vb9: Other turns the label into Tell the author why with aria-required; another reason turns it back', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'remove').click();
+  assert.equal(removeLabel(env).textContent, MESSAGE_LABEL);
+  env.reasons[4].click();
+  assert.equal(removeLabel(env).textContent, 'Tell the author why');
+  assert.equal(env.boxInput.getAttribute('aria-required'), 'true');
+  env.reasons[0].click();
+  assert.equal(removeLabel(env).textContent, MESSAGE_LABEL);
+  assert.equal(env.boxInput.getAttribute('aria-required'), null);
+  env.reasons[4].click();
+  env.doc.byId['mod-remove-cancel'].click();
+  button(env.item(), 'remove').click();
+  assert.equal(removeLabel(env).textContent, MESSAGE_LABEL, 'a reopened box starts on the optional label');
+  assert.equal(env.boxInput.getAttribute('aria-required'), null);
+});
+
+test('vb9: Other with nothing written sends nothing and says Write why you removed it. under the field', async () => {
+  for (const words of ['', '   ', '​']) {
+    for (const kind of ['report', 'comment']) {
+      const env = kind === 'report' ? await open('people', 'people') : await openComment(COMMENTS);
+      const before = env.fetches.length;
+      (kind === 'report' ? button(env.item(), 'remove') : commentRemove(env)).click();
+      typeIn(env.boxInput, words);
+      env.reasons[4].click();
+      env.go.click();
+      assert.equal(env.fetches.length, before, kind + ' ' + JSON.stringify(words) + ': nothing sent');
+      const error = env.doc.byId['mod-remove-error'];
+      assert.equal(error.hidden, false);
+      assert.equal(error.textContent, 'Write why you removed it.');
+      assert.equal(env.doc.activeElement, env.boxInput);
+      assert.equal(env.box.open, true);
+      env.reasons[0].click();
+      assert.equal(error.hidden, true, 'another pick hides the line');
+    }
+  }
+});
+
+test('vb9: Other with words sends the remove with the message; a server 400 on message shows in the box', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'remove').click();
+  typeIn(env.boxInput, 'It was an advert');
+  env.reasons[4].click();
+  env.go.click();
+  assert.equal(last(env).url, '/api/moderation/reports/3/remove');
+  assert.deepEqual(bodyOf(last(env)), { reason: 'other', message: 'It was an advert' });
+  fail(env, 400, 'Write why you removed it.');
+  await flush();
+  assert.equal(env.box.open, true);
+  assert.equal(env.doc.byId['mod-remove-error'].textContent, 'Write why you removed it.');
+  assert.equal(env.doc.activeElement, env.boxInput);
 });

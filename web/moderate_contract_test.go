@@ -581,6 +581,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		// Amended 2026-11-30 (owner, quick 261130-vb9: "if you're like even
 		// accepting it, you'll see that pop up"): the decision box's titles.
 		"Keep this report?", "Restore this report?", "Keep it removed?", "Keep this comment?",
+		// Amended 2026-11-30 (owner, quick 261130-vb9: "yes it should have a
+		// written"): Other asks for the message.
+		"Tell the author why", "Write why you removed it.",
 	}
 	for _, s := range once {
 		if n := p426CountTemplateText(tmpl, s) + p426CountQuoted(js, s); n != 1 {

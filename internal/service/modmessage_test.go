@@ -129,3 +129,22 @@ func TestQubPickRowDecision(t *testing.T) {
 		}
 	}
 }
+
+// TestModMessageHasWords is quick 261130-vb9 (owner 2026-11-30, "yes it should
+// have a written"): a Remove with reason Other needs a message with at least one
+// visible character, the same rule as a flag note's (flagNoteHasWords).
+func TestModMessageHasWords(t *testing.T) {
+	for _, s := range []string{"", "   ", "​", "́", "\n\t"} {
+		if ModMessageHasWords(s) {
+			t.Errorf("ModMessageHasWords(%q) = true, want false", s)
+		}
+	}
+	for _, s := range []string{"a", "!", "వరద", "\U0001F30A"} {
+		if !ModMessageHasWords(s) {
+			t.Errorf("ModMessageHasWords(%q) = false, want true", s)
+		}
+	}
+	if ModMessageNeededMessage != "Write why you removed it." {
+		t.Errorf("ModMessageNeededMessage = %q", ModMessageNeededMessage)
+	}
+}
