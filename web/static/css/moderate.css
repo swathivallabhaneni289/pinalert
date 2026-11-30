@@ -1063,9 +1063,18 @@
   line-height: var(--line-height-body);
 }
 
-/* In the box the field sits under the reasons, whose own gap spaces it. */
+/* In the box the field sits under the reasons, whose own gap spaces it.
+   Amended 2026-11-30 (owner, "it looks like everything is overlapping"): the
+   field keeps the reasons' 24px gap above Cancel and Remove too, so the field
+   and its focus ring never touch the buttons. */
 #mod-remove-confirm .mod-message:not([hidden]) {
-  margin-bottom: 0;
+  margin-bottom: var(--space-lg);
+}
+
+/* The same 24px under the box's refusal line when it shows (owner
+   2026-11-30), so the line never touches Cancel and Remove. */
+#mod-remove-confirm .inline-error:not([hidden]) {
+  margin-bottom: var(--space-lg);
 }
 
 
