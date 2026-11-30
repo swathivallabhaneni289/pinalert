@@ -113,7 +113,8 @@ class FakeEl {
     (this.handlers[type] || []).slice().forEach((f) => f(event));
     return event;
   }
-  focus() { this.doc.activeElement = this; }
+  // Amended 2026-12-01 (quick 261201-0nu): the options of the last focus.
+  focus(opts) { this.doc.activeElement = this; this.doc.lastFocusOptions = opts; }
   hasClass(c) { return this.className.split(' ').includes(c); }
   // Added 2026-11-30 (quick 261130-nrw): boxes from the document's model of
   // the CSS (load's rectOf), all zeros where it has none.
@@ -173,8 +174,15 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
       const left = beside ? 880 : 520;
       return { left, right: state.width, top: 0, bottom: 800, width: state.width - left, height: 800 };
     }
+    // Amended 2026-12-01 (quick 261201-0nu): over the panel (the mark
+    // 'panel') the host covers the panel, 0 to 520, and the map keeps 520 on.
     if (el.hasClass && el.hasClass('report-comments')) {
-      return el.hidden ? null : { left: 520, right: 880, top: 0, bottom: 800, width: 360, height: 800 };
+      if (el.hidden) {
+        return null;
+      }
+      return root.getAttribute('data-comments-over') === 'panel'
+        ? { left: 0, right: 520, top: 0, bottom: 800, width: 520, height: 800 }
+        : { left: 520, right: 880, top: 0, bottom: 800, width: 360, height: 800 };
     }
     return null;
   };
@@ -198,8 +206,14 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
         x.className = 'comments__close-button';
         x.addEventListener('click', () => opts.onClose());
         root.appendChild(x);
+        // Added 2026-12-01 (quick 261201-0nu): the comment box, for its words
+        // across a resize.
+        const field = new FakeEl(doc, 'textarea');
+        field.className = 'composer__input';
+        field.value = '';
+        root.appendChild(field);
         mount.appendChild(root);
-        return { el: root, heading, closeButton: x, update() {}, open() {}, close() {}, refresh() {} };
+        return { el: root, heading, closeButton: x, field, update() {}, open() {}, close() {}, refresh() {} };
       }
     }
   };
@@ -344,7 +358,8 @@ function load({ ids = ['7', '8'], wide = true, withView = false, width } = {}) {
     resize(toWide) { state.wide = toWide; state.width = toWide ? 1440 : 390; sandbox.onMapResize(); },
     // Added 2026-11-30 (quick 261130-nrw): a resize to a width. The map's
     // resize runs only across 900px; onColumnRoomChange stands in for the
-    // media listener on 1320px.
+    // media listeners. Amended 2026-12-01 (quick 261201-0nu): the listeners
+    // on 1120px and 1320px.
     setWidth(n) {
       const wasWide = state.wide;
       state.width = n;
@@ -612,20 +627,28 @@ test('nrw: at 1000 the column starts closed; the button opens it over the map an
   assert.equal(t.page('7').commentsOpen(), false);
   assert.equal(host.hidden, true);
   assert.equal(t.rootMark(), null);
-  assert.equal(t.overMark(), 'true', 'the over mark follows the panel, not the column');
+  // Amended 2026-12-01 (quick 261201-0nu): below 1120px the mark is 'panel',
+  // the opened column lies over the report panel, the pin stays in the middle
+  // of the whole map, focus goes to the comments heading, and the X puts it
+  // back on the Comments button.
+  assert.equal(t.overMark(), 'panel', 'the over mark follows the panel, not the column');
   // Amended 2026-11-30 (quick 261130-nrw review fix): the open still puts
   // the pin in the middle of the map, with no shift while the column is shut.
   assert.equal(t.moves().length, 0, 'the recentre waits one turn');
   t.flush();
   assert.deepEqual(t.moves(), ['moveTo 16.5,80.6 z15'], 'the open recentres once, no shift');
-  t.page('7').tools.children[1].fire('click');
+  const toggle = t.page('7').tools.children[1];
+  toggle.focus();
+  toggle.fire('click');
   assert.equal(host.hidden, false);
   assert.equal(t.rootMark(), 'column');
+  const heading = host.children[0].children[0].children[0];
+  assert.equal(t.doc.activeElement, heading, 'the button puts focus on the comments heading');
   t.flush();
-  assert.equal(t.moves().length, 2);
-  assertShifted(t.moves()[1], PINS[7], 180, 'the button');
+  assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], 'the button: one recentre, no shift');
   host.children[0].children[0].children[1].fire('click');
   assert.equal(host.hidden, true);
+  assert.equal(t.doc.activeElement, toggle, 'the X puts focus on the Comments button');
   t.flush();
   assert.deepEqual(t.moves().slice(2), ['moveTo 16.5,80.6 z15'], 'the X: one recentre, no shift');
 });
@@ -751,4 +774,143 @@ test('nrw: a resize never opens or closes the column', () => {
   t.flush();
   assert.equal(t.page('7').commentsOpen(), false, 'closed at 1000, still closed at 1440');
   assert.equal(t.overMark(), null);
+});
+
+// ---- Added 2026-12-01 (quick 261201-0nu): below 1120px the opened column
+// lies over the report panel, so the whole map shows ----
+
+// parts names the open report's host, heading, X, box and Comments button.
+function parts(t, id = '7') {
+  const host = t.page(id).commentsHost;
+  const root = host.children[0].children[0];
+  return { host, heading: root.children[0], x: root.children[1], field: root.children[2], toggle: t.page(id).tools.children[1] };
+}
+
+test('0nu: the mark by width follows the panel: panel under 1120, true to 1319, none from 1320', () => {
+  const want = { 900: 'panel', 1000: 'panel', 1119: 'panel', 1120: 'true', 1200: 'true', 1319: 'true', 1320: null, 1440: null };
+  for (const [w, mark] of Object.entries(want)) {
+    const t = load({ width: Number(w) });
+    t.open('7');
+    assert.equal(t.overMark(), null, 'the bubble sets no mark at ' + w);
+    t.sandbox.enterPanel('7');
+    assert.equal(t.overMark(), mark, 'the mark at ' + w);
+  }
+  const phone = load({ width: 390 });
+  phone.open('7');
+  assert.equal(phone.overMark(), null, 'a phone has no mark');
+});
+
+test('0nu: resizes across 1120px with words in the box keep one host, the words and focus, and recentre once', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const p = parts(t);
+  p.field.value = 'Water at the bridge';
+  p.field.focus();
+  t.log.length = 0;
+  const steps = [[1000, 'panel', 0], [1200, 'true', 180], [1440, null, 0], [1000, 'panel', 0]];
+  for (const [w, mark, shift] of steps) {
+    t.setWidth(w);
+    assert.equal(t.overMark(), mark, 'the mark at ' + w);
+    assert.equal(t.page('7').commentsOpen(), true, 'open at ' + w);
+    assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host at ' + w);
+    assert.equal(p.field.value, 'Water at the bridge', 'the words at ' + w);
+    assert.equal(t.doc.activeElement, p.field, 'focus stays in the box at ' + w);
+    t.flush();
+    const moves = t.moves();
+    assert.equal(moves.length, 1, 'one recentre at ' + w);
+    if (shift) {
+      assertShifted(moves[0], PINS[7], shift, 'at ' + w);
+    } else {
+      assert.equal(moves[0], 'moveTo 16.5,80.6 z15', 'no shift at ' + w);
+    }
+    t.log.length = 0;
+  }
+});
+
+test('0nu: a resize into the panel mode moves focus from a covered panel control to the heading, never from outside', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const p = parts(t);
+  p.toggle.focus();
+  t.setWidth(1000);
+  assert.equal(t.doc.activeElement, p.heading, 'the covered Comments button hands focus to the heading');
+  assert.equal(p.heading.getAttribute('tabindex'), '-1');
+  assert.equal(JSON.stringify(t.doc.lastFocusOptions), '{"preventScroll":true}', 'no scroll');
+  // Back over the map: focus is never moved.
+  p.toggle.focus();
+  t.setWidth(1200);
+  assert.equal(t.doc.activeElement, p.toggle, '1000 to 1200 moves no focus');
+  // Focus outside the popup (the top bar): not moved.
+  const topBar = t.doc.createElement('button');
+  t.doc.body.appendChild(topBar);
+  topBar.focus();
+  t.setWidth(1000);
+  assert.equal(t.doc.activeElement, topBar, 'focus outside the popup stays');
+  // With the column closed: not moved.
+  t.setWidth(1200);
+  p.x.fire('click');
+  p.toggle.focus();
+  t.setWidth(1000);
+  assert.equal(t.doc.activeElement, p.toggle, 'a closed column takes no focus');
+});
+
+// Amended 2026-12-01 (quick 261201-0nu review fix): over the panel the
+// column hides the card the popup open would focus, so a link puts focus on
+// the comments heading, and the X takes it back to the Comments button. The
+// fake page has no visibility, so this shows the hand-off; the live probe in
+// WebKit and Chromium showed the heading keeps it and Escape closes.
+test('0nu: a moderator link at 1000 opens the column over the panel with focus on the heading', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const p = parts(t);
+  t.doc.activeElement = null;
+  t.page('7').revealComment('12', '9');
+  assert.equal(t.overMark(), 'panel');
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.equal(t.rootMark(), 'column');
+  assert.equal(t.doc.activeElement, p.heading, 'a link over the panel hands focus to the heading');
+  assert.equal(p.heading.getAttribute('tabindex'), '-1');
+  assert.equal(JSON.stringify(t.doc.lastFocusOptions), '{"preventScroll":true}', 'no scroll');
+  t.flush();
+  assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], 'the link recentres once, no shift');
+  p.x.fire('click');
+  assert.equal(t.page('7').commentsOpen(), false);
+  assert.equal(t.doc.activeElement, p.toggle, 'the X puts focus on the Comments button');
+});
+
+// Added 2026-12-01 (quick 261201-0nu review fix): over the map the card
+// shows beside the column and keeps focus as before, so a link moves none.
+test('0nu: a moderator link at 1200 opens the column over the map and moves no focus', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const p = parts(t);
+  p.x.fire('click');
+  t.flush();
+  const card = t.doc.createElement('div');
+  t.popups['7'].container.appendChild(card);
+  card.focus();
+  t.page('7').revealComment('12', '9');
+  assert.equal(t.overMark(), 'true');
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.equal(t.doc.activeElement, card, 'over the map a link moves no focus');
+});
+
+test('0nu: over the panel a focused pin is left to Leaflet', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  parts(t).toggle.fire('click');
+  t.flush();
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.deepEqual(focusPin(t, 540, 300), [], 'the map is whole');
+  assert.deepEqual(focusPin(t, 600, 790), [], 'near the bottom too');
 });

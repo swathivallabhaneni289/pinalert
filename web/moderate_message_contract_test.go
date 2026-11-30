@@ -78,6 +78,33 @@ func TestKn7MessageFieldMarkup(t *testing.T) {
 	}
 }
 
+// TestModeratorCounterTooMany pins quick 261201-0nu: past 280 letters the
+// moderator message counter reads "N too many" in the warning look, as the
+// comment box since quick 261127-lp0 (TestComposerOverLimitColour).
+func TestModeratorCounterTooMany(t *testing.T) {
+	js := p426ReadJS(t)
+	for _, want := range []string{"var MESSAGE_OVER_WORDS = ' too many';", "var MESSAGE_COUNTER_OVER = -1;"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("moderate.js lacks %s", want)
+		}
+	}
+	p426WantAll(t, "writeMessageCounter", jsFunctionBody(t, js, "writeMessageCounter(field)"),
+		"'mod-message__counter mod-message__counter--over'", "MESSAGE_OVER_WORDS", "MESSAGE_COUNTER_OVER", "Pinalert.setText(field.counter")
+	css := p426ReadCSS(t)
+	head := ".mod-message__counter.mod-message__counter--over {"
+	at := strings.Index(css, head)
+	if at == -1 {
+		t.Fatalf("moderate.css lacks %s", head)
+	}
+	end := strings.Index(css[at:], "}")
+	rule := css[at : at+end]
+	for _, decl := range []string{"color: var(--color-tone-bad);", "background: var(--color-bg);"} {
+		if !strings.Contains(rule, decl) {
+			t.Errorf("the over counter rule lacks %s", decl)
+		}
+	}
+}
+
 func TestKn7PrefixIsOneLiteral(t *testing.T) {
 	read := func(p string) string {
 		t.Helper()

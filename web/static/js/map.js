@@ -329,6 +329,11 @@ window.PinalertMap = (function () {
   // column starts closed when a report opens there and the Comments button
   // opens it. Both rules read the window, never the map, whose width the
   // mode itself changes.
+  // Amended 2026-12-01 (quick 261201-0nu): three places. From 1320px the
+  // column sits beside the panel (no mark); from 1120px it lies over the
+  // map's left part (the mark 'true'); below 1120px it lies over the report
+  // panel (the mark 'panel'), so the whole map, its chips, zoom buttons and
+  // credit stay in view and the pin stays in the middle.
   var COLUMN_BESIDE_QUERY = '(min-width: 1320px)';
   var COLUMN_ROOM_QUERY = '(min-width: 1120px)';
   var COLUMN_OVER_ATTRIBUTE = 'data-comments-over';
@@ -341,39 +346,50 @@ window.PinalertMap = (function () {
   }
 
   // syncColumnRoom puts data-comments-over on the root while the laptop
-  // panel is open below 1320px, and takes it away otherwise. It returns true
-  // only when the mark changed. The mark does not follow the column: every
-  // rule keyed on it also needs data-comments-open="column".
+  // panel is open below 1320px, and takes it away otherwise: 'true' from
+  // 1120px (over the map), 'panel' below (over the report panel). It returns
+  // true only when the mark changed. The mark does not follow the column:
+  // every rule keyed on it also needs data-comments-open="column".
   function syncColumnRoom() {
     var root = document.documentElement;
-    var over = panelOpen && !phoneDetail() && !mediaMatches(COLUMN_BESIDE_QUERY);
-    if (over === root.hasAttribute(COLUMN_OVER_ATTRIBUTE)) {
+    var next = null;
+    if (panelOpen && !phoneDetail() && !mediaMatches(COLUMN_BESIDE_QUERY)) {
+      next = mediaMatches(COLUMN_ROOM_QUERY) ? 'true' : 'panel';
+    }
+    if (next === root.getAttribute(COLUMN_OVER_ATTRIBUTE)) {
       return false;
     }
-    if (over) {
-      root.setAttribute(COLUMN_OVER_ATTRIBUTE, 'true');
+    if (next) {
+      root.setAttribute(COLUMN_OVER_ATTRIBUTE, next);
     } else {
       root.removeAttribute(COLUMN_OVER_ATTRIBUTE);
     }
     return true;
   }
 
-  // watchColumnRoom listens for the window crossing 1320px. Crossing 1120px
-  // changes no layout, so it has no listener.
+  // watchColumnRoom listens for the window crossing 1320px and 1120px. A
+  // jump across both fires both; the second finds the mark set and does
+  // nothing.
   function watchColumnRoom() {
     if (!window.matchMedia) {
       return;
     }
-    var query = window.matchMedia(COLUMN_BESIDE_QUERY);
-    if (typeof query.addEventListener === 'function') {
-      query.addEventListener('change', onColumnRoomChange);
-    } else if (typeof query.addListener === 'function') {
-      query.addListener(onColumnRoomChange);
+    var queries = [window.matchMedia(COLUMN_BESIDE_QUERY), window.matchMedia(COLUMN_ROOM_QUERY)];
+    for (var i = 0; i < queries.length; i++) {
+      var query = queries[i];
+      if (typeof query.addEventListener === 'function') {
+        query.addEventListener('change', onColumnRoomChange);
+      } else if (typeof query.addListener === 'function') {
+        query.addListener(onColumnRoomChange);
+      }
     }
   }
 
   // onColumnRoomChange sets the mark again and, when the open report's
   // column is open, puts its pin back in the middle of the map that shows.
+  // Amended 2026-12-01 (quick 261201-0nu): when the column comes to lie over
+  // the panel and focus was on a panel control it now covers, focus goes to
+  // the comments heading. Focus anywhere else is never moved.
   function onColumnRoomChange() {
     if (!syncColumnRoom() || !panelOpen) {
       return;
@@ -382,7 +398,21 @@ window.PinalertMap = (function () {
     var card = id !== null ? cards[id] : null;
     if (card && card.page && card.page.commentsOpen()) {
       scheduleRecentre();
+      if (document.documentElement.getAttribute(COLUMN_OVER_ATTRIBUTE) === 'panel' && focusUnderColumn(card.page.commentsHost)) {
+        card.page.focusComments();
+      }
     }
+  }
+
+  // focusUnderColumn says whether focus is in the open popup but not in its
+  // comments host, so on a panel control the column covers.
+  function focusUnderColumn(host) {
+    var active = document.activeElement;
+    var box = activePopup && typeof activePopup.getElement === 'function' ? activePopup.getElement() : null;
+    if (!active || !box || typeof box.contains !== 'function' || !box.contains(active)) {
+      return false;
+    }
+    return !(host && typeof host.contains === 'function' && host.contains(active));
   }
 
   // columnCover is how many pixels of the map's left part the open column
@@ -427,7 +457,9 @@ window.PinalertMap = (function () {
     if (!pinKeyboardFocus(el)) {
       return;
     }
-    if (!root.hasAttribute(COLUMN_OVER_ATTRIBUTE) || root.getAttribute('data-comments-open') !== 'column') {
+    // Amended 2026-12-01 (quick 261201-0nu): only over the map; over the
+    // panel the map is whole and Leaflet's own pan is enough.
+    if (root.getAttribute(COLUMN_OVER_ATTRIBUTE) !== 'true' || root.getAttribute('data-comments-open') !== 'column') {
       return;
     }
     var id = activePopup ? reportIdForPopup(activePopup) : null;
@@ -481,6 +513,18 @@ window.PinalertMap = (function () {
       // column too, and it recentres as the report's own open does.
       if ((open && (reason === 'report' || reason === 'link')) || reason === 'reader') {
         scheduleRecentre();
+      }
+      // Amended 2026-12-01 (quick 261201-0nu): over the panel the column
+      // covers the Comments button the reader just pressed, so focus goes to
+      // the comments heading. Amended 2026-12-01 (quick 261201-0nu review
+      // fix): a moderator's link too, since the column hides the card that
+      // would take focus, and focus left on the page leaves Escape nothing
+      // to close.
+      if (open && (reason === 'reader' || reason === 'link') && document.documentElement.getAttribute(COLUMN_OVER_ATTRIBUTE) === 'panel') {
+        var card = cards[id];
+        if (card && card.page) {
+          card.page.focusComments();
+        }
       }
       return;
     }

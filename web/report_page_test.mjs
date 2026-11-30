@@ -1385,3 +1385,50 @@ test('vb9: revealComment opens the column even where it starts closed, or the sh
     assert.equal(view.calls[view.calls.length - 1], 'reveal:12:9');
   }
 });
+
+// ---- Added 2026-12-01 (quick 261201-0nu): focusComments, for map.js when
+// the column lies over the report panel ----
+
+test('0nu: focusComments focuses the heading with tabindex -1 and no scroll, only while the column is open', () => {
+  const env = load({ comments: true });
+  const p = roomPage(env, false);
+  p.page.setHosted(true);
+  p.page.setCommentsMode('column');
+  p.page.open();
+  const view = env.sandbox.PinalertComments.views[0];
+  const seen = [];
+  const plain = view.heading.focus.bind(view.heading);
+  view.heading.focus = (o) => { seen.push(o); plain(o); };
+  p.page.focusComments();
+  assert.equal(seen.length, 0, 'the column closed: nothing');
+  assert.equal(env.doc.activeElement, null);
+  p.toggle.fire('click');
+  p.page.focusComments();
+  assert.equal(view.heading.getAttribute('tabindex'), '-1');
+  assert.equal(env.doc.activeElement, view.heading);
+  assert.equal(JSON.stringify(seen), '[{"preventScroll":true}]', 'once, no scroll');
+});
+
+test('0nu: focusComments does nothing in the sheet, in the bubble or with no comments', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  const other = env.doc.createElement('button');
+  env.doc.body.appendChild(other);
+  other.focus();
+  t.page.focusComments();
+  assert.equal(env.doc.activeElement, other, 'the sheet: nothing');
+
+  const none = load({ comments: true });
+  const n = columnPage(none, report({ comment_count: 4 }), 'none');
+  n.page.open();
+  n.page.focusComments();
+  assert.equal(none.doc.activeElement, null, 'the bubble: nothing');
+
+  const bare = load({ comments: false });
+  const b = columnPage(bare);
+  b.page.open();
+  assert.doesNotThrow(() => b.page.focusComments());
+  assert.equal(bare.doc.activeElement, null, 'no comments: nothing');
+});

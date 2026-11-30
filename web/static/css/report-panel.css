@@ -271,29 +271,33 @@
      Below 1320px the open column lies over the map's left part. Leaflet
      gives every pane z-index 400, and the map's controls, the chips and the
      label sit at 1000, so the detail pane goes to 1040: over all of them,
-     under the top chrome (1050), its menus and the boxes. */
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .leaflet-container.report-view-host > .leaflet-detail-pane {
+     under the top chrome (1050), its menus and the boxes.
+     Amended 2026-12-01 (quick 261201-0nu): these rules hold from 1120px
+     (the mark "true"). Below 1120px the opened column lies over the report
+     panel instead (the mark "panel", below), so the map, its chips, zoom
+     buttons, label and credit stay whole. */
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .leaflet-container.report-view-host > .leaflet-detail-pane {
     z-index: 1040;
   }
 
   /* A soft shadow falls to the right of the column's hairline. */
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
     box-shadow: var(--shadow-column);
   }
 
   /* The zoom buttons, the chips row and the Disputed or Past label move to
      the right of the column; the chips keep feed.css's own inset. */
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .pane--map .leaflet-left {
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .pane--map .leaflet-left {
     left: var(--comments-col);
   }
 
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .pane--map > .map-tools {
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .pane--map > .map-tools {
     left: calc(var(--comments-col) + var(--space-2xl) + var(--space-md));
   }
 
   /* The label also rises above the credit, which wraps to up to three lines
      in the same strip (about 50px). */
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .pane--map > .map-label {
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .pane--map > .map-label {
     bottom: calc(var(--space-md) + var(--touch-target-min));
     left: calc(var(--comments-col) + var(--space-md));
     max-width: calc(100% - var(--comments-col) - var(--space-md) - var(--space-md));
@@ -301,7 +305,22 @@
 
   /* The map credit wraps inside the part of the map that shows. Below
      1120px, where the column starts closed, it keeps a 224px box. */
-  html[data-report-panel][data-comments-open="column"][data-comments-over] .pane--map .leaflet-bottom.leaflet-right {
+  html[data-report-panel][data-comments-open="column"][data-comments-over="true"] .pane--map .leaflet-bottom.leaflet-right {
     max-width: max(calc(240px - var(--space-md)), calc(100% - var(--comments-col) - var(--space-md)));
+  }
+
+  /* ---- The column over the report panel (quick 261201-0nu) ----
+     Below 1120px the opened column takes the panel's own place, 520px wide
+     from the left edge, with its own scroll, the pinned box and the X. The
+     rest of the panel keeps its layout and its scroll place under it, but is
+     hidden, so it leaves the Tab order and the accessibility tree until the
+     column closes. */
+  html[data-report-panel][data-comments-open="column"][data-comments-over="panel"] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
+    left: 0;
+    width: 520px;
+  }
+
+  html[data-report-panel][data-comments-open="column"][data-comments-over="panel"] .leaflet-container .leaflet-detail-pane .leaflet-popup > :not(.report-comments) {
+    visibility: hidden;
   }
 }

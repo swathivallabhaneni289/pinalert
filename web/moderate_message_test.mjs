@@ -286,7 +286,9 @@ async function load(opts = {}) {
   const fetches = [];
   const toasts = [];
   const Pinalert = {
-    setText(el, text) { el.own = String(text); },
+    // Amended 2026-12-01 (quick 261201-0nu review fix): each write is kept,
+    // so a test can see the status line emptied before its words.
+    setText(el, text) { el.own = String(text); (el.writes || (el.writes = [])).push(String(text)); },
     requestTimeout() { return { signal: undefined, expired: new Promise(() => {}), clear() {} }; },
     relativeTime() { return '2 hours ago'; },
     writtenLine() { return ''; },
@@ -746,4 +748,78 @@ test('vb9: Other with words sends the remove with the message; a server 400 on m
   assert.equal(env.box.open, true);
   assert.equal(env.doc.byId['mod-remove-error'].textContent, 'Write why you removed it.');
   assert.equal(env.doc.activeElement, env.boxInput);
+});
+
+// ---- Added 2026-12-01 (quick 261201-0nu): past 280 letters the counter reads
+// "N too many" in the warning look, as the comment box since quick 261127-lp0 ----
+
+const OVER_CLASS = 'mod-message__counter mod-message__counter--over';
+
+test('0nu: the decision box counter reads N too many past 280, spoken once on crossing, and N left again at 280', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'keep').click();
+  const counter = env.doc.byId['mod-decide-message-counter'];
+  const status = env.doc.byId['mod-decide-message-status'];
+  typeIn(env.dinput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter');
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.equal(counter.hidden, false);
+  assert.equal(counter.textContent, '1 too many');
+  assert.equal(counter.className, OVER_CLASS);
+  assert.equal(status.textContent, '1 too many', 'spoken on crossing');
+  typeIn(env.dinput, 'a'.repeat(285));
+  assert.equal(counter.textContent, '5 too many');
+  assert.equal(status.textContent, '1 too many', 'not spoken again');
+  typeIn(env.dinput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter', 'the over look is gone');
+  typeIn(env.dinput, 'a'.repeat(239));
+  assert.equal(counter.hidden, true);
+  assert.equal(counter.className, 'mod-message__counter');
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.equal(status.textContent, '1 too many');
+  typeIn(env.dinput, 'a'.repeat(280));
+  typeIn(env.dinput, 'a'.repeat(282));
+  assert.equal(counter.textContent, '2 too many');
+  assert.equal(status.textContent, '2 too many', 'crossing past 280 again speaks again');
+});
+
+test('0nu: the Why remove? box counter reads 1 too many at 281 and 0 left at 280', async () => {
+  const env = await openComment([{ ...COMMENTS[0], last_action_id: 6 }, COMMENTS[1]]);
+  commentRemove(env).click();
+  const counter = env.doc.byId['mod-remove-message-counter'];
+  const status = env.doc.byId['mod-remove-message-status'];
+  typeIn(env.boxInput, 'a'.repeat(281));
+  assert.equal(counter.textContent, '1 too many');
+  assert.equal(counter.className, OVER_CLASS);
+  assert.equal(status.textContent, '1 too many');
+  typeIn(env.boxInput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter');
+});
+
+// Added 2026-12-01 (quick 261201-0nu review fix): the status line is emptied
+// before its words, as the comment box, so the same words crossed again are
+// spoken again.
+test('0nu: 281, 280, 281 empties the status line and writes 1 too many again, in both boxes', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'keep').click();
+  const status = env.doc.byId['mod-decide-message-status'];
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.deepEqual(status.writes.slice(-2), ['', '1 too many'], 'emptied, then the words');
+  typeIn(env.dinput, 'a'.repeat(280));
+  status.writes.length = 0;
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.deepEqual(status.writes, ['', '1 too many'], 'the same words are written again after an empty line');
+  assert.equal(status.textContent, '1 too many');
+
+  const cenv = await openComment([{ ...COMMENTS[0], last_action_id: 6 }, COMMENTS[1]]);
+  commentRemove(cenv).click();
+  const cstatus = cenv.doc.byId['mod-remove-message-status'];
+  typeIn(cenv.boxInput, 'a'.repeat(281));
+  typeIn(cenv.boxInput, 'a'.repeat(280));
+  cstatus.writes.length = 0;
+  typeIn(cenv.boxInput, 'a'.repeat(281));
+  assert.deepEqual(cstatus.writes, ['', '1 too many']);
 });
