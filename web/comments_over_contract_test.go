@@ -105,7 +105,9 @@ func TestColumnOverTheMapLook(t *testing.T) {
 		cnrwOver + " .pane--map > .map-tools": {
 			"left": "calc(var(--comments-col) + var(--space-2xl) + var(--space-md))",
 		},
+		// The label rises above the wrapped credit (live check, 2026-11-30).
 		cnrwOver + " .pane--map > .map-label": {
+			"bottom":    "calc(var(--space-md) + var(--touch-target-min))",
 			"left":      "calc(var(--comments-col) + var(--space-md))",
 			"max-width": "calc(100% - var(--comments-col) - var(--space-md) - var(--space-md))",
 		},

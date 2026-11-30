@@ -291,7 +291,10 @@
     left: calc(var(--comments-col) + var(--space-2xl) + var(--space-md));
   }
 
+  /* The label also rises above the credit, which wraps to up to three lines
+     in the same strip (about 50px). */
   html[data-report-panel][data-comments-open="column"][data-comments-over] .pane--map > .map-label {
+    bottom: calc(var(--space-md) + var(--touch-target-min));
     left: calc(var(--comments-col) + var(--space-md));
     max-width: calc(100% - var(--comments-col) - var(--space-md) - var(--space-md));
   }
