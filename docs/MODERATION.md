@@ -379,7 +379,8 @@ is just wrong, and has an optional "Tell the moderators more" box of up to 300 c
 Amended 2026-11-30 (owner, quick 261130-kns: "if they pick something else they should answer what
 it is"): with Something else ticked the box asks "What is it?" and a note is needed. Send with no
 words sends nothing and shows "Tell the moderators what it is." under the box, and the server
-answers 400 on `note` with the same line. Rules:
+answers 400 on `note` with the same line. A note of only invisible characters (zero width spaces,
+joiners, a lone accent) counts as no words (review fix). Rules:
 
 - One flag per account and report. The reasons are stored as a set (migration 00010), each at
   most once; the older single `reason` field of the API is still accepted on its own as a one

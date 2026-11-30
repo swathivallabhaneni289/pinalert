@@ -640,6 +640,9 @@ func TestCommentFlagRoutes(t *testing.T) {
 			http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
 		p20WantError(t, "something else with a blank note", e.flag(t, e.ben, c2.ID, `{"reasons":["other"],"note":"  "}`),
 			http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
+		// Review fix: zero width characters alone look empty, so they are no note.
+		p20WantError(t, "something else with zero width spaces", e.flag(t, e.ben, c2.ID, `{"reasons":["other"],"note":"\u200b\u200b"}`),
+			http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
 		if n := rows(); n != 0 {
 			t.Fatalf("flag rows = %d after the refusals, want 0", n)
 		}

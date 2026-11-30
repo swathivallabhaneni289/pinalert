@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -270,8 +271,10 @@ func ValidateFlagInput(in FlagInput) ([]FlagReason, string, error) {
 		return nil, "", ValidationError{Field: "note", Message: FlagNoteTooLongMessage}
 	}
 	// Quick 261130-kns (owner, 2026-11-30): Something else needs words, so a
-	// blank note with it is refused before anything is read or screened.
-	if note == "" {
+	// blank note with it is refused before anything is read or screened. A
+	// note with no visible character (zero width spaces, joiners, a lone
+	// accent) looks empty to a moderator, so it counts as blank here.
+	if !flagNoteHasWords(note) {
 		for _, r := range ordered {
 			if r.NeedsNote() {
 				return nil, "", ValidationError{Field: "note", Message: FlagNoteNeededMessage}
@@ -288,6 +291,19 @@ func ValidateFlagInput(in FlagInput) ([]FlagReason, string, error) {
 		}
 	}
 	return ordered, note, nil
+}
+
+// flagNoteHasWords reports whether a note has at least one visible character:
+// a letter, a number, a punctuation mark or a symbol. Marks count only with a
+// letter, so Telugu words pass and a lone accent does not. The Flag box asks
+// the same with /[\p{L}\p{N}\p{P}\p{S}]/u (quick 261130-kns review).
+func flagNoteHasWords(note string) bool {
+	for _, r := range note {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // flagCell is the place cell of a flag's position at the voter cell precision,

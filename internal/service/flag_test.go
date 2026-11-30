@@ -122,6 +122,15 @@ func TestFlagOtherNeedsNote(t *testing.T) {
 		{name: "other with spaces", in: service.FlagInput{Reasons: r("other"), Note: "   "}, wantErr: &needed},
 		{name: "other with a tab and a newline", in: service.FlagInput{Reasons: r("other"), Note: "\t\n"}, wantErr: &needed},
 		{name: "other and spam with no note", in: service.FlagInput{Reasons: r("other", "spam")}, wantErr: &needed},
+		// Review fix: a note with no visible character looks empty to a
+		// moderator, so with Something else it counts as no note.
+		{name: "other with zero width spaces", in: service.FlagInput{Reasons: r("other"), Note: "\u200b\u200b"}, wantErr: &needed},
+		{name: "other with joiners, a word joiner and a byte order mark", in: service.FlagInput{Reasons: r("other"), Note: " \u200c\u200d\u2060\ufeff "}, wantErr: &needed},
+		{name: "other with a lone accent", in: service.FlagInput{Reasons: r("other"), Note: "\u0301"}, wantErr: &needed},
+		{name: "other with a word after a zero width space", in: service.FlagInput{Reasons: r("other"), Note: "\u200bAdvert"}, wantReasons: r("other"), wantNote: "\u200bAdvert"},
+		{name: "other with a Telugu word", in: service.FlagInput{Reasons: r("other"), Note: "\u0c2a\u0c4d\u0c30\u0c15\u0c1f\u0c28"}, wantReasons: r("other"), wantNote: "\u0c2a\u0c4d\u0c30\u0c15\u0c1f\u0c28"},
+		{name: "other with an emoji", in: service.FlagInput{Reasons: r("other"), Note: "\U0001f695"}, wantReasons: r("other"), wantNote: "\U0001f695"},
+		{name: "spam with a zero width space keeps it as before", in: service.FlagInput{Reasons: r("spam"), Note: "\u200b"}, wantReasons: r("spam"), wantNote: "\u200b"},
 		{name: "other with a note", in: service.FlagInput{Reasons: r("other"), Note: "  It is an advert. "}, wantReasons: r("other"), wantNote: "It is an advert."},
 		{name: "other with a 301 character note is too long", in: service.FlagInput{Reasons: r("other"), Note: strings.Repeat("a", 301)}, wantErr: &service.ValidationError{Field: "note", Message: service.FlagNoteTooLongMessage}},
 		{name: "unknown reason comes first", in: service.FlagInput{Reasons: r("other", "hoax")}, wantErr: &service.ValidationError{Field: "reasons", Message: service.FlagReasonsBadMessage}},

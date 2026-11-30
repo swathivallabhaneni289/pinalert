@@ -559,7 +559,9 @@ test('ticking Something else asks What is it? and unticking makes the note optio
 });
 
 test('Send with Something else and no words sends nothing and asks under the box', async () => {
-  for (const blank of ['', '   ']) {
+  // Review fix: zero width characters, a word joiner, a byte order mark and
+  // a lone accent look empty, so they are no words either.
+  for (const blank of ['', '   ', '\u200b\u200b', ' \u200c\u200d\u2060\ufeff ', '\u0301']) {
     const t = load();
     t.open();
     tick(t, 0, true);
@@ -630,6 +632,19 @@ test('every other reason sends with no note', () => {
     t.send.fire('click');
     assert.equal(t.fetches.length, 1);
     assert.equal(t.fetches[0].body.note, '');
+    assert.equal(t.textError.hidden, true);
+  }
+});
+
+test('Something else sends a note with one visible character, whatever its script', () => {
+  for (const note of ['\u200bAdvert', '\u0c2a\u0c4d\u0c30\u0c15\u0c1f\u0c28', '\u{1f695}', '?']) {
+    const t = load();
+    t.open();
+    tick(t, 4, true);
+    t.text.value = note;
+    t.send.fire('click');
+    assert.equal(t.fetches.length, 1);
+    assert.deepEqual(t.fetches[0].body, { reasons: ['other'], note });
     assert.equal(t.textError.hidden, true);
   }
 });

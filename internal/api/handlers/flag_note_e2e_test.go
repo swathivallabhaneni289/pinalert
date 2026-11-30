@@ -120,6 +120,8 @@ func TestFlagReasonsAndNoteEndToEnd(t *testing.T) {
 	for _, body := range []string{
 		`{"reasons":["other"]}`,
 		`{"reasons":["other"],"note":"   "}`,
+		`{"reasons":["other"],"note":"\u200b\u200b"}`,
+		`{"reasons":["other"],"note":" \u2060\ufeff "}`,
 		`{"reasons":["other","spam"]}`,
 		`{"reason":"other"}`,
 	} {

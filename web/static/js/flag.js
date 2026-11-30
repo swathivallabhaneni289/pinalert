@@ -49,6 +49,10 @@ window.PinalertFlag = (function () {
   var NOTE_LABEL_OPTIONAL = 'Tell the moderators more (optional)';
   var NOTE_LABEL_NEEDED = 'What is it?';
   var NOTE_NEEDED_MESSAGE = 'Tell the moderators what it is.';
+  // NOTE_WORDS finds one visible character: a letter, number, punctuation
+  // mark or symbol. Zero width characters and a lone accent are not words, as
+  // on the server (flagNoteHasWords, quick 261130-kns review).
+  var NOTE_WORDS = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
   // Report id (as a string) to true, for this page session only. A 201 or a 409
   // fills it, so a poll that left before the flag cannot turn a control back.
@@ -377,7 +381,7 @@ window.PinalertFlag = (function () {
     // Quick 261130-kns: the label follows ticks set without a change event,
     // and a needed note with no words is asked for before anything is sent.
     syncNoteNeeded();
-    if (noteNeeded() && refs.text.value.trim() === '') {
+    if (noteNeeded() && !NOTE_WORDS.test(refs.text.value)) {
       showTextError(NOTE_NEEDED_MESSAGE);
       return;
     }
