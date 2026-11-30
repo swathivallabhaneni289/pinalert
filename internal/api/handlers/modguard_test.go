@@ -47,7 +47,7 @@ func TestModeratorHandlersRefuseAVerifiedAccountThatIsNotAModerator(t *testing.T
 		"keep":                 {ModerationKeep(nil), http.MethodPost},
 		"remove":               {ModerationRemove(nil), http.MethodPost},
 		"report":               {ModerationReport(nil), http.MethodGet},
-		"comments":             {ModerationComments(nil), http.MethodGet},
+		"comments":             {ModerationComments(nil, nil), http.MethodGet},
 		"comment keep":         {ModerationCommentKeep(nil), http.MethodPost},
 		"comment remove":       {ModerationCommentRemove(nil), http.MethodPost},
 		"ratings list":         {ModerationRatingsList(nil), http.MethodGet},

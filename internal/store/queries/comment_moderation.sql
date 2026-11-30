@@ -41,8 +41,13 @@
 -- flag with a note, its reasons and its note, newest first, at most 20, '[]'
 -- when none, the FlagQueue subquery over comment_flags. It is for moderators
 -- only and names nobody; who flagged stays in CommentModerationNames.
+-- Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints doesnt
+-- let me see the main report"): parent_id, the thread root of a reply (null
+-- for a top level comment, migration 00018), so the moderator's link can open
+-- the reply's thread.
 SELECT c.id,
        c.report_id,
+       c.parent_id,
        r.category,
        c.body,
        c.created_at,
@@ -224,3 +229,23 @@ JOIN accounts pa ON pa.id = c.account_id
 LEFT JOIN accounts pn ON pn.id = c.account_id
     AND pn.deleted_at IS NULL AND pn.username_screen = 'clear'
 WHERE c.id = ANY(sqlc.arg(comment_ids)::bigint[]);
+
+-- name: CommentReportsForModeration :many
+-- Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+-- the main report"): the reports the comments of CommentModerationQueue are
+-- on, read once for the whole list by id, so the moderator screen can show the
+-- report each flagged comment answers. Moderator only (the moderation route
+-- group); the columns are the report's own words and times and its moderation
+-- state, and it reads no session, email or person. ModerationService builds
+-- the view from them through buildRows, as for a report item.
+SELECT r.id,
+       r.category,
+       r.severity,
+       r.description,
+       r.created_at,
+       r.expires_at,
+       r.client_written_at,
+       r.moderation_state
+FROM reports r
+WHERE r.id = ANY(sqlc.arg(report_ids)::bigint[])
+ORDER BY r.id;

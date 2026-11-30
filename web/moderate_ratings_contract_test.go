@@ -72,8 +72,10 @@ func TestModeratorRatingsSection(t *testing.T) {
 	}
 	// Amended 2026-11-18 (quick 261118-rz6): the Why remove? box has its own
 	// Cancel, so the template holds two, one in each box.
-	if n := p426CountTemplateText(tmpl, "Cancel"); n != 2 {
-		t.Errorf(`"Cancel" occurs %d times in the template as the text of an element, want 2`, n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9): and the decision box has
+	// its own, so three, one in each box.
+	if n := p426CountTemplateText(tmpl, "Cancel"); n != 3 {
+		t.Errorf(`"Cancel" occurs %d times in the template as the text of an element, want 3`, n)
 	}
 	if !strings.Contains(tmpl, `id="mod-ratings-confirm-cancel" data-mod-rating-action="box-cancel">Cancel</button>`) {
 		t.Error("the Remove all box lost its Cancel")

@@ -575,10 +575,11 @@ func TestKn7CommentMessagesReachTheWriter(t *testing.T) {
 	// gets exactly one row, with its why and no message.
 	plain := kn7PostComment(t, e, e.target, "Another view", 0)
 	kn7FlagComment(t, e, e.walker, plain)
-	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{"reason":"other"}`, http.StatusOK)
+	// Amended 2026-11-30 (owner, quick 261130-vb9): Other now needs a message, so the no message case uses Spam.
+	kn7Decide(t, e, e.mod1, kn7CommentPath(plain, "remove"), `{"reason":"spam"}`, http.StatusOK)
 	got := kn7RowsOfKind(kn7Rows(t, e, e.target), "own_comment_removed")
-	if len(got) != 1 || got[0]["why"] != "Why: Other" {
-		t.Errorf("a Remove with no message gave the writer %v, want one row with Why: Other", got)
+	if len(got) != 1 || got[0]["why"] != "Why: Spam" {
+		t.Errorf("a Remove with no message gave the writer %v, want one row with Why: Spam", got)
 	}
 	for _, r := range got {
 		if _, has := r["moderator_message"]; has {

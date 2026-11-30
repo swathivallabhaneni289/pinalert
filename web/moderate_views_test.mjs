@@ -135,6 +135,17 @@ class FakeEl {
 
 const flush = async () => { for (let i = 0; i < 40; i += 1) { await Promise.resolve(); } };
 
+// Quick 261130-vb9 (owner 2026-11-30: "if you're like even accepting it,
+// you'll see that pop up"): Keep, Restore, Keep removed and Keep comment open
+// the decision box; decide types the words, if any, and presses its button.
+function decide(env, words) {
+  assert.equal(env.dbox.open, true, 'the decision box is open');
+  if (typeof words === 'string') {
+    env.dinput.value = words;
+  }
+  env.dgo.click();
+}
+
 function report(id, over = {}) {
   return {
     id, category: 'flood', severity: 'critical', description: 'Water on the road ' + id,
@@ -257,6 +268,22 @@ async function load(opts = {}) {
   const go = make('button', 'mod-remove-go', box);
   go.setAttribute('data-mod-remove-box', 'go');
 
+  // Quick 261130-vb9 (owner 2026-11-30): the decision box, as the template.
+  const dbox = make('dialog', 'mod-decide-confirm', root);
+  const dtitle = make('h2', 'mod-decide-title', dbox);
+  const dfield = make('div', '', dbox);
+  dfield.className = 'mod-message';
+  const dinput = make('textarea', 'mod-decide-message', dfield);
+  dinput.setAttribute('data-mod-message', '');
+  make('p', 'mod-decide-message-counter', dfield).hidden = true;
+  make('p', 'mod-decide-message-status', dfield);
+  const derror = make('p', 'mod-decide-error', dbox);
+  derror.hidden = true;
+  const dcancel = make('button', 'mod-decide-cancel', dbox);
+  dcancel.setAttribute('data-mod-decide-box', 'cancel');
+  const dgo = make('button', 'mod-decide-go', dbox);
+  dgo.setAttribute('data-mod-decide-box', 'go');
+
   const fetches = [];
   const toasts = [];
   const Pinalert = {
@@ -309,7 +336,7 @@ async function load(opts = {}) {
   vm.runInContext(source, sandbox);
 
   const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
-  const env = { doc, root, h1, rows, views, itemView, box, reasons, go, fetches, answer, toasts, history, location, scrolls, sandbox };
+  const env = { dbox, dtitle, dinput, dgo, dcancel, derror, doc, root, h1, rows, views, itemView, box, reasons, go, fetches, answer, toasts, history, location, scrolls, sandbox };
   env.view = () => root.getAttribute('data-mod-view');
   env.item = () => doc.byId['mod-item'].children[0];
   env.cards = (slug) => doc.byId['mod-list-' + slug].children;
@@ -444,7 +471,7 @@ test('Keep and Remove move to the next item in place; after two decisions Back l
   env.rows.people.click();
   env.card('people', 0).click();
   const before = env.entries().length;
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   assert.equal(env.fetches[2].url, '/api/moderation/reports/3/keep');
   env.answer(2, 200, { report: report(3) });
   await flush();
@@ -478,7 +505,7 @@ test('after the last item the list shows its empty line, with no extra history e
   env.rows.people.click();
   env.card('people', 0).click();
   const entries = env.entries();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.answer(2, 200, { report: report(3) });
   await flush();
   assert.equal(env.view(), 'part');
@@ -493,7 +520,7 @@ test('a 409 says Already handled, reads the lists again and moves on to the next
   const env = await load();
   env.rows.people.click();
   env.card('people', 0).click();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.answer(2, 409, { error: { field: 'id', message: 'x' } });
   await flush();
   assert.match(env.item().textContent, /Already handled\./);
@@ -512,7 +539,7 @@ test('an answer that comes after the moderator went Back leaves the view where i
   const env = await load();
   env.rows.people.click();
   env.card('people', 0).click();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
   await flush();
   assert.equal(env.location.search, '?part=people');
@@ -530,7 +557,7 @@ test('an Already handled answer after the moderator opened another item does not
   const env = await load();
   env.rows.people.click();
   env.card('people', 0).click();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.doc.byId['mod-item-view'].querySelector('button[data-mod-back]').click();
   await flush();
   env.card('people', 2).click();
@@ -551,7 +578,7 @@ test('a comment decision moves on to the next comment', async () => {
   env.card('comments', 0).click();
   assert.match(env.doc.byId['mod-item-name'].textContent, /Comment 31/); // Amended 2026-11-27 (owner, quick 261127-kcd): the item's name sits in the top row's slot.
   assert.match(env.item().textContent, /Flood report 3/);
-  env.item().querySelector('button[data-mod-comment-action="keep"]').click();
+  env.item().querySelector('button[data-mod-comment-action="keep"]').click(); decide(env);
   assert.equal(env.fetches[2].url, '/api/moderation/comments/31/keep');
   env.answer(2, 200, {});
   await flush();
@@ -693,7 +720,7 @@ test('Back after the last card was decided opens the list at its top on its head
   env.rows.people.click();
   env.sandbox.scrollY = 640;
   env.card('people', 2).click();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.answer(2, 200, { report: report(5) });
   await flush();
   assert.equal(env.location.search, '?part=people');
@@ -706,7 +733,7 @@ test('after the last loaded item of a list over the cap, the lists are read agai
   env.rows.people.click();
   env.card('people', 0).click();
   const entries = env.entries().length;
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.answer(2, 200, { report: report(3) });
   await flush();
   assert.equal(env.fetches[3].url, '/api/moderation/queue', 'the lists are read again');
@@ -727,7 +754,7 @@ test('a list whose count disagrees with what it sends reads again once, then say
   const env = await load({ queue: { ...QUEUE, flagged: [report(3)], counts: { ...QUEUE.counts, flagged: 5 } } });
   env.rows.people.click();
   env.card('people', 0).click();
-  button(env.item(), 'keep').click();
+  button(env.item(), 'keep').click(); decide(env);
   env.answer(2, 200, { report: report(3) });
   await flush();
   env.answer(3, 200, { ...QUEUE, flagged: [], counts: { ...QUEUE.counts, flagged: 4 } });
@@ -761,24 +788,84 @@ test('View on the map carries the open list, check for the check list', async ()
   const cases = [['people', 3, '/?report=3&list=people'], ['check', 21, '/?report=21&list=check'],
     ['asks', 41, '/?report=41&list=asks'], ['pending', 51, '/?report=51&list=pending'],
     ['people', 6, '/profile?part=ended&report=6&list=people']];
+  // Amended 2026-11-30 (owner, quick 261130-vb9: the button says "View on the
+  // map" but opens My activity, Ended): an ended report's button reads See the
+  // ended report with the history icon; its href is unchanged.
   for (const [part, id, want] of cases) {
     const env = await load({ search: '?part=' + part + '&item=' + id, queue });
     assert.equal(env.view(), 'item', part + ' ' + id);
     const link = mainLink(env.item());
     assert.ok(link, part + ' ' + id + ' has a main page link');
     assert.equal(link.getAttribute('href'), want);
-    assert.equal(link.textContent, 'View on the map');
+    const ended = want.indexOf('/profile?part=ended') === 0;
+    const words = ended ? 'See the ended report' : 'View on the map';
+    assert.equal(link.textContent, words);
     assert.equal(link.tagName, 'A');
-    assert.equal(link.children.length, 2, 'the pin icon and the words');
-    assert.equal(link.children[0].className, 'auth-icon auth-icon--map-pin');
+    assert.equal(link.children.length, 2, 'the icon and the words');
+    assert.equal(link.children[0].className, ended ? 'auth-icon auth-icon--history' : 'auth-icon auth-icon--map-pin');
     assert.equal(link.children[0].getAttribute('aria-hidden'), 'true');
-    assert.equal(link.children[1].textContent, 'View on the map');
+    assert.equal(link.children[1].textContent, words);
   }
   // A report the public does not see still has no link.
   const hidden = await load({ search: '?part=people&item=4', queue });
   assert.equal(mainLink(hidden.item()), null, 'Hidden by flags draws no main page link');
   const removed = await load({ search: '?part=removed&item=9', queue });
   assert.equal(mainLink(removed.item()), null, 'Removed draws no main page link');
+});
+
+// Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
+// the main report"): a comment item shows the report it is on under its facts
+// line, and the button to it, which names the comment and a reply's thread.
+const onReport = (row) => row.querySelector('.mod-row__on-report');
+const vb9Comment = (over = {}) => ({
+  id: 12, report_id: 3, category: 'flood', words: 'Not true any more', at: '2026-11-25T10:00:00Z', reasons: ['Flagged by people'],
+  flag_reasons: [], flags: 1, held: false,
+  report: { id: 3, category: 'flood', severity: 'medium', description: 'Water on <b>the</b> road', serious: false, moderation: 'clear', view: 'active', visibility_word: 'Showing' },
+  ...over,
+});
+
+test('vb9: a comment item shows On the report:, the words, the meta and View on the map', async () => {
+  const env = await load({ search: '?part=comments&item=12', comments: [vb9Comment()] });
+  assert.equal(env.view(), 'item');
+  const block = onReport(env.item());
+  assert.ok(block, 'the report block');
+  assert.equal(block.children[0].textContent, 'On the report:');
+  assert.equal(block.children[1].textContent, 'Water on <b>the</b> road', 'words go in as text');
+  assert.equal(block.children[1].children.length, 0);
+  assert.equal(block.children[2].textContent, 'Flood · Medium');
+  const link = mainLink(env.item());
+  assert.equal(link.getAttribute('href'), '/?report=3&list=comments&comment=12');
+  assert.equal(link.children[0].className, 'auth-icon auth-icon--map-pin');
+  assert.equal(link.children[1].textContent, 'View on the map');
+  const kids = block.parentNode.children;
+  const at = (el) => kids.indexOf(el);
+  assert.ok(at(block) > at(kids.find((el) => el.className === 'mod-row__meta')), 'after the facts line');
+  assert.ok(at(link) === at(block) + 1, 'the button right under the block');
+  assert.ok(at(link) < at(kids.find((el) => el.className === 'mod-row__actions')), 'before Keep and Remove');
+
+  const reply = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9 })] });
+  assert.equal(mainLink(reply.item()).getAttribute('href'), '/?report=3&list=comments&comment=12&thread=9');
+});
+
+test('vb9: an ended report says See the ended report; a removed or hidden one has its line and no button', async () => {
+  const ended = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9, report: { ...vb9Comment().report, view: 'past', visibility_word: 'Expired' } })] });
+  const link = mainLink(ended.item());
+  assert.equal(link.getAttribute('href'), '/profile?part=ended&report=3&list=comments');
+  assert.equal(link.children[0].className, 'auth-icon auth-icon--history');
+  assert.equal(link.children[1].textContent, 'See the ended report');
+
+  const removed = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: { ...vb9Comment().report, moderation: 'removed', view: 'none', visibility_word: undefined } })] });
+  assert.equal(mainLink(removed.item()), null);
+  assert.equal(onReport(removed.item()).querySelector('.mod-row__on-report-state').textContent, 'The report was removed');
+  assert.equal(onReport(removed.item()).children[1].textContent, 'Water on <b>the</b> road', 'its words still show');
+
+  const hidden = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: { ...vb9Comment().report, moderation: 'review' } })] });
+  assert.equal(mainLink(hidden.item()), null);
+  assert.equal(onReport(hidden.item()).querySelector('.mod-row__on-report-state').textContent, 'The report is hidden');
+
+  const none = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: undefined })] });
+  assert.equal(onReport(none.item()), null, 'no report object draws no block');
+  assert.equal(mainLink(none.item()), null);
 });
 
 test('a found report links with list=find', async () => {
@@ -984,8 +1071,11 @@ test('kcd: every part draws its item as words, who, evidence, facts, the link, t
   // Amended 2026-11-27 (owner, quick 261127-kn7): the message field sits right
   // before the buttons on every item that has them.
   // Amended 2026-11-30 (owner, quick 261130-klk): the link comes after the facts.
-  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__link', 'mod-message', 'mod-row__actions'];
-  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-message', 'mod-row__actions'];
+  // Amended 2026-11-30 (owner, quick 261130-vb9: "we don't have to see it like
+  // particularly open all the time"): no item has a message field; the
+  // message is typed in the box each decision opens.
+  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__link', 'mod-row__actions'];
+  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions'];
   kcdShape(await kcdOpen('people', 'people', 0), full, 'people');
   kcdShape(await kcdOpen('check', 'auto', 0), full, 'check');
   kcdShape(await kcdOpen('pending', 'pending', 0), noLink, 'pending held');
@@ -1134,7 +1224,7 @@ test('kcd: the name slot is emptied and filled again on every draw', async () =>
   assert.equal(kcdName(env).textContent, 'Report 4');
 
   const keep = await kcdOpen('people', 'people', 0);
-  button(keep.item(), 'keep').click();
+  button(keep.item(), 'keep').click(); decide(keep);
   keep.answer(2, 200, { report: report(3) });
   await flush();
   assert.equal(keep.location.search, '?part=people&item=4');
@@ -1142,7 +1232,7 @@ test('kcd: the name slot is emptied and filled again on every draw', async () =>
   assert.equal(kcdName(keep).textContent, 'Report 4', 'after Keep moves on');
 
   const handled = await kcdOpen('people', 'people', 0);
-  button(handled.item(), 'keep').click();
+  button(handled.item(), 'keep').click(); decide(handled);
   handled.answer(2, 409, { error: { field: 'id', message: 'x' } });
   await flush();
   handled.answer(3, 200, { ...KCD_QUEUE, flagged: [report(4), report(5)], counts: { ...KCD_QUEUE.counts, flagged: 2 } });

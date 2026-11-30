@@ -187,6 +187,15 @@
   var SHOW_ALL_SCORES = 'Show all scores';
   // Amended 2026-11-30 (owner, quick 261130-klk): the owner's words.
   var MAIN_PAGE_LINK_TEXT = 'View on the map';
+  // Quick 261130-vb9 (owner, 2026-11-30: the button says "View on the map"
+  // but opens My activity, Ended): an ended report's button names where it
+  // goes, with the history icon of the Ended part.
+  var ENDED_LINK_TEXT = 'See the ended report';
+  // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+  // see the main report"): the report block of a comment item.
+  var ON_REPORT_WORD = 'On the report:';
+  var REPORT_REMOVED_LINE = 'The report was removed';
+  var REPORT_HIDDEN_LINE = 'The report is hidden';
   // Amended 2026-11-27 (owner, quick 261127-kcd): the chip of a report held
   // while the check waits names the state as "hidden until checked", apart
   // from the one flags hid. The removed chip is the Ratings word, declared
@@ -246,11 +255,30 @@
   var GONE_LINE = 'That item is no longer in this list.';
   // Quick 261127-kn7 (owner 2026-11-27: "yes do both", and a message on every
   // decision): the optional message field on every item with a button and in
-  // the Why remove? box. It counts code points as the comment box does and
+  // the Why remove? box. Amended 2026-11-30 (owner, quick 261130-vb9: "we
+  // don't have to see it like particularly open all the time"): it sits only
+  // in the two boxes now, Why remove? and the decision box. It counts code points as the comment box does and
   // shows how many are left only in the last 40, with the 40, 10 and 0 bands
   // each spoken once. The server is the authority on the rules.
   var MESSAGE_LABEL = 'Message to the author (optional)';
   var MESSAGE_MAX = 280;
+  // Quick 261130-vb9 (owner, 2026-11-30: "yes it should have a written"): with
+  // the reason Other the Why remove? box's message is required: its label
+  // asks for it, and Remove with no visible character says so under the field.
+  // MESSAGE_WORDS is flag.js NOTE_WORDS (quick 261130-kns), the server's
+  // ModMessageHasWords rule.
+  var MESSAGE_NEEDED_LABEL = 'Tell the author why';
+  var MESSAGE_NEEDED_MESSAGE = 'Write why you removed it.';
+  var MESSAGE_WORDS = /[\p{L}\p{N}\p{P}\p{S}]/u;
+  // Quick 261130-vb9 (owner, 2026-11-30: "If you're like removing it, it's
+  // gonna pop up anyway, and if you're like even accepting it, you'll see that
+  // pop up"): the title of the decision box for each decision but Remove.
+  var DECIDE_TITLES = {
+    keep: 'Keep this report?',
+    restore: 'Restore this report?',
+    'keep-removed': 'Keep it removed?',
+    'comment-keep': 'Keep this comment?'
+  };
   var MESSAGE_COUNTER_FROM = 40;
   var MESSAGE_COUNTER_NEAR = 10;
   var MESSAGE_COUNTER_END = 0;
@@ -430,7 +458,9 @@
         // open until the answer).
         field: null,
         error: document.getElementById('mod-remove-error'),
-        sending: null
+        sending: null,
+        // Quick 261130-vb9: the same keys as decideBox.
+        action: 'remove'
       };
       var input = document.getElementById('mod-remove-message');
       var counter = document.getElementById('mod-remove-message-counter');
@@ -441,11 +471,48 @@
     }
   }());
 
+  // The decision box (quick 261130-vb9, owner 2026-11-30: "If you're like
+  // removing it, it's gonna pop up anyway, and if you're like even accepting
+  // it, you'll see that pop up"). Keep report, Keep comment, Restore and Keep
+  // removed open this one box; its button sends. It has removeBox's keys, with
+  // no reasons. Without every part on the page those buttons do nothing.
+  var decideBox = null;
+  (function () {
+    var box = document.getElementById('mod-decide-confirm');
+    var title = document.getElementById('mod-decide-title');
+    var cancel = document.getElementById('mod-decide-cancel');
+    var go = document.getElementById('mod-decide-go');
+    var error = document.getElementById('mod-decide-error');
+    var input = document.getElementById('mod-decide-message');
+    var counter = document.getElementById('mod-decide-message-counter');
+    var status = document.getElementById('mod-decide-message-status');
+    if (box && title && cancel && go && error && input && counter && status) {
+      decideBox = {
+        box: box,
+        title: title,
+        reasons: [],
+        reason: '',
+        cancel: cancel,
+        go: go,
+        goWords: '',
+        entry: null,
+        action: '',
+        field: { el: input.parentNode, input: input, counter: counter, status: status, band: Infinity },
+        error: error,
+        sending: null
+      };
+    }
+  }());
+
   // messageFields maps a message textarea's id to its field, so the one input
-  // listener of the page finds the counter of the textarea typed in.
+  // listener of the page finds the counter of the textarea typed in. Amended
+  // 2026-11-30 (quick 261130-vb9): only the two boxes have one.
   var messageFields = {};
   if (removeBox && removeBox.field) {
     messageFields[removeBox.field.input.id] = removeBox.field;
+  }
+  if (decideBox) {
+    messageFields[decideBox.field.input.id] = decideBox.field;
   }
 
   // The state. counts holds the server's numbers and only dropReport lowers
@@ -719,6 +786,82 @@
       return '/profile?part=ended&report=' + report.id + list;
     }
     return '';
+  }
+
+  // buildMapButton draws the button under an item's facts line (quick
+  // 261130-klk), shared by report and comment items since quick 261130-vb9
+  // (owner, 2026-11-30: the button says "View on the map" but opens My
+  // activity, Ended). An ended report reads See the ended report with the
+  // history icon; any other reads View on the map with the pin. The icon and
+  // the words are two spans: setting text on the link itself would erase the
+  // icon.
+  function buildMapButton(href, report) {
+    var ended = ENDED_VIEWS.indexOf(report.view) !== -1;
+    var link = makeEl('a', 'mod-row__link');
+    link.setAttribute('href', href);
+    var icon = makeEl('span', ended ? 'auth-icon auth-icon--history' : 'auth-icon auth-icon--map-pin');
+    icon.setAttribute('aria-hidden', 'true');
+    link.appendChild(icon);
+    var words = makeEl('span', '');
+    Pinalert.setText(words, ended ? ENDED_LINK_TEXT : MAIN_PAGE_LINK_TEXT);
+    link.appendChild(words);
+    return link;
+  }
+
+  // commentHref is the link of a comment item's report (quick 261130-vb9):
+  // mainPageHref, and for a report on the map the comment, and the thread of
+  // a reply, so the main page opens the report with the comment shown. An
+  // ended report's link is mainPageHref alone. Ids that are not plain digits
+  // are left out.
+  function commentHref(report, part, commentId, threadId) {
+    var href = mainPageHref(report, part);
+    if (href === '' || href.indexOf('/?report=') !== 0) {
+      return href;
+    }
+    if (isReportId(commentId)) {
+      href += '&comment=' + commentId;
+      if (isReportId(threadId)) {
+        href += '&thread=' + threadId;
+      }
+    }
+    return href;
+  }
+
+  // appendCommentReport draws, under a comment item's facts line, the report
+  // the comment is on (quick 261130-vb9, owner 2026-11-30: "but these
+  // complaints doesnt let me see the main report"): On the report:, its words
+  // (cut to two lines by the stylesheet), its type and severity, then the
+  // button, or for a removed or hidden report its line and no button. Every
+  // word goes in as text.
+  function appendCommentReport(row, report, href) {
+    if (!report || typeof report !== 'object') {
+      return;
+    }
+    var block = makeEl('div', 'mod-row__on-report');
+    var label = makeEl('p', 'mod-row__meta mod-row__on-report-label');
+    Pinalert.setText(label, ON_REPORT_WORD);
+    block.appendChild(label);
+    var text = makeEl('p', 'mod-row__on-report-text');
+    Pinalert.setText(text, typeof report.description === 'string' ? report.description : '');
+    block.appendChild(text);
+    var meta = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      meta.push(severity);
+    }
+    var metaLine = makeEl('p', 'mod-row__meta');
+    Pinalert.setText(metaLine, meta.join(CARD_JOINER));
+    block.appendChild(metaLine);
+    var state = report.moderation === 'removed' ? REPORT_REMOVED_LINE : (hiddenFromPublic(report) ? REPORT_HIDDEN_LINE : '');
+    if (state !== '') {
+      var stateLine = makeEl('p', 'mod-row__meta mod-row__on-report-state');
+      Pinalert.setText(stateLine, state);
+      block.appendChild(stateLine);
+    }
+    row.appendChild(block);
+    if (href !== '') {
+      row.appendChild(buildMapButton(href, report));
+    }
   }
 
   function clearChildren(el) {
@@ -1109,36 +1252,6 @@
     field.band = band;
   }
 
-  // buildMessageField draws one field: the label, the textarea (no
-  // placeholder, no length cap, the server decides), the counter and its
-  // spoken status line. idBase is the textarea's id.
-  function buildMessageField(idBase) {
-    var el = makeEl('div', 'mod-message');
-    var label = makeEl('label', '');
-    label.setAttribute('for', idBase);
-    Pinalert.setText(label, MESSAGE_LABEL);
-    el.appendChild(label);
-    var input = document.createElement('textarea');
-    input.setAttribute('id', idBase);
-    input.setAttribute('data-mod-message', '');
-    input.setAttribute('rows', '3');
-    input.setAttribute('autocomplete', 'off');
-    input.setAttribute('autocapitalize', 'sentences');
-    input.value = '';
-    el.appendChild(input);
-    var counter = makeEl('p', 'mod-message__counter');
-    counter.setAttribute('id', idBase + '-counter');
-    counter.hidden = true;
-    el.appendChild(counter);
-    var status = makeEl('p', 'visually-hidden');
-    status.setAttribute('id', idBase + '-status');
-    status.setAttribute('role', 'status');
-    el.appendChild(status);
-    var field = { el: el, input: input, counter: counter, status: status, band: Infinity };
-    messageFields[idBase] = field;
-    return field;
-  }
-
   // messageOf is the words of a field, '' without one.
   function messageOf(field) {
     return field && typeof field.input.value === 'string' ? field.input.value : '';
@@ -1192,16 +1305,17 @@
   }
 
   // buildAnswerParts adds the buttons of the asks and removed lists: Restore,
-  // and Keep removed on an ask. Quick 261127-kn7: the message field comes
-  // right before them.
+  // and Keep removed on an ask. Amended 2026-11-30 (owner, quick
+  // 261130-vb9): no message field on the item; each button opens the
+  // decision box.
   function buildAnswerParts(entry, report, list) {
-    entry.messageField = buildMessageField('mod-message-' + entry.slug + '-' + report.id);
-    entry.row.appendChild(entry.messageField.el);
     var actions = makeEl('div', 'mod-row__actions');
     entry.restoreBtn = makeButton('btn', 'restore', RESTORE_LABEL, 'Restore report ' + report.id);
+    entry.restoreBtn.setAttribute('aria-haspopup', 'dialog');
     actions.appendChild(entry.restoreBtn);
     if (list.key === 'asks') {
       entry.keepRemovedBtn = makeButton('btn', 'keep-removed', KEEP_REMOVED_LABEL, 'Keep report ' + report.id + ' removed');
+      entry.keepRemovedBtn.setAttribute('aria-haspopup', 'dialog');
       actions.appendChild(entry.keepRemovedBtn);
     }
     entry.actions = actions;
@@ -1251,9 +1365,8 @@
       removeBtn: null,
       restoreBtn: null,
       keepRemovedBtn: null,
-      // Quick 261127-kn7: the message field and the words sent with the
-      // decision on its way.
-      messageField: null,
+      // Quick 261127-kn7: the words sent with the decision on its way, typed
+      // in a box since quick 261130-vb9.
       message: '',
       error: null,
       busy: false,
@@ -1305,42 +1418,34 @@
     // Quick 261126-vx7: the open part, so the check list sends check, not its
     // slug auto, and a Find result sends find.
     // Amended 2026-11-30 (owner, quick 261130-klk): right under the facts line,
-    // before the message field and the buttons. The pin icon and the words are
-    // two spans: setting text on the link itself would erase the icon.
+    // before the message field and the buttons. Amended 2026-11-30 (owner,
+    // quick 261130-vb9): drawn by buildMapButton, which names an ended
+    // report's button See the ended report.
     var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
     if (href !== '') {
-      var link = makeEl('a', 'mod-row__link');
-      link.setAttribute('href', href);
-      var mapIcon = makeEl('span', 'auth-icon auth-icon--map-pin');
-      mapIcon.setAttribute('aria-hidden', 'true');
-      link.appendChild(mapIcon);
-      var mapWords = makeEl('span', '');
-      Pinalert.setText(mapWords, MAIN_PAGE_LINK_TEXT);
-      link.appendChild(mapWords);
-      row.appendChild(link);
+      row.appendChild(buildMapButton(href, report));
     }
 
     if (history) {
       row.appendChild(buildHistoryDecision(history));
     }
 
+    // Amended 2026-11-30 (owner, quick 261130-vb9): no message field on the
+    // item; every button opens a box (the decision box, or Why remove?).
     if (history && report.moderation === 'removed') {
-      entry.messageField = buildMessageField('mod-message-history-' + report.id);
-      row.appendChild(entry.messageField.el);
       var restoreActions = makeEl('div', 'mod-row__actions');
       entry.restoreBtn = makeButton('btn', 'restore', RESTORE_LABEL, 'Restore report ' + report.id);
+      entry.restoreBtn.setAttribute('aria-haspopup', 'dialog');
       restoreActions.appendChild(entry.restoreBtn);
       entry.actions = restoreActions;
       row.appendChild(restoreActions);
     } else     if (answers) {
       buildAnswerParts(entry, report, list);
     } else if (decides) {
-      // Quick 261127-kn7: the message field right before the buttons.
-      entry.messageField = buildMessageField('mod-message-' + slug + '-' + report.id);
-      row.appendChild(entry.messageField.el);
       var actions = makeEl('div', 'mod-row__actions');
       if (hasKeep) {
         entry.keepBtn = makeButton('btn', 'keep', KEEP_LABEL, 'Keep report ' + report.id);
+        entry.keepBtn.setAttribute('aria-haspopup', 'dialog');
         actions.appendChild(entry.keepBtn);
       }
       entry.removeBtn = makeButton('btn', 'remove', REMOVE_LABEL, 'Remove report ' + report.id);
@@ -1756,71 +1861,112 @@
       button.setAttribute('tabindex', picked || (removeBox.reason === '' && i === 0) ? '0' : '-1');
     });
     setButtonOff(removeBox.go, removeBox.reason === '');
+    // Quick 261130-vb9 (owner, 2026-11-30: "yes it should have a written"):
+    // Other makes the message required; any other pick, or none, makes it
+    // optional again, and a pick hides the box's line.
+    if (removeBox.field) {
+      var other = removeBox.reason === 'other';
+      var label = removeBox.field.el.querySelector('label');
+      if (label) {
+        Pinalert.setText(label, other ? MESSAGE_NEEDED_LABEL : MESSAGE_LABEL);
+      }
+      if (other) {
+        removeBox.field.input.setAttribute('aria-required', 'true');
+      } else {
+        removeBox.field.input.removeAttribute('aria-required');
+      }
+    }
+    if (removeBox.error) {
+      removeBox.error.hidden = true;
+    }
+  }
+
+  // showBox opens a box with an empty field and no error line; the title
+  // takes the first focus, so no button looks chosen. Amended 2026-11-30
+  // (owner, quick 261130-vb9): no item has a field, so nothing is copied in.
+  function showBox(box) {
+    if (box.field) {
+      box.field.input.value = '';
+      box.field.band = Infinity;
+      writeMessageCounter(box.field);
+    }
+    if (box.error) {
+      box.error.hidden = true;
+    }
+    if (typeof box.box.showModal === 'function') {
+      box.box.showModal();
+    } else {
+      box.box.setAttribute('open', '');
+    }
+    box.title.focus();
   }
 
   // openRemoveConfirm opens the box for the row whose Remove report was
-  // pressed, with no reason picked. The title takes the first focus, so no
-  // button looks chosen. Quick 261127-kn7: the box's message field takes the
-  // words typed in the item's field, and its error line is cleared.
+  // pressed, with no reason picked.
   function openRemoveConfirm(entry) {
     if (!removeBox || removeBox.sending) {
       return;
     }
     removeBox.entry = entry;
     setRemoveReason('');
-    if (removeBox.field) {
-      removeBox.field.input.value = messageOf(entry.messageField);
-      removeBox.field.band = Infinity;
-      writeMessageCounter(removeBox.field);
-    }
-    if (removeBox.error) {
-      removeBox.error.hidden = true;
-    }
-    if (typeof removeBox.box.showModal === 'function') {
-      removeBox.box.showModal();
-    } else {
-      removeBox.box.setAttribute('open', '');
-    }
-    removeBox.title.focus();
+    showBox(removeBox);
   }
 
-  // closeRemoveConfirm closes the box. With returnFocus, focus goes back to
-  // the Remove report button that opened it.
-  function closeRemoveConfirm(returnFocus) {
-    var entry = removeBox.entry;
-    removeBox.entry = null;
-    if (typeof removeBox.box.close === 'function') {
-      if (removeBox.box.open) {
-        removeBox.box.close();
+  // openDecideConfirm opens the decision box for Keep report, Restore, Keep
+  // removed or Keep comment (quick 261130-vb9): its title names the decision
+  // and its button carries the decision's words. Nothing is sent yet.
+  function openDecideConfirm(entry, action) {
+    if (!decideBox || decideBox.sending) {
+      return;
+    }
+    var key = entry.comment ? 'comment-' + action : action;
+    if (!Object.prototype.hasOwnProperty.call(DECIDE_TITLES, key)) {
+      return;
+    }
+    decideBox.entry = entry;
+    decideBox.action = action;
+    decideBox.goWords = entry.comment ? COMMENT_KEEP_LABEL :
+      (action === 'restore' ? RESTORE_LABEL : (action === 'keep-removed' ? KEEP_REMOVED_LABEL : KEEP_LABEL));
+    Pinalert.setText(decideBox.title, DECIDE_TITLES[key]);
+    Pinalert.setText(decideBox.go, decideBox.goWords);
+    showBox(decideBox);
+  }
+
+  // closeBox closes a box. With returnFocus, focus goes back to the button
+  // that opened it.
+  function closeBox(box, returnFocus) {
+    var entry = box.entry;
+    box.entry = null;
+    if (typeof box.box.close === 'function') {
+      if (box.box.open) {
+        box.box.close();
       }
     } else {
-      removeBox.box.removeAttribute('open');
+      box.box.removeAttribute('open');
     }
-    if (returnFocus && entry && entry.removeBtn && entry.removeBtn.parentNode) {
-      entry.removeBtn.focus();
+    var starter = null;
+    if (entry) {
+      starter = box === removeBox ? entry.removeBtn : (entry.comment ? entry.keepBtn : starterOf(entry, box.action));
+    }
+    if (returnFocus && starter && starter.parentNode) {
+      starter.focus();
     }
   }
 
-  // cancelRemoveConfirm is Cancel and Escape (quick 261127-kn7): the box's
-  // words go back into the item's field, then the box closes with focus back
-  // on Remove report.
-  function cancelRemoveConfirm() {
-    var entry = removeBox.entry;
-    if (removeBox.field && entry && entry.messageField) {
-      entry.messageField.input.value = messageOf(removeBox.field);
-      writeMessageCounter(entry.messageField);
-    }
-    closeRemoveConfirm(true);
+  // cancelBox is Cancel and Escape: the box closes with focus back on the
+  // button that opened it, and its words are dropped (quick 261130-vb9).
+  function cancelBox(box) {
+    closeBox(box, true);
   }
 
-  // setRemoveBoxBusy holds the box while its Remove is on its way (quick
-  // 261127-kn7): Remove reads Sending, the box's buttons are off and its field
-  // is read only. aria-disabled does not stop a click, so onRemoveBoxClick and
-  // the cancel event check removeBox.sending too.
-  function setRemoveBoxBusy(entry) {
-    removeBox.sending = entry;
+  // setBoxBusy holds a box while its decision is on its way (quick
+  // 261127-kn7): its button reads Sending, the box's buttons are off and its
+  // field is read only. aria-disabled does not stop a click, so the box's
+  // click and cancel handlers check box.sending too.
+  function setBoxBusy(box, entry) {
+    box.sending = entry;
     var busy = entry !== null;
-    removeBox.reasons.concat([removeBox.cancel]).forEach(function (button) {
+    box.reasons.concat([box.cancel]).forEach(function (button) {
       if (busy) {
         button.setAttribute('aria-disabled', 'true');
       } else {
@@ -1828,22 +1974,77 @@
       }
     });
     if (busy) {
-      removeBox.go.setAttribute('aria-disabled', 'true');
-      Pinalert.setText(removeBox.go, SENDING_LABEL);
+      box.go.setAttribute('aria-disabled', 'true');
+      Pinalert.setText(box.go, SENDING_LABEL);
     } else {
-      Pinalert.setText(removeBox.go, removeBox.goWords);
-      setButtonOff(removeBox.go, removeBox.reason === '');
+      Pinalert.setText(box.go, box.goWords);
+      setButtonOff(box.go, box === removeBox && box.reason === '');
     }
-    setFieldBusy(removeBox.field, busy);
+    setFieldBusy(box.field, busy);
   }
 
-  // showRemoveBoxError shows a line in the box and puts focus on target.
-  function showRemoveBoxError(words, target) {
-    Pinalert.setText(removeBox.error, words);
-    removeBox.error.hidden = false;
+  // showBoxError shows a line in a box and puts focus on target.
+  function showBoxError(box, words, target) {
+    Pinalert.setText(box.error, words);
+    box.error.hidden = false;
     if (target) {
       target.focus();
     }
+  }
+
+  // boxOf is the box a decision of entry was sent from, or null.
+  function boxOf(entry) {
+    if (removeBox && removeBox.sending === entry) {
+      return removeBox;
+    }
+    if (decideBox && decideBox.sending === entry) {
+      return decideBox;
+    }
+    return null;
+  }
+
+  // confirmDecide sends the decision of the decision box with its message;
+  // the box stays open, busy, until the answer (quick 261130-vb9).
+  function confirmDecide() {
+    var entry = decideBox.entry;
+    if (!entry || entry.busy || decideBox.sending) {
+      return;
+    }
+    entry.message = messageOf(decideBox.field);
+    setBoxBusy(decideBox, entry);
+    if (entry.comment) {
+      sendCommentAction(entry, 'keep');
+      return;
+    }
+    sendAction(entry, decideBox.action);
+  }
+
+  // onDecideBoxClick answers the decision box's Cancel and its button; any
+  // other press, and every press while its decision is on its way, does
+  // nothing.
+  function onDecideBoxClick(target) {
+    if (decideBox.sending) {
+      return;
+    }
+    var boxButton = target.closest('[data-mod-decide-box]');
+    if (!boxButton) {
+      return;
+    }
+    if (boxButton.getAttribute('data-mod-decide-box') === 'cancel') {
+      cancelBox(decideBox);
+    } else {
+      confirmDecide();
+    }
+  }
+
+  // onDecideBoxCancel is the browser's cancel event (Escape) on the decision
+  // box: the same as Cancel; nothing while its decision is on its way.
+  function onDecideBoxCancel(evt) {
+    evt.preventDefault();
+    if (decideBox.sending) {
+      return;
+    }
+    cancelBox(decideBox);
   }
 
   // confirmRemove sends the Remove of the row that opened the box with the
@@ -1859,8 +2060,16 @@
     if (!entry || reason === '' || entry.busy || removeBox.sending) {
       return;
     }
-    entry.message = removeBox.field ? messageOf(removeBox.field) : messageOf(entry.messageField);
-    setRemoveBoxBusy(entry);
+    entry.message = messageOf(removeBox.field);
+    // Quick 261130-vb9: Other with no visible character sends nothing and says
+    // so under the field, with focus there (the server answers the same).
+    if (reason === 'other' && !MESSAGE_WORDS.test(entry.message)) {
+      if (removeBox.error && removeBox.field) {
+        showBoxError(removeBox, MESSAGE_NEEDED_MESSAGE, removeBox.field.input);
+      }
+      return;
+    }
+    setBoxBusy(removeBox, entry);
     if (entry.comment) {
       sendCommentAction(entry, 'remove', reason);
       return;
@@ -1885,7 +2094,7 @@
       return;
     }
     if (boxButton.getAttribute('data-mod-remove-box') === 'cancel') {
-      cancelRemoveConfirm();
+      cancelBox(removeBox);
     } else {
       confirmRemove();
     }
@@ -1925,7 +2134,7 @@
     if (removeBox.sending) {
       return;
     }
-    cancelRemoveConfirm();
+    cancelBox(removeBox);
   }
 
   // ---- Sending an action ---------------------------------------------------
@@ -1946,8 +2155,6 @@
 
   function setBusy(entry, busy, action) {
     entry.busy = busy;
-    // Quick 261127-kn7: the item's message field is read only while busy.
-    setFieldBusy(entry.messageField, busy);
     if (busy) {
       entry.row.setAttribute('aria-busy', 'true');
       if (entry.error) {
@@ -1997,24 +2204,6 @@
       after.parentNode.insertBefore(entry.error, after.nextSibling);
     } else {
       entry.row.appendChild(entry.error);
-    }
-  }
-
-  // showRefusedUnderField moves the line of a refused message under the
-  // message field and gives the field focus (quick 261127-kn7 review: after
-  // the buttons, a phone often had it below the screen).
-  function showRefusedUnderField(entry) {
-    if (!entry.messageField) {
-      return;
-    }
-    if (entry.error) {
-      placeRowError(entry, entry.messageField.el);
-    }
-    entry.messageField.input.focus();
-    // On a small screen the line can still sit just under the bottom edge
-    // once the field has focus, so it is brought into view too.
-    if (entry.error && typeof entry.error.scrollIntoView === 'function') {
-      entry.error.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -2213,16 +2402,17 @@
     }
     // Quick 261127-kn7: the moderator's message, only when it has words.
     payload = withMessage(payload, entry);
-    // inBox is a Remove sent from the Why remove? box, which stays open until
-    // this answer.
-    var inBox = !!removeBox && removeBox.sending === entry;
+    // box is the box the decision was sent from, which stays open until this
+    // answer (amended 2026-11-30, quick 261130-vb9: Why remove? or the
+    // decision box).
+    var box = boxOf(entry);
     var leaveBox = function (close) {
-      if (!inBox) {
+      if (!box) {
         return;
       }
-      setRemoveBoxBusy(null);
+      setBoxBusy(box, null);
       if (close) {
-        closeRemoveConfirm(false);
+        closeBox(box, false);
       }
     };
     apiRequest('POST', '/api/moderation/reports/' + entry.id + ACTION_SUFFIX[action], 0, payload).then(function (res) {
@@ -2240,45 +2430,45 @@
         }
         refreshAfterHandled();
       } else if (refused !== '') {
-        messageRefused(entry, action, refused, inBox);
+        messageRefused(entry, action, refused, box);
       } else {
-        sendFailed(entry, action, ACTION_FAILED_MESSAGE, inBox);
+        sendFailed(entry, action, ACTION_FAILED_MESSAGE, box);
       }
     }, function () {
-      sendFailed(entry, action, ACTION_OFFLINE_MESSAGE, inBox);
+      sendFailed(entry, action, ACTION_OFFLINE_MESSAGE, box);
     });
   }
 
   // messageRefused answers a 400 or 422 on the message (quick 261127-kn7):
-  // the server's line, the words kept and focus on the textarea, in the box
-  // when the Remove came from it, else on the item.
-  function messageRefused(entry, action, words, inBox) {
+  // the server's line, the words kept and focus on the box's field. Amended
+  // 2026-11-30 (quick 261130-vb9): a message is only ever typed in a box, so
+  // without one the line goes on the item.
+  function messageRefused(entry, action, words, box) {
     setBusy(entry, false, action);
-    if (inBox && removeBox.error) {
-      setRemoveBoxBusy(null);
-      showRemoveBoxError(words, removeBox.field ? removeBox.field.input : removeBox.go);
+    if (box && box.error) {
+      setBoxBusy(box, null);
+      showBoxError(box, words, box.field ? box.field.input : box.go);
       return;
     }
-    if (inBox) {
-      setRemoveBoxBusy(null);
-      closeRemoveConfirm(false);
+    if (box) {
+      setBoxBusy(box, null);
+      closeBox(box, false);
     }
     showRowError(entry, words);
-    showRefusedUnderField(entry);
   }
 
-  // sendFailed answers any other failure: in the box with focus on Remove
-  // when the Remove came from it, else as actionFailed does.
-  function sendFailed(entry, action, words, inBox) {
-    if (inBox && removeBox.error) {
+  // sendFailed answers any other failure: in the box with focus on its button
+  // when the decision came from one, else as actionFailed does.
+  function sendFailed(entry, action, words, box) {
+    if (box && box.error) {
       setBusy(entry, false, action);
-      setRemoveBoxBusy(null);
-      showRemoveBoxError(words, removeBox.go);
+      setBoxBusy(box, null);
+      showBoxError(box, words, box.go);
       return;
     }
-    if (inBox) {
-      setRemoveBoxBusy(null);
-      closeRemoveConfirm(false);
+    if (box) {
+      setBoxBusy(box, null);
+      closeBox(box, false);
     }
     actionFailed(entry, action, words);
   }
@@ -2351,7 +2541,7 @@
     row.setAttribute('aria-labelledby', 'mod-comment-' + id + '-name');
 
     // Quick 261127-qub: comment marks the entry for the Why remove? box.
-    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false, messageField: null, message: '',
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false, message: '',
       comment: true, name: buildName('mod-comment-' + id + '-name', 'Comment ' + id),
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
@@ -2381,12 +2571,17 @@
     }
 
     row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
+    // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+    // see the main report"): the report it is on, and its button.
+    if (item.report && typeof item.report === 'object') {
+      appendCommentReport(row, item.report, commentHref(item.report, 'comments', id, item.thread_id));
+    }
 
-    // Quick 261127-kn7: the message field right before the buttons.
-    entry.messageField = buildMessageField('mod-message-comment-' + id);
-    row.appendChild(entry.messageField.el);
+    // Amended 2026-11-30 (owner, quick 261130-vb9): no message field on the
+    // item; Keep comment opens the decision box, Remove comment Why remove?.
     var actions = makeEl('div', 'mod-row__actions');
     entry.keepBtn = makeCommentButton('keep', COMMENT_KEEP_LABEL, 'Keep comment ' + id);
+    entry.keepBtn.setAttribute('aria-haspopup', 'dialog');
     entry.removeBtn = makeCommentButton('remove', COMMENT_REMOVE_LABEL, 'Remove comment ' + id);
     actions.appendChild(entry.keepBtn);
     actions.appendChild(entry.removeBtn);
@@ -2459,7 +2654,6 @@
 
   function setCommentBusy(entry, busy) {
     entry.busy = busy;
-    setFieldBusy(entry.messageField, busy);
     if (busy) {
       entry.row.setAttribute('aria-busy', 'true');
       if (entry.error) {
@@ -2574,18 +2768,19 @@
     }
     // Quick 261127-kn7: the moderator's message, only when it has words.
     payload = withMessage(payload, entry);
-    // inBox is a Remove sent from the Why remove? box (quick 261127-qub).
-    var inBox = !!removeBox && removeBox.sending === entry;
+    // box is the box the decision was sent from (quick 261127-qub; amended
+    // 2026-11-30, quick 261130-vb9: Why remove? or the decision box).
+    var box = boxOf(entry);
     var leaveBox = function () {
-      if (inBox) {
-        setRemoveBoxBusy(null);
-        closeRemoveConfirm(false);
+      if (box) {
+        setBoxBusy(box, null);
+        closeBox(box, false);
       }
     };
     var failInBox = function (words, target) {
       setCommentBusy(entry, false);
-      setRemoveBoxBusy(null);
-      showRemoveBoxError(words, target);
+      setBoxBusy(box, null);
+      showBoxError(box, words, target);
     };
     apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload).then(function (res) {
       var refused = messageErrorOf(res);
@@ -2601,25 +2796,22 @@
           noteHandled('comments', entry.id);
         }
         refreshAfterHandled();
-      } else if (inBox && removeBox.error) {
+      } else if (box && box.error) {
         // Quick 261127-qub: in the box, as a report Remove: a refused message
         // keeps the words with focus on the box's field, any other failure
-        // puts focus on Remove.
+        // puts focus on the box's button.
         failInBox(refused !== '' ? refused : ACTION_FAILED_MESSAGE,
-          refused !== '' && removeBox.field ? removeBox.field.input : removeBox.go);
+          refused !== '' && box.field ? box.field.input : box.go);
       } else if (refused !== '') {
         leaveBox();
-        // Quick 261127-kn7: the server's line on the item, the words kept and
-        // focus on the textarea, the line under the field.
         commentActionFailed(entry, refused);
-        showRefusedUnderField(entry);
       } else {
         leaveBox();
         commentActionFailed(entry, ACTION_FAILED_MESSAGE);
       }
     }, function () {
-      if (inBox && removeBox.error) {
-        failInBox(ACTION_OFFLINE_MESSAGE, removeBox.go);
+      if (box && box.error) {
+        failInBox(ACTION_OFFLINE_MESSAGE, box.go);
         return;
       }
       leaveBox();
@@ -2634,17 +2826,14 @@
       return;
     }
     var action = button.getAttribute('data-mod-comment-action');
-    if (action === 'keep' || action === 'remove') {
-      // Quick 261127-kn7: every button sends what is typed in the field.
-      entry.message = messageOf(entry.messageField);
-      // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens
-      // the Why remove? box with those words and sends nothing yet; its
-      // Remove sends (confirmRemove). Keep comment still sends at once.
-      if (action === 'remove') {
-        openRemoveConfirm(entry);
-        return;
-      }
-      sendCommentAction(entry, action);
+    // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the
+    // Why remove? box and sends nothing yet; its Remove sends
+    // (confirmRemove). Amended 2026-11-30 (owner, quick 261130-vb9): Keep
+    // comment opens the decision box the same way.
+    if (action === 'remove') {
+      openRemoveConfirm(entry);
+    } else if (action === 'keep') {
+      openDecideConfirm(entry, 'keep');
     }
   }
 
@@ -3137,24 +3326,28 @@
   }
 
   // buildHistoryCommentRow is a comment History item. A comment that is
-  // neither removed nor deleted offers Remove comment with the message field;
+  // neither removed nor deleted offers Remove comment (no field on the item since quick 261130-vb9);
   // its entry sits in commentEntries, so the comment button path answers it.
-  function buildHistoryCommentRow(d) {
+  // Amended 2026-11-30 (owner, quick 261130-vb9): report is the Find answer of
+  // the comment's report, drawn as on a Flagged comments item (no thread: the
+  // decision history has no parent id); null draws no report block.
+  function buildHistoryCommentRow(d, report) {
     var id = d.item_id;
     var shell = historyRowShell(d, COMMENT_WORD + ' ' + id);
     var row = shell.row;
     row.setAttribute('data-mod-comment-key', String(id));
     // Quick 261127-qub: comment marks the entry for the Why remove? box.
     var entry = { id: id, row: row, keepBtn: null, removeBtn: null, actions: null, error: null, busy: false,
-      messageField: null, message: '', comment: true, name: shell.name, history: d,
+      message: '', comment: true, name: shell.name, history: d,
       lastAction: typeof d.item_last_action_id === 'number' ? d.item_last_action_id : null };
     commentEntries[String(id)] = entry;
     var chip = d.state === 'removed' ? REMOVED_WORD : '';
     row.appendChild(buildFacts(commentReportWords(d) + REASON_JOINER + Pinalert.relativeTime(d.item_at), chip, false));
+    if (report && typeof report === 'object') {
+      appendCommentReport(row, report, commentHref(report, 'history', id, null));
+    }
     row.appendChild(buildHistoryDecision(d));
     if (d.state !== 'removed' && d.state !== 'deleted') {
-      entry.messageField = buildMessageField('mod-message-history-comment-' + id);
-      row.appendChild(entry.messageField.el);
       var actions = makeEl('div', 'mod-row__actions');
       entry.removeBtn = makeCommentButton('remove', COMMENT_REMOVE_LABEL, 'Remove comment ' + id);
       actions.appendChild(entry.removeBtn);
@@ -3365,7 +3558,10 @@
       return;
     }
     var d = historyData[at];
-    if (d.item !== 'report' || (historyFound && historyFound.key === d.key)) {
+    // Amended 2026-11-30 (owner, quick 261130-vb9): a comment reads its
+    // report through Find too, and opens whatever the answer.
+    var comment = d.item === 'comment';
+    if ((d.item !== 'report' && !(comment && isReportId(d.report_id))) || (historyFound && historyFound.key === d.key)) {
       go('history', d.key, how, 'heading');
       return;
     }
@@ -3373,8 +3569,13 @@
       return;
     }
     historyReading = true;
-    apiRequest('GET', '/api/moderation/reports/' + d.item_id, REQUEST_TIMEOUT_MS).then(function (res) {
+    apiRequest('GET', '/api/moderation/reports/' + (comment ? d.report_id : d.item_id), REQUEST_TIMEOUT_MS).then(function (res) {
       historyReading = false;
+      if (comment) {
+        historyFound = { key: d.key, report: res.ok && res.body && res.body.report && isReportId(res.body.report.id) ? res.body.report : null, lists: [] };
+        go('history', d.key, how, 'heading');
+        return;
+      }
       if (res.ok && res.body && res.body.report && isReportId(res.body.report.id)) {
         var lists = (Array.isArray(res.body.lists) ? res.body.lists : []).filter(function (k) {
           return !!listByKey(k);
@@ -3392,6 +3593,11 @@
       go('history', d.key, how, 'heading');
     }, function () {
       historyReading = false;
+      if (comment) {
+        historyFound = { key: d.key, report: null, lists: [] };
+        go('history', d.key, how, 'heading');
+        return;
+      }
       Pinalert.showToast(FIND_OFFLINE_MESSAGE, null, TOAST_MS);
       if (how === 'none') {
         go('history', null, 'replace', 'keep');
@@ -3410,7 +3616,7 @@
     var d = historyData[at];
     var entry = null;
     if (d.item === 'comment') {
-      entry = buildHistoryCommentRow(d);
+      entry = buildHistoryCommentRow(d, historyFound && historyFound.key === d.key ? historyFound.report : null);
     } else if (historyFound && historyFound.key === d.key && historyFound.report) {
       entry = buildRow(historyFound.report, 'history', historyFound.lists, { history: d });
     } else {
@@ -3822,7 +4028,10 @@
           item = null;
           gone = true;
           fix = true;
-        } else if (historyData[at].item === 'report' && !(historyFound && historyFound.key === item)) {
+        } else if ((historyData[at].item === 'report' || (historyData[at].item === 'comment' && isReportId(historyData[at].report_id))) &&
+            !(historyFound && historyFound.key === item)) {
+          // Amended 2026-11-30 (owner, quick 261130-vb9): a comment reads its
+          // report first too.
           render('history', null, { focus: 'keep' });
           openHistoryItem(item, 'none');
           return;
@@ -3989,6 +4198,13 @@
       onHistoryStep(1);
       return;
     }
+    // Quick 261130-vb9: the decision box's own buttons, before the comment
+    // buttons, as its attribute is its own.
+    var decideBoxPart = decideBox ? target.closest('#mod-decide-confirm') : null;
+    if (decideBoxPart) {
+      onDecideBoxClick(target);
+      return;
+    }
     var commentButton = target.closest('button[data-mod-comment-action]');
     if (commentButton) {
       onCommentButton(commentButton);
@@ -4013,13 +4229,12 @@
       return;
     }
     var action = button.getAttribute('data-mod-action');
-    // Quick 261127-kn7: every button sends what is typed in the field; Remove
-    // takes the box's words instead (confirmRemove).
-    entry.message = messageOf(entry.messageField);
-    if (action === 'keep') { sendAction(entry, 'keep'); return; }
+    // Amended 2026-11-30 (owner, quick 261130-vb9: "If you're like removing
+    // it, it's gonna pop up anyway, and if you're like even accepting it,
+    // you'll see that pop up"): every decision opens a box and sends nothing
+    // yet; the box's button sends with the box's words.
     if (action === 'remove') { openRemoveConfirm(entry); return; }
-    if (action === 'restore') { sendAction(entry, 'restore'); return; }
-    if (action === 'keep-removed') { sendAction(entry, 'keep-removed'); }
+    if (action === 'keep' || action === 'restore' || action === 'keep-removed') { openDecideConfirm(entry, action); }
   }
 
   // onRootKeydown gives the Why remove? box its arrow keys (quick
@@ -4052,6 +4267,9 @@
   }
   if (removeBox) {
     removeBox.box.addEventListener('cancel', onRemoveBoxCancel);
+  }
+  if (decideBox) {
+    decideBox.box.addEventListener('cancel', onDecideBoxCancel);
   }
   // Quick 261125-mds: the browser's Back and Forward redraw the view the
   // address names, and a window that grows to laptop width while the phone

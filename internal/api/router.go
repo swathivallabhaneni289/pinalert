@@ -1272,7 +1272,7 @@ func NewRouter(deps Deps) *chi.Mux {
 		// answer to an open ask for review.
 		r.Handle("/api/moderation/reports/{id}/restore", handlers.ModerationRestore(moderation))
 		r.Handle("/api/moderation/reports/{id}/keep-removed", handlers.ModerationKeepRemoved(moderation))
-		r.Handle("/api/moderation/comments", handlers.ModerationComments(commentModeration))
+		r.Handle("/api/moderation/comments", handlers.ModerationComments(commentModeration, moderation))
 		r.Handle("/api/moderation/comments/{id}/keep", handlers.ModerationCommentKeep(commentModeration))
 		r.Handle("/api/moderation/comments/{id}/remove", handlers.ModerationCommentRemove(commentModeration))
 		r.Handle("/api/moderation/history", handlers.ModerationHistory(history))

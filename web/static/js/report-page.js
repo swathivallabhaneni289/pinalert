@@ -479,6 +479,18 @@ window.PinalertReportPage = (function () {
       return commentsShown;
     }
 
+    // revealComment opens the comments for a moderator's link (quick
+    // 261130-vb9, owner 2026-11-30: "but these complaints doesnt let me see the
+    // main report"), the column even where startsOpen says no, or the sheet,
+    // and asks the comments to show the linked comment. Reason 'link': the
+    // page came with its address, so the sheet pushes no history entry.
+    function revealComment(commentId, threadId) {
+      openComments('link');
+      if (commentsView && typeof commentsView.reveal === 'function') {
+        commentsView.reveal(commentId, threadId);
+      }
+    }
+
     // ---- The phone sheet (quick 261128-0cw) ----
     // Amended 2026-11-28 (owner: "i like the phone ver"): on a phone the
     // comments open full screen over the report as a modal dialog. While it is
@@ -1048,7 +1060,8 @@ window.PinalertReportPage = (function () {
       setCommentsMode: setCommentsMode,
       openComments: openComments,
       closeComments: closeComments,
-      commentsOpen: commentsOpen
+      commentsOpen: commentsOpen,
+      revealComment: revealComment
     };
   }
 

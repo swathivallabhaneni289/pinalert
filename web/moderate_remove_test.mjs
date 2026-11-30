@@ -133,6 +133,17 @@ class FakeEl {
 
 const flush = async () => { for (let i = 0; i < 30; i += 1) { await Promise.resolve(); } };
 
+// Quick 261130-vb9 (owner 2026-11-30: "if you're like even accepting it,
+// you'll see that pop up"): Keep, Restore, Keep removed and Keep comment open
+// the decision box; decide types the words, if any, and presses its button.
+function decide(env, words) {
+  assert.equal(env.dbox.open, true, 'the decision box is open');
+  if (typeof words === 'string') {
+    env.dinput.value = words;
+  }
+  env.dgo.click();
+}
+
 function report(id, over = {}) {
   return {
     id, category: 'flood', severity: 'low', description: 'Water on the road ' + id,
@@ -220,6 +231,22 @@ async function load(queue, opts = {}) {
   cancel.setAttribute('data-mod-remove-box', 'cancel');
   const go = make('button', 'mod-remove-go', box);
   go.setAttribute('data-mod-remove-box', 'go');
+
+  // Quick 261130-vb9 (owner 2026-11-30): the decision box, as the template.
+  const dbox = make('dialog', 'mod-decide-confirm', root);
+  const dtitle = make('h2', 'mod-decide-title', dbox);
+  const dfield = make('div', '', dbox);
+  dfield.className = 'mod-message';
+  const dinput = make('textarea', 'mod-decide-message', dfield);
+  dinput.setAttribute('data-mod-message', '');
+  make('p', 'mod-decide-message-counter', dfield).hidden = true;
+  make('p', 'mod-decide-message-status', dfield);
+  const derror = make('p', 'mod-decide-error', dbox);
+  derror.hidden = true;
+  const dcancel = make('button', 'mod-decide-cancel', dbox);
+  dcancel.setAttribute('data-mod-decide-box', 'cancel');
+  const dgo = make('button', 'mod-decide-go', dbox);
+  dgo.setAttribute('data-mod-decide-box', 'go');
   go.setAttribute('aria-disabled', 'true');
 
   const fetches = [];
@@ -271,7 +298,7 @@ async function load(queue, opts = {}) {
   // shares an object with the fixtures of another test.
   const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
   assert.equal(fetches[0].url, '/api/moderation/queue');
-  const env = { doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections, sandbox };
+  const env = { dbox, dtitle, dinput, dgo, dcancel, derror, doc, root, box, reasons, cancel, go, fetches, answer, toasts, sections, sandbox };
   if (opts.hold) {
     return env;
   }
@@ -416,7 +443,7 @@ test('Review asks rows show Why and the note as text with Restore and Keep remov
 
 test('Keep removed drops the report from the asks list only; Restore drops it from both', async () => {
   const env = await load(QUEUE);
-  buttonOf(openItem(env, 'asks'), 'keep-removed').click();
+  buttonOf(openItem(env, 'asks'), 'keep-removed').click(); decide(env);
   assert.equal(env.fetches[1].url, '/api/moderation/reports/7/keep-removed');
   assert.equal(env.fetches[1].init.body, undefined);
   env.answer(1, 200, { report: report(7, { moderation: 'removed' }) });
@@ -427,7 +454,7 @@ test('Keep removed drops the report from the asks list only; Restore drops it fr
   assert.equal(env.doc.byId['mod-count-removed'].textContent, '(3)');
   assert.deepEqual(env.toasts, ['Report 7 stays removed.']);
 
-  buttonOf(openItem(env, 'removed'), 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click(); decide(env);
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   env.answer(2, 200, { report: report(7) });
   await flush();
@@ -438,7 +465,7 @@ test('Keep removed drops the report from the asks list only; Restore drops it fr
 
 test('Restore from the asks list drops the report from the Removed list too', async () => {
   const env = await load(QUEUE);
-  buttonOf(openItem(env, 'asks'), 'restore').click();
+  buttonOf(openItem(env, 'asks'), 'restore').click(); decide(env);
   env.answer(1, 200, { report: report(7) });
   await flush();
   assert.equal(rowsOf(env, 'asks').length, 0);
@@ -477,7 +504,7 @@ test('a marked report is tagged Still showing with Keep, Remove and its link; a 
 test('a stale Restore shows the already handled line and keeps the row', async () => {
   const env = await load(QUEUE);
   const row = openItem(env, 'removed', 1);
-  buttonOf(row, 'restore').click();
+  buttonOf(row, 'restore').click(); decide(env);
   env.answer(1, 409, { error: { field: 'id', message: 'x' } });
   await flush();
   assert.equal(rowsOf(env, 'removed').length, 3);
@@ -534,14 +561,14 @@ test('v8n: Remove and Restore send the decision id the row was drawn with as see
   env.reasons[0].click();
   env.go.click();
   assert.deepEqual(JSON.parse(env.fetches[1].init.body), { reason: 'spam', seen_action: 0 });
-  buttonOf(openItem(env, 'removed'), 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click(); decide(env);
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 41 });
 });
 
 test('v8n: a row drawn without last_action_id sends no seen_action, as an older page did', async () => {
   const env = await load(QUEUE);
-  buttonOf(openItem(env, 'removed'), 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click(); decide(env);
   assert.equal(env.fetches[1].init.body, undefined);
 });
 
@@ -550,7 +577,7 @@ test('v8n: a row drawn without last_action_id sends no seen_action, as an older 
 test('v8n: a 409 says Already handled on the row and in a toast, reads the lists again and moves on', async () => {
   const env = await load(QUEUE_V8N);
   const row = openItem(env, 'removed', 0);
-  buttonOf(row, 'restore').click();
+  buttonOf(row, 'restore').click(); decide(env);
   env.answer(1, 409, { error: { field: 'id', message: 'x' } });
   await flush();
   assert.match(row.textContent, /Already handled\./);
@@ -571,12 +598,12 @@ test('v8n: after Keep removed on the asks row, Restore on the Removed row sends 
     counts: Object.assign({}, QUEUE_V8N.counts, { asks: 1 })
   });
   const env = await load(queue);
-  buttonOf(openItem(env, 'asks'), 'keep-removed').click();
+  buttonOf(openItem(env, 'asks'), 'keep-removed').click(); decide(env);
   assert.deepEqual(JSON.parse(env.fetches[1].init.body), { seen_action: 41 });
   env.answer(1, 200, { report: report(7, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'false', last_action_id: 43 }) });
   await flush();
   assert.equal(rowsOf(env, 'asks').length, 0);
-  buttonOf(openItem(env, 'removed'), 'restore').click();
+  buttonOf(openItem(env, 'removed'), 'restore').click(); decide(env);
   assert.equal(env.fetches[2].url, '/api/moderation/reports/7/restore');
   assert.deepEqual(JSON.parse(env.fetches[2].init.body), { seen_action: 43 }, 'the Removed row sends the id of the Keep removed just made');
 });

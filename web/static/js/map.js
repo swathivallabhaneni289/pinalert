@@ -477,7 +477,9 @@ window.PinalertMap = (function () {
   // closing, a switch) moves nothing, as before.
   function onCommentsChange(id, open, mode, reason) {
     if (mode === 'column') {
-      if ((open && reason === 'report') || reason === 'reader') {
+      // Amended 2026-11-30 (quick 261130-vb9): a moderator's link opens the
+      // column too, and it recentres as the report's own open does.
+      if ((open && (reason === 'report' || reason === 'link')) || reason === 'reader') {
         scheduleRecentre();
       }
       return;
@@ -1676,6 +1678,9 @@ window.PinalertMap = (function () {
         container.appendChild(commentsHost);
       }
       cards[id].page.open();
+      if (pendingComment && pendingComment.report === String(id)) {
+        useCommentLink(String(id));
+      }
     }
 
     container.setAttribute('role', 'dialog');
@@ -2608,6 +2613,58 @@ window.PinalertMap = (function () {
   function currentReportParam() {
     var value = new URLSearchParams(window.location.search).get(REPORT_PARAM);
     return value !== null && REPORT_ID_TEXT.test(value) ? value : null;
+  }
+
+  // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+  // see the main report"): a moderator's link names a comment of the report
+  // (and a reply's thread). They are read once, here at the start, as plain
+  // digits only and only beside a valid report, and used for that report
+  // only; nothing read is ever written as markup.
+  var COMMENT_PARAM = 'comment';
+  var THREAD_PARAM = 'thread';
+  var pendingComment = readCommentLink();
+
+  function readCommentLink() {
+    var params = new URLSearchParams(window.location.search);
+    var report = currentReportParam();
+    var comment = params.get(COMMENT_PARAM);
+    if (report === null || comment === null || !REPORT_ID_TEXT.test(comment)) {
+      return null;
+    }
+    var thread = params.get(THREAD_PARAM);
+    return { report: report, comment: comment, thread: thread !== null && REPORT_ID_TEXT.test(thread) ? thread : null };
+  }
+
+  // useCommentLink runs when the linked report opens. On a laptop the bubble
+  // first moves into the panel, one turn later (its own open comes back
+  // here); then, or at once on a phone, the link is used once: comment and
+  // thread leave the address (every other parameter stays) and the report
+  // opens its comments with the comment shown.
+  function useCommentLink(id) {
+    var link = pendingComment;
+    if (!phoneDetail() && !panelOpen) {
+      if (!hostSwitching) {
+        window.setTimeout(function () {
+          if (pendingComment === link) {
+            enterPanel(id);
+          }
+        }, 0);
+      }
+      return;
+    }
+    pendingComment = null;
+    var history = window.history;
+    if (history && typeof history.replaceState === 'function') {
+      var params = new URLSearchParams(window.location.search);
+      params.delete(COMMENT_PARAM);
+      params.delete(THREAD_PARAM);
+      var query = params.toString();
+      history.replaceState(history.state, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    }
+    var card = cards[id];
+    if (card && card.page && typeof card.page.revealComment === 'function') {
+      card.page.revealComment(link.comment, link.thread);
+    }
   }
 
   // writeReportAddress puts id in the address (or takes it out for null),

@@ -3093,3 +3093,94 @@ test('0cw review: the scroll to the new comment waits two frames, after the focu
   assert.equal(r.scroller.scrolls.length, 1);
   assert.equal(r.scroller.scrolls[0].top, 511);
 });
+
+// ---- Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
+// see the main report"): a moderator's link names a comment; reveal opens its
+// thread, scrolls it into view and marks it briefly. ----
+
+function vb9Li(view, id) {
+  return findAll(view.el, 'comment').find((n) => n.tagName === 'LI' && wordsOf(n) && wordsOf(n).textContent === 'w' + id) || null;
+}
+function vb9Linked(view) {
+  return findAll(view.el, 'comment--linked');
+}
+function vb9Comments() {
+  return [cm(1, { words: 'w1', replies: [cm(2, { words: 'w2' }), cm(3, { words: 'w3' })] }), cm(4, { words: 'w4' })];
+}
+
+test('vb9: reveal before the first answer marks the comment once drawn, and the mark goes after the timer', async () => {
+  const env = load();
+  const view = env.Comments.create(report(), new FakeEl(env.doc, 'div'));
+  view.open();
+  view.reveal('4', null);
+  assert.equal(vb9Linked(view).length, 0, 'nothing yet');
+  lastFetch(env).reply(200, body(vb9Comments()));
+  await flush();
+  const li = vb9Li(view, 4);
+  assert.ok(li.hasClass('comment--linked'), 'the comment is marked');
+  assert.equal(vb9Linked(view).length, 1);
+  env.advance(1999);
+  assert.ok(li.hasClass('comment--linked'), 'still marked before two seconds');
+  env.advance(1);
+  assert.equal(vb9Linked(view).length, 0, 'the mark is gone');
+  assert.ok(li.hasClass('comment'), 'its other classes stay');
+});
+
+test('vb9: a folded reply opens its thread and only the reply is marked; a root marks only the root', async () => {
+  const env = load();
+  const page = await start(env, vb9Comments());
+  const toggle = find(page.items()[0], 'comment-thread__toggle');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  page.view.reveal('3', '1');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'the thread opens');
+  assert.deepEqual(vb9Linked(page.view), [vb9Li(page.view, 3)]);
+
+  const env2 = load();
+  const page2 = await start(env2, vb9Comments());
+  page2.view.reveal('1', null);
+  const root = vb9Li(page2.view, 1);
+  assert.deepEqual(vb9Linked(page2.view), [root], 'the root alone carries the class');
+  assert.equal(vb9Li(page2.view, 2).hasClass('comment--linked'), false);
+  const css = fs.readFileSync(path.join(here, 'static', 'css', 'comments.css'), 'utf8');
+  const rules = css.split('\n').filter((l) => l.includes('comment--linked'));
+  assert.ok(rules.length >= 2);
+  rules.forEach((l) => assert.match(l, /\.comment--linked > \.comment__row/, 'every mark rule targets the row: ' + l));
+});
+
+test('vb9: the scroll is smooth, or at once with reduced motion', async () => {
+  for (const calm of [false, true]) {
+    const env = load();
+    const page = await start(env, vb9Comments());
+    const scroller = page.view.el;
+    scroller.overflowY = 'auto';
+    scroller.scrollTop = 0;
+    scroller.clientHeight = 500;
+    scroller.scrollHeight = 1500;
+    scroller.scrolls = [];
+    scroller.scrollTo = (o) => { scroller.scrolls.push(o); };
+    scroller.getBoundingClientRect = () => ({ top: 100, bottom: 600, height: 500 });
+    env.sandbox.getComputedStyle = (n) => ({ position: 'static', overflowY: n.overflowY || 'visible' });
+    env.sandbox.matchMedia = (q) => ({ matches: calm && q === '(prefers-reduced-motion: reduce)' });
+    const li = vb9Li(page.view, 4);
+    li.getBoundingClientRect = () => ({ top: 900, bottom: 990, height: 90 });
+    page.view.reveal('4');
+    assert.equal(JSON.stringify(scroller.scrolls), JSON.stringify([{ top: 800, behavior: calm ? 'auto' : 'smooth' }]));
+  }
+});
+
+test('vb9: a comment not in the list opens the named thread unmarked; otherwise nothing; bad ids are ignored', async () => {
+  const env = load();
+  const page = await start(env, vb9Comments());
+  const toggle = find(page.items()[0], 'comment-thread__toggle');
+  page.view.reveal('99', '1');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'thread 1 opens');
+  assert.equal(vb9Linked(page.view).length, 0, 'nothing is marked');
+
+  const env2 = load();
+  const page2 = await start(env2, vb9Comments());
+  assert.doesNotThrow(() => page2.view.reveal('99'));
+  assert.doesNotThrow(() => page2.view.reveal('__proto__', '__proto__'));
+  assert.doesNotThrow(() => page2.view.reveal('4x', null));
+  assert.equal(vb9Linked(page2.view).length, 0);
+  assert.equal(find(page2.items()[0], 'comment-thread__toggle').getAttribute('aria-expanded'), 'false');
+});
