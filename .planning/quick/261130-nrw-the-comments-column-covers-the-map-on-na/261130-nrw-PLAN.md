@@ -11,7 +11,7 @@ must_haves:
     - "The report's pin is recentred in the middle of the map part right of the column whenever the column opens with the report, the reader opens or closes it, or the window crosses 1320px with it open; the pin never lies under the column"
     - "Under 1120px (less than 240px of map would show beside the column) the column starts closed every time the full report opens, and the Comments button opens it over the map; this rule is asked only when a report opens, never on a resize"
     - "Resizing across 1120px and 1320px both ways leaves the column open or closed as the reader had it, with one host and focus where it was; crossing 900px closes the report as at 42c3d79d"
-    - "The open column paints above the map's zoom buttons, chips, label, credit and the theme toggle, and below the top bar, its menus and the boxes"
+    - "The open column paints above the map's zoom buttons, chips, label and credit, and below the top bar, its menus and the boxes"
     - "Escape, Back, the X, the Comments button, focus moves and the phone sheet behave exactly as at 42c3d79d"
   artifacts:
     - path: web/static/js/map.js
@@ -164,9 +164,10 @@ Let O be the head prefix `html[data-report-panel][data-comments-open="column"][d
   `html[data-report-panel][data-comments-open="column"]:not([data-comments-over]) .app-shell`. Its
   value stays.
 - `O .leaflet-container.report-view-host > .leaflet-detail-pane { z-index: 1040; }`
-  - Why: Leaflet 1.9.4 gives every pane z-index 400. The map's control corners, the chips, the
-    label, the theme toggle and the notice card all sit at 1000 in the page's stacking, so they
-    would paint over the column.
+  - Why: Leaflet 1.9.4 gives every pane z-index 400. The map's control corners, the chips and the
+    label all sit at 1000 in the page's stacking, so they would paint over the column. (On the
+    map page the theme toggle is in the top bar, laid out by app-bar.css, not floating over the
+    map, and the laptop notice card lives in the list pane, which the panel hides.)
   - 1040 is above all of them, and under the top chrome (1050), the menus (1060, 1070) and the
     boxes (1100 and up).
   - First confirm in the browser that `.app-shell`, `.pane--map` and `#map` make no stacking
@@ -200,7 +201,7 @@ Let O be the head prefix `html[data-report-panel][data-comments-open="column"][d
 **N5. Below 1120 with a column the reader opened.**
 
 - The column covers its 360px, and the strip left visible can be narrower than the zoom buttons
-  and the credit. Near 900px it can also cover the theme toggle.
+  and the credit.
 - This is accepted:
   - the reader opened the column there;
   - the X, the button and Escape close it;
@@ -279,6 +280,9 @@ Add no visible words.
     - scheduleRecentre calls `moveBesideColumn(`;
     - moveBesideColumn calls `columnCover(` and `moveTo(`;
     - the moveTo body names no columnCover.
+  - Any other existing pin that trips (a stylesheet wide scan of `.map-tools`, `.leaflet-left`
+    or z-index heads, for example) is amended with the same dated note "Amended 2026-11-30
+    (quick 261130-nrw)" and listed in the SUMMARY. It is not a blocker.
 - **Verify:**
   - `cd /Users/swathivallabhaneni/code/pinalert/.claude/worktrees/column-narrow && node --test web/*.mjs`
     shows 0 fail. Record the count.
@@ -364,6 +368,8 @@ Add no visible words.
     right of the column's right edge.
   - elementFromPoint at the zoom in button, at the first chip and at each credit link returns that
     element.
+  - The wrapped credit's rect overlaps no other fixed control on the page. Confirm that the theme
+    toggle is in the top bar on this page, not floating at the bottom right.
 - **At every width, with the column open:** elementFromPoint at the column's X, the box field and
   Post returns them.
 - **Pin position:** after every recentre, the pin's screen x lies between the column's right edge
@@ -400,5 +406,6 @@ after.
   the brief.
 - While the column lies over the map, keyboard focus on a pin under it is hidden until the column
   closes.
-- Below 1120, a column the reader opens covers part of the credit, and near 900px the theme toggle.
+- Below 1120, a column the reader opens covers part of the credit.
+- List every existing test pin amended beyond the ones named here.
 - Record the map and column numbers for each width from the live check.
