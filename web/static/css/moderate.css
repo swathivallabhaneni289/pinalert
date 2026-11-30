@@ -1130,6 +1130,16 @@
   margin-bottom: var(--space-lg);
 }
 
+/* Quick 261130-vb9 review: in the decision box each button takes the width
+   of its words, so Keep comment and Keep removed stay on one 44px line beside
+   Cancel at 1280 and 390. Where the two do not fit side by side (a 320px
+   phone) they stack at full width, and at 200 percent text the words may wrap
+   inside the button rather than run out of the box. The Log out box keeps its
+   equal halves. */
+#mod-decide-confirm .logout-confirm__actions .btn {
+  flex: 1 1 auto;
+}
+
 
 /* Quick 261127-kn7 (owner 2026-11-27): the History day row. The label sits
    above the date box, which is 44px or taller and as wide as the screen

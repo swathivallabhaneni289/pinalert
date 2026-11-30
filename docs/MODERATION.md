@@ -591,10 +591,25 @@ and "in the history we should be able to change the date, day or year".
 
 - **The message.** Every decision can carry one short optional message: report Keep, Remove,
   Restore (from Asked to look again and from Removed) and Keep removed, comment Keep and Remove,
-  and the changes made from a History item. Every item with a button has a field "Message to the
+  and the changes made from a History item. ~~Every item with a button has a field "Message to the
   author (optional)" right before its buttons, and the Why remove? box has the same field between
-  the reasons and its buttons. An empty field sends nothing extra and changes nothing. It is one
-  message, not a chat: the author has no reply box and can still ask for review as before.
+  the reasons and its buttons.~~ Amended 2026-11-30 (owner, quick 261130-vb9: "we don't have to
+  see it ... open all the time"): no item has the field any more. Remove opens the Why remove? box
+  (the reasons, then the field), and Keep report, Keep comment, Restore and Keep removed open one
+  small decision box (`#mod-decide-confirm`) whose title names the decision ("Keep this report?"),
+  then the field with its counter, then Cancel and the decision button. Escape and Cancel close it
+  with focus back on the button that opened it; a refused message keeps it open with the server
+  line under the field; a 404 or 409 closes it with "Already handled.", as Why remove? does.
+  Changing a decision from History opens the same boxes. An empty field sends nothing extra and
+  changes nothing. It is one message, not a chat: the author has no reply box and can still ask
+  for review as before.
+- **Other needs words.** Amended 2026-11-30 (owner, quick 261130-vb9: "yes it should have a
+  written"): with the reason Other the field is required. Its label reads "Tell the author why"
+  (back to "Message to the author (optional)" for any other reason), and Remove with an empty
+  message or one with no visible character (the flag note rule of quick 261130-kns) shows "Write
+  why you removed it." under the field. The server refuses a report or comment Remove with reason
+  `other` and no such message with 400 on field `message` and the same sentence, before anything
+  is written (`moderate_remove_other_e2e_test.go`).
 - **The rules.** The server cleans it with the comment text rule (`CleanCommentBody`: 280 code
   points at most, no control or invisible format characters) and runs the same word check comments
   get (`ScreenAbuse`), before the decision's transaction. Too long or bad characters: 400 on field
@@ -644,7 +659,10 @@ and "in the history we should be able to change the date, day or year".
   report that is not removed offers Remove report (with Why remove?), a removed one Restore, a
   comment that is neither removed nor deleted Remove comment, each with the optional message.
   Keep and Keep removed stay on their lists. Every change writes its own decision row, which shows
-  in History. The 409 rules are the same as on every list.
+  in History. The 409 rules are the same as on every list. Amended 2026-11-30 (owner, quick
+  261130-vb9): the message is typed in the Why remove? box or the decision box, not on the item,
+  and a History comment item shows its report and the same map button as a Flagged comments item
+  (below).
 
 Tests: `TestMigration00029`, `TestKn7DecisionHistoryQueries` and the `TestKn7` store tests in
 `internal/store`, the `TestKn7` tests in `internal/service` (the message rule, the bell row pick,
@@ -693,7 +711,16 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   quick 261130-lqw: "they should answer what it is"): each row also carries `flag_notes`, the open
   flags with a note, newest first, at most 20, each with its reasons and labels, the same as a
   report's `flags.notes`, naming nobody; the item shows them as What people wrote under the labels
-  (`TestModerateCommentFlagNotes`, `TestLqwCommentNotesOnlyForModerators`). ~~It carries no account, email or
+  (`TestModerateCommentFlagNotes`, `TestLqwCommentNotesOnlyForModerators`). Amended 2026-11-30
+  (owner, quick 261130-vb9: "but these complaints doesnt let me see the main report"): each row
+  also carries `report`, the report the comment is on (its words, category, severity, view and
+  moderation state, never a person), and `thread_id`, the thread root of a reply, for moderators
+  only. The item shows "On the report:" with those words under the comment's facts, then the same
+  map button as a report item, whose link adds `&comment=<id>` (and `&thread=<root>` for a reply)
+  so the full report opens with that comment scrolled into view and briefly marked, and Back to
+  list returns to Flagged comments. A removed or hidden report gets no button and a line that says
+  so; an ended report's button reads "See the ended report" and opens the Ended part of My
+  activity, as a report item's does. ~~It carries no account, email or
   username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
   `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
   account, an email or a real name. Keep and Remove run in one transaction: change the comment,
