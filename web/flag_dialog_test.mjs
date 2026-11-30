@@ -470,3 +470,69 @@ test('a comment flag never carries a position', () => {
   assert.deepEqual(t.fetches[0].body, { reasons: ['spam'], note: '' });
   assert.equal(t.known.calls, 0);
 });
+
+// ---- quick 261128-0cw (owner 2026-11-28: "i wamt smaller ver of flag"): in
+// the full report Flag shows the one word Flag; its accessible name and its
+// tooltip keep the long words. The laptop bubble keeps Flag this report with
+// no tooltip, as before. ----
+
+test('0cw: short mode shows Flag, with the long name and the tooltip', () => {
+  const t = load();
+  const el = t.control.el;
+  assert.equal(el.textContent, 'Flag this report', 'the bubble words before');
+  assert.equal(el.getAttribute('title'), null, 'the bubble has no tooltip');
+  t.api.setFlagShort(t.control, true);
+  assert.equal(el.getAttribute('data-flag-short'), 'true');
+  assert.equal(el.textContent, 'Flag');
+  assert.equal(el.getAttribute('title'), 'Flag this report');
+  assert.equal(el.getAttribute('aria-label'), 'Flag this report, Flood, just now');
+  assert.ok(el.getAttribute('aria-label').startsWith(el.textContent), 'the visible word starts the name');
+});
+
+test('0cw: a poll keeps the short word and the long name', () => {
+  const t = load();
+  const el = t.control.el;
+  t.api.setFlagShort(t.control, true);
+  const report = { id: 41, category: 'flood', created_at: '2026-10-22T10:00:00Z', is_own_report: false, viewer_flagged: false };
+  for (let i = 0; i < 3; i += 1) {
+    t.api.updateFlagControl(t.control, report);
+  }
+  assert.equal(el.textContent, 'Flag');
+  assert.equal(el.getAttribute('aria-label'), 'Flag this report, Flood, just now');
+  assert.equal(el.getAttribute('title'), 'Flag this report');
+});
+
+test('0cw: Flagged reads Flagged and the tooltip goes, short or not', async () => {
+  const t = load();
+  const el = t.control.el;
+  t.api.setFlagShort(t.control, true);
+  t.open();
+  t.boxes[0].checked = true;
+  t.send.fire('click');
+  t.fetches[0].answer(201, { flagged: true });
+  await flush();
+  assert.equal(el.textContent, 'Flagged');
+  assert.equal(el.getAttribute('title'), null);
+  assert.equal(el.getAttribute('aria-label'), 'Flagged, Flood, just now');
+  // A poll after the flag keeps Flagged.
+  t.api.updateFlagControl(t.control, { id: 41, category: 'flood', created_at: '2026-10-22T10:00:00Z', is_own_report: false, viewer_flagged: true });
+  assert.equal(el.textContent, 'Flagged');
+  assert.equal(el.getAttribute('title'), null);
+  // Back in the bubble: still Flagged.
+  t.api.setFlagShort(t.control, false);
+  assert.equal(el.textContent, 'Flagged');
+  t.api.setFlagShort(t.control, true);
+  assert.equal(el.textContent, 'Flagged');
+  assert.equal(el.getAttribute('title'), null);
+});
+
+test('0cw: short off gives Flag this report again, with no tooltip', () => {
+  const t = load();
+  const el = t.control.el;
+  t.api.setFlagShort(t.control, true);
+  t.api.setFlagShort(t.control, false);
+  assert.equal(el.textContent, 'Flag this report');
+  assert.equal(el.hasAttribute('data-flag-short'), false);
+  assert.equal(el.getAttribute('title'), null);
+  assert.equal(el.getAttribute('aria-label'), 'Flag this report, Flood, just now');
+});

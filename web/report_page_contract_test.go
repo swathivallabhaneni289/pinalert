@@ -119,14 +119,26 @@ func TestReportPageNoThresholds(t *testing.T) {
 // every placement, a resize across 900px included, and must put Stop updates,
 // its error line and Flag before the page node, never after it. The page node
 // is the last child of the card body when it is built.
+//
+// Amended 2026-11-28 (owner, quick 261128-0cw): the comments left the page
+// node for their own host, so in the full report (the phone and the laptop
+// panel) Flag goes into the badge row (card.pills) and is told it is short,
+// and Stop updates with its error line follow the page node, under the
+// history. Every move is still to a fixed place (appendChild to a fixed
+// parent), so a repeat placement keeps one of each node in the same order;
+// report_page_test.mjs 'child order across a resize' runs it. The page node
+// is still the body's last child when the card is built.
 func TestReportPageNodeStaysLast(t *testing.T) {
 	mapJS := p13CodeLines(p13ReadStatic(t, "static/js/map.js"))
 
 	arrange := jsFunctionBody(t, mapJS, "arrangeCard(card, phone)")
-	p13MustContain(t, "arrangeCard", arrange,
-		"card.page.el", "insertBefore(node, pageEl)", "place(mute.el)", "place(mute.error)", "place(flag)")
-	p13MustNotContain(t, "arrangeCard", arrange,
-		"lastParent.appendChild(mute.el)", "lastParent.appendChild(flag)")
+	p13Ordered(t, arrange, "arrangeCard",
+		"var lastParent = phone ? body : actions;",
+		"lastParent.appendChild(mute.el)", "lastParent.appendChild(mute.error)",
+		"pills.appendChild(flag)", "actions.appendChild(flag)",
+		"PinalertFlag.setFlagShort(card.flag, pills !== null)")
+	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)")
+	p13MustContain(t, "buildPopupCard", jsFunctionBody(t, mapJS, "buildPopupCard(report)"), "pills: pills")
 
 	build := jsFunctionBody(t, mapJS, "buildPopupCard(report)")
 	p13Ordered(t, build, "buildPopupCard",

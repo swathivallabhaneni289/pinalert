@@ -160,13 +160,17 @@ func TestMuteMountedBeforeFlag(t *testing.T) {
 	// when the parent is the body, so Stop updates and Flag stay above the
 	// history and the comments. The order Mute, its error line, Flag is
 	// unchanged, and lastParent is still declared first.
+	//
+	// Amended 2026-11-28 (owner, quick 261128-0cw): Stop updates and its error
+	// line are still appended to lastParent in that order, Mute before Flag in
+	// the code; in the full report they go after the page node (the last rows,
+	// under the history) and Flag goes into the badge row, while the laptop
+	// bubble keeps Mute, its error line and then Flag last in its actions block.
 	arrange := jsFunctionBody(t, mapjs, "arrangeCard(card, phone)")
 	p424Ordered(t, "arrangeCard", arrange,
 		"var lastParent = phone ? body : actions;",
-		"place(mute.el);", "place(mute.error);",
-		"place(flag);")
-	p424Ordered(t, "arrangeCard place", arrange,
-		"function place(node) {", "body.insertBefore(node, pageEl);", "lastParent.appendChild(node);")
+		"lastParent.appendChild(mute.el);", "lastParent.appendChild(mute.error);",
+		"pills.appendChild(flag);", "actions.appendChild(flag);")
 
 	// The list rows and the Past cards never build the control: it lives in the
 	// opened report only, as Flag does.

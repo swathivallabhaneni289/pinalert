@@ -61,6 +61,20 @@ window.PinalertReportPage = (function () {
   var NOW_WORD = 'Now';
   var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var TONES = ['good', 'neutral', 'bad'];
+  // The history reads newest first, and each sentence starts with its action
+  // word in semibold (owner, quick 261128-0cw: "what happend so far ... maybe
+  // you can design it better"). The word comes from the event's kind through
+  // this fixed list, never from splitting the server's sentence, and is shown
+  // only when the sentence really starts with it; the sentence itself is the
+  // server's, unchanged (timelinecopy.go).
+  var ACTION_WORDS = {
+    posted: 'Posted',
+    confirmed: 'Confirmed',
+    disputed: 'Disputed',
+    resolved: 'Resolved',
+    reopened: 'Reopened',
+    faded: 'Faded'
+  };
 
   var headingSeq = 0;
   var commentsSeq = 0;
@@ -220,11 +234,15 @@ window.PinalertReportPage = (function () {
 
     // The Share button sits in the tools row of the card's actions group, not
     // inside el (map.js places the row). It is hidden until a host shows the
-    // page and the Share window script has loaded.
+    // page and the Share window script has loaded. Amended 2026-11-28 (owner,
+    // quick 261128-0cw: "share option can be smaller maybe just the symbol is
+    // enough"): a 44px square with the share glyph alone, named and titled
+    // Share.
     var share = element('button', 'vote-btn report-page__share');
     share.setAttribute('type', 'button');
+    share.setAttribute('aria-label', SHARE_LABEL);
+    share.setAttribute('title', SHARE_LABEL);
     share.hidden = true;
-    Pinalert.setText(share, SHARE_LABEL);
 
     // The tools row (quick 261128-0cw): Share, then the Comments button.
     var tools = element('div', 'report-page__tools');
@@ -598,9 +616,9 @@ window.PinalertReportPage = (function () {
       clearList();
       for (var i = 0; i < SKELETON_ROWS; i++) {
         var row = element('li', 'report-timeline__row report-timeline__row--skeleton');
-        row.appendChild(element('span', 'report-timeline__bar report-timeline__bar--time'));
         row.appendChild(element('span', 'report-timeline__bar report-timeline__bar--dot'));
         row.appendChild(element('span', 'report-timeline__bar report-timeline__bar--text'));
+        row.appendChild(element('span', 'report-timeline__bar report-timeline__bar--time'));
         list.appendChild(row);
       }
       list.setAttribute('aria-busy', 'true');
@@ -636,10 +654,45 @@ window.PinalertReportPage = (function () {
       var dot = element('span', 'report-timeline__dot');
       dot.setAttribute('aria-hidden', 'true');
       var text = element('p', 'report-timeline__text');
-      row.appendChild(time);
+      // The sentence is read before its time (quick 261128-0cw).
       row.appendChild(dot);
       row.appendChild(text);
-      return { el: row, time: time, dot: dot, text: text };
+      row.appendChild(time);
+      return { el: row, time: time, dot: dot, text: text, key: null };
+    }
+
+    // actionWord is the word to show in semibold at the start of the
+    // sentence: the kind's own word when the sentence starts with it and a
+    // space or a full stop, else none ("You confirmed it.", "No longer marked
+    // Disputed.").
+    function actionWord(event, words) {
+      var kind = typeof event.kind === 'string' ? event.kind : '';
+      if (!Object.prototype.hasOwnProperty.call(ACTION_WORDS, kind)) {
+        return '';
+      }
+      var word = ACTION_WORDS[kind];
+      if (words.indexOf(word) !== 0) {
+        return '';
+      }
+      var next = words.charAt(word.length);
+      return next === ' ' || next === '.' ? word : '';
+    }
+
+    // writeText writes the sentence as text nodes only: a strong with the
+    // action word, then the rest, or the whole sentence as one text node.
+    // The row's text always equals the server's sentence.
+    function writeText(node, words, bold) {
+      while (node.firstChild) {
+        node.removeChild(node.firstChild);
+      }
+      if (bold !== '') {
+        var strong = document.createElement('strong');
+        strong.appendChild(document.createTextNode(bold));
+        node.appendChild(strong);
+        node.appendChild(document.createTextNode(words.slice(bold.length)));
+      } else {
+        node.appendChild(document.createTextNode(words));
+      }
     }
 
     // writeRow writes one event into a row it already has. A node is written
@@ -660,8 +713,11 @@ window.PinalertReportPage = (function () {
         dot.className = dotClass;
       }
       var words = typeof event.text === 'string' ? event.text : '';
-      if (text.textContent !== words) {
-        Pinalert.setText(text, words);
+      var bold = actionWord(event, words);
+      var key = bold + '|' + words;
+      if (row.key !== key) {
+        row.key = key;
+        writeText(text, words, bold);
       }
     }
 
@@ -678,12 +734,14 @@ window.PinalertReportPage = (function () {
         clearList();
         mode = 'rows';
       }
+      // Newest first: the server sends the events oldest first, so row i
+      // shows the event i places from the end. Rows are written in place.
       for (var i = 0; i < events.length; i++) {
         if (!rows[i]) {
           rows[i] = makeRow();
           list.appendChild(rows[i].el);
         }
-        writeRow(rows[i], events[i]);
+        writeRow(rows[i], events[events.length - 1 - i]);
       }
       while (rows.length > events.length) {
         list.removeChild(rows.pop().el);

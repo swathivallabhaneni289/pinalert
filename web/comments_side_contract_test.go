@@ -177,3 +177,84 @@ func TestCommentsSheetDialogScript(t *testing.T) {
 	pop := jsFunctionBody(t, lines, "onReportPopState()")
 	p13Ordered(t, pop, "onReportPopState", "if (sheetBackPending)", "sheet.close()", "hideReportGone(false)", "Pinalert.openReport(key)")
 }
+
+// TestSmallFlagKeepsConfirmWhereItWas pins P8 (task 3): the full report's
+// Flag is a 44px outlined button at the right end of the badge row whose
+// block margins take back exactly what it is taller than the row's 32px
+// minimum, so the row keeps its height and Confirm sits no lower than before.
+// No rule scoped to the detail pane raises the row's minimum height or its
+// bottom margin.
+func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
+	trust := commentRules(t, "static/css/trust.css")
+	const flagHead = ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])"
+	flag := p16Rule(t, trust, "", flagHead)
+	const half = "calc((32px - var(--touch-target-min)) / 2)"
+	p16MustDecl(t, "the small Flag", flag, map[string]string{
+		"min-height":  "var(--touch-target-min)",
+		"margin":      half + " 0 " + half + " auto",
+		"border":      "1px solid var(--color-border)",
+		"white-space": "nowrap",
+	})
+	header := p16Rule(t, trust, "", ".popup-card__header:not([hidden])")
+	if header.Decls["min-height"] != "32px" {
+		t.Errorf("the badge row's minimum height is %q, want 32px (Flag's margins are worked out from it)", header.Decls["min-height"])
+	}
+	// 44px plus two margins of (32 - 44) / 2 is 32px, the row's minimum.
+	const touch, row = 44, 32
+	if touch+2*((row-touch)/2) != row {
+		t.Errorf("the small Flag's outer height is not the badge row's minimum")
+	}
+	flagged := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled=\"true\"]:not([hidden])")
+	p16MustDecl(t, "the small Flag when flagged", flagged, map[string]string{"border-color": "transparent", "background": "transparent"})
+	pills := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden])")
+	p16MustDecl(t, "the badge row in the full report", pills, map[string]string{"padding-right": "0"})
+	for _, file := range []string{"static/css/trust.css", "static/css/report-panel.css", "static/css/phone.css"} {
+		for _, r := range commentRules(t, file) {
+			if !strings.Contains(r.Head, "leaflet-detail-pane") || !strings.Contains(r.Head, "popup-card__header") {
+				continue
+			}
+			for _, name := range []string{"min-height", "height", "margin-bottom", "margin", "padding"} {
+				if v, ok := r.Decls[name]; ok {
+					t.Errorf("%s (%q) sets the badge row's %s to %q in the full report; Confirm would move down", file, r.Head, name, v)
+				}
+			}
+		}
+	}
+	// The old Flag row under the trust card is gone from both sizes.
+	for _, file := range []string{"static/css/report-panel.css", "static/css/phone.css"} {
+		if strings.Contains(p16ReadStatic(t, file), "popup-card__body > .flag-control") {
+			t.Errorf("%s still draws the old Flag row under the trust card", file)
+		}
+	}
+}
+
+// TestIconShareAndHistoryLook pins the rest of task 3: Share is a 44px square
+// with the glyph alone in the tools row, and the history row is the dot with
+// the sentence and the time under it, the action word semibold, the time
+// muted only in the laptop panel.
+func TestIconShareAndHistoryLook(t *testing.T) {
+	rules := commentRules(t, "static/css/report-page.css")
+	share := p16Rule(t, rules, "", ".popup-card__actions .report-page__tools > .report-page__share:not([hidden])")
+	p16MustDecl(t, "the icon Share", share, map[string]string{
+		"flex": "none", "width": "var(--touch-target-min)", "height": "var(--touch-target-min)", "padding": "0",
+	})
+	row := p16Rule(t, rules, "", ".report-timeline__row:not([hidden])")
+	p16MustDecl(t, "the history row", row, map[string]string{
+		"grid-template-columns": "12px minmax(0, 1fr)",
+		"grid-template-areas":   `"dot text" "dot time"`,
+	})
+	timeRule := p16Rule(t, rules, "", ".leaflet-container .report-page .report-timeline__time")
+	p16MustDecl(t, "the history time", timeRule, map[string]string{
+		"grid-area": "time", "text-align": "left", "font-size": "var(--font-size-label)", "color": "var(--color-text)",
+	})
+	strong := p16Rule(t, rules, "", ".leaflet-container .report-page .report-timeline__text strong")
+	p16MustDecl(t, "the action word", strong, map[string]string{"font-weight": "var(--font-weight-semibold)"})
+	panel := p16Rule(t, commentRules(t, "static/css/report-panel.css"), "min-width: 900px",
+		"html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-page .report-timeline__time")
+	p16MustDecl(t, "the history time in the panel", panel, map[string]string{"color": "var(--color-text-muted)"})
+
+	page := p13CodeLines(p13ReadStatic(t, "static/js/report-page.js"))
+	p13MustContain(t, "report-page.js", page, "var ACTION_WORDS = {", "events[events.length - 1 - i]",
+		"document.createTextNode(", "share.setAttribute('aria-label', SHARE_LABEL)", "share.setAttribute('title', SHARE_LABEL)")
+	p13MustNotContain(t, "report-page.js", page, "Pinalert.setText(share, SHARE_LABEL)", "column-reverse", "'reversed'")
+}

@@ -96,10 +96,20 @@
   margin-top: var(--space-md);
 }
 
+/* Amended 2026-11-28 (owner, quick 261128-0cw: "share option can be
+   smaller maybe just the symbol is enough", "no need to keep a big box for
+   share"): in the tools row Share is a 44px square with the share glyph
+   alone; its name and tooltip say Share (report-page.js). */
 .popup-card__actions .report-page__tools > .report-page__share:not([hidden]) {
-  flex: 1 1 0;
-  width: auto;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  min-width: var(--touch-target-min);
+  height: var(--touch-target-min);
   margin-top: 0;
+  padding: 0;
 }
 
 .popup-card__actions .report-page__comments-toggle:not([hidden]) {
@@ -168,11 +178,16 @@
   list-style: none;
 }
 
-/* One row: the time, the dot and its connector, the sentence. The row gap is
-   12px and the bottom padding 16px on every row but the last. */
+/* One row: the dot and its connector, the sentence, the time under it.
+   Amended 2026-11-28 (owner, quick 261128-0cw: "what happend so far ...
+   maybe you can design it better"): newest first (report-page.js writes the
+   rows in that order), the time column on the left is gone, so the sentence
+   starts at the dot and its action word is semibold. The row gap is 12px and
+   the bottom padding 16px on every row but the last. */
 .report-timeline__row:not([hidden]) {
   display: grid;
-  grid-template-columns: 88px 12px minmax(0, 1fr);
+  grid-template-columns: 12px minmax(0, 1fr);
+  grid-template-areas: "dot text" "dot time";
   column-gap: var(--space-12);
   margin: 0;
   padding: 0 0 var(--space-md);
@@ -182,22 +197,31 @@
   padding-bottom: 0;
 }
 
+/* The time sits under the sentence, smaller, in the text colour (the phone
+   page is severity tinted, P8-R8); the laptop panel mutes it on the page
+   colour (report-panel.css). */
 .leaflet-container .report-page .report-timeline__time {
   display: block;
-  text-align: right;
+  grid-area: time;
+  text-align: left;
   white-space: nowrap;
   font-size: var(--font-size-label);
-  line-height: var(--space-lg);
+  line-height: var(--line-height-label);
   font-weight: var(--font-weight-regular);
   color: var(--color-text);
 }
 
 .leaflet-container .report-page .report-timeline__text {
+  grid-area: text;
   margin: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   color: var(--color-text);
   overflow-wrap: anywhere;
+}
+
+.leaflet-container .report-page .report-timeline__text strong {
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The dot cell stretches the height of its row. The dot is its ::before, 12px
@@ -208,6 +232,7 @@
    beside it says the same. */
 .report-timeline__dot {
   position: relative;
+  grid-area: dot;
   align-self: stretch;
   width: 12px;
 }
@@ -253,11 +278,13 @@
 }
 
 .report-timeline__bar--time {
-  justify-self: end;
+  grid-area: time;
+  justify-self: start;
   width: var(--space-3xl);
 }
 
 .report-timeline__bar--dot {
+  grid-area: dot;
   width: 12px;
   height: 12px;
   margin-top: 6px;
@@ -265,6 +292,7 @@
 }
 
 .report-timeline__bar--text {
+  grid-area: text;
   width: 100%;
 }
 

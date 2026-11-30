@@ -142,6 +142,9 @@ function load({ online = true, visible = true, share = false, comments = false, 
     visibilityState: visible ? 'visible' : 'hidden',
     all: [],
     createElement(tag) { const el = new FakeEl(doc, tag); doc.all.push(el); return el; },
+    // Added 2026-11-28 (quick 261128-0cw): the history writes its sentence as
+    // text nodes, with the action word in a strong.
+    createTextNode(v) { const t = new FakeEl(doc, '#text'); t.nodeType = 3; t.own = String(v); return t; },
     // The page listens for the tab coming back (review fix IN-B06, 2026-10-29).
     listeners: {},
     addEventListener(type, fn) { (doc.listeners[type] = doc.listeners[type] || []).push(fn); },
@@ -305,7 +308,13 @@ test('build once', () => {
   assert.equal(find(page.tools, 'report-page__comments-toggle'), null);
   assert.equal(page.share.tagName, 'BUTTON');
   assert.ok(page.share.hasClass('vote-btn') && page.share.hasClass('report-page__share'));
-  assert.equal(page.share.textContent, 'Share');
+  // Amended 2026-11-28 (owner, quick 261128-0cw: "share option can be smaller
+  // maybe just the symbol is enough"): Share is the glyph alone, named and
+  // titled Share.
+  assert.equal(page.share.textContent, '', 'no visible words');
+  assert.equal(page.share.children.length, 0);
+  assert.equal(page.share.getAttribute('aria-label'), 'Share');
+  assert.equal(page.share.getAttribute('title'), 'Share');
   assert.equal(env.fetches.length, 0, 'building fetches nothing');
   for (const name of ['update', 'setHosted', 'open', 'close', 'refresh']) {
     assert.equal(typeof page[name], 'function', name);
@@ -352,6 +361,8 @@ test('timeline states', async () => {
   assert.equal(env.fetches[0].opts.credentials, 'same-origin');
 
   // Filled: one li per event, a time element, an aria-hidden dot, the text.
+  // Amended 2026-11-28 (owner, quick 261128-0cw): newest first, so row i shows
+  // the event i places from the end of the server's oldest first list.
   env.fetches[0].reply(200, eventsBody);
   await flush();
   assert.equal(list.getAttribute('aria-busy'), 'false');
@@ -359,13 +370,14 @@ test('timeline states', async () => {
   assert.equal(rows.length, 3);
   assert.equal(findAll(list, 'report-timeline__row--skeleton').length, 0);
   rows.forEach((row, i) => {
+    const event = eventsBody.events[eventsBody.events.length - 1 - i];
     assert.equal(row.tagName, 'LI');
     const time = walk(row).find((n) => n.tagName === 'TIME');
-    assert.equal(time.getAttribute('datetime'), eventsBody.events[i].at);
+    assert.equal(time.getAttribute('datetime'), event.at);
     const dot = find(row, 'report-timeline__dot');
     assert.equal(dot.getAttribute('aria-hidden'), 'true');
-    assert.ok(dot.hasClass('report-timeline__dot--' + eventsBody.events[i].tone));
-    assert.equal(find(row, 'report-timeline__text').textContent, eventsBody.events[i].text);
+    assert.ok(dot.hasClass('report-timeline__dot--' + event.tone));
+    assert.equal(find(row, 'report-timeline__text').textContent, event.text);
   });
   assert.equal(find(page.el, 'report-page__timeline').hidden, false);
 
@@ -375,7 +387,9 @@ test('timeline states', async () => {
   wrapped.fetches[0].reply(200, { events: [{ kind: 'posted', tone: 'neutral', text: '<b>x</b>', at: '2026-10-29T08:00:00Z', yours: false }] });
   await flush();
   assert.equal(find(p2.el, 'report-timeline__text').textContent, '<b>x</b>');
-  assert.equal(findAll(p2.el, 'report-timeline__text')[0].children.length, 0);
+  // Amended 2026-11-28 (quick 261128-0cw): the sentence is a text node now
+  // (one, as it does not start with its kind's word), never an element.
+  assert.deepEqual(findAll(p2.el, 'report-timeline__text')[0].children.map((n) => n.nodeType), [3]);
 
   // A 500: the error block, then Try again fetches again and focuses the heading.
   env = load();
@@ -572,6 +586,11 @@ function buildOrderFixture() {
   const muteError = make('mute-error');
   const flag = make('flag');
   const pageEl = make('page');
+  // Added 2026-11-28 (quick 261128-0cw): the badge row inside the header.
+  const pills = make('pills');
+  pills.appendChild(make('badge'));
+  pills.appendChild(make('severity'));
+  header.appendChild(pills);
   [header, title, meta, trust, fade, actions, pageEl].forEach((n) => body.appendChild(n));
   actions.appendChild(muteEl);
   actions.appendChild(muteError);
@@ -580,11 +599,12 @@ function buildOrderFixture() {
     trust: { el: trust },
     fade,
     actions,
+    pills,
     mute: { el: muteEl, error: muteError },
     flag: { el: flag },
     page: { el: pageEl }
   };
-  return { body, card, names: () => body.children.map((n) => n.className) };
+  return { body, card, pills, names: () => body.children.map((n) => n.className) };
 }
 
 test('child order across a resize', () => {
@@ -593,22 +613,45 @@ test('child order across a resize', () => {
   vm.createContext(sandbox);
   vm.runInContext(source + '\nthis.arrangeCard = arrangeCard;', sandbox, { filename: 'arrangeCard' });
 
+  // Amended 2026-11-28 (owner, quick 261128-0cw): in the full report (the
+  // phone and the laptop panel) Flag is the last child of the badge row and
+  // Stop updates with its error line follow the page node, under the history;
+  // in the laptop bubble all three are back at the end of the actions block.
+  // setFlagShort is told which, on every placement.
   const fixture = buildOrderFixture();
+  const shortCalls = [];
+  sandbox.window = { PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } } };
+  const pane = ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'page', 'mute', 'mute-error'];
+  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'page'];
+  const pillNames = () => fixture.pills.children.map((n) => n.className);
+  const actionNames = () => fixture.card.actions.children.map((n) => n.className);
   sandbox.arrangeCard(fixture.card, true);
-  assert.deepEqual(fixture.names(),
-    ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'mute', 'mute-error', 'flag', 'page'],
-    'the phone order: Stop updates and Flag above the page');
+  assert.deepEqual(fixture.names(), pane, 'the pane order: Stop updates under the page');
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag'], 'Flag ends the badge row');
+  assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
+  assert.deepEqual(shortCalls.pop(), ['flag', true]);
 
   sandbox.arrangeCard(fixture.card, false);
-  assert.equal(fixture.body.lastChild.className, 'page', 'the laptop pass leaves the page last');
-  assert.deepEqual(fixture.names(), ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'page']);
+  assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
+  assert.deepEqual(fixture.names(), bubble);
+  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag'], 'the bubble keeps its rows');
+  assert.deepEqual(pillNames(), ['badge', 'severity']);
+  assert.deepEqual(shortCalls.pop(), ['flag', false]);
 
-  sandbox.arrangeCard(fixture.card, true);
-  assert.deepEqual(fixture.names(),
-    ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'mute', 'mute-error', 'flag', 'page'],
-    'back to the phone after a resize');
-  sandbox.arrangeCard(fixture.card, true);
-  assert.equal(fixture.body.lastChild.className, 'page', 'a repeat placement keeps the page last');
+  for (let i = 0; i < 3; i += 1) {
+    sandbox.arrangeCard(fixture.card, true);
+  }
+  assert.deepEqual(fixture.names(), pane, 'back to the pane after a resize, three placements');
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag']);
+  for (let i = 0; i < 3; i += 1) {
+    sandbox.arrangeCard(fixture.card, false);
+  }
+  assert.deepEqual(fixture.names(), bubble, 'three bubble placements');
+  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag']);
+  const all = walk(fixture.body).map((n) => n.className);
+  for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade']) {
+    assert.equal(all.filter((c) => c === name).length, 1, 'one ' + name);
+  }
 });
 
 // Amended 2026-10-29 by Phase 8 plan 16 (D-02): the page builds the comments
@@ -1050,4 +1093,102 @@ test('0cw sheet: the comments are not at the foot of the phone report', () => {
   assert.equal(find(t.wrapper, 'report-page__comments'), null, 'no comments inside the scrolling report');
   assert.equal(find(t.wrapper, 'comments'), null);
   assert.equal(t.container.lastChild, t.host);
+});
+
+// ---- The history newest first, the action word in semibold, the icon Share
+// (quick 261128-0cw, task 3) ----
+
+const fourEvents = {
+  events: [
+    { kind: 'posted', tone: 'neutral', text: 'Posted as Critical.', at: '2026-10-29T08:00:00Z', yours: false },
+    { kind: 'confirmed', tone: 'good', text: 'Confirmed from a second spot.', at: '2026-10-29T08:10:00Z', yours: false },
+    { kind: 'yours', tone: 'good', text: 'You confirmed it.', at: '2026-10-29T08:15:00Z', yours: true },
+    { kind: 'reopened', tone: 'neutral', text: 'No longer marked Disputed.', at: '2026-10-29T08:20:00Z', yours: false }
+  ]
+};
+
+test('0cw history: four events oldest first from the server come out newest first, dot, text, time', async () => {
+  const env = load();
+  const page = openHosted(env);
+  const skeleton = findAll(page.el, 'report-timeline__row--skeleton')[0];
+  assert.deepEqual(skeleton.children.map((n) => n.className.split(' ').pop()),
+    ['report-timeline__bar--dot', 'report-timeline__bar--text', 'report-timeline__bar--time'], 'the skeleton follows the same order');
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const rows = findAll(page.el, 'report-timeline__row');
+  assert.deepEqual(rows.map((r) => find(r, 'report-timeline__text').textContent),
+    ['No longer marked Disputed.', 'You confirmed it.', 'Confirmed from a second spot.', 'Posted as Critical.']);
+  rows.forEach((row) => {
+    assert.deepEqual(row.children.map((n) => n.className.split(' ')[0]),
+      ['report-timeline__dot', 'report-timeline__text', 'report-timeline__time'], 'the sentence is read before its time');
+  });
+  const list = find(page.el, 'report-timeline');
+  assert.equal(list.hasAttribute('reversed'), false, 'the order is the DOM order, not ol reversed');
+});
+
+test('0cw history: the action word from the kind in a strong, the sentence unchanged', async () => {
+  const env = load();
+  const page = openHosted(env);
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const texts = findAll(page.el, 'report-timeline__text');
+  const strongOf = (node) => node.children.filter((n) => n.tagName === 'STRONG');
+  // Confirmed from a second spot.
+  const confirmed = texts[2];
+  assert.deepEqual(strongOf(confirmed).map((n) => n.textContent), ['Confirmed']);
+  assert.equal(confirmed.children[0].tagName, 'STRONG', 'the word starts the sentence');
+  assert.equal(confirmed.children[1].nodeType, 3);
+  assert.equal(confirmed.textContent, 'Confirmed from a second spot.');
+  assert.deepEqual(strongOf(texts[3]).map((n) => n.textContent), ['Posted']);
+  // Kind yours and a sentence that does not start with its kind's word: no strong.
+  assert.equal(strongOf(texts[1]).length, 0, 'You confirmed it. has no bold word');
+  assert.equal(strongOf(texts[0]).length, 0, 'No longer marked Disputed. has no bold word');
+  texts.forEach((t, i) => {
+    assert.equal(t.textContent, fourEvents.events[fourEvents.events.length - 1 - i].text, 'textContent equals the server sentence');
+    walk(t).slice(1).forEach((n) => assert.ok(n.nodeType === 3 || n.tagName === 'STRONG', 'only text nodes and a strong'));
+  });
+  // A kind word that is only a prefix of another word is not bold.
+  const env2 = load();
+  const p2 = openHosted(env2);
+  env2.fetches[0].reply(200, { events: [{ kind: 'faded', tone: 'neutral', text: 'Fadedness.', at: '2026-10-29T08:00:00Z' }] });
+  await flush();
+  assert.equal(strongOf(find(p2.el, 'report-timeline__text')).length, 0);
+});
+
+test('0cw history: a refresh with the same words writes nothing', async () => {
+  const env = load();
+  const page = openHosted(env);
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const texts = findAll(page.el, 'report-timeline__text');
+  const before = texts.map((t) => t.children.slice());
+  page.update(report({ trust: { confirmed_places: 4, disputed_places: 0 } }));
+  env.fetches[1].reply(200, fourEvents);
+  await flush();
+  findAll(page.el, 'report-timeline__text').forEach((t, i) => {
+    assert.equal(t, texts[i], 'the same text node');
+    assert.equal(t.children.length, before[i].length);
+    t.children.forEach((c, j) => assert.ok(c === before[i][j], 'row ' + i + ' child ' + j + ' was not rewritten'));
+  });
+  // A new event at the end of the server list becomes the new first row.
+  page.update(report({ trust: { confirmed_places: 5, disputed_places: 1 } }));
+  env.fetches[2].reply(200, { events: [...fourEvents.events,
+    { kind: 'disputed', tone: 'bad', text: 'Disputed by someone nearby.', at: '2026-10-29T08:30:00Z' }] });
+  await flush();
+  const first = findAll(page.el, 'report-timeline__text')[0];
+  assert.equal(first.textContent, 'Disputed by someone nearby.');
+  assert.equal(first.children[0].tagName, 'STRONG');
+  assert.equal(findAll(page.el, 'report-timeline__row').length, 5);
+});
+
+test('0cw: Share has no visible words and is named and titled Share, and still opens the Share window', () => {
+  const env = load({ share: true });
+  const page = openHosted(env);
+  assert.equal(page.share.hidden, false);
+  assert.equal(page.share.textContent, '');
+  assert.equal(page.share.getAttribute('aria-label'), 'Share');
+  assert.equal(page.share.getAttribute('title'), 'Share');
+  page.share.fire('click');
+  assert.equal(env.sandbox.PinalertShare.calls.length, 1);
+  assert.ok(env.sandbox.PinalertShare.calls[0].opener === page.share, 'focus returns to the icon button');
 });

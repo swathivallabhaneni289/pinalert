@@ -138,39 +138,16 @@
     color: var(--color-text);
   }
 
-  /* The phone order puts Mute and Flag in the body, not in the actions group.
-     They are the same calm rows as on the phone: a hairline above, no box and
-     no underline. */
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .popup-card__body > .flag-control:not([hidden]) {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    width: 100%;
-    min-height: 48px;
-    margin-top: var(--space-lg);
-    padding: 0;
-    border: 0;
-    border-top: 1px solid var(--color-text-muted);
-    border-radius: 0;
-    background: transparent;
-    color: var(--color-text);
-    font-weight: var(--font-weight-semibold);
-    text-align: left;
-    text-decoration: none;
-  }
-
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .popup-card__body > .flag-control:not([hidden])::before {
-    content: "";
-    flex: none;
-    width: 20px;
-    height: 20px;
-    background-color: currentColor;
-    -webkit-mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
-    mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
-  }
-
+  /* The phone order puts Stop updates in the body, under the history, as
+     the last row. Amended 2026-11-28 (owner, quick 261128-0cw): Flag is a
+     small button in the badge row now (trust.css). */
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .popup-card__body > .mute-control:not([hidden]) {
     margin-top: var(--space-lg);
+  }
+
+  /* The history's time is muted in the panel, on the page colour (P8-R8). */
+  html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-page .report-timeline__time {
+    color: var(--color-text-muted);
   }
 
   /* ---- The comments column (quick 261128-0cw) ----

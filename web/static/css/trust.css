@@ -1634,6 +1634,73 @@
   }
 }
 
+/* ---- Flag at the top of the full report (quick 261128-0cw) ----
+   Amended 2026-11-28 (owner: "move the flag this report to top or something
+   when we open the full report", "i wamt smaller ver of flag in the side
+   ver"): in the full report (the phone and the laptop panel) Flag is a small
+   outlined button at the right end of the badge row, reading Flag, with the
+   alert glyph; its name and tooltip keep Flag this report (flag.js
+   setFlagShort). Its block margins take back the 12px it is taller than the
+   badge row's 32px, so the row keeps its height and Confirm does not move
+   down. Flagged drops the outline and the fill. The laptop bubble keeps its
+   Flag row above. The badge row needs no close button clearance here: Back
+   has its own place. */
+.leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
+  padding-right: 0;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  width: auto;
+  min-height: var(--touch-target-min);
+  margin: calc((32px - var(--touch-target-min)) / 2) 0 calc((32px - var(--touch-target-min)) / 2) auto;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
+  mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled="true"]:not([hidden]) {
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]) {
+    border-color: ButtonText;
+  }
+
+  .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled="true"]:not([hidden]) {
+    border-color: transparent;
+  }
+
+  .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+}
+
 .leaflet-container .popup-card .vote-note {
   margin-top: var(--space-sm);
 }

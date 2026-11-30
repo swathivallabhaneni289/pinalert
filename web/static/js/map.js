@@ -259,29 +259,33 @@ window.PinalertMap = (function () {
     } else {
       body.insertBefore(trust, fade);
     }
-    // The report page node is the last child of the body (Phase 8 plan 05,
-    // research Pitfall 5b). On a phone Stop updates and Flag are put in front
-    // of it, never after it, so they stay above the history and the comments
-    // however often the card is placed again, a resize across 900px included.
-    var pageEl = card.page && card.page.el && card.page.el.parentNode === body ? card.page.el : null;
-    function place(node) {
-      if (lastParent === body && pageEl) {
-        body.insertBefore(node, pageEl);
-      } else {
-        lastParent.appendChild(node);
-      }
-    }
+    // Amended 2026-11-28 (owner, quick 261128-0cw: "move the flag this report
+    // to top or something when we open the full report", "i wamt smaller ver
+    // of flag"): in the full report (the phone and the laptop panel) Flag is
+    // a small button at the right end of the badge row, reading Flag, and
+    // Stop updates is the last row, under the history. The comments are no
+    // longer in the page node (they open in their own host), so the page node
+    // is no longer the body's last child there (research Pitfall 5b,
+    // amended). The laptop bubble keeps Stop updates and Flag as the last
+    // rows of its actions block, as before. Every move is to a fixed place,
+    // so placing the card again, a resize across 900px included, leaves one
+    // of each node in the same order.
+    var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
     if (mute) {
-      place(mute.el);
+      lastParent.appendChild(mute.el);
       if (mute.error) {
-        place(mute.error);
+        lastParent.appendChild(mute.error);
       }
     }
-    // Flag goes last: under the trust details on a phone (owner, 2026-10-21:
-    // "the flag the report thing can go down"), and as the last child of the
-    // actions block on a laptop.
     if (flag) {
-      place(flag);
+      if (pills) {
+        pills.appendChild(flag);
+      } else {
+        actions.appendChild(flag);
+      }
+      if (window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
+        window.PinalertFlag.setFlagShort(card.flag, pills !== null);
+      }
     }
   }
 
@@ -1286,6 +1290,7 @@ window.PinalertMap = (function () {
       trust: trust,
       fade: fade,
       votes: block,
+      pills: pills,
       mute: muteControl,
       actions: actions,
       flag: flagControl,
