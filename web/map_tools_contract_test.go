@@ -110,8 +110,13 @@ func p31mSearchScript(t *testing.T) {
 
 	// Exactly one request, to the reader lane route. Both counts read the raw
 	// file, comments included, so no comment may name either.
-	if n := strings.Count(raw, "fetch("); n != 1 {
-		t.Errorf("map-tools.js has %d fetch( occurrences, want exactly 1", n)
+	// Amended 2026-11-30 (owner, quick 261130-w8x): the box finds people too,
+	// so a second request goes to the people search; each route is named once.
+	if n := strings.Count(raw, "fetch("); n != 2 {
+		t.Errorf("map-tools.js has %d fetch( occurrences, want exactly 2 (places and people)", n)
+	}
+	if n := strings.Count(raw, "/api/people?q="); n != 1 {
+		t.Errorf("map-tools.js names /api/people?q= %d times, want exactly 1", n)
 	}
 	if n := strings.Count(raw, "/api/geocode/place"); n != 1 {
 		t.Errorf("map-tools.js names /api/geocode/place %d times, want exactly 1", n)
@@ -238,8 +243,16 @@ func p31mSearchScript(t *testing.T) {
 	p13MustContain(t, "closeResults", closeBody, "resultsEl.hidden = true", "lastResults = []")
 
 	// Nothing about the reader's area outlives the visit (D-18, T-31-52).
+	// Amended 2026-11-30 (owner, quick 261130-w8x): choosing a person opens
+	// their profile, the one use of window.location, which carries a username
+	// and never a place.
+	const openProfile = "window.location.assign('/u/' + encodeURIComponent(person.username));"
+	if n := strings.Count(code, openProfile); n != 1 {
+		t.Errorf("map-tools.js opens a profile %d times, want exactly 1", n)
+	}
+	noProfile := strings.Replace(code, openProfile, "", 1)
 	for _, sink := range []string{"localStorage", "history.", "window.location", "URLSearchParams", "document.cookie"} {
-		if strings.Contains(code, sink) {
+		if strings.Contains(noProfile, sink) {
 			t.Errorf("map-tools.js touches %q, the place and the chip are never stored or written to the address", sink)
 		}
 	}
@@ -407,7 +420,11 @@ func TestMapToolsMarkup(t *testing.T) {
 		`<form class="map-search place-search" role="search" id="map-search">`,
 		`type="search"`, `autocomplete="off"`, `autocapitalize="off"`, `spellcheck="false"`,
 		`enterkeyhint="search"`, `maxlength="200"`, `name="place"`, `id="map-search-input"`,
-		`placeholder="Search a place"`, `aria-label="Search a place"`,
+		// Amended 2026-11-30 (owner, quick 261130-w8x): the box finds people
+		// too, and is a combobox over its results listbox.
+		`placeholder="Search places or people"`, `aria-label="Search places or people"`,
+		`role="combobox"`, `aria-autocomplete="list"`, `aria-expanded="false"`,
+		`aria-controls="map-search-results"`, `role="listbox"`,
 		`id="map-search-submit"`, `id="map-search-status"`, `id="map-search-results"`,
 		`role="status" aria-live="polite"`,
 	} {
@@ -415,8 +432,8 @@ func TestMapToolsMarkup(t *testing.T) {
 			t.Errorf("place_search.html.tmpl lacks %s", want)
 		}
 	}
-	if n := strings.Count(search, `aria-label="Search a place"`); n != 2 {
-		t.Errorf("place_search.html.tmpl names Search a place %d times, want 2 (the field and the submit button)", n)
+	if n := strings.Count(search, `aria-label="Search places or people"`); n != 2 {
+		t.Errorf("place_search.html.tmpl names Search places or people %d times, want 2 (the field and the submit button)", n)
 	}
 	// Every button inside the form is the one submit, so no press submits by
 	// accident and no extra control exists.
@@ -945,5 +962,46 @@ func TestMapObserversNeverWriteLayoutInTheCallback(t *testing.T) {
 	relayoutAt := strings.Index(cb, "relayoutOpenPopup(marker, card)")
 	if frameAt == -1 || relayoutAt == -1 || relayoutAt < frameAt {
 		t.Errorf("observePopupCard: relayoutOpenPopup must run inside window.requestAnimationFrame(")
+	}
+}
+
+// TestPeopleInTheSearchBox pins the people half of the Nearby search box (quick
+// 261130-w8x, owner 2026-11-30: "i think we should let people also use that
+// search bar on the mainpage to find users also"): the words, the cap of five,
+// the profile link, the combobox's active row, the person rows built through
+// the text sink, and the look of a person row and of the active row.
+// web/place_search_typing_test.mjs runs the behaviour.
+func TestPeopleInTheSearchBox(t *testing.T) {
+	code := p31mTools(t)
+	p13MustContain(t, "map-tools.js", code,
+		"var PEOPLE_MIN_RUNES = 2;", "var PEOPLE_MAX_RUNES = 40;", "var MAX_PEOPLE = 5;",
+		"var LABEL_PEOPLE = 'People';", "var LABEL_PLACES = 'Places';",
+		"var MESSAGE_NO_PEOPLE = 'No one found.';",
+		"var MESSAGE_TOO_SHORT_PEOPLE = 'Type at least 2 letters.';",
+		"var TAG_RELIABLE = 'Reliable reporter';",
+		"'/u/' + encodeURIComponent(", "aria-activedescendant", "'aria-expanded'",
+		"evt.key === 'ArrowDown'", "evt.key === 'ArrowUp'", "evt.key === 'Enter'")
+	people := jsFunctionBody(t, code, "renderPeople(list)")
+	p13MustContain(t, "renderPeople", people,
+		"MAX_PEOPLE", "document.createElement('button')", "'map-search__person'",
+		"'map-search__disc'", "'map-search__person-name'", "'map-search__person-handle'",
+		"person.reliable === true", "'aria-hidden', 'true'")
+	p13MustNotContain(t, "renderPeople", people, "innerHTML", "textContent =")
+	pick := jsFunctionBody(t, code, "pickPerson(i)")
+	p13Ordered(t, pick, "pickPerson", "abortSearch();", "closeResults();", "window.location.assign(")
+
+	const feed = "static/css/feed.css"
+	p16MustDecl(t, ".map-search__person", p31mRule(t, feed, "", ".map-search__person"),
+		map[string]string{"min-height": "var(--touch-target-min)"})
+	p16MustDecl(t, "the active row", p31mRule(t, feed, "", `.map-search__person[aria-selected="true"]`),
+		map[string]string{"outline": "2px solid var(--color-focus-ring)", "outline-offset": "-2px"})
+	p16MustDecl(t, "the active place row", p31mRule(t, feed, "", `.map-search__result[aria-selected="true"]`),
+		map[string]string{"outline": "2px solid var(--color-focus-ring)"})
+	p16MustDecl(t, "forced colours active row", p31mRule(t, feed, "@media (forced-colors: active)", `.map-search__person[aria-selected="true"]`),
+		map[string]string{"outline": "2px solid Highlight"})
+	for _, r := range p16ParseCSS(feed, p16ReadStatic(t, feed)) {
+		if strings.Contains(r.Head, "map-search__") && (r.Decls["transition"] != "" || r.Decls["animation"] != "") {
+			t.Errorf("%q moves (%v); the search box has no motion", r.Head, r.Decls)
+		}
 	}
 }

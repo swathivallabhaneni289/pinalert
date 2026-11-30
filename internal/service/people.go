@@ -111,6 +111,8 @@ type PeopleQuerier interface {
 	TurnOffFollowNotify(ctx context.Context, arg sqlcgen.TurnOffFollowNotifyParams) (int64, error)
 	CountNotifyFollows(ctx context.Context, followerID int64) (int64, error)
 	ActiveFollowNotify(ctx context.Context, arg sqlcgen.ActiveFollowNotifyParams) (bool, error)
+	// Quick 261130-w8x: the Nearby search box finds people, in people_search.go.
+	SearchPublicPeople(ctx context.Context, arg sqlcgen.SearchPublicPeopleParams) ([]sqlcgen.SearchPublicPeopleRow, error)
 }
 
 // The generated Queries value satisfies the narrow querier.

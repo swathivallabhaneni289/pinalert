@@ -20,6 +20,9 @@ func TestAccessGateBlocksPeopleRoutes(t *testing.T) {
 	client := newGateJarClient(t)
 
 	routes := []struct{ method, path string }{
+		// Amended 2026-11-30 (owner, quick 261130-w8x): the Nearby search box
+		// finds people through the collection path, gated like every people read.
+		{http.MethodGet, "/api/people?q=as"},
 		{http.MethodGet, "/api/people/asha_k"},
 		{http.MethodGet, "/api/people/asha_k/followers"},
 		{http.MethodGet, "/api/people/asha_k/following"},

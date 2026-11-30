@@ -1880,6 +1880,65 @@ const docTemplate = `{
                 }
             }
         },
+        "/people": {
+            "get": {
+                "description": "Returns at most 5 people with a public profile whose username starts with q or whose\nname has a word that starts with q: an exact username first, then a username prefix,\nthen a name word. A leading @ is ignored and the match ignores case. People with a\nprivate profile, a deleted account, a username still being checked, or a block either\nway with the caller never appear. Each person has only the username, the name and the\nreliable flag. Requires a session verified by email; an unverified caller receives 401.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "people"
+                ],
+                "summary": "Find people by name or username",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "2 to 40 characters",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.PeopleSearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Blocked by a limit, see Retry-After",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.RateLimitResponse"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Whole seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/people/{username}": {
             "get": {
                 "description": "Returns the profile header of the person with this username: name, home area, stars,\nthe reporter tag, the member since line and the two counts, every string written by the\nserver. A person who has not turned on a public profile, one whose username is still\nbeing checked, one who has deleted the account and one who blocked the caller all get\nthe same 404 as a username that does not exist, so nobody can tell who opted in. A person\nthe caller blocked returns only the username with blocked_by_you true. Your own profile\nalways opens. The counts include people who are shown only as a number.\nRequires a session verified by email; an unverified caller receives 401.",
@@ -5546,12 +5605,40 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.PeopleSearchResponse": {
+            "type": "object",
+            "properties": {
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.PersonMatchResponse"
+                    }
+                }
+            }
+        },
         "handlers.PersonEntryResponse": {
             "type": "object",
             "properties": {
                 "username": {
                     "type": "string",
                     "example": "ravi_m"
+                }
+            }
+        },
+        "handlers.PersonMatchResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Asha K"
+                },
+                "reliable": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "username": {
+                    "type": "string",
+                    "example": "asha_k"
                 }
             }
         },

@@ -1166,10 +1166,29 @@ definitions:
         example: and 2 others
         type: string
     type: object
+  handlers.PeopleSearchResponse:
+    properties:
+      people:
+        items:
+          $ref: '#/definitions/handlers.PersonMatchResponse'
+        type: array
+    type: object
   handlers.PersonEntryResponse:
     properties:
       username:
         example: ravi_m
+        type: string
+    type: object
+  handlers.PersonMatchResponse:
+    properties:
+      name:
+        example: Asha K
+        type: string
+      reliable:
+        example: true
+        type: boolean
+      username:
+        example: asha_k
         type: string
     type: object
   handlers.PersonProfileResponse:
@@ -3605,6 +3624,51 @@ paths:
       summary: GDACS hazard pins for the map
       tags:
       - official
+  /people:
+    get:
+      description: |-
+        Returns at most 5 people with a public profile whose username starts with q or whose
+        name has a word that starts with q: an exact username first, then a username prefix,
+        then a name word. A leading @ is ignored and the match ignores case. People with a
+        private profile, a deleted account, a username still being checked, or a block either
+        way with the caller never appear. Each person has only the username, the name and the
+        reliable flag. Requires a session verified by email; an unverified caller receives 401.
+      parameters:
+      - description: 2 to 40 characters
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.PeopleSearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "429":
+          description: Blocked by a limit, see Retry-After
+          headers:
+            Retry-After:
+              description: Whole seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/handlers.RateLimitResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Find people by name or username
+      tags:
+      - people
   /people/{username}:
     get:
       description: |-
