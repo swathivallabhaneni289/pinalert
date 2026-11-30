@@ -248,8 +248,8 @@ Verify:
   `grep -c 'FlagNotes' internal/store/sqlc/comment_moderation.sql.go` [HEAD=0 EXPECT>=1];
   `grep -v '^[[:space:]]*//' internal/service/commentmoderation.go | grep -c 'decodeFlagNotes('` [HEAD=0 EXPECT=1];
   `grep -c 'json:"flag_notes"' internal/api/handlers/moderation.go` [HEAD=0 EXPECT=1];
-  `grep -c 'buildFlagNotes(item.flag_notes)' web/static/js/moderate.js` [HEAD=0 EXPECT=1];
-  `grep -c 'buildFlagNotes(' web/static/js/moderate.js` [HEAD=2 EXPECT=3];
+  `grep -v '^[[:space:]]*//' web/static/js/moderate.js | grep -c 'buildFlagNotes(item.flag_notes)'` [HEAD=0 EXPECT=1];
+  `grep -v '^[[:space:]]*//' web/static/js/moderate.js | grep -c 'buildFlagNotes('` [HEAD=2 EXPECT=3];
   `awk '/-- name: CommentModerationQueue/,/LIMIT sqlc.arg\(row_limit\);/' internal/store/queries/comment_moderation.sql | grep -v '^[[:space:]]*--' | grep -c -e username -e account_id` [HEAD=0 EXPECT=0].
 - Drop p9_lqw_t1.
 
@@ -275,9 +275,11 @@ Steps:
    - one comment flagged by 22 accounts (seed extra accounts with
      `testutil.SeedReporterAccount`), notes "note 01" to "note 22", "note 22" the newest: the
      item's `FlagNotes` has 20 entries, "note 22" down to "note 03", and `Flags` is 22;
-   - one of those flags uses reasons `other` and `spam`: its entry's `Reasons` are
-     `[{FlagSpam, "Spam or gibberish"}, {FlagOther, "Something else"}]` in the stored order, and
-     every `Label` equals `service.FlagReasonLabel(Reason)`;
+   - one of those flags is inserted with `ARRAY['spam','other']` (the dialog order the service
+     stores): its entry's `Reasons` are
+     `[{FlagSpam, "Spam or gibberish"}, {FlagOther, "Something else"}]`, and every `Label` equals
+     `service.FlagReasonLabel(Reason)`. `decodeFlagNotes` keeps the stored order; do not change
+     it (the report path and flag_note_e2e_test depend on it);
    - a comment with flags and no notes, and a held comment with no flags, each have a non nil,
      empty `FlagNotes`;
    - after `m.svc.Keep(ctx, m.moderator, id)` on the 22 flag comment it leaves the list; a new flag
@@ -345,7 +347,7 @@ Verify:
 - `go vet ./...` and `gofmt -l` on the changed Go files print nothing.
 - Gates (from `<wt>`):
   `grep -c 'quick 261130-lqw' docs/MODERATION.md` [HEAD=0 EXPECT>=1];
-  `grep -c 'buildFlagNotes(item.flag_notes)' web/flag_contract_test.go` [HEAD=0 EXPECT=1];
+  `grep -v '^[[:space:]]*//' web/flag_contract_test.go | grep -c 'buildFlagNotes(item.flag_notes)'` [HEAD=0 EXPECT=1];
   `git diff --name-only 42c3d79d -- docs/docs.go docs/swagger.json docs/swagger.yaml` prints nothing [HEAD=empty];
   `git diff --name-only 42c3d79d -- web/static/css/report-panel.css web/static/js/map.js web/static/js/report-page.js web/static/js/comments.js` prints nothing [HEAD=empty];
   `git diff --name-only 42c3d79d -- internal/store/queries/decision_history.sql` prints nothing (History unchanged).
