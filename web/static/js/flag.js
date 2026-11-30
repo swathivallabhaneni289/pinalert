@@ -14,6 +14,10 @@
 // in this flow. Every string reaches the page
 // through Pinalert.setText or setAttribute, and the dialog is static template
 // markup, so nothing here parses markup.
+// Amended 2026-11-30 (quick 261130-kns, owner: "if they pick something else
+// they should answer what it is"): with a box marked data-needs-note ticked
+// (Something else), the note box asks What is it?, is required, and Send with
+// no words sends nothing; the server refuses such a flag too.
 window.PinalertFlag = (function () {
   'use strict';
 
@@ -39,6 +43,12 @@ window.PinalertFlag = (function () {
   // characters are typed, so a short note shows no extra line (plan 04-31).
   var NOTE_MAX = 300;
   var NOTE_COUNT_FROM = 250;
+  // Quick 261130-kns: the note label's two wordings, and the line under the
+  // box when a needed note is empty. NOTE_NEEDED_MESSAGE is the server's
+  // FlagNoteNeededMessage word for word.
+  var NOTE_LABEL_OPTIONAL = 'Tell the moderators more (optional)';
+  var NOTE_LABEL_NEEDED = 'What is it?';
+  var NOTE_NEEDED_MESSAGE = 'Tell the moderators what it is.';
 
   // Report id (as a string) to true, for this page session only. A 201 or a 409
   // fills it, so a poll that left before the flag cannot turn a control back.
@@ -163,6 +173,7 @@ window.PinalertFlag = (function () {
       reasons: document.getElementById('flag-dialog-reasons'),
       boxes: backdrop.querySelectorAll('input[name="flag-reason"]'),
       choose: document.getElementById('flag-dialog-choose'),
+      textLabel: document.getElementById('flag-dialog-text-label'),
       text: document.getElementById('flag-dialog-text'),
       count: document.getElementById('flag-dialog-count'),
       textError: document.getElementById('flag-dialog-text-error'),
@@ -182,7 +193,10 @@ window.PinalertFlag = (function () {
       }
     });
     backdrop.addEventListener('keydown', onDialogKeydown);
-    refs.reasons.addEventListener('change', hideChooseReason);
+    refs.reasons.addEventListener('change', function () {
+      hideChooseReason();
+      syncNoteNeeded();
+    });
     refs.text.addEventListener('input', function () {
       updateCount();
       hideTextError();
@@ -268,6 +282,7 @@ window.PinalertFlag = (function () {
     hideChooseReason();
     hideTextError();
     hideError();
+    syncNoteNeeded();
     r.send.hidden = false;
     setSending(false);
     r.backdrop.hidden = false;
@@ -303,6 +318,36 @@ window.PinalertFlag = (function () {
     return out;
   }
 
+  // noteNeeded is true when a ticked box is marked data-needs-note (Something
+  // else, quick 261130-kns). It reads the markup hook, so no reason is typed
+  // here.
+  function noteNeeded() {
+    for (var i = 0; i < refs.boxes.length; i++) {
+      if (refs.boxes[i].checked && refs.boxes[i].hasAttribute('data-needs-note')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // syncNoteNeeded sets the note label and aria-required from the ticks. When
+  // the note stops being needed, the line asking for it goes too; a server
+  // refusal of the words stays.
+  function syncNoteNeeded() {
+    var needed = noteNeeded();
+    if (refs.textLabel) {
+      Pinalert.setText(refs.textLabel, needed ? NOTE_LABEL_NEEDED : NOTE_LABEL_OPTIONAL);
+    }
+    if (needed) {
+      refs.text.setAttribute('aria-required', 'true');
+      return;
+    }
+    refs.text.removeAttribute('aria-required');
+    if (!refs.textError.hidden && refs.textError.textContent === NOTE_NEEDED_MESSAGE) {
+      hideTextError();
+    }
+  }
+
   // updateCount shows how many characters are left once the note is near
   // NOTE_MAX, and nothing before that.
   function updateCount() {
@@ -327,6 +372,13 @@ window.PinalertFlag = (function () {
     var reasons = checkedReasons();
     if (reasons.length === 0) {
       showChooseReason();
+      return;
+    }
+    // Quick 261130-kns: the label follows ticks set without a change event,
+    // and a needed note with no words is asked for before anything is sent.
+    syncNoteNeeded();
+    if (noteNeeded() && refs.text.value.trim() === '') {
+      showTextError(NOTE_NEEDED_MESSAGE);
       return;
     }
     // A wait the server already announced is respected without a request: the

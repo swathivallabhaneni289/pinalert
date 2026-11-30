@@ -375,7 +375,11 @@ A signed in person can flag a report they did not write, ticking one or more of 
 Spam or gibberish, Abusive or hateful, False or a hoax, Dangerous or illegal, or Something else
 (the labels come from `FlagReasonLabel`). Since plan 04-31 (owner, 2026-10-22) the window asks
 "Why are you flagging this report?", points to Dispute right under the title for a report that
-is just wrong, and has an optional "Tell the moderators more" box of up to 300 characters. Rules:
+is just wrong, and has an optional "Tell the moderators more" box of up to 300 characters.
+Amended 2026-11-30 (owner, quick 261130-kns: "if they pick something else they should answer what
+it is"): with Something else ticked the box asks "What is it?" and a note is needed. Send with no
+words sends nothing and shows "Tell the moderators what it is." under the box, and the server
+answers 400 on `note` with the same line. Rules:
 
 - One flag per account and report. The reasons are stored as a set (migration 00010), each at
   most once; the older single `reason` field of the API is still accepted on its own as a one
@@ -671,7 +675,8 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   `TestCommentWorkerSkipsDeleted`). A moderator's Keep or Remove and the worker never both act on
   one comment (`TestCommentWorkerNoDoubleNotify`).
 - A flag never hides a comment. Anyone signed in can flag a comment they did not write, with the
-  same reasons, the same optional note and the same flag allowance as a report flag. One flag per
+  same reasons, the same note (optional, but needed with Something else since 2026-11-30, quick
+  261130-kns) and the same flag allowance as a report flag. One flag per
   account and comment, a repeat answers 409, flagging your own comment answers 409. Only
   a moderator's Remove takes a comment down. Your own delete is allowed any time, there is no
   editing, and a deleted comment that has replies leaves the line Comment deleted so the thread
@@ -682,7 +687,8 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   the report routes and left out of the public API reference on purpose. It lists, newest first and
   capped at 200, each comment that is not deleted or removed and has an open flag, is marked for
   review, or is held. A row shows the words, the category, the reasons (Flagged by people, Near the
-  line, Check not finished), the flag reasons and the count. ~~It carries no account, email or
+  line, Check not finished), the flag reasons and the count. A comment flag's note is stored but
+  not yet shown on this list (noted 2026-11-30, quick 261130-kns). ~~It carries no account, email or
   username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
   `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
   account, an email or a real name. Keep and Remove run in one transaction: change the comment,
