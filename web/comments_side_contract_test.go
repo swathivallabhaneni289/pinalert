@@ -109,3 +109,71 @@ func TestCommentsButtonLook(t *testing.T) {
 		"width": "var(--touch-target-min)", "height": "var(--touch-target-min)",
 	})
 }
+
+const c0cwPhonePane = ".leaflet-container .leaflet-detail-pane"
+
+// TestCommentsSheetOnThePhone pins the phone sheet (task 2): the host covers
+// the whole screen over the report (the bottom bar included), the section is
+// its one scroller with the head row stuck at the top and the box stuck at
+// the foot clear of the home indicator, and the floating Back, the bell and
+// the gear step aside while it is open.
+func TestCommentsSheetOnThePhone(t *testing.T) {
+	const media = "max-width: 899.98px"
+	rules := commentRules(t, "static/css/phone.css")
+	sheet := p16Rule(t, rules, media, c0cwPhonePane+" .leaflet-popup .report-comments:not([hidden])")
+	p16MustDecl(t, "the sheet", sheet, map[string]string{
+		"position": "fixed", "top": "0", "right": "0", "bottom": "0", "left": "0",
+		"display": "flex", "flex-direction": "column", "background": "var(--color-bg)",
+	})
+	scroller := p16Rule(t, rules, media, c0cwPhonePane+" .report-comments .report-page .comments:not([hidden])")
+	p16MustDecl(t, "the sheet's scroller", scroller, map[string]string{
+		"overflow-y": "auto", "overscroll-behavior": "contain", "min-height": "0",
+	})
+	head := p16Rule(t, rules, media, c0cwPhonePane+" .report-comments .report-page .comments .comments__head:not([hidden])")
+	p16MustDecl(t, "the sheet's head row", head, map[string]string{
+		"position": "sticky", "top": "0",
+		"min-height": "calc(var(--touch-target-min) + var(--space-md))",
+		"padding":    "env(safe-area-inset-top, 0px) var(--space-sm) 0 var(--space-md)",
+	})
+	box := p16Rule(t, rules, media, c0cwPhonePane+" .report-comments .report-page .comments .composer:not([hidden])")
+	p16MustDecl(t, "the sheet's box", box, map[string]string{
+		"position": "sticky", "bottom": "0", "margin": "auto 0 0",
+		"padding": "var(--space-12) var(--space-md) calc(var(--space-md) + env(safe-area-inset-bottom, 0px))",
+	})
+	aside := p16Rule(t, rules, media, `html[data-comments-open="sheet"] body > .top-chrome, html[data-comments-open="sheet"] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button`)
+	p16MustDecl(t, "the top chrome and Back while the sheet is open", aside, map[string]string{"visibility": "hidden"})
+}
+
+// TestCommentsSheetDialogScript pins the sheet's dialog rules in
+// report-page.js (P12) and its history entry in map.js (P11): the host is a
+// modal dialog named by the heading; a close takes inert away before the
+// dialog marks and before any focus move; the browser's back closes the sheet
+// first; and the history rules live in the report view section, which the
+// node tests cut out.
+func TestCommentsSheetDialogScript(t *testing.T) {
+	page := p13CodeLines(p13ReadStatic(t, "static/js/report-page.js"))
+	open := jsFunctionBody(t, page, "openSheet()")
+	p13MustContain(t, "openSheet", open, "setAttribute('role', 'dialog')", "setAttribute('aria-modal', 'true')",
+		"setAttribute('aria-labelledby', title.id)", "sib.setAttribute('inert', '')", "followViewport()", "title.focus({ preventScroll: true })")
+	closeBody := jsFunctionBody(t, page, "closeSheet()")
+	p13Ordered(t, closeBody, "closeSheet", "removeAttribute('inert')", "host.removeAttribute('role')", "host.removeAttribute('aria-modal')")
+	closeComments := jsFunctionBody(t, page, "closeComments(reason)")
+	p13Ordered(t, closeComments, "closeComments", "closeSheet()", "clearRootMark()", "toggle.focus({ preventScroll: true })")
+	p13MustContain(t, "report-page.js", page, "host.addEventListener('keydown', onSheetKey, true)")
+
+	mapJS := p13ReadStatic(t, "static/js/map.js")
+	start := strings.Index(mapJS, "// ---- The report view and its address (plan 39)")
+	end := strings.Index(mapJS, "// ---- End of the report view (plan 39)")
+	if start < 0 || end < start {
+		t.Fatal("map.js lost its report view section markers")
+	}
+	view := mapJS[start:end]
+	for _, want := range []string{"var SHEET_KEY = 'pinalertComments'", "function noteSheetChange(id, open, reason, close)", "window.history.go(-2)", "sheetBackPending = true"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the report view section has no %q", want)
+		}
+	}
+	lines := p13CodeLines(mapJS)
+	pop := jsFunctionBody(t, lines, "onReportPopState()")
+	p13Ordered(t, pop, "onReportPopState", "if (sheetBackPending)", "sheet.close()", "hideReportGone(false)", "Pinalert.openReport(key)")
+}

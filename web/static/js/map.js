@@ -308,7 +308,12 @@ window.PinalertMap = (function () {
       return;
     }
     if (mode === 'sheet' && typeof noteSheetChange === 'function') {
-      noteSheetChange(id, open, reason);
+      noteSheetChange(id, open, reason, function () {
+        var card = cards[id];
+        if (card && card.page) {
+          card.page.closeComments('history');
+        }
+      });
     }
   }
 
@@ -2362,6 +2367,10 @@ window.PinalertMap = (function () {
 
   var REPORT_PARAM = 'report';
   var HISTORY_KEY = 'pinalertReport';
+  // The phone comments sheet's own history entry (quick 261128-0cw): the same
+  // address as the report's, so the browser's back closes the sheet first and
+  // the report stays.
+  var SHEET_KEY = 'pinalertComments';
   var REPORT_ID_TEXT = /^[1-9][0-9]{0,17}$/;
   // The phone's Back is Leaflet's own close anchor in the top row, so its name
   // is Back there. The laptop keeps Leaflet's own name.
@@ -2387,6 +2396,12 @@ window.PinalertMap = (function () {
   // focus before it showed.
   var goneFocus = null;
   var goneOpener = null;
+  // The open phone sheet: its report id and how to close it, or null.
+  var sheetOpen = null;
+  // True for the one popstate after a back this script made because a report
+  // closed under its open sheet in a page that arrived with the address: that
+  // popstate only takes the id out of the address and never reopens it.
+  var sheetBackPending = false;
 
   // currentReportParam is the report id in the address, or null.
   function currentReportParam() {
@@ -2508,7 +2523,16 @@ window.PinalertMap = (function () {
     historyMode = null;
     if (!fromHistory) {
       var state = window.history ? window.history.state : null;
-      if (mode === 'pushed' && state && state[HISTORY_KEY]) {
+      // The report closed under its open sheet (a resize across 900px, a poll
+      // that took it away): the sheet's entry goes too, in one traversal.
+      if (state && state[SHEET_KEY]) {
+        if (mode === 'pushed') {
+          window.history.go(-2);
+        } else {
+          sheetBackPending = true;
+          window.history.back();
+        }
+      } else if (mode === 'pushed' && state && state[HISTORY_KEY]) {
         window.history.back();
       } else if (currentReportParam() !== null) {
         writeReportAddress(null, 'replace');
@@ -2522,6 +2546,22 @@ window.PinalertMap = (function () {
   // a report opens it.
   function onReportPopState() {
     var key = currentReportParam();
+    if (sheetBackPending) {
+      sheetBackPending = false;
+      if (key !== null && !activePopup) {
+        writeReportAddress(null, 'replace');
+      }
+      return;
+    }
+    // The browser's back with the phone sheet open closes the sheet and
+    // leaves the report open (quick 261128-0cw).
+    var state = window.history ? window.history.state : null;
+    if (sheetOpen && !(state && state[SHEET_KEY])) {
+      var sheet = sheetOpen;
+      sheetOpen = null;
+      sheet.close();
+      return;
+    }
     hideReportGone(false);
     if (key === null) {
       historyMode = null;
@@ -2537,6 +2577,35 @@ window.PinalertMap = (function () {
     }
     historyOpenId = key;
     Pinalert.openReport(key);
+  }
+
+  // noteSheetChange follows the phone comments sheet (report-page.js, through
+  // onCommentsChange). The reader opening it adds one entry with the same
+  // address; the reader closing it (the X, Escape) goes back over that entry.
+  // A close because the report closed or moved, or one the browser's back
+  // made, moves no history here (settleReportClosed and onReportPopState own
+  // those).
+  function noteSheetChange(id, open, reason, close) {
+    var history = window.history;
+    if (open) {
+      sheetOpen = { id: String(id), close: typeof close === 'function' ? close : function () {} };
+    } else if (sheetOpen && sheetOpen.id === String(id)) {
+      sheetOpen = null;
+    }
+    if (reason !== 'reader' || !history || typeof history.pushState !== 'function') {
+      return;
+    }
+    if (open) {
+      var entry = {};
+      entry[HISTORY_KEY] = String(id);
+      entry[SHEET_KEY] = true;
+      history.pushState(entry, '', window.location.pathname + window.location.search + window.location.hash);
+      return;
+    }
+    var state = history.state;
+    if (state && state[SHEET_KEY]) {
+      history.back();
+    }
   }
 
   // openReport opens one report that has a pin, by id, and says whether it

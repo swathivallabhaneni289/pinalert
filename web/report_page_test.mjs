@@ -57,6 +57,9 @@ class FakeEl {
     this.className = '';
     this.hidden = false;
     this.focusCalls = 0;
+    // Added 2026-11-28 (quick 261128-0cw): the phone sheet writes inline top
+    // and height.
+    this.style = {};
   }
   get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) {
@@ -87,7 +90,26 @@ class FakeEl {
   }
   removeChild(node) { this.detach(node); return node; }
   addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
-  focus() { this.focusCalls += 1; this.doc.activeElement = this; }
+  removeEventListener(type, fn) { this.handlers[type] = (this.handlers[type] || []).filter((f) => f !== fn); }
+  // Amended 2026-11-28 (quick 261128-0cw): as in a browser, focus() does
+  // nothing on a node inside an inert part of the page, so a close that moves
+  // focus before it takes inert away fails here.
+  focus() {
+    this.focusCalls += 1;
+    for (let n = this; n; n = n.parentNode) {
+      if (n.hasAttribute && n.hasAttribute('inert')) { return; }
+    }
+    this.doc.activeElement = this;
+  }
+  // The controls the sheet's Tab wrap looks for, in document order.
+  querySelectorAll() {
+    return walk(this).slice(1).filter((n) => ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(n.tagName) ||
+      (n.tagName === 'A' && n.hasAttribute('href')) || n.hasAttribute('tabindex'));
+  }
+  getClientRects() {
+    for (let n = this; n; n = n.parentNode) { if (n.hidden) { return []; } }
+    return [{}];
+  }
   fire(type, evt = {}) {
     const event = { type, target: this, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; }, ...evt };
     (this.handlers[type] || []).slice().forEach((fn) => fn(event));
@@ -847,4 +869,185 @@ test('0cw: twenty updates keep the same host, mount and button', () => {
   assert.equal(find(page.tools, 'report-page__comments-toggle'), toggle);
   assert.equal(page.tools, tools);
   assert.equal(host.hidden, false);
+});
+
+// ---- The phone sheet (quick 261128-0cw, task 2) ----
+// sheetPage puts the page in a popup container as map.js does: the scrolling
+// wrapper holds the tools row and the page, Back is a sibling, and the host is
+// the container's last child. The comments root gets a field and a Post
+// button after the X, so the Tab wrap has a first and a last control.
+function sheetPage(env, rep = report({ comment_count: 2 })) {
+  const made = columnPage(env, rep, 'sheet');
+  const container = env.doc.createElement('div');
+  container.className = 'leaflet-popup';
+  const wrapper = env.doc.createElement('div');
+  wrapper.className = 'leaflet-popup-content-wrapper';
+  const back = env.doc.createElement('a');
+  back.className = 'leaflet-popup-close-button';
+  back.setAttribute('href', '#close');
+  container.appendChild(back);
+  container.appendChild(wrapper);
+  wrapper.appendChild(made.page.tools);
+  wrapper.appendChild(made.page.el);
+  container.appendChild(made.host);
+  env.doc.body.appendChild(container);
+  const view = env.sandbox.PinalertComments.views[env.sandbox.PinalertComments.views.length - 1];
+  const field = env.doc.createElement('textarea');
+  const post = env.doc.createElement('button');
+  view.el.appendChild(field);
+  view.el.appendChild(post);
+  return { ...made, container, wrapper, back, view, field, post };
+}
+
+function fakeViewport(env, at = { offsetTop: 0, height: 844 }) {
+  const vv = {
+    ...at,
+    handlers: {},
+    addEventListener(type, fn) { (vv.handlers[type] = vv.handlers[type] || []).push(fn); },
+    removeEventListener(type, fn) { vv.handlers[type] = (vv.handlers[type] || []).filter((f) => f !== fn); },
+    fire(type) { (vv.handlers[type] || []).slice().forEach((fn) => fn({ type })); },
+    count() { return Object.values(vv.handlers).reduce((n, list) => n + list.length, 0); }
+  };
+  env.sandbox.visualViewport = vv;
+  return vv;
+}
+
+test('0cw sheet: a report open leaves the sheet closed', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.page.commentsOpen(), false);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.equal(t.toggle.getAttribute('aria-expanded'), 'false');
+});
+
+test('0cw sheet: the button opens a modal dialog with focus on its heading and the rest inert', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.focus();
+  t.toggle.fire('click');
+  assert.equal(t.host.hidden, false);
+  assert.equal(t.host.getAttribute('role'), 'dialog');
+  assert.equal(t.host.getAttribute('aria-modal'), 'true');
+  assert.equal(t.host.getAttribute('aria-labelledby'), t.view.heading.id);
+  assert.ok(env.doc.activeElement === t.view.heading, 'focus starts on the heading');
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'sheet');
+  assert.equal(t.wrapper.hasAttribute('inert'), true, 'the report under it is inert');
+  assert.equal(t.back.hasAttribute('inert'), true, 'Back too');
+  assert.equal(t.host.hasAttribute('inert'), false);
+  assert.equal(env.doc.body.hasAttribute('inert'), false, 'nothing outside the popup container');
+  assert.deepEqual(t.changes[t.changes.length - 1], [true, 'sheet', 'reader']);
+});
+
+test('0cw sheet: Tab wraps inside the sheet both ways, from the heading too', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  const tab = (shiftKey) => {
+    let prevented = false;
+    t.host.fire('keydown', { key: 'Tab', shiftKey, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  // From the heading: Shift+Tab goes to the last control, Tab to the first.
+  assert.equal(tab(true), true);
+  assert.ok(env.doc.activeElement === t.post, 'Shift+Tab from the heading lands on the last control');
+  assert.equal(tab(false), true);
+  assert.ok(env.doc.activeElement === t.view.closeButton, 'Tab from the last control goes to the first');
+  assert.equal(tab(true), true);
+  assert.ok(env.doc.activeElement === t.post, 'Shift+Tab from the first goes to the last');
+  t.field.focus();
+  assert.equal(tab(false), false, 'a Tab in the middle is left to the browser');
+  // Closed, the listener does nothing.
+  t.view.closeButton.fire('click');
+  t.field.focus();
+  assert.equal(tab(false), false);
+});
+
+test('0cw sheet: the X closes it, takes inert away first and puts focus on the button', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.focus();
+  t.toggle.fire('click');
+  t.field.focus();
+  t.view.closeButton.fire('click');
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.back.hasAttribute('inert'), false);
+  for (const name of ['role', 'aria-modal', 'aria-labelledby']) {
+    assert.equal(t.host.hasAttribute(name), false, name + ' is gone');
+  }
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.ok(env.doc.activeElement === t.toggle, 'focus is back on the Comments button (it was refused under inert)');
+  assert.equal(t.toggle.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(t.changes[t.changes.length - 1], [false, 'sheet', 'reader']);
+});
+
+test('0cw sheet: a sibling that was inert before the sheet opened stays inert after it closes', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.back.setAttribute('inert', '');
+  t.page.open();
+  t.toggle.fire('click');
+  t.view.closeButton.fire('click');
+  assert.equal(t.back.hasAttribute('inert'), true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+});
+
+test('0cw sheet: it follows the visual viewport while open, and close clears it and the listeners', () => {
+  const env = load({ comments: true });
+  const vv = fakeViewport(env, { offsetTop: 0, height: 844 });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(vv.count(), 0, 'nothing listens while closed');
+  t.toggle.fire('click');
+  assert.equal(t.host.style.top, '0px', 'set at once on open');
+  assert.equal(t.host.style.height, '844px');
+  assert.equal(t.host.style.bottom, 'auto');
+  vv.offsetTop = 120;
+  vv.height = 400;
+  vv.fire('resize');
+  assert.equal(t.host.style.top, '120px');
+  assert.equal(t.host.style.height, '400px');
+  vv.offsetTop = 140;
+  vv.fire('scroll');
+  assert.equal(t.host.style.top, '140px');
+  t.view.closeButton.fire('click');
+  assert.equal(t.host.style.top, '');
+  assert.equal(t.host.style.height, '');
+  assert.equal(t.host.style.bottom, '');
+  assert.equal(vv.count(), 0, 'the listeners are gone');
+});
+
+test('0cw sheet: the report closing under the open sheet closes it with no focus move', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  t.page.close();
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.host.hasAttribute('role'), false);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.ok(env.doc.activeElement === t.view.heading, 'a close the reader did not make moves no focus');
+  assert.deepEqual(t.changes[t.changes.length - 1], [false, 'sheet', 'report']);
+  // A placement to the laptop panel with the sheet open closes it the same way.
+  t.page.open();
+  t.toggle.fire('click');
+  t.page.setCommentsMode('column');
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.host.hasAttribute('aria-modal'), false);
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column', 'the column opens instead');
+});
+
+test('0cw sheet: the comments are not at the foot of the phone report', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(find(t.wrapper, 'report-page__comments'), null, 'no comments inside the scrolling report');
+  assert.equal(find(t.wrapper, 'comments'), null);
+  assert.equal(t.container.lastChild, t.host);
 });

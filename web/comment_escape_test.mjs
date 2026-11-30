@@ -665,3 +665,42 @@ test('0cw 5. column closed: one Escape closes the panel, as before', async () =>
   env.escape();
   assert.equal(env.closes.n, 1);
 });
+
+test('0cw 6. the phone sheet open with focus in its box: Escape closes the sheet and the report stays', async () => {
+  const env = await setupHosted([cm(1)], 'sheet');
+  assert.equal(env.host.hidden, true, 'the sheet starts closed');
+  env.toggle.focus();
+  env.toggle.click();
+  assert.equal(env.host.hidden, false);
+  assert.equal(env.host.getAttribute('role'), 'dialog');
+  env.input.focus();
+  const evt = env.escape();
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(env.host.hidden, true, 'the sheet is closed');
+  assert.equal(env.host.hasAttribute('aria-modal'), false);
+  assert.equal(env.closes.n, 0, 'the report stays open');
+  assert.ok(env.doc.activeElement === env.toggle, 'focus is back on the Comments button');
+  env.escape();
+  assert.equal(env.closes.n, 1, 'the next Escape closes the report');
+});
+
+test('0cw 7. the sheet keeps Tab inside even though the box stops keys at its form', async () => {
+  const env = await setupHosted([cm(1)], 'sheet');
+  env.toggle.click();
+  const stops = env.host.querySelectorAll('a[href], button, input, textarea, select, [tabindex]')
+    .filter((n) => !n.disabled && n.getAttribute('tabindex') !== '-1' && n.getClientRects().length > 0);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  assert.ok(first === env.x, 'the close button is the first stop');
+  last.focus();
+  const evt = env.doc.dispatch(last, 'keydown', { key: 'Tab' });
+  assert.equal(evt.defaultPrevented, true);
+  assert.ok(env.doc.activeElement === first, 'Tab from the last control wraps to the first');
+  env.input.focus();
+  const back = env.doc.dispatch(env.input, 'keydown', { key: 'Tab', shiftKey: true });
+  if (env.input === first) {
+    assert.equal(back.defaultPrevented, true);
+  } else {
+    assert.equal(back.defaultPrevented, false, 'a Shift+Tab in the middle is left to the browser');
+  }
+});

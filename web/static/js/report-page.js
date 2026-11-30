@@ -449,11 +449,135 @@ window.PinalertReportPage = (function () {
       return commentsShown;
     }
 
-    // The phone sheet's dialog rules come with the sheet (quick 261128-0cw,
-    // task 2).
-    function openSheet() {}
+    // ---- The phone sheet (quick 261128-0cw) ----
+    // Amended 2026-11-28 (owner: "i like the phone ver"): on a phone the
+    // comments open full screen over the report as a modal dialog. While it is
+    // open: the host is the dialog, named by the comments heading; focus starts
+    // on that heading and Tab and Shift+Tab wrap inside the host (a capture
+    // listener, because the comment box stops every key at its form); every
+    // other child of the popup container (the scrolling wrapper, Back, the
+    // Report heading) is inert, never anything outside the container, since the
+    // Delete, Block and Flag boxes are body children; and the host follows the
+    // visual viewport so the box stays above the soft keyboard. A close first
+    // takes inert away, then the dialog marks, and only then may focus go back
+    // to the Comments button, which sits in the wrapper: focus() does nothing
+    // inside an inert part of the page.
+    var FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex]';
+    var sheetInert = [];
+    var watchedViewport = null;
 
-    function closeSheet() {}
+    function headingOf() {
+      return commentsView && commentsView.heading ? commentsView.heading : null;
+    }
+
+    function tabStops() {
+      if (!host || typeof host.querySelectorAll !== 'function') {
+        return [];
+      }
+      var all = host.querySelectorAll(FOCUSABLE);
+      var out = [];
+      for (var i = 0; i < all.length; i++) {
+        var n = all[i];
+        if (n.disabled || n.getAttribute('tabindex') === '-1') {
+          continue;
+        }
+        if (typeof n.getClientRects === 'function' && n.getClientRects().length === 0) {
+          continue;
+        }
+        out.push(n);
+      }
+      return out;
+    }
+
+    // onSheetKey keeps Tab inside the open sheet. From the heading, where
+    // focus starts, Tab goes to the first control and Shift+Tab to the last.
+    function onSheetKey(evt) {
+      if (evt.key !== 'Tab' || !commentsShown || commentsMode !== 'sheet') {
+        return;
+      }
+      var stops = tabStops();
+      var active = document.activeElement;
+      var inside = focusInHost();
+      if (stops.length === 0) {
+        evt.preventDefault();
+        return;
+      }
+      var first = stops[0];
+      var last = stops[stops.length - 1];
+      var onHeading = active === headingOf();
+      if (evt.shiftKey) {
+        if (!inside || active === first || onHeading) {
+          evt.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || active === last) {
+        evt.preventDefault();
+        first.focus();
+      }
+    }
+
+    function followViewport() {
+      var vv = window.visualViewport;
+      if (!host || !vv || typeof vv.height !== 'number') {
+        return;
+      }
+      host.style.top = (typeof vv.offsetTop === 'number' ? vv.offsetTop : 0) + 'px';
+      host.style.height = vv.height + 'px';
+      host.style.bottom = 'auto';
+    }
+
+    function openSheet() {
+      var parent = host.parentNode;
+      sheetInert = [];
+      if (parent && parent.children) {
+        for (var i = 0; i < parent.children.length; i++) {
+          var sib = parent.children[i];
+          if (sib !== host && typeof sib.setAttribute === 'function' && !sib.hasAttribute('inert')) {
+            sib.setAttribute('inert', '');
+            sheetInert.push(sib);
+          }
+        }
+      }
+      host.setAttribute('role', 'dialog');
+      host.setAttribute('aria-modal', 'true');
+      var title = headingOf();
+      if (title && title.id) {
+        host.setAttribute('aria-labelledby', title.id);
+      }
+      var vv = window.visualViewport;
+      if (vv && typeof vv.addEventListener === 'function') {
+        watchedViewport = vv;
+        vv.addEventListener('resize', followViewport);
+        vv.addEventListener('scroll', followViewport);
+      }
+      followViewport();
+      if (title) {
+        title.setAttribute('tabindex', '-1');
+        title.focus({ preventScroll: true });
+      }
+    }
+
+    function closeSheet() {
+      for (var i = 0; i < sheetInert.length; i++) {
+        sheetInert[i].removeAttribute('inert');
+      }
+      sheetInert = [];
+      host.removeAttribute('role');
+      host.removeAttribute('aria-modal');
+      host.removeAttribute('aria-labelledby');
+      if (watchedViewport) {
+        watchedViewport.removeEventListener('resize', followViewport);
+        watchedViewport.removeEventListener('scroll', followViewport);
+        watchedViewport = null;
+      }
+      host.style.top = '';
+      host.style.height = '';
+      host.style.bottom = '';
+    }
+
+    if (host) {
+      host.addEventListener('keydown', onSheetKey, true);
+    }
 
     function clearList() {
       rows = [];

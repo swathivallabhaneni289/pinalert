@@ -2970,3 +2970,21 @@ test('0cw: without options the heading is still the section\'s first child', () 
   assert.equal(findAll(view.el, 'comments__close-button').length, 0);
   assert.equal(view.closeButton, null);
 });
+
+// Added 2026-11-28 (quick 261128-0cw): the phone comments sheet pins its box
+// with position sticky at the sheet's foot (phone.css), and the sheet itself
+// follows the visual viewport (report-page.js), so the keyboard never needs a
+// room block after the box there: the field in focus and the keyboard opening
+// add none and scroll nothing.
+test('0cw: the sheet\'s sticky box adds no keyboard room when the field takes focus and the keyboard opens', async () => {
+  const env = load();
+  const page = await start(env, [cm(1), cm(2)]);
+  const vp = fakeViewport(844);
+  const s = inScroller(env, page, { position: 'sticky', viewport: vp, atEnd: true });
+  page.input.focus();
+  page.input.fire('focus');
+  vp.resize(420);
+  type(page, 'hello');
+  assert.equal(s.room(), null, 'no keyboard room block');
+  assert.equal(s.outer.scrolls.length, 0, 'nothing is scrolled under the pinned box');
+});

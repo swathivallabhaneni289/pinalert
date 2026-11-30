@@ -66,6 +66,13 @@ function fakeHistory(start) {
       },
       forward() {
         if (index < entries.length - 1) { index += 1; pendingPop = true; }
+      },
+      // Added 2026-11-28 (quick 261128-0cw): one traversal of n entries, one
+      // popstate.
+      go(n) {
+        calls.push('go ' + n);
+        const to = Math.max(0, Math.min(entries.length - 1, index + n));
+        if (to !== index) { index = to; pendingPop = true; }
       }
     },
     takePop() { const had = pendingPop; pendingPop = false; return had; },
@@ -164,7 +171,7 @@ function run({ phone = true, start = '/', ids = ['5', '6', '7'], hasLoaded = tru
     section +
     '\napi = { openReport: openReport, noteReportOpened: noteReportOpened, noteReportClosed: noteReportClosed,\n' +
     '  onReportPopState: onReportPopState, noteFocusAnswer: noteFocusAnswer, closeReportGone: closeReportGone,\n' +
-    '  hideReportGone: hideReportGone,\n' +
+    '  hideReportGone: hideReportGone, noteSheetChange: noteSheetChange,\n' +
     '  setActive: function (p) { activePopup = p; }, getActive: function () { return activePopup; },\n' +
     '  setOpenedFocusId: function (v) { openedFocusId = v; }, getOpenedFocusId: function () { return openedFocusId; } };\n' +
     // The real app.js openReport, with the store's own setFocusId and fetchReports.
@@ -444,4 +451,112 @@ test('app.js exposes Pinalert.openReport and hands it to the map', () => {
 test('the address on load goes through Pinalert.openReport', () => {
   assert.match(feedSource, /Pinalert\.openReport\(new URLSearchParams\(window\.location\.search\)\.get\(REPORT_PARAM\)\);/);
   assert.doesNotMatch(feedSource, /Pinalert\.setFocusId\(new URLSearchParams/);
+});
+
+// ---- The phone comments sheet's history entry (quick 261128-0cw) ----
+// sheet stands for the report page's sheet: open() and close() tell map.js
+// as report-page.js does through onCommentsChange, and the closer map.js keeps
+// is the page's closeComments('history').
+function sheetOf(t, id) {
+  const s = {
+    open: false,
+    closes: [],
+    tell(open, reason) { s.open = open; t.api.noteSheetChange(id, open, reason, () => s.closeBy('history')); },
+    closeBy(reason) { if (s.open) { s.closes.push(reason); s.tell(false, reason); } },
+    openBy(reason) { if (!s.open) { s.tell(true, reason); } }
+  };
+  return s;
+}
+
+test('0cw: opening the phone sheet adds one entry with the same address', () => {
+  const t = run();
+  t.tap(5);
+  const s = sheetOf(t, '5');
+  s.openBy('reader');
+  assert.equal(t.hist.length, 3);
+  assert.equal(t.hist.url, '/?report=5', 'the same address');
+  assert.equal(t.hist.api.state.pinalertComments, true);
+  assert.equal(t.hist.api.state.pinalertReport, '5');
+});
+
+test('0cw: the X goes back once over the sheet entry and the report stays', () => {
+  const t = run();
+  t.tap(5);
+  const s = sheetOf(t, '5');
+  s.openBy('reader');
+  s.closeBy('reader');
+  assert.deepEqual(t.hist.calls.filter((c) => c === 'back'), ['back']);
+  t.deliverPop();
+  assert.equal(t.api.getActive().id, '5', 'the report stays open');
+  assert.equal(t.hist.url, '/?report=5');
+  assert.equal(t.hist.index, 1);
+  t.flush();
+  assert.equal(t.hist.calls.filter((c) => c === 'back').length, 1, 'no second traversal');
+});
+
+test('0cw: the browser back with the sheet open closes only the sheet and moves no history', () => {
+  const t = run();
+  t.tap(5);
+  const s = sheetOf(t, '5');
+  s.openBy('reader');
+  const before = t.hist.calls.length;
+  t.browserBack();
+  assert.deepEqual(s.closes, ['history'], 'the sheet closed by the history');
+  assert.equal(s.open, false);
+  assert.equal(t.api.getActive().id, '5', 'the report stays');
+  assert.equal(t.hist.calls.length, before, 'no push, replace or back of our own');
+  assert.equal(t.hist.url, '/?report=5');
+  // A second browser back then closes the report as before.
+  t.browserBack();
+  assert.equal(t.api.getActive(), null);
+  assert.equal(t.hist.url, '/');
+});
+
+test('0cw: the report closing under the open sheet (pushed) makes one go(-2) and ends at Nearby', () => {
+  const t = run();
+  t.tap(5);
+  const s = sheetOf(t, '5');
+  s.openBy('reader');
+  // A resize across 900px: the page closes its sheet for the report, then the popup closes.
+  s.closeBy('report');
+  t.close();
+  t.flush();
+  assert.deepEqual(t.hist.calls.filter((c) => c === 'back' || c.startsWith('go')), ['go -2']);
+  t.deliverPop();
+  assert.equal(t.hist.url, '/');
+  assert.equal(t.hist.index, 0);
+  assert.equal(t.api.getActive(), null, 'nothing reopens');
+});
+
+test('0cw: the report closing under the open sheet (url) makes one back and the next popstate only strips the id', () => {
+  const t = run({ start: '/?report=7' });
+  t.tap(7);
+  const s = sheetOf(t, '7');
+  s.openBy('reader');
+  assert.equal(t.hist.length, 2);
+  s.closeBy('report');
+  t.close();
+  t.flush();
+  assert.deepEqual(t.hist.calls.filter((c) => c === 'back' || c.startsWith('go')), ['back']);
+  t.deliverPop();
+  assert.equal(t.api.getActive(), null, 'the report is not reopened');
+  assert.ok(!t.log.some((l) => l.startsWith('flyTo')), 'no open was asked for');
+  assert.equal(t.hist.url, '/', 'the id is out of the address');
+  // The next popstate behaves as before.
+  t.tap(6);
+  assert.equal(t.hist.url, '/?report=6');
+});
+
+test('0cw: the laptop column never touches the history', () => {
+  const t = run({ phone: false });
+  t.tap(5);
+  const before = t.hist.calls.length;
+  // map.js passes only sheet changes to noteSheetChange; a column change is
+  // the recentre's alone, so nothing here is called. A close for the report
+  // with no sheet moves nothing either.
+  t.api.noteSheetChange('5', false, 'report');
+  assert.equal(t.hist.calls.length, before);
+  t.close();
+  t.flush();
+  assert.deepEqual(t.hist.calls.slice(before), ['back']);
 });

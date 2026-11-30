@@ -52,6 +52,9 @@ const mapParts = [
   fn('arrangeCard(card, phone)'),
   fn('onMapResize()')
 ].join('\n');
+// Added 2026-11-28 (quick 261128-0cw, task 2): the report view section, for
+// the phone sheet's history entry across a resize.
+const viewPart = between(mapSource, '  // ---- The report view and its address (plan 39)', '  // ---- End of the report view (plan 39)');
 
 class FakeEl {
   constructor(doc, tag) {
@@ -110,7 +113,7 @@ function count(el, cls) { return walk(el).filter((n) => n.hasClass && n.hasClass
 const PINS = { 7: { lat: 16.5, lng: 80.6 }, 8: { lat: 16.6, lng: 80.7 } };
 
 // load builds the sandbox. ids are the reports with a pin; wide is a laptop.
-function load({ ids = ['7', '8'], wide = true } = {}) {
+function load({ ids = ['7', '8'], wide = true, withView = false } = {}) {
   const log = [];
   const timers = [];
   const doc = {
@@ -155,6 +158,23 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
     }
   };
   sandbox.window = sandbox;
+  // A fake history for the report view section (withView): a list of
+  // entries; back and go move at once and the test delivers the popstate.
+  const entries = [{ state: null, url: '/' }];
+  let at = 0;
+  let pendingPop = false;
+  const histCalls = [];
+  sandbox.URLSearchParams = URLSearchParams;
+  Object.defineProperty(sandbox, 'location', { get() { const u = new URL(entries[at].url, 'http://x'); return { pathname: u.pathname, search: u.search, hash: u.hash }; } });
+  sandbox.history = {
+    get state() { return entries[at].state; },
+    pushState(st, t, a) { histCalls.push('push ' + a); entries.splice(at + 1); entries.push({ state: st, url: a }); at += 1; },
+    replaceState(st, t, a) { histCalls.push('replace ' + a); entries[at] = { state: st, url: a }; },
+    back() { histCalls.push('back'); if (at > 0) { at -= 1; pendingPop = true; } },
+    go(n) { histCalls.push('go ' + n); const to = Math.max(0, Math.min(entries.length - 1, at + n)); if (to !== at) { at = to; pendingPop = true; } }
+  };
+  sandbox.Pinalert.openReport = (id) => { log.push('openReport ' + id); };
+  sandbox.Pinalert.select = () => {};
   sandbox.setTimeout = (f) => { timers.push(f); return timers.length; };
   sandbox.clearTimeout = (n) => { if (n > 0) { timers[n - 1] = null; } };
   sandbox.setInterval = () => 0;
@@ -165,7 +185,13 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
     map: {
       closePopup() { if (sandbox.activePopup) { closeIt(sandbox.activePopup.id); } },
       invalidateSize(o) { log.push('invalidateSize ' + JSON.stringify(o)); },
-      getZoom() { return 15; }
+      getZoom() { return 15; },
+      containerPointToLatLng() { return { lat: 16, lng: 80 }; },
+      project() { return { x: 0, y: 0 }; },
+      unproject() { return { lat: 16, lng: 80 }; },
+      getSize() { return { x: 390, y: 160 }; },
+      setView() {},
+      getContainer() { return doc.body; }
     },
     markers: {},
     cards: {}
@@ -182,7 +208,7 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
     'function moveTo(lat, lon, zoom) { env.log.push("moveTo " + lat + "," + lon + " z" + zoom); }\n' +
     'function returnFocusToOpener(o) { env.log.push("focus " + o.id); }\n' +
     'function isOfficialPopup() { return false; }\n';
-  vm.runInContext(preamble + mapParts, sandbox, { filename: 'map.js parts' });
+  vm.runInContext(preamble + mapParts + (withView ? '\n' + viewPart : ''), sandbox, { filename: 'map.js parts' });
 
   const popups = {};
   ids.forEach((id) => {
@@ -227,6 +253,7 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
       popup.container.appendChild(host);
     }
     sandbox.env.cards[id].page.open();
+    if (withView) { sandbox.noteReportOpened(id); }
   }
   function closeIt(id) {
     const popup = popups[id];
@@ -234,6 +261,7 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
     sandbox.activePopup = null;
     sandbox.panelNoteClose({ id, kind: 'marker' }, popup.container);
     popup.container.parentNode && popup.container.parentNode.removeChild(popup.container);
+    if (withView) { sandbox.noteReportClosed(); }
   }
 
   return {
@@ -250,6 +278,8 @@ function load({ ids = ['7', '8'], wide = true } = {}) {
       }
     },
     resize(toWide) { state.wide = toWide; sandbox.onMapResize(); },
+    hist: { calls: histCalls, get url() { return entries[at].url; }, get index() { return at; }, get length() { return entries.length; } },
+    deliverPop() { if (pendingPop) { pendingPop = false; sandbox.onReportPopState(); } },
     rootMark: () => doc.documentElement.getAttribute('data-comments-open'),
     moves: () => log.filter((l) => l.startsWith('moveTo'))
   };
@@ -344,4 +374,52 @@ test('0cw: a resize across 900px with the column open leaves one host, then the 
   assert.equal(t.rootMark(), 'column');
   assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'still one host');
   assert.equal(count(t.doc.documentElement, 'comments'), 1, 'still one comments section');
+});
+
+test('0cw: a resize across 900px with the phone sheet open closes it cleanly and the history ends at Nearby in one traversal', () => {
+  const t = load({ ids: ['7'], wide: false, withView: true });
+  t.open('7');
+  assert.equal(t.hist.url, '/?report=7');
+  const host = t.page('7').commentsHost;
+  const wrapper = t.popups['7'].container.children[0];
+  t.page('7').tools.children[1].fire('click');
+  assert.equal(t.rootMark(), 'sheet');
+  assert.equal(host.getAttribute('role'), 'dialog');
+  assert.equal(wrapper.hasAttribute('inert'), true);
+  assert.equal(t.hist.length, 3, 'the sheet added its entry');
+  // To a laptop with the sheet open.
+  t.resize(true);
+  t.flush();
+  assert.equal(t.sandbox.activePopup, null, 'the popup is closed');
+  assert.equal(host.hidden, true);
+  for (const name of ['role', 'aria-modal', 'aria-labelledby']) {
+    assert.equal(host.hasAttribute(name), false, name + ' is gone');
+  }
+  assert.equal(wrapper.hasAttribute('inert'), false, 'inert is gone from every sibling');
+  assert.equal(t.rootMark(), null);
+  assert.equal(count(t.doc.documentElement, 'report-comments'), 0, 'the closed popup took its host with it');
+  assert.deepEqual(t.hist.calls.filter((c) => c === 'back' || c.startsWith('go')), ['go -2'], 'one traversal');
+  t.deliverPop();
+  assert.equal(t.hist.url, '/');
+  assert.equal(t.hist.index, 0);
+  assert.ok(!t.log.some((l) => l.startsWith('openReport')), 'nothing reopens');
+  t.open('7');
+  assert.equal(count(t.doc.documentElement, 'report-comments'), 1, 'one host');
+  assert.equal(count(t.doc.documentElement, 'comments'), 1, 'one comments section');
+});
+
+test('0cw: the laptop column never touches the history', () => {
+  const t = load({ ids: ['7', '8'], withView: true });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const before = t.hist.calls.length;
+  const toggle = t.page('7').tools.children[1];
+  toggle.fire('click');
+  toggle.fire('click');
+  t.flush();
+  t.open('8');
+  t.flush();
+  assert.equal(t.rootMark(), 'column');
+  assert.deepEqual(t.hist.calls.slice(before).filter((c) => !c.startsWith('replace')), [], 'no push, back or go for the column');
 });
