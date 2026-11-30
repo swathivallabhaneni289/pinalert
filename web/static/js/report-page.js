@@ -479,6 +479,20 @@ window.PinalertReportPage = (function () {
       return commentsShown;
     }
 
+    // focusComments puts focus on the comments heading while the column is
+    // open (quick 261201-0nu): map.js asks for it when the column lies over
+    // the report panel and covers the control that had focus.
+    function focusComments() {
+      if (!commentsShown || commentsMode !== 'column') {
+        return;
+      }
+      var title = headingOf();
+      if (title) {
+        title.setAttribute('tabindex', '-1');
+        title.focus({ preventScroll: true });
+      }
+    }
+
     // revealComment opens the comments for a moderator's link (quick
     // 261130-vb9, owner 2026-11-30: "but these complaints doesnt let me see the
     // main report"), the column even where startsOpen says no, or the sheet,
@@ -1061,7 +1075,8 @@ window.PinalertReportPage = (function () {
       openComments: openComments,
       closeComments: closeComments,
       commentsOpen: commentsOpen,
-      revealComment: revealComment
+      revealComment: revealComment,
+      focusComments: focusComments
     };
   }
 

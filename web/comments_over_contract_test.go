@@ -14,7 +14,11 @@ import (
 	"testing"
 )
 
-const cnrwOver = `html[data-report-panel][data-comments-open="column"][data-comments-over]`
+// Amended 2026-12-01 (quick 261201-0nu): the over the map rules key on the
+// mark "true"; below 1120px the mark is "panel" (TestColumnOverThePanel).
+const cnrwOver = `html[data-report-panel][data-comments-open="column"][data-comments-over="true"]`
+
+const cnrwPanel = `html[data-report-panel][data-comments-open="column"][data-comments-over="panel"]`
 
 // cnrwPx reads the leading whole pixel number of a value such as "520px ...".
 func cnrwPx(t *testing.T, label, value string) float64 {
@@ -154,9 +158,13 @@ func TestColumnRoomScript(t *testing.T) {
 		"panelOpen = false", "syncColumnRoom()")
 	p13Ordered(t, jsFunctionBody(t, mapJS, "init()"), "init", "watchMapBox(container)", "watchColumnRoom()")
 	p13MustContain(t, "watchColumnRoom", jsFunctionBody(t, mapJS, "watchColumnRoom()"),
-		"window.matchMedia(COLUMN_BESIDE_QUERY)", "addEventListener('change', onColumnRoomChange)", "addListener(onColumnRoomChange)")
+		"window.matchMedia(COLUMN_BESIDE_QUERY)", "window.matchMedia(COLUMN_ROOM_QUERY)",
+		"addEventListener('change', onColumnRoomChange)", "addListener(onColumnRoomChange)")
+	// Amended 2026-12-01 (quick 261201-0nu): the mark has two values, 'true'
+	// from 1120px and 'panel' below, and the window is watched at 1120px too.
 	p13MustContain(t, "syncColumnRoom", jsFunctionBody(t, mapJS, "syncColumnRoom()"),
-		"panelOpen", "phoneDetail()", "mediaMatches(COLUMN_BESIDE_QUERY)", "COLUMN_OVER_ATTRIBUTE")
+		"panelOpen", "phoneDetail()", "mediaMatches(COLUMN_BESIDE_QUERY)", "mediaMatches(COLUMN_ROOM_QUERY)",
+		"'panel'", "'true'", "COLUMN_OVER_ATTRIBUTE")
 	p13MustContain(t, "columnStartsOpen", jsFunctionBody(t, mapJS, "columnStartsOpen()"),
 		"mediaMatches(COLUMN_ROOM_QUERY)")
 	p13MustContain(t, "scheduleRecentre", jsFunctionBody(t, mapJS, "scheduleRecentre()"),
@@ -179,7 +187,9 @@ func TestColumnRoomScript(t *testing.T) {
 	p13Ordered(t, jsFunctionBody(t, mapJS, "init()"), "init",
 		"watchColumnRoom()", "container.addEventListener('focus', onPinFocus, true)")
 	p13MustContain(t, "onPinFocus", jsFunctionBody(t, mapJS, "onPinFocus(evt)"),
-		"leaflet-marker-icon", "pinKeyboardFocus(el)", "COLUMN_OVER_ATTRIBUTE", "columnCover(host)", "map.panBy([dx, dy], { animate: false })")
+		"leaflet-marker-icon", "pinKeyboardFocus(el)", "getAttribute(COLUMN_OVER_ATTRIBUTE) !== 'true'", "columnCover(host)", "map.panBy([dx, dy], { animate: false })")
+	// Amended 2026-12-01 (quick 261201-0nu): the pin moves only over the map.
+	p13MustNotContain(t, "onPinFocus", jsFunctionBody(t, mapJS, "onPinFocus(evt)"), "hasAttribute(COLUMN_OVER_ATTRIBUTE)")
 
 	// Task 2: the column starts closed under 1120px. map.js passes the rule
 	// to every report page; report-page.js asks it in one helper, and only
@@ -228,4 +238,37 @@ func cnrwMaybeInnerBody(text, name string) (string, bool) {
 		return "", false
 	}
 	return text[start : start+end+len("\n    }\n")], true
+}
+
+// TestColumnOverThePanel pins quick 261201-0nu: below 1120px the opened
+// column lies over the 520px report panel, from the left edge, and the rest
+// of the panel popup is hidden under it (out of the Tab order and the
+// accessibility tree, its scroll place kept). The reader's open and a resize
+// into that mode hand focus to the comments heading through the page's
+// focusComments.
+func TestColumnOverThePanel(t *testing.T) {
+	const media = "min-width: 900px"
+	rules := commentRules(t, "static/css/report-panel.css")
+	p16MustDecl(t, "the column over the panel", p16Rule(t, rules, media,
+		cnrwPanel+" .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden])"),
+		map[string]string{"left": "0", "width": "520px"})
+	p16MustDecl(t, "the panel under the column", p16Rule(t, rules, media,
+		cnrwPanel+" .leaflet-container .leaflet-detail-pane .leaflet-popup > :not(.report-comments)"),
+		map[string]string{"visibility": "hidden"})
+	raw := p13ReadStatic(t, "static/css/report-panel.css")
+	if strings.Contains(raw, "visibility: visible") {
+		t.Error("report-panel.css sets visibility visible; nothing under the column may show again")
+	}
+
+	mapJS := p13CodeLines(p13ReadStatic(t, "static/js/map.js"))
+	p13MustContain(t, "onCommentsChange", jsFunctionBody(t, mapJS, "onCommentsChange(id, open, mode, reason)"),
+		"reason === 'reader'", "=== 'panel'", "focusComments()")
+	p13MustContain(t, "onColumnRoomChange", jsFunctionBody(t, mapJS, "onColumnRoomChange()"),
+		"=== 'panel'", "focusUnderColumn(", "focusComments()")
+	page := p13CodeLines(p13ReadStatic(t, "static/js/report-page.js"))
+	if !strings.Contains(page, "focusComments: focusComments") {
+		t.Error("report-page.js does not return focusComments in the page object")
+	}
+	body := cnrwInnerBody(t, page, "focusComments()")
+	p13MustContain(t, "focusComments", body, "commentsMode !== 'column'", "setAttribute('tabindex', '-1')", "focus({ preventScroll: true })")
 }
