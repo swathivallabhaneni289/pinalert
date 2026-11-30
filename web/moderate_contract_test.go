@@ -232,9 +232,17 @@ func TestModerateRemoveIsConfirmed(t *testing.T) {
 	if n := strings.Count(js, "sendAction(entry, 'remove'"); n != 1 {
 		t.Errorf("sendAction(entry, 'remove' occurs %d times, want 1 (only the box sends a remove)", n)
 	}
-	if n := strings.Count(js, "sendAction(entry, 'keep')"); n != 1 {
-		t.Errorf("sendAction(entry, 'keep') occurs %d times, want 1", n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9: "if you're like even
+	// accepting it, you'll see that pop up"): Keep, Restore and Keep removed
+	// open the decision box, whose button alone sends, through
+	// sendAction(entry, decideBox.action).
+	if n := strings.Count(js, "sendAction(entry, 'keep')"); n != 0 {
+		t.Errorf("sendAction(entry, 'keep') occurs %d times, want 0", n)
 	}
+	if n := strings.Count(js, "sendAction(entry, decideBox.action)"); n != 1 {
+		t.Errorf("sendAction(entry, decideBox.action) occurs %d times, want 1", n)
+	}
+	p426WantAll(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "openDecideConfirm(entry, action)")
 
 	click := jsFunctionBody(t, js, "onRootClick(evt)")
 	w, okA, okT := windowAfter(click, "action === 'remove'", "}")
@@ -248,24 +256,31 @@ func TestModerateRemoveIsConfirmed(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-kn7): confirmRemove no longer
 	// closes the box before sending; the box stays open and busy, and
 	// sendAction closes it on the answer.
-	p426WantAll(t, "confirmRemove", confirm, "reason === ''", "setRemoveBoxBusy(entry)", "sendAction(entry, 'remove', reason)")
-	p426WantNone(t, "confirmRemove", confirm, "closeRemoveConfirm(")
-	p426WantAll(t, "sendAction", jsFunctionBody(t, js, "sendAction(entry, action, reason)"), "closeRemoveConfirm(false)")
+	// Amended 2026-11-30 (owner, quick 261130-vb9): the two boxes share their
+	// helpers, which take the box: setBoxBusy, closeBox and showBox.
+	p426WantAll(t, "confirmRemove", confirm, "reason === ''", "setBoxBusy(removeBox, entry)", "sendAction(entry, 'remove', reason)")
+	p426WantNone(t, "confirmRemove", confirm, "closeBox(")
+	p426WantAll(t, "sendAction", jsFunctionBody(t, js, "sendAction(entry, action, reason)"), "closeBox(box, false)", "boxOf(entry)")
 	p426InOrder(t, "confirmRemove", confirm, "reason === ''", "sendAction(")
 
 	p426WantAll(t, "openRemoveConfirm", jsFunctionBody(t, js, "openRemoveConfirm(entry)"),
-		"setRemoveReason('')", "showModal()", "removeBox.title.focus()")
-	p426WantAll(t, "closeRemoveConfirm", jsFunctionBody(t, js, "closeRemoveConfirm(returnFocus)"),
-		"entry.removeBtn.focus()")
+		"setRemoveReason('')", "showBox(removeBox)")
+	p426WantAll(t, "showBox", jsFunctionBody(t, js, "showBox(box)"), "showModal()", "box.title.focus()")
+	p426WantAll(t, "closeBox", jsFunctionBody(t, js, "closeBox(box, returnFocus)"),
+		"entry.removeBtn", "starterOf(entry, box.action)", "starter.focus()")
 	p426WantAll(t, "setRemoveReason", jsFunctionBody(t, js, "setRemoveReason(slug)"),
 		"'aria-checked'", "'tabindex'", "setButtonOff(removeBox.go, removeBox.reason === '')")
 	p426WantAll(t, "onRemoveBoxKeydown", jsFunctionBody(t, js, "onRemoveBoxKeydown(evt)"),
 		"'ArrowRight'", "'ArrowLeft'", "'ArrowDown'", "'ArrowUp'", "setRemoveReason(")
 	// Amended 2026-11-27 (owner, quick 261127-kn7): Escape and Cancel put the
-	// box's words back first, through cancelRemoveConfirm.
+	// box's words back first, through cancelRemoveConfirm. Amended 2026-11-30
+	// (owner, quick 261130-vb9): no item has a field, so the words are dropped;
+	// both boxes close through cancelBox with focus back on their button.
 	p426WantAll(t, "onRemoveBoxCancel", jsFunctionBody(t, js, "onRemoveBoxCancel(evt)"),
-		"evt.preventDefault()", "cancelRemoveConfirm()")
-	p426WantAll(t, "cancelRemoveConfirm", jsFunctionBody(t, js, "cancelRemoveConfirm()"), "closeRemoveConfirm(true)")
+		"evt.preventDefault()", "cancelBox(removeBox)")
+	p426WantAll(t, "onDecideBoxCancel", jsFunctionBody(t, js, "onDecideBoxCancel(evt)"),
+		"evt.preventDefault()", "decideBox.sending", "cancelBox(decideBox)")
+	p426WantAll(t, "cancelBox", jsFunctionBody(t, js, "cancelBox(box)"), "closeBox(box, true)")
 
 	// The box: the Log out box's classes, the title first, five reasons as one
 	// radio group, then Cancel and Remove, with Remove off on load.
@@ -407,7 +422,12 @@ func TestModerateRowStructure(t *testing.T) {
 	// buildMapButton, which holds the two icons and the two words.
 	p426InOrder(t, "buildRow", row, "buildName(", "'mod-row__lead'", "report.description", "appendPeopleLines(",
 		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "buildMapButton(",
-		"KEEP_LABEL", "'aria-haspopup', 'dialog'")
+		"'aria-haspopup', 'dialog'", "KEEP_LABEL", "REMOVE_LABEL")
+	// Amended 2026-11-30 (owner, quick 261130-vb9): Restore, Keep report and
+	// Remove report each open a box, so each says so.
+	if n := strings.Count(row, "setAttribute('aria-haspopup', 'dialog')"); n != 3 {
+		t.Errorf("buildRow: aria-haspopup is set %d times, want 3 (Restore, Keep report, Remove report)", n)
+	}
 	p426WantAll(t, "buildRow", row, "'aria-labelledby'", "'Keep report ' + ", "'Remove report ' + ", "'data-mod-key'",
 		"'Report ' + ")
 	p426WantAll(t, "buildMapButton", jsFunctionBody(t, js, "buildMapButton(href, report)"), "'auth-icon auth-icon--map-pin'",
@@ -484,8 +504,10 @@ func TestModerateTransportAndNoPolling(t *testing.T) {
 	// Amended 2026-11-27 (quick 261127-kn7): and the History date box's change: 10.
 	// Amended 2026-11-27 (quick 261127-kn7 review): and its blur, which puts a
 	// half typed date right: 11.
-	if n := strings.Count(js, "addEventListener("); n != 11 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9): and the decision box's
+	// cancel event (Escape), which does not bubble: 12.
+	if n := strings.Count(js, "addEventListener("); n != 12 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 12", n)
 	}
 	if n := strings.Count(js, "window.addEventListener("); n != 1 || !strings.Contains(js, "window.addEventListener('popstate', onPopState)") {
 		t.Errorf("window.addEventListener( occurs %d times, want exactly the one popstate listener", n)
@@ -556,6 +578,9 @@ func TestModerateScreenCopy(t *testing.T) {
 		// doesnt let me see the main report"): a comment item's report block
 		// and the ended report's button.
 		"On the report:", "The report was removed", "The report is hidden", "See the ended report",
+		// Amended 2026-11-30 (owner, quick 261130-vb9: "if you're like even
+		// accepting it, you'll see that pop up"): the decision box's titles.
+		"Keep this report?", "Restore this report?", "Keep it removed?", "Keep this comment?",
 	}
 	for _, s := range once {
 		if n := p426CountTemplateText(tmpl, s) + p426CountQuoted(js, s); n != 1 {
@@ -759,8 +784,10 @@ func TestModeratePageAssets(t *testing.T) {
 	// Flagged by the check, Text check not finished and Ratings.
 	// Amended 2026-11-27 (owner, quick 261127-kn7): the History section after
 	// Removed, one more heading and section.
-	if n := strings.Count(tmpl, "<h2"); n != 11 {
-		t.Errorf("<h2 occurs %d times, want 11", n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9): the decision box's title,
+	// one more heading.
+	if n := strings.Count(tmpl, "<h2"); n != 12 {
+		t.Errorf("<h2 occurs %d times, want 12", n)
 	}
 	if n := strings.Count(tmpl, `class="mod-section"`); n != 9 {
 		t.Errorf(`class="mod-section" occurs %d times, want 9`, n)
@@ -1191,13 +1218,17 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "sendCommentAction", send, "apiRequest('POST', '/api/moderation/comments/' + entry.id + '/' + action, 0, payload)",
 		"seen_action: entry.lastAction", "refreshAfterHandled();",
 		"COMMENT_HANDLED_MESSAGE", "ACTION_FAILED_MESSAGE", "ACTION_OFFLINE_MESSAGE", "404", "409",
-		"if (action === 'remove') {", "payload.reason = reason;", "closeRemoveConfirm(false)")
+		"if (action === 'remove') {", "payload.reason = reason;", "closeBox(box, false)", "boxOf(entry)")
 	pick := jsFunctionBody(t, js, "onCommentButton(button)")
-	p426WantAll(t, "onCommentButton", pick, "action === 'keep' || action === 'remove'", "entry.busy")
+	p426WantAll(t, "onCommentButton", pick, "action === 'remove'", "action === 'keep'", "entry.busy")
 	// Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the
 	// box and sends nothing; confirmRemove sends a comment's Remove.
+	// Amended 2026-11-30 (owner, quick 261130-vb9): Keep comment opens the
+	// decision box the same way; confirmDecide sends it.
 	p426WantAll(t, "onCommentButton", pick, "openRemoveConfirm(entry)")
-	p426InOrder(t, "onCommentButton", pick, "openRemoveConfirm(entry)", "sendCommentAction(entry, action)")
+	p426InOrder(t, "onCommentButton", pick, "openRemoveConfirm(entry)", "openDecideConfirm(entry, 'keep')")
+	p426WantNone(t, "onCommentButton", pick, "sendCommentAction(")
+	p426WantAll(t, "confirmDecide", jsFunctionBody(t, js, "confirmDecide()"), "entry.comment", "sendCommentAction(entry, 'keep')")
 	p426WantAll(t, "confirmRemove", jsFunctionBody(t, js, "confirmRemove()"), "entry.comment", "sendCommentAction(entry, 'remove', reason)")
 	p426WantAll(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "button[data-mod-comment-action]",
 		"onCommentButton(")
@@ -1243,8 +1274,10 @@ func TestModerateCommentsSection(t *testing.T) {
 	// Amended 2026-11-27 (quick 261127-kn7): 9, with the message input listener.
 	// And 10 with the History date box's change listener.
 	// And 11 with its blur listener (quick 261127-kn7 review).
-	if n := strings.Count(js, "addEventListener("); n != 11 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 11", n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9): 12, with the decision
+	// box's cancel event.
+	if n := strings.Count(js, "addEventListener("); n != 12 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 12", n)
 	}
 	p426WantNone(t, "moderate.js", js, "innerHTML", "setInterval")
 

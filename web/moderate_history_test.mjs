@@ -117,6 +117,17 @@ class FakeEl {
 
 const flush = async () => { for (let i = 0; i < 40; i += 1) { await Promise.resolve(); } };
 
+// Quick 261130-vb9 (owner 2026-11-30: "if you're like even accepting it,
+// you'll see that pop up"): Keep, Restore, Keep removed and Keep comment open
+// the decision box; decide types the words, if any, and presses its button.
+function decide(env, words) {
+  assert.equal(env.dbox.open, true, 'the decision box is open');
+  if (typeof words === 'string') {
+    env.dinput.value = words;
+  }
+  env.dgo.click();
+}
+
 function report(id, over = {}) {
   return {
     id, category: 'flood', severity: 'critical', description: 'Water on the road ' + id,
@@ -255,6 +266,22 @@ async function load(opts = {}) {
   const go = make('button', 'mod-remove-go', box);
   go.setAttribute('data-mod-remove-box', 'go');
 
+  // Quick 261130-vb9 (owner 2026-11-30): the decision box, as the template.
+  const dbox = make('dialog', 'mod-decide-confirm', root);
+  const dtitle = make('h2', 'mod-decide-title', dbox);
+  const dfield = make('div', '', dbox);
+  dfield.className = 'mod-message';
+  const dinput = make('textarea', 'mod-decide-message', dfield);
+  dinput.setAttribute('data-mod-message', '');
+  make('p', 'mod-decide-message-counter', dfield).hidden = true;
+  make('p', 'mod-decide-message-status', dfield);
+  const derror = make('p', 'mod-decide-error', dbox);
+  derror.hidden = true;
+  const dcancel = make('button', 'mod-decide-cancel', dbox);
+  dcancel.setAttribute('data-mod-decide-box', 'cancel');
+  const dgo = make('button', 'mod-decide-go', dbox);
+  dgo.setAttribute('data-mod-decide-box', 'go');
+
   const fetches = [];
   const toasts = [];
   const Pinalert = {
@@ -307,7 +334,7 @@ async function load(opts = {}) {
   vm.runInContext(source, sandbox);
 
   const answer = (i, status, body) => fetches[i].resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
-  const env = { doc, root, h1, rows, views, itemView, box, boxInput, reasons, go, fetches, answer, toasts, history, location, scrolls, sandbox };
+  const env = { dbox, dtitle, dinput, dgo, dcancel, derror, doc, root, h1, rows, views, itemView, box, boxInput, reasons, go, fetches, answer, toasts, history, location, scrolls, sandbox };
   env.view = () => root.getAttribute('data-mod-view');
   env.item = () => doc.byId['mod-item'].children[0];
   env.cards = (slug) => doc.byId['mod-list-' + slug].children;
@@ -505,7 +532,9 @@ test('kn7 review: Forward to an item while History is read again opens the item,
   assert.equal(env.doc.byId['mod-item-place'].textContent, '3 of 4');
 
   // A decision from the item, read again, puts the place right without a
-  // new draw: the words typed stay.
+  // new draw: the words typed stay. Amended 2026-11-30 (owner, quick
+  // 261130-vb9): the words are typed in the decision box that Restore opens,
+  // which the read again leaves open with its words.
   const env2 = await openHistory();
   env2.card('history', 1).click();
   env2.answer(at(env2, '/api/moderation/reports/3'), 200, { report: report(3, { last_action_id: 18 }), lists: [] });
@@ -515,12 +544,14 @@ test('kn7 review: Forward to an item while History is read again opens the item,
   env2.go.click();
   env2.answer(env2.fetches.length - 1, 200, { report: report(3, { moderation: 'removed', view: 'none', visibility_word: undefined, removed_reason: 'spam', last_action_id: 30 }) });
   await flush();
-  const field = env2.item().querySelector('textarea[data-mod-message]');
-  field.value = 'Back up soon.';
+  assert.equal(env2.item().querySelector('textarea[data-mod-message]'), null, 'no field on the item');
+  button(env2.item(), 'restore').click();
+  env2.dinput.value = 'Back up soon.';
   env2.answer(at(env2, '/api/moderation/history?day=2026-11-27'), 200, more);
   await flush();
   assert.equal(env2.doc.byId['mod-item-place'].textContent, '3 of 4');
-  assert.equal(env2.item().querySelector('textarea[data-mod-message]').value, 'Back up soon.');
+  assert.equal(env2.dbox.open, true);
+  assert.equal(env2.dinput.value, 'Back up soon.');
 });
 
 test('kn7 review: a decision made elsewhere makes a History report card read Find again', async () => {
@@ -600,9 +631,11 @@ test('kn7: a report card reads Find, pushes the item, and Remove there sends the
   assert.equal(button(item, 'keep'), null, 'never Keep here');
   assert.equal(button(item, 'keep-removed'), null);
   assert.ok(button(item, 'remove'));
-  assert.ok(item.querySelector('textarea[data-mod-message]'));
-  item.querySelector('textarea[data-mod-message]').value = 'Taking it down.';
+  // Amended 2026-11-30 (owner, quick 261130-vb9): no field on the item; the
+  // words are typed in the Why remove? box.
+  assert.equal(item.querySelector('textarea[data-mod-message]'), null);
   button(item, 'remove').click();
+  env.boxInput.value = 'Taking it down.';
   env.reasons[0].click();
   env.go.click();
   const sent = env.fetches[env.fetches.length - 1];
@@ -636,14 +669,16 @@ test('kn7: a comment card opens after the read of its report; a kept comment off
   assert.equal(item.querySelector('button[data-mod-comment-action="keep"]'), null);
   const remove = item.querySelector('button[data-mod-comment-action="remove"]');
   assert.ok(remove);
-  item.querySelector('textarea[data-mod-message]').value = 'Please be kind.';
+  assert.equal(item.querySelector('textarea[data-mod-message]'), null, 'no field on the item');
   // Amended 2026-11-27 (owner, quick 261127-qub): Remove comment opens the Why
   // remove? box and sends nothing; its Remove sends the reason with the item's
-  // seen_action and words.
+  // seen_action and words. Amended 2026-11-30 (owner, quick 261130-vb9): the
+  // box opens empty and the words are typed there.
   remove.click();
   assert.equal(env.fetches.length, before, 'Remove comment alone sends nothing');
   assert.equal(env.box.open, true);
-  assert.equal(env.boxInput.value, 'Please be kind.');
+  assert.equal(env.boxInput.value, '');
+  env.boxInput.value = 'Please be kind.';
   env.reasons[1].click();
   env.go.click();
   const sent = env.fetches[env.fetches.length - 1];

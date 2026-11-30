@@ -19,8 +19,11 @@ func TestKn7MessageFieldMarkup(t *testing.T) {
 	tmpl := p426ReadTemplate(t)
 	js := p426ReadJS(t)
 	const label = "Message to the author (optional)"
-	if n := strings.Count(tmpl, label); n != 1 {
-		t.Errorf("the label appears %d times in the template, want 1 (the box)", n)
+	// Amended 2026-11-30 (owner, quick 261130-vb9: "we don't have to see it
+	// like particularly open all the time"): the field sits in the two boxes,
+	// Why remove? and the decision box, and on no item.
+	if n := strings.Count(tmpl, label); n != 2 {
+		t.Errorf("the label appears %d times in the template, want 2 (the two boxes)", n)
 	}
 	if n := strings.Count(js, "'"+label+"'"); n != 1 {
 		t.Errorf("the label is quoted %d times in moderate.js, want 1", n)
@@ -35,19 +38,34 @@ func TestKn7MessageFieldMarkup(t *testing.T) {
 		`id="mod-remove-error" role="alert" hidden`, `id="mod-remove-cancel"`, `id="mod-remove-go"`)
 	area := findTagWindow(t, tmpl, `id="mod-remove-message"`)
 	p426WantNone(t, "the box textarea", area, "placeholder", "maxlength")
-	field := jsFunctionBody(t, js, "buildMessageField(idBase)")
-	p426WantAll(t, "buildMessageField", field, "Pinalert.setText(label, MESSAGE_LABEL)", "'data-mod-message'",
-		"'rows', '3'", "'autocomplete', 'off'", "'autocapitalize', 'sentences'", "'role', 'status'")
-	p426WantNone(t, "buildMessageField", field, "placeholder", "maxlength", "innerHTML")
+	// Quick 261130-vb9: the decision box, in the Why remove? box's order.
+	p426InOrder(t, "the decision box", tmpl, `id="mod-remove-go"`,
+		`<dialog id="mod-decide-confirm" class="logout-confirm" aria-labelledby="mod-decide-title">`,
+		`<h2 class="logout-confirm__title" id="mod-decide-title" tabindex="-1"></h2>`,
+		`<label for="mod-decide-message">`+label+`</label>`,
+		`<textarea id="mod-decide-message" data-mod-message rows="3" autocomplete="off" autocapitalize="sentences"></textarea>`,
+		`id="mod-decide-message-counter" hidden`, `id="mod-decide-message-status" role="status"`,
+		`id="mod-decide-error" role="alert" hidden`,
+		`<button type="button" class="btn" id="mod-decide-cancel" data-mod-decide-box="cancel">Cancel</button>`,
+		`<button type="button" class="btn btn--primary" id="mod-decide-go" data-mod-decide-box="go"></button>`, "</main>")
+	p426WantNone(t, "the decision box textarea", findTagWindow(t, tmpl, `id="mod-decide-message"`), "placeholder", "maxlength")
+	// No item builds a field any more (amended 2026-11-30, quick 261130-vb9).
+	if strings.Contains(js, "buildMessageField(") || strings.Contains(js, "entry.messageField") {
+		t.Error("moderate.js still builds a message field on an item")
+	}
 	for _, f := range []string{"writeMessageCounter(field)", "messageLeft(words)", "onRootInput(evt)", "messageErrorOf(res)",
-		"withMessage(payload, entry)", "messageRefused(entry, action, words, inBox)", "sendFailed(entry, action, words, inBox)",
-		"setRemoveBoxBusy(entry)", "showRemoveBoxError(words, target)", "cancelRemoveConfirm()"} {
+		"withMessage(payload, entry)", "messageRefused(entry, action, words, box)", "sendFailed(entry, action, words, box)",
+		"setBoxBusy(box, entry)", "showBoxError(box, words, target)", "cancelBox(box)", "openDecideConfirm(entry, action)",
+		"showBox(box)"} {
 		p426WantNone(t, f, jsFunctionBody(t, js, f), "innerHTML", "textContent", "insertAdjacentHTML")
 	}
 	p426WantAll(t, "messageLeft", jsFunctionBody(t, js, "messageLeft(words)"), "Array.from(")
-	// The field is built before entry.actions in each builder.
-	for _, b := range []string{"buildRow(report, listKey, lists, opts)", "buildAnswerParts(entry, report, list)", "buildCommentRow(item)"} {
-		p426InOrder(t, b, jsFunctionBody(t, js, b), "buildMessageField(", "entry.actions = actions")
+	p426WantAll(t, "openDecideConfirm", jsFunctionBody(t, js, "openDecideConfirm(entry, action)"),
+		"DECIDE_TITLES", "Pinalert.setText(decideBox.title", "showBox(decideBox)")
+	p426WantAll(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "target.closest('#mod-decide-confirm')")
+	p426InOrder(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "#mod-decide-confirm", "button[data-mod-comment-action]")
+	if !strings.Contains(js, "decideBox.box.addEventListener('cancel', onDecideBoxCancel)") {
+		t.Error("moderate.js lacks the decision box's cancel listener")
 	}
 	if !strings.Contains(js, "root.addEventListener('input', onRootInput)") {
 		t.Error("moderate.js lacks the delegated input listener")

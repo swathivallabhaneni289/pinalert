@@ -214,7 +214,7 @@
       </div>
     </dialog>
 
-    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. Amended 2026-11-27 (owner, quick 261127-kn7: a message on every decision): an optional message field for the person who posted sits between the reasons and the buttons, with its counter and an error line; it takes the item's words when the box opens, and the box stays open until the server answers. Moved here 2026-11-27 (quick 261127-kn7 review) from the ratings box note, which it was written on by mistake. */}}
+    {{/* Quick 261118-rz6 (owner 2026-11-18): Remove report asks why first, in a box built like the Log out box (.logout-confirm). The title takes the first focus, no button is outlined on open, and only Cancel and Remove answer it. The five reasons are one radio group of real buttons; Remove stays off until one is picked. It sits inside main so the page script reaches its buttons. Amended 2026-11-27 (owner, quick 261127-kn7: a message on every decision): an optional message field for the person who posted sits between the reasons and the buttons, with its counter and an error line; it takes the item's words when the box opens, and the box stays open until the server answers. Amended 2026-11-30 (owner, quick 261130-vb9): no item has a message field any more, so the box opens with an empty field and Cancel drops its words. Moved here 2026-11-27 (quick 261127-kn7 review) from the ratings box note, which it was written on by mistake. */}}
     <dialog id="mod-remove-confirm" class="logout-confirm" aria-labelledby="mod-remove-title">
       <div class="logout-confirm__body">
         <h2 class="logout-confirm__title" id="mod-remove-title" tabindex="-1">Why remove?</h2>
@@ -235,6 +235,24 @@
         <div class="logout-confirm__actions mod-remove-confirm__actions">
           <button type="button" class="btn" id="mod-remove-cancel" data-mod-remove-box="cancel">Cancel</button>
           <button type="button" class="btn btn--destructive btn--off" id="mod-remove-go" data-mod-remove-box="go" aria-disabled="true">Remove</button>
+        </div>
+      </div>
+    </dialog>
+
+    {{/* Quick 261130-vb9 (owner 2026-11-30: "for the Message to the author optional thing, I think we don't have to see it like particularly open all the time. If you're like removing it, it's gonna pop up anyway, and if you're like even accepting it, you'll see that pop up."): Keep report, Keep comment, Restore and Keep removed each open this one box, built like the Why remove? box. The script writes the title that names the decision and the words of the decision button. The title takes the first focus, no button is outlined on open, only Cancel and the decision button answer it, and the box stays open until the server answers. Its buttons carry data-mod-decide-box, never a decision attribute, so a press is never sent twice. */}}
+    <dialog id="mod-decide-confirm" class="logout-confirm" aria-labelledby="mod-decide-title">
+      <div class="logout-confirm__body">
+        <h2 class="logout-confirm__title" id="mod-decide-title" tabindex="-1"></h2>
+        <div class="mod-message">
+          <label for="mod-decide-message">Message to the author (optional)</label>
+          <textarea id="mod-decide-message" data-mod-message rows="3" autocomplete="off" autocapitalize="sentences"></textarea>
+          <p class="mod-message__counter" id="mod-decide-message-counter" hidden></p>
+          <p class="visually-hidden" id="mod-decide-message-status" role="status"></p>
+        </div>
+        <p class="inline-error" id="mod-decide-error" role="alert" hidden></p>
+        <div class="logout-confirm__actions mod-remove-confirm__actions">
+          <button type="button" class="btn" id="mod-decide-cancel" data-mod-decide-box="cancel">Cancel</button>
+          <button type="button" class="btn btn--primary" id="mod-decide-go" data-mod-decide-box="go"></button>
         </div>
       </div>
     </dialog>
