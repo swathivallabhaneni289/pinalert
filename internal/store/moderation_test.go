@@ -1055,6 +1055,10 @@ func TestModerationRowsCarryNoSessionID(t *testing.T) {
 		// shown names only, never a session, an email or an account field.
 		sqlcgen.ModerationNamesForReportsRow{},
 		sqlcgen.CommentModerationNamesRow{},
+		// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer what
+		// it is"): the comment list row gained FlagNotes, the noted flags'
+		// reasons and words, and still carries no session, email or account.
+		sqlcgen.CommentModerationQueueRow{},
 	}
 	for _, row := range rows {
 		typ := reflect.TypeOf(row)

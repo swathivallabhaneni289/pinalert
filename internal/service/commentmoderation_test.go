@@ -9,9 +9,11 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -476,5 +478,103 @@ func TestServerCopyCommentModeration(t *testing.T) {
 		if got != want {
 			t.Errorf("message = %q, want %q", got, want)
 		}
+	}
+}
+
+// flagWithNote adds an open flag with a note at a fixed time (quick 261130-lqw).
+func (m *cmmRig) flagWithNote(t *testing.T, commentID, accountID int64, note string, at time.Time, reasons ...string) {
+	t.Helper()
+	if _, err := m.pool.Exec(context.Background(),
+		`INSERT INTO comment_flags (comment_id, account_id, reasons, note, created_at) VALUES ($1, $2, $3, $4, $5)`,
+		commentID, accountID, reasons, note, at); err != nil {
+		t.Fatalf("flagging comment %d with a note: %v", commentID, err)
+	}
+}
+
+// TestCommentModerationQueueNotesCap pins the notes of a comment item (quick
+// 261130-lqw, owner 2026-11-30: "they should answer what it is"): at most 20,
+// newest first, each reason with its dialog label in the stored order, never
+// nil, and a Keep closes the old notes so a later flag shows only its own.
+func TestCommentModerationQueueNotesCap(t *testing.T) {
+	m := newCmmRig(t)
+	ctx := context.Background()
+	rep := m.open(t)
+	base := time.Now().Add(-time.Hour)
+
+	many := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice, Body: "lqw many flags"})
+	for i := 1; i <= 22; i++ {
+		acct := testutil.SeedReporterAccount(t, m.pool, fmt.Sprintf("lqw-flagger-%02d@example.com", i))
+		reasons := []string{"other"}
+		if i == 21 {
+			reasons = []string{"spam", "other"}
+		}
+		m.flagWithNote(t, many, acct, fmt.Sprintf("note %02d", i), base.Add(time.Duration(i)*time.Minute), reasons...)
+	}
+	unnoted := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.alice, Body: "lqw flags with no note"})
+	m.flagBy(t, unnoted, m.bob, "spam")
+	m.flagBy(t, unnoted, m.carol, "other")
+	held := testutil.SeedComment(t, m.pool, testutil.CommentSeed{ReportID: rep, AccountID: m.bob, Body: "lqw held", State: "pending"})
+
+	queue := func() map[int64]service.CommentModerationItem {
+		t.Helper()
+		items, err := m.svc.Queue(ctx)
+		if err != nil {
+			t.Fatalf("Queue: %v", err)
+		}
+		out := map[int64]service.CommentModerationItem{}
+		for _, it := range items {
+			out[it.ID] = it
+		}
+		return out
+	}
+
+	byID := queue()
+	it := byID[many]
+	if it.Flags != 22 {
+		t.Errorf("flags = %d, want 22", it.Flags)
+	}
+	if len(it.FlagNotes) != 20 {
+		t.Fatalf("flag notes = %d, want 20", len(it.FlagNotes))
+	}
+	for i, n := range it.FlagNotes {
+		if want := fmt.Sprintf("note %02d", 22-i); n.Note != want {
+			t.Errorf("note %d = %q, want %q (newest first)", i, n.Note, want)
+		}
+		for _, r := range n.Reasons {
+			if r.Label != service.FlagReasonLabel(r.Reason) {
+				t.Errorf("note %q: reason %q has label %q, want %q", n.Note, r.Reason, r.Label, service.FlagReasonLabel(r.Reason))
+			}
+		}
+	}
+	wantTwo := []service.ModerationFlagReason{{Reason: service.FlagSpam, Label: "Spam or gibberish"}, {Reason: service.FlagOther, Label: "Something else"}}
+	if !reflect.DeepEqual(it.FlagNotes[1].Reasons, wantTwo) {
+		t.Errorf("note 21 reasons = %+v, want %+v", it.FlagNotes[1].Reasons, wantTwo)
+	}
+	for name, id := range map[string]int64{"flags with no note": unnoted, "held with no flags": held} {
+		got, ok := byID[id]
+		if !ok {
+			t.Errorf("%s: missing from the list", name)
+			continue
+		}
+		if got.FlagNotes == nil || len(got.FlagNotes) != 0 {
+			t.Errorf("%s: flag notes %#v, want a non nil empty list", name, got.FlagNotes)
+		}
+	}
+
+	if err := m.svc.Keep(ctx, m.moderator, many); err != nil {
+		t.Fatalf("Keep: %v", err)
+	}
+	if _, ok := queue()[many]; ok {
+		t.Fatal("the kept comment is still in the list")
+	}
+	late := testutil.SeedReporterAccount(t, m.pool, "lqw-flagger-late@example.com")
+	m.flagWithNote(t, many, late, "a later note", time.Now(), "false")
+	again, ok := queue()[many]
+	if !ok {
+		t.Fatal("a new flag did not bring the comment back")
+	}
+	wantLate := []service.ModerationFlagNote{{Reasons: []service.ModerationFlagReason{{Reason: service.FlagFalse, Label: "False or a hoax"}}, Note: "a later note"}}
+	if !reflect.DeepEqual(again.FlagNotes, wantLate) {
+		t.Errorf("after Keep and a new flag: notes %+v, want %+v", again.FlagNotes, wantLate)
 	}
 }
