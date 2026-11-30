@@ -208,13 +208,15 @@
   }
 
   /* The head row stays at the top: the heading and its count, the close
-     button at the right end, a hairline under it. */
+     button at the right end, a hairline under it. Amended 2026-11-28 (owner,
+     quick 261128-0cw, review): no padding above or below, so the row is the
+     44px of its close button, plus the hairline (it measured 53px before). */
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-comments .report-page .comments .comments__head:not([hidden]) {
     position: sticky;
     top: 0;
     z-index: 1;
     min-height: var(--touch-target-min);
-    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-lg);
+    padding: 0 var(--space-sm) 0 var(--space-lg);
     border-bottom: 1px solid var(--color-border);
     background: var(--color-bg);
   }

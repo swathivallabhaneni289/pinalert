@@ -2988,3 +2988,108 @@ test('0cw: the sheet\'s sticky box adds no keyboard room when the field takes fo
   assert.equal(s.room(), null, 'no keyboard room block');
   assert.equal(s.outer.scrolls.length, 0, 'nothing is scrolled under the pinned box');
 });
+
+// Added 2026-11-28 (review, quick 261128-0cw): in the laptop column and the
+// phone sheet the box is pinned at the section's foot, so a new comment landed
+// under it, out of sight. With opts.revealPosted the section, its own
+// scroller, moves just far enough that the new comment sits above the box,
+// never under the pinned head row. Smooth, or instant with reduced motion. A
+// reply keeps its place, and a host that does not ask (the profile's report
+// window) scrolls nothing. The fake is honest: the new comment's box moves by
+// the distance really scrolled, and scrollTo clamps to the scroller's end.
+async function postInColumn({ reveal = true, calm = false, reply = false, frames = false } = {}) {
+  const env = load();
+  const queue = [];
+  if (frames) { env.sandbox.requestAnimationFrame = (fn) => { queue.push(fn); return queue.length; }; }
+  const mount = new FakeEl(env.doc, 'div');
+  const opts = { closeLabel: 'Close comments' };
+  if (reveal) { opts.revealPosted = true; }
+  const view = env.Comments.create(report(), mount, opts);
+  view.open();
+  lastFetch(env).reply(200, body([cm(1), cm(2)]));
+  await flush();
+  const form = find(view.el, 'composer');
+  const input = find(view.el, 'composer__input');
+  const head = find(view.el, 'comments__head');
+  const scroller = view.el;
+  scroller.overflowY = 'auto';
+  scroller.scrollTop = 0;
+  scroller.clientHeight = 744;
+  scroller.scrollHeight = 1300;
+  scroller.scrolls = [];
+  scroller.scrollTo = (o) => {
+    scroller.scrolls.push(o);
+    scroller.scrollTop = Math.max(0, Math.min(o.top, scroller.scrollHeight - scroller.clientHeight));
+  };
+  scroller.getBoundingClientRect = () => ({ top: 100, bottom: 844, height: 744 });
+  head.getBoundingClientRect = () => ({ top: 100, bottom: 144, height: 44 });
+  form.getBoundingClientRect = () => ({ top: 765, bottom: 844, height: 79 });
+  env.sandbox.getComputedStyle = (n) => ({ position: n === form ? 'sticky' : 'static', overflowY: n.overflowY || 'visible' });
+  env.sandbox.matchMedia = (q) => ({ matches: calm && q === '(prefers-reduced-motion: reduce)' });
+  // Every comment sits by its place in the list, 92px tall, the list from
+  // y 1000 in the scroll's own coordinates: the new third one at 1184 to 1276.
+  const proto = Object.getPrototypeOf(form);
+  proto.getBoundingClientRect = function () {
+    const ul = this.parentNode;
+    const at = ul ? ul.children.indexOf(this) : 0;
+    const top = 1000 + at * 92 - scroller.scrollTop;
+    return { top, bottom: top + 92, height: 92 };
+  };
+  try {
+    if (reply) {
+      replyButton(findAll(view.el, 'comment').filter((n) => n.tagName === 'LI')[0]).fire('click');
+    }
+    input.value = reply ? '@a yes' : 'Water at the second step now';
+    input.fire('input');
+    input.fire('keydown', { key: 'Enter' });
+    posts(env)[0].reply(201, cm(reply ? 10 : 3, { is_own: true, author: 'me.k', words: input.value, reply_to: reply ? 1 : undefined }));
+    await flush();
+    const beforeFrames = scroller.scrolls.length;
+    let ran = 0;
+    while (queue.length) { queue.shift()(); ran += 1; }
+    const li = findAll(view.el, 'comment').filter((n) => n.tagName === 'LI' && !n.hasClass('comment--reply'))[2] || null;
+    return { env, view, scroller, li, input, beforeFrames, ran, posted: find(view.el, 'composer__status').textContent };
+  } finally {
+    delete proto.getBoundingClientRect;
+  }
+}
+
+test('0cw review: after a post in the column the new comment sits just above the pinned box', async () => {
+  const r = await postInColumn();
+  assert.equal(r.posted, 'Comment posted.');
+  assert.equal(r.scroller.scrolls.length, 1, 'one scroll');
+  // 1000 + 2 * 92 + 92 = 1276; 1276 - 765 = 511; its top 1184 - 144 is more.
+  assert.equal(r.scroller.scrolls[0].top, 511);
+  assert.equal(r.scroller.scrolls[0].behavior, 'smooth');
+  const top = 1000 + 2 * 92 - r.scroller.scrollTop;
+  assert.equal(top + 92 <= 765, true, 'the new comment ends above the box');
+  assert.equal(top >= 144, true, 'and starts under the head row');
+  assert.equal(r.env.doc.activeElement, r.input, 'focus stays in the box');
+});
+
+test('0cw review: with reduced motion the scroll to the new comment is instant', async () => {
+  const r = await postInColumn({ calm: true });
+  assert.equal(r.scroller.scrolls.length, 1);
+  assert.equal(r.scroller.scrolls[0].behavior, 'auto');
+});
+
+test('0cw review: without revealPosted (the profile report window) a post scrolls nothing', async () => {
+  const r = await postInColumn({ reveal: false });
+  assert.equal(r.posted, 'Comment posted.');
+  assert.equal(r.scroller.scrolls.length, 0);
+});
+
+test('0cw review: a reply keeps its place, nothing scrolls', async () => {
+  const r = await postInColumn({ reply: true });
+  assert.equal(posts(r.env)[0].body.reply_to, 1, 'it was sent as a reply');
+  assert.equal(r.posted, 'Comment posted.');
+  assert.equal(r.scroller.scrolls.length, 0);
+});
+
+test('0cw review: the scroll to the new comment waits two frames, after the focus back to the field', async () => {
+  const r = await postInColumn({ frames: true });
+  assert.equal(r.beforeFrames, 0, 'nothing scrolls in the frame of the focus (WebKit stopped a smooth scroll there)');
+  assert.equal(r.ran, 2, 'two frames');
+  assert.equal(r.scroller.scrolls.length, 1);
+  assert.equal(r.scroller.scrolls[0].top, 511);
+});

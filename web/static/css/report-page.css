@@ -76,8 +76,13 @@
   mask-size: contain;
 }
 
-.popup-card__actions .report-page__share:not([hidden]):hover,
-.popup-card__actions .report-page__share:not([hidden]):active {
+/* Hover and press: the edge turns to the text colour, no fill. Amended
+   2026-11-28 (owner, quick 261128-0cw, review): the head repeats trust.css's
+   generic .vote-btn hover chain, so it outranks that (0,7,0) rule. Before,
+   the generic grey fill won, and on an iPhone the sticky hover left a closed
+   button grey after the sheet closed with the browser back. */
+.popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
+.popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
   background: var(--color-bg);
   border-color: currentColor;
 }
@@ -141,13 +146,18 @@
   font-weight: var(--font-weight-regular);
 }
 
-.popup-card__actions .report-page__comments-toggle:not([hidden]):hover,
-.popup-card__actions .report-page__comments-toggle:not([hidden]):active {
+/* Hover and press, the same head shape as Share's above (review, quick
+   261128-0cw), so trust.css's generic grey fill never wins. */
+.popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
+.popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
   background: var(--color-bg);
   border-color: currentColor;
 }
 
-.popup-card__actions .report-page__comments-toggle[aria-expanded="true"]:not([hidden]) {
+/* On while open. Amended 2026-11-28 (owner, quick 261128-0cw, review): the
+   head carries the generic chain plus aria-expanded and comes after the hover
+   rule, so the on look also holds under the mouse and a press. */
+.popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
   background: var(--color-surface);
   border-color: var(--color-text-muted);
 }
@@ -364,6 +374,13 @@
   .popup-card__actions .report-page__comments-toggle:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
+  }
+
+  /* Review, quick 261128-0cw: forced colours replace the on fill and edge
+     colour, so the open state shows as a 2px edge, which they keep. The
+     button is border-box, so its height stays 44px. */
+  .popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
+    border-width: 2px;
   }
 
   .report-timeline__row:not(:last-child) .report-timeline__dot::after {

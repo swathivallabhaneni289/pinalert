@@ -96,7 +96,10 @@ func TestCommentsButtonLook(t *testing.T) {
 		"min-height": "var(--touch-target-min)", "border": "1px solid var(--color-border)",
 		"border-radius": "8px", "background": "var(--color-bg)",
 	})
-	on := p16Rule(t, rules, "", `.popup-card__actions .report-page__comments-toggle[aria-expanded="true"]:not([hidden])`)
+	// Amended 2026-11-28 (owner, quick 261128-0cw), review: the on head carries
+	// the generic .vote-btn hover chain, so it outranks trust.css's grey hover
+	// (TestCommentsButtonOutranksGenericHover).
+	on := p16Rule(t, rules, "", c0cwToggleOn)
 	p16MustDecl(t, "the Comments button while open", on, map[string]string{
 		"background": "var(--color-surface)", "border-color": "var(--color-text-muted)",
 	})
@@ -257,4 +260,75 @@ func TestIconShareAndHistoryLook(t *testing.T) {
 	p13MustContain(t, "report-page.js", page, "var ACTION_WORDS = {", "events[events.length - 1 - i]",
 		"document.createTextNode(", "share.setAttribute('aria-label', SHARE_LABEL)", "share.setAttribute('title', SHARE_LABEL)")
 	p13MustNotContain(t, "report-page.js", page, "Pinalert.setText(share, SHARE_LABEL)", "column-reverse", "'reversed'")
+}
+
+// c0cwVoteChain is trust.css's generic .vote-btn hover and press chain, which
+// the Comments button and Share repeat so their own looks win.
+const c0cwVoteChain = `:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve)`
+
+// c0cwToggleOn is the head of the Comments button's on look.
+const c0cwToggleOn = `.popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]` + c0cwVoteChain
+
+// TestCommentsButtonOutranksGenericHover pins the review fix (2026-11-28,
+// quick 261128-0cw): trust.css's generic .vote-btn hover and press fill a
+// resting button grey at (0,7,0). The Comments button and Share are .vote-btn
+// buttons whose hover keeps the page colour, and the Comments button's on
+// look must hold under the mouse too. On an iPhone the hover sticks after a
+// tap, so the generic grey stayed on the closed button after the sheet closed
+// with the browser back. Each own head must outrank the generic one, and the
+// on look must come after the hover rule at no lower specificity.
+func TestCommentsButtonOutranksGenericHover(t *testing.T) {
+	generic := `.vote-btn` + c0cwVoteChain + `:hover`
+	trust := p16TrustRules(t)
+	p16Rule(t, trust, "", generic)
+	genericSpec := p11Specificity(t, generic)
+	rules := commentRules(t, "static/css/report-page.css")
+	above := func(a, b [3]int) bool {
+		for k := range a {
+			if a[k] != b[k] {
+				return a[k] > b[k]
+			}
+		}
+		return false
+	}
+	hoverIndex := map[string]int{}
+	for _, btn := range []string{"report-page__share", "report-page__comments-toggle"} {
+		base := `.popup-card__actions .vote-btn.` + btn + c0cwVoteChain
+		head := base + `:hover, ` + base + `:active`
+		found := -1
+		for i, r := range rules {
+			if r.Head == head && r.Media == "" {
+				found = i
+			}
+		}
+		if found < 0 {
+			t.Fatalf("no hover and press rule with head %q", head)
+		}
+		hoverIndex[btn] = found
+		p16MustDecl(t, btn+" hover", rules[found], map[string]string{
+			"background": "var(--color-bg)", "border-color": "currentColor",
+		})
+		for _, part := range p16HeadParts(head) {
+			if !above(p11Specificity(t, part), genericSpec) {
+				t.Errorf("%q is %v, not above the generic hover %v", part, p11Specificity(t, part), genericSpec)
+			}
+		}
+	}
+	onIndex := -1
+	for i, r := range rules {
+		if r.Head == c0cwToggleOn && r.Media == "" {
+			onIndex = i
+		}
+	}
+	if onIndex < hoverIndex["report-page__comments-toggle"] {
+		t.Errorf("the on look must come after the Comments button's hover rule")
+	}
+	hoverSpec := p11Specificity(t, `.popup-card__actions .vote-btn.report-page__comments-toggle`+c0cwVoteChain+`:hover`)
+	if above(hoverSpec, p11Specificity(t, c0cwToggleOn)) {
+		t.Errorf("the on look %v is below its own hover %v", p11Specificity(t, c0cwToggleOn), hoverSpec)
+	}
+	forced := p16Rule(t, rules, "forced-colors: active", c0cwToggleOn)
+	if forced.Decls["border-width"] != "2px" {
+		t.Errorf("in forced colours the on look is %q wide, want a 2px edge", forced.Decls["border-width"])
+	}
 }

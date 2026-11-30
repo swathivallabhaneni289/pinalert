@@ -279,6 +279,7 @@ window.PinalertReportPage = (function () {
       host.appendChild(mount);
       commentsView = window.PinalertComments.create(report, mount, {
         closeLabel: CLOSE_COMMENTS_LABEL,
+        revealPosted: true,
         onClose: function () {
           closeComments('reader');
         },
