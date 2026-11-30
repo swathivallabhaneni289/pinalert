@@ -665,6 +665,114 @@
   overflow-wrap: anywhere;
 }
 
+/* People in the box (quick 261130-w8x, owner 2026-11-30). With person rows the
+   list has two labelled groups, People above Places. A person row is a 44px
+   button: the letter disc, the name in semibold over @username, and the
+   Reliable reporter chip. The disc is the comment disc look, never a colour
+   per person; its 16px corner is half its 32px size, a circle, not a pill. The
+   active row of the arrow keys takes the soft fill and the focus ring colour
+   as an inset outline. No transition. */
+.map-search__group + .map-search__group {
+  border-top: 1px solid var(--color-border);
+}
+
+.map-search__group-label {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.map-search__person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-sm);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-sm);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-search__person:last-child {
+  border-bottom: 0;
+}
+
+.map-search__person:hover {
+  background: var(--color-surface);
+}
+
+.map-search__person:focus-visible {
+  outline-offset: -2px;
+}
+
+.map-search__disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: 1;
+  font-weight: var(--font-weight-semibold);
+}
+
+.map-search__person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.map-search__person-name {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.map-search__person-handle {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  overflow-wrap: anywhere;
+}
+
+.map-search__tag {
+  box-sizing: border-box;
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.map-search__result[aria-selected="true"],
+.map-search__person[aria-selected="true"] {
+  background: var(--color-surface);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
 /* The one row of the tools layer, on both sizes. The chips scroll sideways
    when the width is short; the row ignores presses between them. */
 .map-chips {
@@ -767,6 +875,18 @@
 @media (forced-colors: active) {
   .map-chip[aria-pressed="true"] {
     border: 2px solid CanvasText;
+  }
+
+  /* The active row of the search box shows by its outline, the disc and the
+     chip by their border (quick 261130-w8x). */
+  .map-search__result[aria-selected="true"],
+  .map-search__person[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  .map-search__disc,
+  .map-search__tag {
+    border-color: CanvasText;
   }
 
   /* The check and the magnifier are masks painted with a background colour,

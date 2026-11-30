@@ -62,9 +62,12 @@ func TestPlaceSearchSuggestsWhileTyping(t *testing.T) {
 	// The typed search is quiet: it never shows Searching, the too short line
 	// or a failure line; Enter and the button show all three. Every such line
 	// sits right inside an if (!quiet...) or if (!searchQuiet) guard.
+	// Amended 2026-11-30 (owner, quick 261130-w8x): the two place failure
+	// lines go through showPlaceLine, which draws them as before or, beside
+	// person rows, as a note in Places; they keep their quiet guards.
 	search := jsFunctionBody(t, code, "search(query, typed)")
 	p13MustContain(t, "search", search, "var quiet = typed === true;", "cancelTyping();", "searchQuiet = quiet;")
-	for _, loud := range []string{"showStatus(MESSAGE_SEARCHING, false);", "showStatus(messageFor(res.status, body), false);", "showStatus(MESSAGE_UNAVAILABLE, false);", "showStatus(MESSAGE_TOO_SHORT, false);"} {
+	for _, loud := range []string{"showStatus(MESSAGE_SEARCHING, false);", "showPlaceLine(messageFor(res.status, body), false);", "showPlaceLine(MESSAGE_UNAVAILABLE, false);", "showStatus(MESSAGE_TOO_SHORT, false);"} {
 		rest, seen := search, 0
 		for {
 			at := strings.Index(rest, loud)

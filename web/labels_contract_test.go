@@ -463,6 +463,13 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/comments.css" && r.Head == ".leaflet-container .report-page .comments .comment__disc:not([hidden])" {
 			continue
 		}
+		// Added 2026-11-30 (owner, quick 261130-w8x): the 32px letter disc of a
+		// person row in the Nearby search box is a drawing, not a control. It is
+		// aria-hidden and the name beside it names the row. feed.css is exempted
+		// for exactly this head.
+		if r.File == "static/css/feed.css" && r.Head == ".map-search__disc" {
+			continue
+		}
 		exempt := false
 		for _, name := range exemptControls {
 			if strings.Contains(r.Head, name) {

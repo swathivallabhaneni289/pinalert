@@ -66,6 +66,7 @@ class FakeEl {
   }
   setAttribute(n, v) { this.attrs[n] = String(v); }
   getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
+  removeAttribute(n) { delete this.attrs[n]; }
   appendChild(node) { node.parentNode = this; this.children.push(node); return node; }
   addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
   dispatch(evt) { (this.handlers[evt.type] || []).slice().forEach((h) => h(evt)); }
@@ -95,7 +96,13 @@ class FakeEl {
 // request's promise, as Chromium does, or leaves it unsettled, as WebKit
 // sometimes does. nativeTimeout takes AbortController away and gives a native
 // timeout signal that never fires, so only the page's own timer is left.
-function setup({ abortRejects = true, nativeTimeout = false } = {}) {
+// Amended 2026-11-30 (owner, quick 261130-w8x): the box asks people too. A
+// request to /api/people goes to peopleRequests, apart from the place
+// requests, and by default (people: 'empty') is answered at once with no one,
+// so every place test runs as before; people: 'manual' leaves them to the test.
+// window.location.assign is recorded in assigned, and key() sends a keydown to
+// the form and says whether it was prevented.
+function setup({ abortRejects = true, nativeTimeout = false, people = 'empty' } = {}) {
   const doc = {
     activeElement: null,
     handlers: {},
@@ -132,7 +139,8 @@ function setup({ abortRejects = true, nativeTimeout = false } = {}) {
   const window = {
     setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn }); return id; },
     clearTimeout(id) { timers.delete(id); },
-    matchMedia: () => ({ matches: false })
+    matchMedia: () => ({ matches: false }),
+    location: { assign(u) { assigned.push(u); } }
   };
   const advance = (ms) => {
     now += ms;
@@ -144,8 +152,10 @@ function setup({ abortRejects = true, nativeTimeout = false } = {}) {
     }
   };
 
+  const assigned = [];
   // fetch is answered by hand. Each call is kept with its abort state.
   const requests = [];
+  const peopleRequests = [];
   const fetch = (u, opts) => new Promise((resolve, reject) => {
     const req = { url: u, signal: opts && opts.signal, resolve, reject, aborted: false };
     if (req.signal) {
@@ -157,6 +167,11 @@ function setup({ abortRejects = true, nativeTimeout = false } = {}) {
           reject(err);
         }
       });
+    }
+    if (String(u).startsWith('/api/people')) {
+      peopleRequests.push(req);
+      if (people === 'empty') { answer(req, 200, { people: [] }); }
+      return;
     }
     requests.push(req);
   });
@@ -208,7 +223,13 @@ function setup({ abortRejects = true, nativeTimeout = false } = {}) {
   const enter = () => form.dispatch({ type: 'submit', preventDefault() {} });
   const query = (req) => new URL(req.url, 'https://pinalert.example').searchParams.get('q');
   const rows = () => results.querySelectorAll('.map-search__result');
-  return { input, status, results, outside, doc, form, requests, answer, advance, type, enter, query, rows, timers, view, moves, marks };
+  const personRows = () => results.querySelectorAll('.map-search__person');
+  const key = (name) => {
+    const evt = { type: 'keydown', key: name, prevented: false, preventDefault() { evt.prevented = true; } };
+    form.dispatch(evt);
+    return evt.prevented;
+  };
+  return { input, status, results, outside, doc, form, requests, peopleRequests, assigned, answer, advance, type, enter, query, rows, personRows, key, timers, view, moves, marks };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -238,11 +259,14 @@ test('one search after a 300 ms pause, none while typing goes on', async () => {
   assert.equal(p.status.classList.contains('visually-hidden'), true, 'the count line is read, not drawn');
 });
 
+// Amended 2026-11-30 (owner, quick 261130-w8x): 2 letters now ask people,
+// quietly; still no place request and no line.
 test('under 3 letters sends nothing and shows no line', () => {
   const p = setup();
   p.type('Hy');
   p.advance(1000);
   assert.equal(p.requests.length, 0);
+  assert.equal(p.peopleRequests.length, 1, '2 letters ask people once');
   assert.equal(p.status.hidden, true);
   assert.notEqual(p.status.textContent, TOO_SHORT);
 });
@@ -694,4 +718,321 @@ test('a pick moves the map to street level and marks the place', async () => {
   p.results.dispatch({ type: 'click', target: p.rows()[0] });
   assert.deepEqual(p.moves.at(-1), [16.5173354, 80.6254176, 15]);
   assert.deepEqual(p.marks, [[16.5173354, 80.6254176]], 'one mark, at the picked place');
+});
+
+// People in the search box (quick 261130-w8x, owner 2026-11-30: "i think we
+// should let people also use that search bar on the mainpage to find users
+// also"). The same box asks GET /api/people?q= beside the place search: one
+// list, People (at most 5) above Places, @ asks people only, the arrow keys
+// and Enter move across both groups, and a person opens their profile.
+
+const NO_ONE = 'No one found.';
+const TOO_SHORT_PEOPLE = 'Type at least 2 letters.';
+const NO_MATCH = 'No matches found. Try a nearby town or landmark.';
+const twoPeople = { people: [
+  { username: 'ravi_k', name: 'Ravi Kumar', reliable: true },
+  { username: 'ravi.m', name: 'Ravi M', reliable: false }
+] };
+const groupLabels = (p) => p.results.querySelectorAll('.map-search__group-label').map((el) => el.textContent);
+// The row order as drawn: every person and place button, in tree order.
+const optionOrder = (p) => p.results.descendants()
+  .filter((el) => el.classList.contains('map-search__person') || el.classList.contains('map-search__result'));
+
+test('typing asks people and places once after the pause, People drawn above Places', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(299);
+  assert.equal(p.peopleRequests.length, 0);
+  p.advance(1);
+  assert.equal(p.requests.length, 1, 'one place request');
+  assert.equal(p.peopleRequests.length, 1, 'one people request');
+  assert.equal(p.query(p.peopleRequests[0]), 'Ravi');
+  assert.equal(new URL(p.peopleRequests[0].url, 'https://pinalert.example').pathname, '/api/people');
+
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  assert.deepEqual(groupLabels(p), ['People', 'Places']);
+  const order = optionOrder(p);
+  assert.equal(order.length, 3);
+  assert.equal(order[0].classList.contains('map-search__person'), true);
+  assert.equal(order[1].classList.contains('map-search__person'), true);
+  assert.equal(order[2].classList.contains('map-search__result'), true);
+  // The People label comes before the first person and the Places label
+  // before the place, in tree order.
+  const tree = p.results.descendants().filter((el) => el.classList.contains('map-search__group-label') ||
+    el.classList.contains('map-search__person') || el.classList.contains('map-search__result'));
+  assert.deepEqual(tree.map((el) => el.className), [
+    'map-search__group-label', 'map-search__person', 'map-search__person',
+    'map-search__group-label', 'map-search__result']);
+  assert.equal(p.status.textContent, '3 results.');
+  assert.equal(p.status.classList.contains('visually-hidden'), true);
+  assert.equal(p.input.getAttribute('aria-expanded'), 'true');
+  const groups = p.results.children;
+  assert.equal(groups[0].getAttribute('role'), 'group');
+  assert.equal(groups[0].getAttribute('aria-labelledby'), groups[0].children[0].id);
+});
+
+test('a person row: the option, the disc, the name, the handle and the Reliable chip', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, { people: [
+    { username: 'ravi_k', name: 'Ravi Kumar', reliable: true },
+    { username: '_9ravi', name: 'Ravi Nine', reliable: false }
+  ] });
+  p.answer(p.requests[0], 200, { results: [] });
+  await settle();
+  const [first, second] = p.personRows();
+  assert.equal(first.tagName, 'BUTTON');
+  assert.equal(first.type, 'button');
+  assert.equal(first.getAttribute('role'), 'option');
+  assert.equal(first.getAttribute('tabindex'), '-1');
+  assert.equal(first.getAttribute('aria-selected'), 'false');
+  const disc = first.querySelector('.map-search__disc');
+  assert.equal(disc.textContent, 'R');
+  assert.equal(disc.getAttribute('aria-hidden'), 'true');
+  assert.equal(first.querySelector('.map-search__person-name').textContent, 'Ravi Kumar');
+  assert.equal(first.querySelector('.map-search__person-handle').textContent, '@ravi_k');
+  assert.equal(first.querySelector('.map-search__tag').textContent, 'Reliable reporter');
+  assert.equal(second.querySelector('.map-search__tag'), null, 'no chip when reliable is false');
+  assert.equal(second.querySelector('.map-search__disc').textContent, 'R', 'the first a to z letter');
+});
+
+test('@ asks people only, @ with one letter sends nothing', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('@r');
+  p.advance(1000);
+  assert.equal(p.peopleRequests.length, 0);
+  assert.equal(p.requests.length, 0);
+  p.enter();
+  assert.equal(p.status.textContent, TOO_SHORT_PEOPLE);
+
+  p.type('@ra');
+  p.advance(300);
+  assert.equal(p.requests.length, 0, 'no place request for @');
+  assert.equal(p.peopleRequests.length, 1);
+  assert.equal(p.query(p.peopleRequests[0]), 'ra');
+  p.answer(p.peopleRequests[0], 200, { people: [] });
+  await settle();
+  assert.equal(p.status.textContent, NO_ONE);
+  assert.equal(p.status.hidden, false);
+});
+
+test('two letters ask people quietly, Enter still says 3 letters until people show', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('ra');
+  p.advance(300);
+  assert.equal(p.requests.length, 0, 'no place request under 3 letters');
+  assert.equal(p.peopleRequests.length, 1);
+  p.answer(p.peopleRequests[0], 200, { people: [] });
+  await settle();
+  assert.equal(p.status.hidden, true, 'no people from typing shows nothing');
+  assert.equal(p.results.hidden, true);
+
+  p.enter();
+  assert.equal(p.status.textContent, TOO_SHORT, 'Enter shows the 3 letter line at once');
+  const last = p.peopleRequests[p.peopleRequests.length - 1];
+  p.answer(last, 200, { people: [{ username: 'ravi_k', name: 'Ravi Kumar', reliable: false }] });
+  await settle();
+  assert.equal(p.personRows().length, 1, 'the People group replaces the line');
+  assert.equal(p.status.textContent, '1 result.');
+  assert.equal(p.status.classList.contains('visually-hidden'), true);
+});
+
+test('people found and no place: the place line is a note in Places', async () => {
+  const p = setup({ people: 'manual' });
+  p.view.zoom = 5; // the whole country, so the line is the India wide one
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, { results: [] });
+  await settle();
+  assert.equal(p.personRows().length, 2);
+  assert.deepEqual(groupLabels(p), ['People', 'Places']);
+  const notes = p.results.querySelectorAll('.map-search__note');
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].textContent, NO_MATCH);
+  assert.equal(p.results.hidden, false);
+});
+
+test('no people and no place: the line is exactly as before', async () => {
+  const p = setup();
+  p.view.zoom = 5; // the whole country, so the line is the India wide one
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.requests[0], 200, { results: [] });
+  await settle();
+  assert.equal(p.status.textContent, NO_MATCH);
+  assert.equal(p.status.hidden, false);
+  assert.equal(p.results.hidden, true);
+  assert.deepEqual(groupLabels(p), []);
+});
+
+test('the nothing found line waits for the people answer', async () => {
+  const p = setup({ people: 'manual' });
+  p.view.zoom = 5; // the whole country, so the line is the India wide one
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.requests[0], 200, { results: [] });
+  await settle();
+  assert.equal(p.status.hidden, true, 'the people answer is still out');
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  await settle();
+  assert.equal(p.personRows().length, 2);
+  assert.equal(p.results.querySelectorAll('.map-search__note')[0].textContent, NO_MATCH);
+});
+
+test('a late people answer for older text is dropped, a failure is quiet', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.type('Ravi K');
+  p.advance(300);
+  assert.equal(p.peopleRequests.length, 2);
+  assert.equal(p.peopleRequests[0].aborted, true, 'the older people request is aborted');
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  await settle();
+  assert.equal(p.personRows().length, 0, 'the late answer draws nothing');
+
+  p.answer(p.peopleRequests[1], 500, {});
+  p.answer(p.requests[1], 200, hyderabad);
+  await settle();
+  assert.equal(p.rows().length, 1, 'the place rows still show');
+  assert.equal(p.personRows().length, 0);
+  assert.equal(p.status.textContent, '1 result.');
+
+  p.type('Ravi Ku');
+  p.advance(300);
+  p.peopleRequests[2].reject(new TypeError('network'));
+  p.answer(p.requests[2], 200, hyderabad);
+  await settle();
+  assert.equal(p.rows().length, 1, 'a network error for people is quiet');
+});
+
+test('Enter on @ answered 429 shows the rate line', async () => {
+  const p = setup({ people: 'manual' });
+  p.input.value = '@ravi';
+  p.enter();
+  assert.equal(p.peopleRequests.length, 1);
+  assert.equal(p.requests.length, 0);
+  assert.equal(p.status.textContent, SEARCHING);
+  p.answer(p.peopleRequests[0], 429, {});
+  await settle();
+  assert.equal(p.status.textContent, TOO_MANY);
+  assert.equal(p.status.hidden, false);
+});
+
+test('bad entries are skipped, no chip unless reliable is true, at most 5 rows', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, { people: [
+    { username: 'Ravi_K', name: 'Upper', reliable: true },
+    { username: 'ra', name: 'Short', reliable: true },
+    { username: 'ravi<b>', name: 'Markup', reliable: true },
+    { username: 'ravi_n', name: 7, reliable: true },
+    { username: 'ravi_a', name: '<b>Ravi</b>', reliable: 'true' },
+    { username: 'ravi_b', name: 'B', reliable: 1 },
+    { username: 'ravi_c', name: 'C', reliable: true },
+    { username: 'ravi_d', name: 'D', reliable: false },
+    { username: 'ravi_e', name: 'E', reliable: false },
+    { username: 'ravi_f', name: 'F', reliable: false }
+  ] });
+  p.answer(p.requests[0], 200, { results: [] });
+  await settle();
+  const rows = p.personRows();
+  assert.deepEqual(rows.map((r) => r.querySelector('.map-search__person-handle').textContent),
+    ['@ravi_a', '@ravi_b', '@ravi_c', '@ravi_d', '@ravi_e']);
+  assert.equal(rows[0].querySelector('.map-search__person-name').textContent, '<b>Ravi</b>', 'a name is text');
+  assert.equal(rows[0].querySelector('.map-search__person-name').children.length, 0);
+  assert.equal(rows[0].querySelector('.map-search__tag'), null, 'reliable "true" gets no chip');
+  assert.equal(rows[1].querySelector('.map-search__tag'), null, 'reliable 1 gets no chip');
+  assert.notEqual(rows[2].querySelector('.map-search__tag'), null);
+});
+
+test('the arrow keys move across both groups, Enter opens a person', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  const order = optionOrder(p);
+  assert.equal(p.key('ArrowDown'), true, 'ArrowDown is prevented');
+  assert.equal(order[0].getAttribute('aria-selected'), 'true');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), order[0].id);
+  assert.notEqual(order[0].id, '');
+  p.key('ArrowDown');
+  p.key('ArrowDown');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), order[2].id, 'into the Places group');
+  assert.equal(order[0].getAttribute('aria-selected'), 'false');
+  p.key('ArrowDown');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), order[0].id, 'wraps to the first');
+  p.key('ArrowUp');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), order[2].id, 'ArrowUp from the first goes to the last');
+  p.key('ArrowUp');
+  p.key('ArrowUp');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), order[0].id);
+  p.key('ArrowDown');
+  assert.equal(p.key('Enter'), true, 'Enter on an active row is prevented');
+  assert.deepEqual(p.assigned, ['/u/ravi.m']);
+  assert.equal(p.results.hidden, true, 'the list closes');
+  assert.equal(p.input.getAttribute('aria-expanded'), 'false');
+});
+
+test('Enter on an active place picks it, Enter with no active row submits', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  assert.equal(p.key('Enter'), false, 'Enter with no active row is not prevented');
+  p.key('ArrowUp');
+  p.key('Enter');
+  assert.deepEqual(p.moves, [[17.385, 78.4867, 15]], 'the map moves as a pick does');
+  assert.deepEqual(p.assigned, []);
+  assert.equal(p.results.hidden, true);
+});
+
+test('typing clears the active row, Escape clears it and closes', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  p.key('ArrowDown');
+  assert.notEqual(p.input.getAttribute('aria-activedescendant'), null);
+  p.type('Ravi ');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), null, 'typing clears the active row');
+  assert.equal(optionOrder(p)[0].getAttribute('aria-selected'), 'false');
+  p.key('ArrowDown');
+  p.key('Escape');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), null);
+  assert.equal(p.results.hidden, true);
+  assert.equal(p.input.getAttribute('aria-expanded'), 'false');
+});
+
+test('a click on a person opens the profile, a click on a place picks it', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  const name = p.personRows()[0].querySelector('.map-search__person-name');
+  p.results.dispatch({ type: 'click', target: name });
+  assert.deepEqual(p.assigned, ['/u/ravi_k']);
+  assert.deepEqual(p.moves, [], 'a person row never picks a place');
+
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[1], 200, twoPeople);
+  p.answer(p.requests[1], 200, hyderabad);
+  await settle();
+  p.results.dispatch({ type: 'click', target: p.rows()[0] });
+  assert.deepEqual(p.moves, [[17.385, 78.4867, 15]]);
+  assert.deepEqual(p.assigned, ['/u/ravi_k']);
 });

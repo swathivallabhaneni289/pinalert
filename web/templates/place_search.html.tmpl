@@ -8,17 +8,22 @@
   panel belong to the form so one press outside it closes them. The results
   words come from the geocoder and reach the page through Pinalert.setText
   only (T-31-49).
+
+  Amended 2026-11-30 (owner, quick 261130-w8x): the box finds people with a
+  public profile too, so it reads Search places or people and is a combobox
+  over the results panel, which is its listbox.
 */}}
 <form class="map-search place-search" role="search" id="map-search">
   <div class="map-search__field">
     <input type="search" class="map-search__input" id="map-search-input" name="place"
            autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
-           maxlength="200" placeholder="Search a place" aria-label="Search a place">
+           maxlength="200" placeholder="Search places or people" aria-label="Search places or people"
+           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="map-search-results">
     <button type="submit" class="map-search__submit" id="map-search-submit"
-            aria-label="Search a place">
+            aria-label="Search places or people">
       <span class="map-search__icon" aria-hidden="true"></span>
     </button>
   </div>
   <p class="map-search__status" id="map-search-status" role="status" aria-live="polite" hidden></p>
-  <div class="map-search__results" id="map-search-results" hidden></div>
+  <div class="map-search__results" id="map-search-results" role="listbox" aria-label="Suggestions" hidden></div>
 </form>
