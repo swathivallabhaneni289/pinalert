@@ -127,6 +127,9 @@ func TestPeopleSearchRefusesBadText(t *testing.T) {
 	viewer, _ := p907Person(t, srv, mailer, pool, "w8x-bad@example.com", "bad_viewer", false)
 	for _, path := range []string{
 		"/api/people", "/api/people?q=a", "/api/people?q=%40", "/api/people?q=" + strings.Repeat("k", 41),
+		// Review fix (quick 261130-w8x): control characters are dropped before
+		// the length check, so a NUL alone or beside one letter is too short.
+		"/api/people?q=%00%00", "/api/people?q=a%00",
 	} {
 		status, body, header := p907Do(t, viewer, http.MethodGet, srv.URL+path, "")
 		if status != http.StatusBadRequest {
@@ -173,5 +176,23 @@ func TestPeopleSearchLeavesTheProfilePathAlone(t *testing.T) {
 	_, obj := p907Get(t, viewer, srv, "/api/people/search", http.StatusOK)
 	if obj["username"] != "search" {
 		t.Errorf("GET /api/people/search = %v, want the profile of the person named search", obj)
+	}
+}
+
+// A NUL in the text never reaches Postgres (review fix, quick 261130-w8x): it
+// answered 500 "invalid byte sequence" before. Control characters other than
+// spaces are dropped before the trim and the length check.
+func TestPeopleSearchDropsControlCharacters(t *testing.T) {
+	srv, mailer, pool := p907Server(t)
+	viewer, _ := p907Person(t, srv, mailer, pool, "w8x-nul-viewer@example.com", "nul_viewer", false)
+	p907Person(t, srv, mailer, pool, "w8x-nul-ravi@example.com", "ravi_nul", true)
+	for _, q := range []string{"ra\x00", "@ra\x00", "\x00ravi_nul\x00", "ravi\x07_nul"} {
+		got, _, header := w8xSearch(t, viewer, srv.URL, q)
+		if !reflect.DeepEqual(got, []string{"ravi_nul"}) {
+			t.Errorf("search %q = %v, want [ravi_nul]", q, got)
+		}
+		if cc := header.Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("search %q: Cache-Control = %q, want no-store", q, cc)
+		}
 	}
 }

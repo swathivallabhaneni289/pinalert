@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	sqlcgen "pinalert/internal/store/sqlc"
@@ -41,10 +42,17 @@ type PersonMatch struct {
 	Reliable bool
 }
 
-// normalisePeopleSearch trims the text, drops one leading @, collapses inner
-// spaces and lowercases it.
+// normalisePeopleSearch drops control characters other than spaces (a NUL
+// would reach Postgres and fail the query), trims the text, drops one leading
+// @, collapses inner spaces and lowercases it.
 func normalisePeopleSearch(raw string) string {
-	s := strings.TrimSpace(raw)
+	s := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, raw)
+	s = strings.TrimSpace(s)
 	s = strings.TrimPrefix(s, "@")
 	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }

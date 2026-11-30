@@ -1080,3 +1080,45 @@ test('the last quiet place failure keeps the person rows and notes the line', as
   assert.equal(p.personRows().length, 2);
   assert.equal(p.results.querySelectorAll('.map-search__note')[0].textContent, UNAVAILABLE);
 });
+
+// Review fix (quick 261130-w8x): the people answer comes from the local
+// database in milliseconds and the place answer seconds later, so a keyboard
+// user is often on a row when the other half lands. The redraw keeps that row
+// active, by the row itself, so Enter still opens what was chosen.
+test('a place answer landing after ArrowDown keeps the person active, Enter opens the profile', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  await settle();
+  p.key('ArrowDown');
+  const person = p.personRows()[0];
+  assert.equal(p.input.getAttribute('aria-activedescendant'), person.id);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  assert.equal(p.rows().length, 1, 'the place row is drawn');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), person.id, 'still on the person');
+  assert.equal(person.getAttribute('aria-selected'), 'true');
+  assert.equal(p.key('Enter'), true);
+  assert.deepEqual(p.assigned, ['/u/ravi_k']);
+  assert.deepEqual(p.moves, []);
+});
+
+test('a people answer landing after ArrowDown keeps the place active, Enter picks it', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  p.key('ArrowDown');
+  const place = p.rows()[0];
+  assert.equal(p.input.getAttribute('aria-activedescendant'), place.id);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  await settle();
+  assert.equal(p.personRows().length, 2, 'the person rows are drawn above');
+  assert.equal(p.input.getAttribute('aria-activedescendant'), place.id, 'still on the place, now third');
+  assert.equal(place.getAttribute('aria-selected'), 'true');
+  p.key('Enter');
+  assert.deepEqual(p.moves, [[17.385, 78.4867, 15]]);
+  assert.deepEqual(p.assigned, []);
+});

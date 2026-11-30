@@ -435,8 +435,12 @@ window.PinalertMapTools = (function () {
   // draw lays out the list from what the two searches answered. With person
   // rows: a People group above a Places group. Without: the place rows exactly
   // as before, no labels. A nothing found line waits until the people answer
-  // for the same text is in, so it never flashes before a person row.
+  // for the same text is in, so it never flashes before a person row. The
+  // active row stays active across a redraw, by the row itself: the people
+  // answer is quick and the place answer slow, so a keyboard user is often
+  // on a row when the other half lands (review fix, quick 261130-w8x).
   function draw() {
+    var prev = activeIndex >= 0 ? options[activeIndex] : null;
     resultsEl.textContent = '';
     options = [];
     activeIndex = -1;
@@ -497,6 +501,9 @@ window.PinalertMapTools = (function () {
     }
     resultsEl.hidden = false;
     setExpanded(true);
+    if (prev && options.indexOf(prev) >= 0) {
+      setActive(options.indexOf(prev));
+    }
     var count = options.length;
     spoken.push(count === 1 ? '1 result.' : String(count) + ' results.');
     // The quiet line is read out, not drawn, so it carries the partial match
