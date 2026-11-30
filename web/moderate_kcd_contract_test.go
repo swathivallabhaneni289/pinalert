@@ -54,12 +54,13 @@ func TestKcdDrawItemFillsTheSlot(t *testing.T) {
 
 // TestKcdItemOrder: the source order of both row builders is the drawn order:
 // the lead group with the words first, then who, the evidence, the facts, the
-// buttons and, for a report, the main page link.
+// map button for a report, then the buttons. Amended 2026-11-30 (owner, quick
+// 261130-klk): the map button moved up from the end to right after the facts.
 func TestKcdItemOrder(t *testing.T) {
 	js := p426ReadJS(t)
 	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"'mod-row__lead'", "'mod-row__text'", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
-		"'mod-row__actions'", "MAIN_PAGE_LINK_TEXT")
+		"MAIN_PAGE_LINK_TEXT", "'mod-row__actions'")
 	comment := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426InOrder(t, "buildCommentRow", comment,
 		"'mod-row__lead'", "'mod-row__text mod-row__text--comment'", "'mod-row__who'", "'mod-row__evidence'",
@@ -304,8 +305,10 @@ func TestKcdLabelsAndTargets(t *testing.T) {
 // 2026-11-27: "i think we can design it better by making it more
 // accessible"): one left edge in a part on the phone, edges of this screen's
 // own parts at 3 to 1, the item's place apart from its name, room inside View
-// on the main page, dashed labels in forced colours, no Find help line, no
+// on the map, dashed labels in forced colours, no Find help line, no
 // name on a card, and a reason label wherever a removed report is shown.
+// Amended 2026-11-30 (owner, quick 261130-klk): the map button's words are
+// View on the map.
 func TestKcdReviewFixes(t *testing.T) {
 	css := p426ReadCSS(t)
 	const laptop, forcedQ = "@media (min-width: 900px)", "@media (forced-colors: active)"
@@ -335,7 +338,8 @@ func TestKcdReviewFixes(t *testing.T) {
 	// The place reads apart from the name, at body size.
 	want(base, ".mod-item__place", "font-size", "var(--font-size-body)", "color", "var(--color-text-muted)")
 	want(base, ".mod-item__name + .mod-item__place", "margin-left", "var(--space-sm)")
-	// View on the main page keeps room when its words wrap.
+	// View on the map keeps room when its words wrap. Amended 2026-11-30
+	// (owner, quick 261130-klk): the owner's words.
 	want(base, ".mod-row__link:not([hidden])", "padding", "var(--space-sm) var(--space-md)",
 		"min-height", "var(--touch-target-min)")
 	// Labels are dashed in forced colours.

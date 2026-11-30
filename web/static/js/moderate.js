@@ -185,7 +185,8 @@
   var REMOVE_LABEL = 'Remove report';
   var SENDING_LABEL = 'Sending';
   var SHOW_ALL_SCORES = 'Show all scores';
-  var MAIN_PAGE_LINK_TEXT = 'View on the main page';
+  // Amended 2026-11-30 (owner, quick 261130-klk): the owner's words.
+  var MAIN_PAGE_LINK_TEXT = 'View on the map';
   // Amended 2026-11-27 (owner, quick 261127-kcd): the chip of a report held
   // while the check waits names the state as "hidden until checked", apart
   // from the one flags hid. The removed chip is the Ratings word, declared
@@ -1214,6 +1215,10 @@
   // evidence as labels and notes; one quiet line with at most one chip; the
   // buttons; the main page link. Its name is kept on the entry, and drawItem
   // puts it in the top row.
+  // Amended 2026-11-30 (owner, quick 261130-klk: "can you make the view the
+  // map option more significant like a real option so i can look at it
+  // easily"): the facts line, then the map button for a report the public can
+  // see, then the message field and the buttons.
   // Amended 2026-11-27 (owner, quick 261127-kn7): with opts.history (a
   // History decision) the row is drawn as a found report under the slug
   // history, with the decision after the facts and one button that follows the
@@ -1297,6 +1302,24 @@
 
     row.appendChild(buildFacts(reportFacts(report), stateWord(report), hasKeep && report.moderation === 'review'));
 
+    // Quick 261126-vx7: the open part, so the check list sends check, not its
+    // slug auto, and a Find result sends find.
+    // Amended 2026-11-30 (owner, quick 261130-klk): right under the facts line,
+    // before the message field and the buttons. The pin icon and the words are
+    // two spans: setting text on the link itself would erase the icon.
+    var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
+    if (href !== '') {
+      var link = makeEl('a', 'mod-row__link');
+      link.setAttribute('href', href);
+      var mapIcon = makeEl('span', 'auth-icon auth-icon--map-pin');
+      mapIcon.setAttribute('aria-hidden', 'true');
+      link.appendChild(mapIcon);
+      var mapWords = makeEl('span', '');
+      Pinalert.setText(mapWords, MAIN_PAGE_LINK_TEXT);
+      link.appendChild(mapWords);
+      row.appendChild(link);
+    }
+
     if (history) {
       row.appendChild(buildHistoryDecision(history));
     }
@@ -1327,15 +1350,6 @@
       row.appendChild(actions);
     }
 
-    // Quick 261126-vx7: the open part, so the check list sends check, not its
-    // slug auto, and a Find result sends find.
-    var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
-    if (href !== '') {
-      var link = makeEl('a', 'mod-row__link');
-      link.setAttribute('href', href);
-      Pinalert.setText(link, MAIN_PAGE_LINK_TEXT);
-      row.appendChild(link);
-    }
     return entry;
   }
 

@@ -72,7 +72,7 @@
    menu box, the cards and the chip take the muted colour the Find field
    already uses (about 4.8 to 1 light, 7.7 to 1 dark), so each part's edge
    passes 3 to 1; the hairlines between menu rows and the label fill stay
-   soft. The buttons and View on the main page keep the app's shared
+   soft. The buttons and View on the map keep the app's shared
    hairline (main.css, chrome.css, plan 42), which the owner decides. On the phone the line under a part's heading spans
    both columns, so it starts at Back's left edge like the cards. The Find
    help line left (no hint text); the label says what to type. */
@@ -830,10 +830,16 @@
    button, page colour, hairline, 8px corners. Amended 2026-11-27 (owner,
    quick 261127-kcd review): the padding is the .btn padding, so wrapped words
    keep room above and below. Its hairline is the app's shared outlined
-   button look (no_underline_contract_test.go), so it stays, as .btn does. */
+   button look (no_underline_contract_test.go), so it stays, as .btn does.
+   Amended 2026-11-30 (owner, quick 261130-klk): the map button sits under
+   the facts line, with the pin icon, full width on the phone and at least
+   240px on the laptop. */
 .mod-row__link:not([hidden]) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  text-align: center;
   box-sizing: border-box;
   min-height: var(--touch-target-min);
   padding: var(--space-sm) var(--space-md);
@@ -851,9 +857,18 @@
   background: var(--color-border);
 }
 
-/* The link sits on its own line, as wide as its words. */
+/* The link sits on its own line. Amended 2026-11-30 (owner, quick
+   261130-klk): full width on the phone, so it reads as a real button. */
 .mod-row__link {
-  align-self: flex-start;
+  align-self: stretch;
+}
+
+/* The pin icon of the map button, at the 20px glyph size in the text colour.
+   No background colour here, so auth.css still paints it in forced colours. */
+.mod-row__link .auth-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--color-text);
 }
 
 /* The phone: one view at a time. The menu is the first view; a part or an
@@ -964,6 +979,14 @@
   .mod-row__actions:not([hidden]) {
     grid-template-columns: repeat(2, minmax(0, 240px));
     gap: var(--space-12);
+  }
+
+  /* Quick 261130-klk: the map button, left aligned and at least as wide as
+     one decision button. */
+  .mod-row__link {
+    align-self: flex-start;
+    min-width: 240px;
+    max-width: 100%;
   }
 
   /* Find a report and Ratings: the field (held near 480px) with its button

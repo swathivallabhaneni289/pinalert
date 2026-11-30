@@ -588,6 +588,14 @@ test('kn7: a report card reads Find, pushes the item, and Remove there sends the
   await flush();
   assert.equal(env.location.search, '?part=history&day=2026-11-27&item=18');
   const item = env.item();
+  // Amended 2026-11-30 (owner, quick 261130-klk): View on the map sits right
+  // after the facts line, before the History decision.
+  const parts = item.children.map((c) => c.className.split(' ')[0]);
+  assert.equal(parts.indexOf('mod-row__link'), parts.indexOf('mod-row__facts') + 1, 'the link follows the facts');
+  assert.ok(parts.indexOf('mod-row__link') < parts.indexOf('mod-history__decision'), 'the link comes before the decision');
+  const mapLink = item.querySelector('a.mod-row__link');
+  assert.equal(mapLink.getAttribute('href'), '/?report=3&list=history');
+  assert.equal(mapLink.textContent, 'View on the map');
   assert.equal(item.querySelector('.mod-history__line').textContent.startsWith('Kept by Ravi · '), true);
   assert.equal(button(item, 'keep'), null, 'never Keep here');
   assert.equal(button(item, 'keep-removed'), null);

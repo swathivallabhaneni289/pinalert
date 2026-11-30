@@ -396,11 +396,13 @@ func TestModerateRowStructure(t *testing.T) {
 	// then the evidence, then one quiet facts line with at most one chip, then
 	// the buttons and the main page link. The name is built apart and put in the
 	// top row by drawItem, and the sentence about what the buttons do left.
+	// Amended 2026-11-30 (owner, quick 261130-klk): the map button, with the
+	// map pin icon, comes right after the facts line, before the buttons.
 	p426InOrder(t, "buildRow", row, "buildName(", "'mod-row__lead'", "report.description", "appendPeopleLines(",
-		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "KEEP_LABEL", "'aria-haspopup', 'dialog'",
-		"MAIN_PAGE_LINK_TEXT")
+		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "MAIN_PAGE_LINK_TEXT",
+		"KEEP_LABEL", "'aria-haspopup', 'dialog'")
 	p426WantAll(t, "buildRow", row, "'aria-labelledby'", "'Keep report ' + ", "'Remove report ' + ", "'data-mod-key'",
-		"'Report ' + ")
+		"'Report ' + ", "'auth-icon auth-icon--map-pin'")
 	p426WantNone(t, "buildRow", row, "'mod-row__does'", "PinalertTrust.")
 	p426InOrder(t, "reportFacts", jsFunctionBody(t, js, "reportFacts(report)"), "Pinalert.categoryLabel(report.category)",
 		"severityWord(report.severity)", "Pinalert.relativeTime(report.created_at)", "Pinalert.writtenLine(report)")
@@ -518,7 +520,8 @@ func TestModerateScreenCopy(t *testing.T) {
 		"No signal. Try again when you have a signal.", "Keep report", "Remove report",
 		// Amended 2026-11-18 (quick 261118-rz6): Go back, Yes, remove report and
 		// the Remove this report? question left with the inline confirmation.
-		"Sending", "Show all scores", "View on the main page",
+		// Amended 2026-11-30 (owner, quick 261130-klk): the owner's words.
+		"Sending", "Show all scores", "View on the map",
 		"Couldn't save that. Try again.",
 		// Amended 2026-11-24 (owner, quick 261124-v8n): a 404 or 409 on a
 		// decision says Already handled. and the lists are read again.
@@ -554,8 +557,9 @@ func TestModerateScreenCopy(t *testing.T) {
 			t.Errorf("%q appears %d times in the template, want 2 (its menu row and its heading)", s, n)
 		}
 	}
+	// Amended 2026-11-30 (owner, quick 261130-klk): the map button's old words left.
 	for _, gone := range []string{"Only moderators can open this page.", "Flagged by the automatic check",
-		"Nothing needs a decision here.", "The report stays.", "Posted normally, but the text"} {
+		"Nothing needs a decision here.", "The report stays.", "Posted normally, but the text", "View on the main page"} {
 		if strings.Contains(js, gone) || strings.Contains(tmpl, gone) {
 			t.Errorf("the moderator screen still says %q", gone)
 		}
@@ -1073,7 +1077,17 @@ func TestModerateStylesheet(t *testing.T) {
 	// row at every width.
 	want(".mod-reasons:not([hidden])", "display", "grid", "grid-template-columns", "repeat(2, minmax(0, 1fr))")
 	want(".mod-row__all-scores summary", "min-height", "var(--touch-target-min)")
-	want(".mod-row__link:not([hidden])", "min-height", "var(--touch-target-min)")
+	// Amended 2026-11-30 (owner, quick 261130-klk): the map button centres its
+	// pin icon and words, is full width on the phone and at least 240px wide,
+	// left aligned, on the laptop. The icon sets no background colour, so the
+	// forced colours rule of auth.css still paints it.
+	want(".mod-row__link:not([hidden])", "min-height", "var(--touch-target-min)",
+		"justify-content", "center", "gap", "var(--space-sm)")
+	want(".mod-row__link", "align-self", "stretch")
+	if icon := want(".mod-row__link .auth-icon", "width", "20px", "height", "20px"); icon["background-color"] != "" {
+		t.Errorf(".mod-row__link .auth-icon sets background-color %q; it would beat the forced colours rule", icon["background-color"])
+	}
+	wantLaptop(".mod-row__link", "align-self", "flex-start", "min-width", "240px")
 
 	trustRaw, err := StaticFS.ReadFile("static/css/trust.css")
 	if err != nil {
