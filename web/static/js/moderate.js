@@ -1255,7 +1255,11 @@
     Pinalert.setText(field.counter, words);
     var band = left <= MESSAGE_COUNTER_OVER ? MESSAGE_COUNTER_OVER
       : (left <= MESSAGE_COUNTER_END ? MESSAGE_COUNTER_END : (left <= MESSAGE_COUNTER_NEAR ? MESSAGE_COUNTER_NEAR : MESSAGE_COUNTER_FROM));
+    // Amended 2026-12-01 (quick 261201-0nu review fix): the status line is
+    // emptied first, as comments.js speak(), so the same words crossed again
+    // are spoken again.
     if (band < field.band) {
+      Pinalert.setText(field.status, '');
       Pinalert.setText(field.status, words);
     }
     field.band = band;

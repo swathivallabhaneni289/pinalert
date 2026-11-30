@@ -516,8 +516,11 @@ window.PinalertMap = (function () {
       }
       // Amended 2026-12-01 (quick 261201-0nu): over the panel the column
       // covers the Comments button the reader just pressed, so focus goes to
-      // the comments heading. A link moves no focus.
-      if (open && reason === 'reader' && document.documentElement.getAttribute(COLUMN_OVER_ATTRIBUTE) === 'panel') {
+      // the comments heading. Amended 2026-12-01 (quick 261201-0nu review
+      // fix): a moderator's link too, since the column hides the card that
+      // would take focus, and focus left on the page leaves Escape nothing
+      // to close.
+      if (open && (reason === 'reader' || reason === 'link') && document.documentElement.getAttribute(COLUMN_OVER_ATTRIBUTE) === 'panel') {
         var card = cards[id];
         if (card && card.page) {
           card.page.focusComments();

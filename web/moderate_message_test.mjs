@@ -286,7 +286,9 @@ async function load(opts = {}) {
   const fetches = [];
   const toasts = [];
   const Pinalert = {
-    setText(el, text) { el.own = String(text); },
+    // Amended 2026-12-01 (quick 261201-0nu review fix): each write is kept,
+    // so a test can see the status line emptied before its words.
+    setText(el, text) { el.own = String(text); (el.writes || (el.writes = [])).push(String(text)); },
     requestTimeout() { return { signal: undefined, expired: new Promise(() => {}), clear() {} }; },
     relativeTime() { return '2 hours ago'; },
     writtenLine() { return ''; },
@@ -795,4 +797,29 @@ test('0nu: the Why remove? box counter reads 1 too many at 281 and 0 left at 280
   typeIn(env.boxInput, 'a'.repeat(280));
   assert.equal(counter.textContent, '0 left');
   assert.equal(counter.className, 'mod-message__counter');
+});
+
+// Added 2026-12-01 (quick 261201-0nu review fix): the status line is emptied
+// before its words, as the comment box, so the same words crossed again are
+// spoken again.
+test('0nu: 281, 280, 281 empties the status line and writes 1 too many again, in both boxes', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'keep').click();
+  const status = env.doc.byId['mod-decide-message-status'];
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.deepEqual(status.writes.slice(-2), ['', '1 too many'], 'emptied, then the words');
+  typeIn(env.dinput, 'a'.repeat(280));
+  status.writes.length = 0;
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.deepEqual(status.writes, ['', '1 too many'], 'the same words are written again after an empty line');
+  assert.equal(status.textContent, '1 too many');
+
+  const cenv = await openComment([{ ...COMMENTS[0], last_action_id: 6 }, COMMENTS[1]]);
+  commentRemove(cenv).click();
+  const cstatus = cenv.doc.byId['mod-remove-message-status'];
+  typeIn(cenv.boxInput, 'a'.repeat(281));
+  typeIn(cenv.boxInput, 'a'.repeat(280));
+  cstatus.writes.length = 0;
+  typeIn(cenv.boxInput, 'a'.repeat(281));
+  assert.deepEqual(cstatus.writes, ['', '1 too many']);
 });

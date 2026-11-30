@@ -858,20 +858,49 @@ test('0nu: a resize into the panel mode moves focus from a covered panel control
   assert.equal(t.doc.activeElement, p.toggle, 'a closed column takes no focus');
 });
 
-test('0nu: a moderator link at 1000 opens the column over the panel and moves no focus', () => {
+// Amended 2026-12-01 (quick 261201-0nu review fix): over the panel the
+// column hides the card the popup open would focus, so a link puts focus on
+// the comments heading, and the X takes it back to the Comments button. The
+// fake page has no visibility, so this shows the hand-off; the live probe in
+// WebKit and Chromium showed the heading keeps it and Escape closes.
+test('0nu: a moderator link at 1000 opens the column over the panel with focus on the heading', () => {
   const t = load({ width: 1000 });
   t.open('7');
   t.sandbox.enterPanel('7');
   t.flush();
   const p = parts(t);
-  p.toggle.focus();
+  t.doc.activeElement = null;
   t.page('7').revealComment('12', '9');
   assert.equal(t.overMark(), 'panel');
   assert.equal(t.page('7').commentsOpen(), true);
   assert.equal(t.rootMark(), 'column');
-  assert.equal(t.doc.activeElement, p.toggle, 'map.js moves no focus for a link');
+  assert.equal(t.doc.activeElement, p.heading, 'a link over the panel hands focus to the heading');
+  assert.equal(p.heading.getAttribute('tabindex'), '-1');
+  assert.equal(JSON.stringify(t.doc.lastFocusOptions), '{"preventScroll":true}', 'no scroll');
   t.flush();
   assert.deepEqual(t.moves().slice(1), ['moveTo 16.5,80.6 z15'], 'the link recentres once, no shift');
+  p.x.fire('click');
+  assert.equal(t.page('7').commentsOpen(), false);
+  assert.equal(t.doc.activeElement, p.toggle, 'the X puts focus on the Comments button');
+});
+
+// Added 2026-12-01 (quick 261201-0nu review fix): over the map the card
+// shows beside the column and keeps focus as before, so a link moves none.
+test('0nu: a moderator link at 1200 opens the column over the map and moves no focus', () => {
+  const t = load({ width: 1200 });
+  t.open('7');
+  t.sandbox.enterPanel('7');
+  t.flush();
+  const p = parts(t);
+  p.x.fire('click');
+  t.flush();
+  const card = t.doc.createElement('div');
+  t.popups['7'].container.appendChild(card);
+  card.focus();
+  t.page('7').revealComment('12', '9');
+  assert.equal(t.overMark(), 'true');
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.equal(t.doc.activeElement, card, 'over the map a link moves no focus');
 });
 
 test('0nu: over the panel a focused pin is left to Leaflet', () => {

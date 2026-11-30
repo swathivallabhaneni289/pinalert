@@ -245,7 +245,8 @@ func cnrwMaybeInnerBody(text, name string) (string, bool) {
 // of the panel popup is hidden under it (out of the Tab order and the
 // accessibility tree, its scroll place kept). The reader's open and a resize
 // into that mode hand focus to the comments heading through the page's
-// focusComments.
+// focusComments. Amended 2026-12-01 (quick 261201-0nu review fix): a
+// moderator's link over the panel hands focus to the heading too.
 func TestColumnOverThePanel(t *testing.T) {
 	const media = "min-width: 900px"
 	rules := commentRules(t, "static/css/report-panel.css")
@@ -262,7 +263,7 @@ func TestColumnOverThePanel(t *testing.T) {
 
 	mapJS := p13CodeLines(p13ReadStatic(t, "static/js/map.js"))
 	p13MustContain(t, "onCommentsChange", jsFunctionBody(t, mapJS, "onCommentsChange(id, open, mode, reason)"),
-		"reason === 'reader'", "=== 'panel'", "focusComments()")
+		"(reason === 'reader' || reason === 'link')", "=== 'panel'", "focusComments()")
 	p13MustContain(t, "onColumnRoomChange", jsFunctionBody(t, mapJS, "onColumnRoomChange()"),
 		"=== 'panel'", "focusUnderColumn(", "focusComments()")
 	page := p13CodeLines(p13ReadStatic(t, "static/js/report-page.js"))
