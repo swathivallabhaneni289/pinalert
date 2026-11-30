@@ -318,6 +318,96 @@ window.PinalertMap = (function () {
   // The one timer of the recentre, so it is never scheduled twice.
   var recentreTimer = 0;
 
+  // Amended 2026-11-30 (quick 261130-nrw): the column needs room. With the
+  // 520px panel and a column c = clamp(360px, 28vw, 400px) wide (360 below
+  // 1286px), a map beside both is W - 520 - c wide: 400px at 1280 and 430 at
+  // 1320. From 1320px the map narrows as before. Below that the column lies
+  // over the map's left part instead (the root carries data-comments-over):
+  // the map keeps W - 520 and the column covers c of it, so W - 880 shows,
+  // and the zoom buttons, the chips, the label and the credit move into that
+  // part (report-panel.css). Under 1120px that part is under 240px, so the
+  // column starts closed when a report opens there and the Comments button
+  // opens it. Both rules read the window, never the map, whose width the
+  // mode itself changes.
+  var COLUMN_BESIDE_QUERY = '(min-width: 1320px)';
+  var COLUMN_ROOM_QUERY = '(min-width: 1120px)';
+  var COLUMN_OVER_ATTRIBUTE = 'data-comments-over';
+
+  // columnStartsOpen says whether the column opens with the full report:
+  // only where at least 240px of map shows beside it. report-page.js asks it
+  // only when a report opens, never on a resize.
+  function columnStartsOpen() {
+    return mediaMatches(COLUMN_ROOM_QUERY);
+  }
+
+  // syncColumnRoom puts data-comments-over on the root while the laptop
+  // panel is open below 1320px, and takes it away otherwise. It returns true
+  // only when the mark changed. The mark does not follow the column: every
+  // rule keyed on it also needs data-comments-open="column".
+  function syncColumnRoom() {
+    var root = document.documentElement;
+    var over = panelOpen && !phoneDetail() && !mediaMatches(COLUMN_BESIDE_QUERY);
+    if (over === root.hasAttribute(COLUMN_OVER_ATTRIBUTE)) {
+      return false;
+    }
+    if (over) {
+      root.setAttribute(COLUMN_OVER_ATTRIBUTE, 'true');
+    } else {
+      root.removeAttribute(COLUMN_OVER_ATTRIBUTE);
+    }
+    return true;
+  }
+
+  // watchColumnRoom listens for the window crossing 1320px. Crossing 1120px
+  // changes no layout, so it has no listener.
+  function watchColumnRoom() {
+    if (!window.matchMedia) {
+      return;
+    }
+    var query = window.matchMedia(COLUMN_BESIDE_QUERY);
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', onColumnRoomChange);
+    } else if (typeof query.addListener === 'function') {
+      query.addListener(onColumnRoomChange);
+    }
+  }
+
+  // onColumnRoomChange sets the mark again and, when the open report's
+  // column is open, puts its pin back in the middle of the map that shows.
+  function onColumnRoomChange() {
+    if (!syncColumnRoom() || !panelOpen) {
+      return;
+    }
+    var id = activePopup ? reportIdForPopup(activePopup) : null;
+    var card = id !== null ? cards[id] : null;
+    if (card && card.page && card.page.commentsOpen()) {
+      scheduleRecentre();
+    }
+  }
+
+  // columnCover is how many pixels of the map's left part the open column
+  // covers, measured, never a literal. Beside the panel it is 0.
+  function columnCover(host) {
+    if (!map || !host || host.hidden) {
+      return 0;
+    }
+    return Math.max(0, Math.round(host.getBoundingClientRect().right - map.getContainer().getBoundingClientRect().left));
+  }
+
+  // moveBesideColumn puts the pin in the middle of the map right of the
+  // column: the map centres on a spot half the cover to the left of the pin.
+  // moveTo adds its own shift for the tools layer and keeps the reduced
+  // motion rule.
+  function moveBesideColumn(at, zoom, host) {
+    var cover = columnCover(host);
+    if (cover === 0) {
+      moveTo(at.lat, at.lng, zoom);
+      return;
+    }
+    var spot = map.unproject(map.project(at, zoom).subtract([cover / 2, 0]), zoom);
+    moveTo(spot.lat, spot.lng, zoom);
+  }
+
   // onCommentsChange is every report page's hook (report-page.js). The column
   // recentres when it opens with the report, and when the reader opens or
   // closes it; a close because the report closed or moved (Back, the panel
@@ -341,7 +431,9 @@ window.PinalertMap = (function () {
 
   // scheduleRecentre measures the map again one turn later, once the grid
   // has its new width, and moves the open report's pin to the middle of the
-  // map. moveTo keeps the reduced motion rule (no animation then).
+  // map. moveTo keeps the reduced motion rule (no animation then). Amended
+  // 2026-11-30 (quick 261130-nrw): the middle of the part the column leaves
+  // showing, through moveBesideColumn.
   function scheduleRecentre() {
     if (recentreTimer) {
       return;
@@ -355,7 +447,8 @@ window.PinalertMap = (function () {
       }
       map.invalidateSize({ animate: false, pan: false });
       var at = marker.getLatLng();
-      moveTo(at.lat, at.lng, map.getZoom());
+      var host = cards[id] && cards[id].page && cards[id].page.commentsHost ? cards[id].page.commentsHost : null;
+      moveBesideColumn(at, map.getZoom(), host);
     }, 0);
   }
   // ---- End of the comments beside the report (quick 261128-0cw) ----
@@ -478,6 +571,11 @@ window.PinalertMap = (function () {
     var opener = popupOpener;
     panelOpen = true;
     document.documentElement.setAttribute(PANEL_ATTRIBUTE, 'true');
+    // The column lies over the map below 1320px (quick 261130-nrw); the mark
+    // is right before the report opens in the panel.
+    if (typeof syncColumnRoom === 'function') {
+      syncColumnRoom();
+    }
     hostSwitching = true;
     try {
       replaceAllPlacements();
@@ -504,6 +602,9 @@ window.PinalertMap = (function () {
     }
     panelOpen = false;
     document.documentElement.removeAttribute(PANEL_ATTRIBUTE);
+    if (typeof syncColumnRoom === 'function') {
+      syncColumnRoom();
+    }
     replaceAllPlacements();
     var opener = panelOpener;
     panelOpener = null;
@@ -727,6 +828,8 @@ window.PinalertMap = (function () {
     container.addEventListener('pointerdown', onMapPointerDown);
     container.addEventListener('keydown', onMapKeydown);
     watchMapBox(container);
+    // The comments column beside or over the map at 1320px (quick 261130-nrw).
+    watchColumnRoom();
     // The browser's back and forward close and open a report (plan 39).
     window.addEventListener('popstate', onReportPopState);
     wireReportGone();
