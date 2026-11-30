@@ -113,6 +113,23 @@ func TestFlagReasonsAndNoteEndToEnd(t *testing.T) {
 	p431WantField(t, "a 301 character note", st, raw, http.StatusBadRequest, "note", service.FlagNoteTooLongMessage)
 	st, raw = p431Post(t, d, url, `{"reasons":["abusive"],"note":"  `+p431HatefulNote+` "}`)
 	p431WantField(t, "a hateful note", st, raw, http.StatusUnprocessableEntity, "note", service.RejectMessage(service.RejectHateful))
+	// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+	// should answer what it is"): Something else with no words is refused on
+	// the note, through either field, and its words still go through the text
+	// check.
+	for _, body := range []string{
+		`{"reasons":["other"]}`,
+		`{"reasons":["other"],"note":"   "}`,
+		`{"reasons":["other"],"note":"\u200b\u200b"}`,
+		`{"reasons":["other"],"note":" \u2060\ufeff "}`,
+		`{"reasons":["other","spam"]}`,
+		`{"reason":"other"}`,
+	} {
+		st, raw = p431Post(t, d, url, body)
+		p431WantField(t, "something else with no note "+body, st, raw, http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
+	}
+	st, raw = p431Post(t, d, url, `{"reasons":["other"],"note":"  `+p431HatefulNote+` "}`)
+	p431WantField(t, "something else with a hateful note", st, raw, http.StatusUnprocessableEntity, "note", service.RejectMessage(service.RejectHateful))
 	if got := stored(); got != "" {
 		t.Fatalf("refusals stored flags: %q", got)
 	}
@@ -133,13 +150,15 @@ func TestFlagReasonsAndNoteEndToEnd(t *testing.T) {
 		`{"reasons":["false"],"note":"   "}`,
 		`{"reason":"false"}`,
 		`{"reasons":["false","dangerous"],"note":` + string(escaped) + `}`,
-		`{"reasons":["dangerous","abusive","spam","other","false"]}`,
+		// Amended 2026-11-30 (owner, quick 261130-kns): all five include
+		// Something else, which now needs a note.
+		`{"reasons":["dangerous","abusive","spam","other","false"],"note":"Made up."}`,
 	} {
 		if st, raw := p431Post(t, readers[i], url, body); st != http.StatusCreated {
 			t.Fatalf("flag %d %s: status %d (%s), want 201", i, body, st, raw)
 		}
 	}
-	want := "spam+other:The photo is <b>old</b> | false:- | false:- | false+dangerous:" + emoji + " | spam+abusive+false+dangerous+other:-"
+	want := "spam+other:The photo is <b>old</b> | false:- | false:- | false+dangerous:" + emoji + " | spam+abusive+false+dangerous+other:Made up."
 	if got := stored(); got != want {
 		t.Errorf("stored flags:\n got %q\nwant %q", got, want)
 	}
@@ -166,7 +185,16 @@ func TestFlagReasonsAndNoteEndToEnd(t *testing.T) {
 	if !reflect.DeepEqual(flags["reasons"], wantReasons) {
 		t.Errorf("flag reasons = %v, want %v", flags["reasons"], wantReasons)
 	}
+	// Amended 2026-11-30 (owner, quick 261130-kns): the all five flag now has
+	// a note, the newest, so it comes first, Something else among its reasons.
 	wantNotes := []any{
+		map[string]any{"note": "Made up.", "reasons": []any{
+			map[string]any{"reason": "spam", "label": "Spam or gibberish"},
+			map[string]any{"reason": "abusive", "label": "Abusive or hateful"},
+			map[string]any{"reason": "false", "label": "False or a hoax"},
+			map[string]any{"reason": "dangerous", "label": "Dangerous or illegal"},
+			map[string]any{"reason": "other", "label": "Something else"},
+		}},
 		map[string]any{"note": emoji, "reasons": []any{
 			map[string]any{"reason": "false", "label": "False or a hoax"},
 			map[string]any{"reason": "dangerous", "label": "Dangerous or illegal"},

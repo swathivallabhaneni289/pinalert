@@ -18,13 +18,16 @@ package service
 // check (ScreenAbuse, the screener half of CheckText) and is shown to
 // moderators only. It skips the gibberish and minimum length rule on purpose:
 // a one word note such as "fake" or "duplicate" is a good flag note (owner,
-// 2026-10-23).
+// 2026-10-23). Amended 2026-11-30 (owner, quick 261130-kns: "if they pick
+// something else they should answer what it is"): the note stays optional for
+// every reason but Something else, which needs one (FlagReason.NeedsNote).
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -65,6 +68,13 @@ func (r FlagReason) Valid() bool {
 	return false
 }
 
+// NeedsNote reports whether a flag with this reason must carry a note: true
+// only for Something else, so the moderators learn what it is (owner
+// 2026-11-30, quick 261130-kns).
+func (r FlagReason) NeedsNote() bool {
+	return r == FlagOther
+}
+
 // FlagReasonLabel is the one label of a reason, as the dialog and the
 // moderator screen show it. It is the empty string for anything else.
 func FlagReasonLabel(r FlagReason) string {
@@ -99,6 +109,10 @@ const (
 	FlagReasonsBadMessage = "Choose each reason from the list once."
 	// FlagNoteTooLongMessage answers a note over FlagNoteMaxChars.
 	FlagNoteTooLongMessage = "Keep the note to 300 characters or fewer."
+	// FlagNoteNeededMessage answers reason other with no note (owner
+	// 2026-11-30, quick 261130-kns: "if they pick something else they should
+	// answer what it is").
+	FlagNoteNeededMessage = "Tell the moderators what it is."
 	// FlagPositionMessage answers a position outside the map, which the dialog
 	// never sends (quick 261117-vvb).
 	FlagPositionMessage = "Your location could not be read. Try again."
@@ -215,9 +229,9 @@ type FlagPosition struct {
 
 // FlagInput is one flag attempt. AccountID is the verified account of the
 // caller and nothing else. Reasons may be in any order; Note is the raw note
-// and may be empty. Position is nil when the browser knew no position, which
-// is allowed: such a flag reaches the moderators and never counts toward a
-// review hide.
+// and may be empty, except with reason other (quick 261130-kns). Position is
+// nil when the browser knew no position, which is allowed: such a flag reaches
+// the moderators and never counts toward a review hide.
 type FlagInput struct {
 	ReportID  int64
 	AccountID int64
@@ -230,9 +244,11 @@ type FlagInput struct {
 // FlagReasons order with the trimmed note. The rules: at least one reason
 // (FlagReasonMessage), every reason one of the five and none twice
 // (FlagReasonsBadMessage), a note of at most FlagNoteMaxChars characters
-// after trimming (FlagNoteTooLongMessage), and a position, when there is one,
-// with a latitude from -90 to 90 and a longitude from -180 to 180, the vote
-// route's bounds (FlagPositionMessage). An empty trimmed note means none.
+// after trimming (FlagNoteTooLongMessage), a note that is not empty when a
+// reason NeedsNote (FlagNoteNeededMessage, quick 261130-kns), and a position,
+// when there is one, with a latitude from -90 to 90 and a longitude from -180
+// to 180, the vote route's bounds (FlagPositionMessage). An empty trimmed note
+// means none.
 func ValidateFlagInput(in FlagInput) ([]FlagReason, string, error) {
 	if len(in.Reasons) == 0 {
 		return nil, "", ValidationError{Field: "reasons", Message: FlagReasonMessage}
@@ -254,6 +270,17 @@ func ValidateFlagInput(in FlagInput) ([]FlagReason, string, error) {
 	if utf8.RuneCountInString(note) > FlagNoteMaxChars {
 		return nil, "", ValidationError{Field: "note", Message: FlagNoteTooLongMessage}
 	}
+	// Quick 261130-kns (owner, 2026-11-30): Something else needs words, so a
+	// blank note with it is refused before anything is read or screened. A
+	// note with no visible character (zero width spaces, joiners, a lone
+	// accent) looks empty to a moderator, so it counts as blank here.
+	if !flagNoteHasWords(note) {
+		for _, r := range ordered {
+			if r.NeedsNote() {
+				return nil, "", ValidationError{Field: "note", Message: FlagNoteNeededMessage}
+			}
+		}
+	}
 	if p := in.Position; p != nil {
 		// Written as negated within tests so a NaN is refused too.
 		if !(p.Latitude >= -90 && p.Latitude <= 90) {
@@ -264,6 +291,19 @@ func ValidateFlagInput(in FlagInput) ([]FlagReason, string, error) {
 		}
 	}
 	return ordered, note, nil
+}
+
+// flagNoteHasWords reports whether a note has at least one visible character:
+// a letter, a number, a punctuation mark or a symbol. Marks count only with a
+// letter, so Telugu words pass and a lone accent does not. The Flag box asks
+// the same with /[\p{L}\p{N}\p{P}\p{S}]/u (quick 261130-kns review).
+func flagNoteHasWords(note string) bool {
+	for _, r := range note {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // flagCell is the place cell of a flag's position at the voter cell precision,
@@ -278,8 +318,8 @@ func flagCell(p *FlagPosition) *string {
 
 // Flag stores one flag. The order of the checks is part of the specification:
 //
-//  1. ValidateFlagInput: the reasons, the note length and the position
-//     (ValidationError).
+//  1. ValidateFlagInput: the reasons, the note length, a note with reason
+//     other (quick 261130-kns) and the position (ValidationError).
 //  2. The report is read once; a missing report is ErrReportNotFound.
 //  3. A withheld report is ErrReportNotFound (R-01, R-04).
 //  4. The caller's own report is ErrFlagOwnReport.

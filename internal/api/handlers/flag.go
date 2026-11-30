@@ -22,18 +22,20 @@ import (
 // JSON escapes, still fit well inside 4 KiB.
 const maxFlagBodyBytes = 4096
 
-// FlagRequest is the flag request body: one or more of the five reasons and an
-// optional note for the moderators (plan 04-31). The note is screened by the
-// same text check as a report description before it is stored, and only
-// moderators ever see it.
+// FlagRequest is the flag request body: one or more of the five reasons and a
+// note for the moderators (plan 04-31), needed when the reasons include other
+// and optional otherwise (quick 261130-kns, owner 2026-11-30). The note is
+// screened by the same text check as a report description before it is stored,
+// and only moderators ever see it.
 //
 // Reason is the older single reason field, still accepted so a page cached
 // before plan 04-31 can flag: alone it is read as a one element Reasons. Sent
 // together with Reasons it is a 400, so a body never means two things.
 type FlagRequest struct {
 	Reasons []string `json:"reasons" enums:"spam,abusive,false,dangerous,other" example:"spam,false"`
-	Note    string   `json:"note,omitempty" maxLength:"300" example:"The photo is from a flood in 2019."`
-	Reason  string   `json:"reason,omitempty" enums:"spam,abusive,false,dangerous,other" example:"spam"`
+	// Note is for the moderators only. It is needed when the reasons include other.
+	Note   string `json:"note,omitempty" maxLength:"300" example:"The photo is from a flood in 2019."`
+	Reason string `json:"reason,omitempty" enums:"spam,abusive,false,dangerous,other" example:"spam"`
 	// Latitude and Longitude are where the flagger is, when the browser already
 	// knows it. Both or neither: with neither the flag is stored as always, and
 	// only one of them is a 400. The server keeps only the place cell of about
@@ -53,8 +55,9 @@ type FlagResponse struct {
 //
 // @Summary Flag a report for the moderators
 // @Description Sends a report to the moderators with one or more of five reasons: spam, abusive,
-// @Description false, dangerous or other, each at most once, and an optional note of at most 300
-// @Description characters that only moderators see. The note goes through the same text check as a
+// @Description false, dangerous or other, each at most once, and a note of at most 300 characters that
+// @Description only moderators see. The note is needed when the reasons include other, and without one the
+// @Description answer is 400 on the note. The note goes through the same text check as a
 // @Description report description, and a refused note gets 422. The older single reason field is
 // @Description still accepted on its own as a one reason flag. The body may carry the flagger's latitude and
 // @Description longitude, both or neither; only the place cell is kept. One flag never hides the report: once
@@ -69,7 +72,7 @@ type FlagResponse struct {
 // @Accept json
 // @Produce json
 // @Param id path int true "Report id"
-// @Param body body FlagRequest true "One or more of the five reasons and an optional note"
+// @Param body body FlagRequest true "One or more of the five reasons and a note, needed with other"
 // @Success 201 {object} FlagResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse

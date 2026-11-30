@@ -588,6 +588,8 @@ definitions:
         example: 80.2707
         type: number
       note:
+        description: Note is for the moderators only. It is needed when the reasons
+          include other.
         example: The photo is from a flood in 2019.
         maxLength: 300
         type: string
@@ -2635,8 +2637,9 @@ paths:
       - application/json
       description: |-
         Sends a comment to the moderators with one or more of five reasons: spam, abusive,
-        false, dangerous or other, each at most once, and an optional note of at most 300
-        characters that only moderators see. The note goes through the same text check as a
+        false, dangerous or other, each at most once, and a note of at most 300 characters that
+        only moderators see. The note is needed when the reasons include other, and without one the
+        answer is 400 on the note. The note goes through the same text check as a
         report flag note, and a refused note gets 422. A flag never hides or changes the
         comment. Each account can flag a comment once, and a repeat gets 409; your own
         comment also gets 409. Flagging stays open after the comments close. It shares the
@@ -2648,7 +2651,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: One or more of the five reasons and an optional note
+      - description: One or more of the five reasons and a note, needed with other
         in: body
         name: body
         required: true
@@ -4833,8 +4836,9 @@ paths:
       - application/json
       description: |-
         Sends a report to the moderators with one or more of five reasons: spam, abusive,
-        false, dangerous or other, each at most once, and an optional note of at most 300
-        characters that only moderators see. The note goes through the same text check as a
+        false, dangerous or other, each at most once, and a note of at most 300 characters that
+        only moderators see. The note is needed when the reasons include other, and without one the
+        answer is 400 on the note. The note goes through the same text check as a
         report description, and a refused note gets 422. The older single reason field is
         still accepted on its own as a one reason flag. The body may carry the flagger's latitude and
         longitude, both or neither; only the place cell is kept. One flag never hides the report: once
@@ -4851,7 +4855,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: One or more of the five reasons and an optional note
+      - description: One or more of the five reasons and a note, needed with other
         in: body
         name: body
         required: true

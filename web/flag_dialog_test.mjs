@@ -15,6 +15,8 @@
 //   - opening the window again starts with no ticks and an empty box;
 //   - Tab from the last button wraps to the first tick box, and the note box
 //     is one of the stops.
+//   - with Something else ticked the note box asks "What is it?" and Send
+//     with no words sends nothing and asks for them (quick 261130-kns).
 //
 // Run it with: node --test web/flag_dialog_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -107,9 +109,14 @@ function load(opts) {
     box.value = slug;
     return box;
   });
+  // Quick 261130-kns: the Something else box carries the markup hook that
+  // makes the note needed, as the template's does.
+  boxes[4].setAttribute('data-needs-note', '');
   const choose = panel.appendChild(el('p', 'flag-dialog-choose'));
   choose.textContent = 'Choose a reason to continue.';
   choose.hidden = true;
+  const textLabel = panel.appendChild(el('label', 'flag-dialog-text-label', 'flag-dialog__text-label'));
+  textLabel.textContent = 'Tell the moderators more (optional)';
   const text = panel.appendChild(el('textarea', 'flag-dialog-text'));
   const count = panel.appendChild(el('p', 'flag-dialog-count'));
   count.hidden = true;
@@ -173,7 +180,7 @@ function load(opts) {
   api.updateFlagControl(control, report);
   const open = () => control.el.fire('click');
   const flushTimers = () => { timers.splice(0).forEach((fn) => fn()); };
-  return { doc, backdrop, panel, title, dispute, group, boxes, choose, text, count, textError, error, send, back, live, control, fetches, toasts, locks, open, flushTimers, api, known };
+  return { doc, backdrop, panel, title, dispute, group, boxes, choose, textLabel, text, count, textError, error, send, back, live, control, fetches, toasts, locks, open, flushTimers, api, known };
 }
 
 test('Send with nothing ticked sends nothing and asks for a reason on the group', () => {
@@ -535,4 +542,206 @@ test('0cw: short off gives Flag this report again, with no tooltip', () => {
   assert.equal(el.hasAttribute('data-flag-short'), false);
   assert.equal(el.getAttribute('title'), null);
   assert.equal(el.getAttribute('aria-label'), 'Flag this report, Flood, just now');
+});
+
+// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+// should answer what it is"): the server answers Something else with no note
+// with 400 on field note. Whatever sent it (a page loaded before this change),
+// the window shows that sentence under the note box, as it shows a refused
+// note, and keeps the ticks and the text.
+test('a 400 on the note shows the server sentence under the box', async () => {
+  const t = load();
+  t.open();
+  t.boxes[0].checked = true;
+  t.text.value = 'ad';
+  t.send.fire('click');
+  assert.equal(t.fetches.length, 1);
+  t.fetches[0].answer(400, { error: { field: 'note', message: 'Tell the moderators what it is.' } });
+  await flush();
+  assert.equal(t.backdrop.hidden, false);
+  assert.equal(t.textError.hidden, false);
+  assert.equal(t.textError.textContent, 'Tell the moderators what it is.');
+  assert.equal(t.textError.getAttribute('role'), 'alert');
+  assert.equal(t.text.getAttribute('aria-invalid'), 'true');
+  assert.equal(t.text.getAttribute('aria-describedby'), 'flag-dialog-text-error');
+  assert.equal(t.doc.activeElement, t.text);
+  assert.equal(t.choose.hidden, true);
+  assert.equal(t.error.hidden, true);
+  assert.deepEqual(t.boxes.map((b) => b.checked), [true, false, false, false, false]);
+  assert.equal(t.text.value, 'ad');
+});
+
+// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+// should answer what it is"): with Something else ticked the note box asks
+// "What is it?", is required, and Send with no words sends nothing and asks
+// for them under the box. Every other reason keeps the note optional.
+const OPTIONAL_LABEL = 'Tell the moderators more (optional)';
+const NEEDED_LABEL = 'What is it?';
+const NEEDED_LINE = 'Tell the moderators what it is.';
+
+function tick(t, i, on) {
+  t.boxes[i].checked = on;
+  t.boxes[i].fire('change');
+}
+
+function assertOptional(t) {
+  assert.equal(t.textLabel.textContent, OPTIONAL_LABEL);
+  assert.equal(t.text.getAttribute('aria-required'), null);
+}
+
+function assertNeeded(t) {
+  assert.equal(t.textLabel.textContent, NEEDED_LABEL);
+  assert.equal(t.text.getAttribute('aria-required'), 'true');
+}
+
+function assertNeededLine(t) {
+  assert.equal(t.textError.hidden, false);
+  assert.equal(t.textError.textContent, NEEDED_LINE);
+  assert.equal(t.textError.getAttribute('role'), 'alert');
+  assert.equal(t.text.getAttribute('aria-invalid'), 'true');
+  assert.equal(t.text.getAttribute('aria-describedby'), 'flag-dialog-text-error');
+  assert.equal(t.doc.activeElement, t.text);
+}
+
+test('the note starts optional when the window opens', () => {
+  const t = load();
+  t.open();
+  assertOptional(t);
+});
+
+test('ticking Something else asks What is it? and unticking makes the note optional again', () => {
+  const t = load();
+  t.open();
+  tick(t, 4, true);
+  assertNeeded(t);
+  tick(t, 4, false);
+  assertOptional(t);
+  tick(t, 0, true);
+  assertOptional(t);
+  tick(t, 4, true);
+  assertNeeded(t);
+  tick(t, 4, false);
+  assertOptional(t);
+});
+
+test('Send with Something else and no words sends nothing and asks under the box', async () => {
+  // Review fix: zero width characters, a word joiner, a byte order mark and
+  // a lone accent look empty, so they are no words either.
+  for (const blank of ['', '   ', '\u200b\u200b', ' \u200c\u200d\u2060\ufeff ', '\u0301']) {
+    const t = load();
+    t.open();
+    tick(t, 0, true);
+    tick(t, 4, true);
+    t.text.value = blank;
+    t.send.fire('click');
+    assert.equal(t.fetches.length, 0);
+    assertNeededLine(t);
+    assert.equal(t.choose.hidden, true);
+    assert.equal(t.error.hidden, true);
+    assert.deepEqual(t.boxes.map((b) => b.checked), [true, false, false, false, true]);
+    assert.equal(t.text.value, blank);
+    // Typing hides the line; Send then makes one request with the note as typed.
+    t.text.value = 'It is an advert';
+    t.text.fire('input');
+    assert.equal(t.textError.hidden, true);
+    assert.equal(t.text.getAttribute('aria-invalid'), null);
+    t.send.fire('click');
+    assert.equal(t.fetches.length, 1);
+    assert.deepEqual(t.fetches[0].body, { reasons: ['spam', 'other'], note: 'It is an advert' });
+    t.fetches[0].answer(201, { flagged: true });
+    await flush();
+    assert.equal(t.backdrop.hidden, true);
+  }
+});
+
+test('the check reads the ticks at Send, even with no change event', () => {
+  const t = load();
+  t.open();
+  t.boxes[4].checked = true;
+  t.send.fire('click');
+  assert.equal(t.fetches.length, 0);
+  assertNeeded(t);
+  assertNeededLine(t);
+});
+
+test('unticking Something else hides the line', () => {
+  const t = load();
+  t.open();
+  tick(t, 4, true);
+  t.send.fire('click');
+  assertNeededLine(t);
+  tick(t, 4, false);
+  assert.equal(t.textError.hidden, true);
+  assert.equal(t.text.getAttribute('aria-invalid'), null);
+  assertOptional(t);
+});
+
+test('unticking Something else keeps a server refusal of the words', async () => {
+  const t = load();
+  t.open();
+  tick(t, 4, true);
+  t.text.value = 'some hateful words';
+  t.send.fire('click');
+  const sentence = "This text looks hateful, so it can't be posted. Reword it and try again.";
+  t.fetches[0].answer(422, { error: { field: 'note', message: sentence } });
+  await flush();
+  tick(t, 4, false);
+  assert.equal(t.textError.hidden, false);
+  assert.equal(t.textError.textContent, sentence);
+});
+
+test('every other reason sends with no note', () => {
+  for (const i of [0, 1, 2, 3]) {
+    const t = load();
+    t.open();
+    tick(t, i, true);
+    t.send.fire('click');
+    assert.equal(t.fetches.length, 1);
+    assert.equal(t.fetches[0].body.note, '');
+    assert.equal(t.textError.hidden, true);
+  }
+});
+
+test('Something else sends a note with one visible character, whatever its script', () => {
+  for (const note of ['\u200bAdvert', '\u0c2a\u0c4d\u0c30\u0c15\u0c1f\u0c28', '\u{1f695}', '?']) {
+    const t = load();
+    t.open();
+    tick(t, 4, true);
+    t.text.value = note;
+    t.send.fire('click');
+    assert.equal(t.fetches.length, 1);
+    assert.deepEqual(t.fetches[0].body, { reasons: ['other'], note });
+    assert.equal(t.textError.hidden, true);
+  }
+});
+
+test('Go back and open again starts optional with no line', () => {
+  const t = load();
+  t.open();
+  tick(t, 4, true);
+  t.send.fire('click');
+  assertNeededLine(t);
+  t.back.fire('click');
+  t.open();
+  assertOptional(t);
+  assert.equal(t.textError.hidden, true);
+  assert.equal(t.boxes[4].checked, false);
+});
+
+test('comment mode follows the same rule', () => {
+  const t = load();
+  openComment(t);
+  assertOptional(t);
+  tick(t, 4, true);
+  assertNeeded(t);
+  t.text.value = ' ';
+  t.send.fire('click');
+  assert.equal(t.fetches.length, 0);
+  assertNeededLine(t);
+  t.text.value = 'An advert';
+  t.text.fire('input');
+  t.send.fire('click');
+  assert.equal(t.fetches.length, 1);
+  assert.equal(t.fetches[0].url, '/api/comments/7/flag');
+  assert.deepEqual(t.fetches[0].body, { reasons: ['other'], note: 'An advert' });
 });

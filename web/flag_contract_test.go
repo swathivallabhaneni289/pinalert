@@ -267,6 +267,11 @@ var p424LabelPattern = regexp.MustCompile(`<span class="flag-dialog__label">([^<
 // tick boxes in one group named by the title, and the Dispute line no longer
 // sits between False or a hoax and the next reason. It sits right under the
 // title, before the group, and the dialog is described by it.
+//
+// Amended 2026-11-30 (owner, quick 261130-kns): a tick box carries
+// data-needs-note exactly when the server's reason NeedsNote, so the dialog
+// asks for a note with the same reasons the server refuses without one, and
+// the note label has an id so flag.js can change its words.
 func TestFlagDialogMatchesServerReasons(t *testing.T) {
 	partial := p424ReadTemplate(t, "flag_dialog.html.tmpl")
 	radios := p424RadioPattern.FindAllStringIndex(partial, -1)
@@ -295,6 +300,9 @@ func TestFlagDialogMatchesServerReasons(t *testing.T) {
 		if labels[i][1] != service.FlagReasonLabel(reason) {
 			t.Errorf("label %d = %q, want %q", i, labels[i][1], service.FlagReasonLabel(reason))
 		}
+		if got := strings.Contains(tag, "data-needs-note"); got != reason.NeedsNote() {
+			t.Errorf("tick box %d data-needs-note = %v, want %v (quick 261130-kns): %s", i, got, reason.NeedsNote(), tag)
+		}
 	}
 
 	panelTag := regexp.MustCompile(`<div[^>]*role="dialog"[^>]*>`).FindString(partial)
@@ -311,6 +319,9 @@ func TestFlagDialogMatchesServerReasons(t *testing.T) {
 		t.Errorf("the Dispute line occurs %d times, want 1", n)
 	}
 
+	// Quick 261130-kns: the note label keeps for first, then gets its id.
+	labelTag := regexp.MustCompile(`<label for="flag-dialog-text"[^>]*>`).FindString(partial)
+	p424Ordered(t, "note label tag", labelTag, `for="flag-dialog-text"`, `id="flag-dialog-text-label"`)
 	textTag := regexp.MustCompile(`<textarea[^>]*>`).FindString(partial)
 	p424Contains(t, "note box tag", textTag, `id="flag-dialog-text"`, `class="flag-dialog__text"`,
 		`maxlength="300"`, `rows="3"`)
@@ -330,6 +341,10 @@ func TestFlagDialogMatchesServerReasons(t *testing.T) {
 // why, the Dispute line is the owner's new sentence, and the dialog now holds
 // one free text box for the moderators (screened on the server like a report
 // description), so the "no textarea" pin is replaced by a pin on that one box.
+//
+// Amended 2026-11-30 (owner, quick 261130-kns): flag.js holds the two note
+// labels and the server's own FlagNoteNeededMessage; the template keeps the
+// optional words, which flag.js swaps for What is it? with Something else.
 func TestFlagDialogCopy(t *testing.T) {
 	partial := p424ReadTemplate(t, "flag_dialog.html.tmpl")
 	p424Contains(t, "flag_dialog.html.tmpl", partial,
@@ -353,6 +368,8 @@ func TestFlagDialogCopy(t *testing.T) {
 		`"You're offline, so this wasn't sent. Flags are never saved for later. Try again when you have a signal."`,
 		"'This report is no longer available.'", "'Something went wrong. Try again.'",
 		"'1 character left'", "' characters left'", "var NOTE_MAX = 300;")
+	p424Contains(t, "flag.js", flag,
+		"'What is it?'", "'Tell the moderators more (optional)'", "'"+service.FlagNoteNeededMessage+"'")
 
 	for label, raw := range map[string]string{"flag.js": rawJS, "flag_dialog.html.tmpl": partial} {
 		p424NoDashes(t, label, raw)
@@ -446,6 +463,11 @@ func p424CheckFlagPartialPlacement(t *testing.T, page string) {
 // the note (sendFlag(reasons, note)); the Validation line is shown on the
 // group by showChooseReason; a refused note shows the server's sentence under
 // the box (showTextError) and keeps the ticks and the text.
+//
+// Amended 2026-11-30 (owner, quick 261130-kns): with a needs note box ticked
+// and no words, Send shows NOTE_NEEDED_MESSAGE under the note box and sends
+// nothing; syncNoteNeeded keeps the label and aria-required in step with the
+// ticks, on every change, on every open and at Send.
 func TestFlagSendOutcomes(t *testing.T) {
 	flag := p424ReadJS(t, "static/js/flag.js")
 	if n := strings.Count(flag, "fetch("); n != 1 {
@@ -499,7 +521,10 @@ func TestFlagSendOutcomes(t *testing.T) {
 	// openFlagDialog into showDialog, which both openers call.
 	p424Contains(t, "openFlagDialog", jsFunctionBody(t, flag, "openFlagDialog(opener)"), "showDialog(r)")
 	p424Ordered(t, "showDialog clears", jsFunctionBody(t, flag, "showDialog(r)"),
-		".checked = false", "r.text.value = ''", "updateCount()", "hideChooseReason()", "hideTextError()")
+		".checked = false", "r.text.value = ''", "updateCount()", "hideChooseReason()", "hideTextError()",
+		// Amended 2026-11-30 (owner, quick 261130-kns): a new open starts with
+		// the note optional.
+		"syncNoteNeeded()")
 	p424Contains(t, "updateCount", jsFunctionBody(t, flag, "updateCount()"), "refs.text.value.length", "NOTE_COUNT_FROM", "NOTE_MAX", "refs.count.hidden")
 	p424Contains(t, "announce", jsFunctionBody(t, flag, "announce(text)"), "getElementById('notice-live')", "Pinalert.setText(")
 	p424Lacks(t, "flag.js", flag, "indexedDB", "localStorage", "sessionStorage", "PinalertQueue")
@@ -518,8 +543,19 @@ func p424CheckAnswersAndWaits(t *testing.T) {
 		"showError(rememberFlagWait(body, headers))", "422", "fe.field === 'note'", "showTextError(fe.message)",
 		"fe.field === 'reasons'", "showChooseReason()")
 	p424Ordered(t, "onSendClick", jsFunctionBody(t, flag, "onSendClick()"),
-		"if (sending)", "checkedReasons(", "showChooseReason(", "flagWait", "waitMessageNow(", "return",
+		"if (sending)", "checkedReasons(", "showChooseReason(",
+		// Amended 2026-11-30 (owner, quick 261130-kns): the note check comes
+		// after the reason check and before the wait check.
+		"syncNoteNeeded()", "noteNeeded()", "showTextError(NOTE_NEEDED_MESSAGE)",
+		"flagWait", "waitMessageNow(", "return",
 		"sendFlag(reasons, refs.text.value)")
+	p424Contains(t, "noteNeeded", jsFunctionBody(t, flag, "noteNeeded()"),
+		"hasAttribute('data-needs-note')", ".checked")
+	p424Contains(t, "syncNoteNeeded", jsFunctionBody(t, flag, "syncNoteNeeded()"),
+		"setAttribute('aria-required', 'true')", "removeAttribute('aria-required')",
+		"NOTE_LABEL_NEEDED", "NOTE_LABEL_OPTIONAL", "Pinalert.setText(")
+	p424Ordered(t, "dialogRefs change listener", jsFunctionBody(t, flag, "dialogRefs()"),
+		"refs.reasons.addEventListener('change', function () {", "hideChooseReason();", "syncNoteNeeded();")
 	p424Contains(t, "waitMessageNow", jsFunctionBody(t, flag, "waitMessageNow()"),
 		"Math.ceil(", "Pinalert.formatWait(", "flagWait.phrase")
 	p424Contains(t, "rememberFlagWait", jsFunctionBody(t, flag, "rememberFlagWait(body, headers)"),

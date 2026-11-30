@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pinalert/internal/moderation"
@@ -1002,6 +1003,48 @@ func TestCommentFlag(t *testing.T) {
 		id := testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: fin, AccountID: r.alice})
 		if err := r.svc.Flag(ctx, id, r.carol, service.FlagInput{Reasons: spam}); !errors.Is(err, service.ErrCommentGone) {
 			t.Errorf("Flag = %v, want ErrCommentGone", err)
+		}
+	})
+
+	// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+	// should answer what it is"): Something else needs a note on a comment
+	// flag too, and every other reason still needs none. A new comment keeps
+	// the row counts above as they were.
+	t.Run("something else needs a note", func(t *testing.T) {
+		c2 := testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: rep, AccountID: r.alice})
+		stored := func(account int64) (bool, *string) {
+			var note *string
+			err := r.pool.QueryRow(ctx, "SELECT note FROM comment_flags WHERE comment_id = $1 AND account_id = $2", c2, account).Scan(&note)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return true, note
+		}
+		other := []service.FlagReason{service.FlagOther}
+		for _, blank := range []string{"", "   "} {
+			err := r.svc.Flag(ctx, c2, r.bob, service.FlagInput{Reasons: other, Note: blank})
+			var ve service.ValidationError
+			if !errors.As(err, &ve) || ve.Field != "note" || ve.Message != service.FlagNoteNeededMessage {
+				t.Errorf("note %q: Flag = %v, want the note needed error", blank, err)
+			}
+			if ok, _ := stored(r.bob); ok {
+				t.Fatalf("note %q: a flag row was stored", blank)
+			}
+		}
+		if err := r.svc.Flag(ctx, c2, r.bob, service.FlagInput{Reasons: other, Note: "  It is an advert.  "}); err != nil {
+			t.Fatalf("Flag with a note = %v", err)
+		}
+		if ok, note := stored(r.bob); !ok || note == nil || *note != "It is an advert." {
+			t.Errorf("stored %v note %v, want the trimmed note", ok, note)
+		}
+		if err := r.svc.Flag(ctx, c2, r.carol, service.FlagInput{Reasons: spam}); err != nil {
+			t.Fatalf("spam with no note = %v", err)
+		}
+		if ok, note := stored(r.carol); !ok || note != nil {
+			t.Errorf("stored %v note %v, want a row with no note", ok, note)
 		}
 	})
 
