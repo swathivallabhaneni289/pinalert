@@ -242,14 +242,18 @@ All commands run from `/Users/swathivallabhaneni/code/pinalert/.claude/worktrees
      - Migrate, then `go run ./cmd/seedprofiles`.
      - Add by SQL one active report flagged by people, plus one History decision on an active
        report.
-   - **Playwright WebKit** at 1280x800 and 390x844, light and dark. Open a Flagged by people item,
-     a Find result and a History report item. Probe in the page:
-     - the link's top is above the message field's top and above Keep's top;
+   - **Playwright WebKit** (NODE_PATH=/Users/swathivallabhaneni/.npm/_npx/e41f203b7505f1fb/node_modules,
+     as quick 261125-mds used) at 1280x800 and 390x844, light and dark. Open a Flagged by people
+     item, a Find result and a History report item. Probe in the page:
+     - the link's top is above the message field's top and above the top of the first
+       `.mod-row__actions .btn` (a History item and some Find results have no Keep, so never
+       compare against Keep by name);
      - its height is at least 44px;
      - on the phone, its width equals the row's width;
-     - on the laptop, its width is at least Keep's width and at least 240px;
+     - on the laptop, its width is at least the first `.mod-row__actions .btn`'s width and at
+       least 240px;
      - the icon span has a nonzero width and height, and a computed mask image that names
-       map-pin.svg;
+       map-pin.svg (read `maskImage || webkitMaskImage`, since WebKit may give only the prefixed one);
      - `text-decoration-line` is none;
      - Tab reaches it, and it shows the focus ring;
      - clicking it opens `/?report=ID&list=<part>`, and Back to list shows there.
