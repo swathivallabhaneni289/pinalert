@@ -182,20 +182,28 @@ type modFindJSON struct {
 	Lists  []string   `json:"lists"`
 }
 
+// modFlagNotesToJSON copies the noted flags of a report or a comment, never
+// nil. A report row and a comment item share it (quick 261130-lqw), so both
+// send the same {reasons: [{reason, label}], note} entries.
+func modFlagNotesToJSON(notes []service.ModerationFlagNote) []modFlagNoteJSON {
+	out := make([]modFlagNoteJSON, 0, len(notes))
+	for _, fn := range notes {
+		nr := make([]modFlagNoteReasonJSON, 0, len(fn.Reasons))
+		for _, x := range fn.Reasons {
+			nr = append(nr, modFlagNoteReasonJSON{Reason: string(x.Reason), Label: x.Label})
+		}
+		out = append(out, modFlagNoteJSON{Reasons: nr, Note: fn.Note})
+	}
+	return out
+}
+
 // modRowToJSON copies a service row field by field.
 func modRowToJSON(r service.ModerationRow) modRowJSON {
 	reasons := make([]modFlagReasonJSON, 0, len(r.FlagReasons))
 	for _, fr := range r.FlagReasons {
 		reasons = append(reasons, modFlagReasonJSON{Reason: string(fr.Reason), Label: fr.Label, Count: fr.Count})
 	}
-	notes := make([]modFlagNoteJSON, 0, len(r.FlagNotes))
-	for _, fn := range r.FlagNotes {
-		nr := make([]modFlagNoteReasonJSON, 0, len(fn.Reasons))
-		for _, x := range fn.Reasons {
-			nr = append(nr, modFlagNoteReasonJSON{Reason: string(x.Reason), Label: x.Label})
-		}
-		notes = append(notes, modFlagNoteJSON{Reasons: nr, Note: fn.Note})
-	}
+	notes := modFlagNotesToJSON(r.FlagNotes)
 	return modRowJSON{
 		ID:             r.ID,
 		Category:       string(r.Category),
@@ -520,7 +528,9 @@ func ModerationReport(svc *service.ModerationService) http.HandlerFunc {
 // flagger, email or account (T-08-65): a moderator reads the words and the
 // report they sit on. Amended 2026-11-26 (owner, quick 261126-w3y): posted_by
 // and flagged_by name who wrote it and who flagged it under the public name
-// rule; still no email, account or real name.
+// rule; still no email, account or real name. Amended 2026-11-30 (owner, quick
+// 261130-lqw: "they should answer what it is"): flag_notes carries what the
+// flaggers wrote, as a report's flags.notes does, for moderators only.
 type modCommentJSON struct {
 	ID          int64     `json:"id"`
 	ReportID    int64     `json:"report_id"`
@@ -529,9 +539,14 @@ type modCommentJSON struct {
 	At          time.Time `json:"at"`
 	Reasons     []string  `json:"reasons"`
 	FlagReasons []string  `json:"flag_reasons"`
-	Held        bool      `json:"held"`
-	NeedsReview bool      `json:"needs_review"`
-	Flags       int       `json:"flags"`
+	// FlagNotes sits beside flag_reasons because a comment's flags is already
+	// the count. Each entry is the same {reasons: [{reason, label}], note} as a
+	// report's flags.notes: the open flags with a note, newest first, at most
+	// 20. Never null, and it names nobody (quick 261130-lqw, owner 2026-11-30).
+	FlagNotes   []modFlagNoteJSON `json:"flag_notes"`
+	Held        bool              `json:"held"`
+	NeedsReview bool              `json:"needs_review"`
+	Flags       int               `json:"flags"`
 	// LastActionID is the id of the newest moderator decision on the comment,
 	// 0 when it has none (quick 261124-v8n), sent back as seen_action.
 	LastActionID int64 `json:"last_action_id"`
@@ -577,6 +592,7 @@ func ModerationComments(svc *service.CommentModerationService) http.HandlerFunc 
 				At:          it.At,
 				Reasons:     it.Reasons,
 				FlagReasons: it.FlagReasons,
+				FlagNotes:   modFlagNotesToJSON(it.FlagNotes),
 				Held:        it.Held,
 				NeedsReview: it.NeedsReview,
 				Flags:       it.Flags,

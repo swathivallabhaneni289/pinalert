@@ -774,6 +774,11 @@ func TestFlagDialogCommentMode(t *testing.T) {
 func TestModerateShowsFlagNotesAsText(t *testing.T) {
 	js := p424ReadJS(t, "static/js/moderate.js")
 	p424Ordered(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), "buildFlagNotes(flags.notes)", "block.appendChild(notes)")
+	// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer what it
+	// is"): a comment item draws its notes with the same buildFlagNotes, after
+	// its labels and before its facts line.
+	p424Ordered(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
+		"buildCommentFlags(item)", "buildFlagNotes(item.flag_notes)", "evidence.appendChild(notes)", "buildFacts(")
 	body := jsFunctionBody(t, js, "buildFlagNotes(notes)")
 	p424Contains(t, "buildFlagNotes", body,
 		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)", "Pinalert.setText(reasons, labels.join(', '))",

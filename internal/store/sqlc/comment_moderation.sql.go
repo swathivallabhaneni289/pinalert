@@ -87,6 +87,12 @@ SELECT c.id,
                FROM comment_flags f, unnest(f.reasons) AS x(reason)
               WHERE f.comment_id = c.id AND f.dismissed_at IS NULL
               ORDER BY x.reason)::text[] AS flag_reasons,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('reasons', n.reasons, 'note', n.note)
+                                  ORDER BY n.created_at DESC, n.id DESC)
+                   FROM (SELECT f.id, f.reasons, f.note, f.created_at FROM comment_flags f
+                          WHERE f.comment_id = c.id AND f.dismissed_at IS NULL AND f.note IS NOT NULL
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) n), '[]'::jsonb)::jsonb AS flag_notes,
        (c.moderation_state = 'pending')::bool AS pending
 FROM comments c
 JOIN reports r ON r.id = c.report_id
@@ -110,6 +116,7 @@ type CommentModerationQueueRow struct {
 	NeedsReview     bool
 	OpenFlags       int32
 	FlagReasons     []string
+	FlagNotes       []byte
 	Pending         bool
 }
 
@@ -132,6 +139,11 @@ type CommentModerationQueueRow struct {
 // (InsertOwnCommentUpdate), and CommentModeratorMessagesForAccount finds the
 // words for that row.
 //
+// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer what it
+// is"): CommentModerationQueue also carries flag_notes, each open flag's
+// reasons and note, for moderators only; it names nobody, and who flagged
+// stays in CommentModerationNames.
+//
 // The worker of plan 08-14 and this list skip rows with deleted_at set, because
 // MarkCommentDeleted and BlankAccountComments leave needs_review and the lease
 // columns alone.
@@ -144,7 +156,11 @@ type CommentModerationQueueRow struct {
 // Columns: id, report_id, category (of the comment's report), body,
 // created_at, moderation_state, needs_review, open_flags (count of undismissed
 // flags), flag_reasons (the distinct reasons of those flags, sorted), pending
-// (the check has not finished).
+// (the check has not finished), flag_notes. Amended 2026-11-30 (owner, quick
+// 261130-lqw: "they should answer what it is"): flag_notes holds each open
+// flag with a note, its reasons and its note, newest first, at most 20, '[]'
+// when none, the FlagQueue subquery over comment_flags. It is for moderators
+// only and names nobody; who flagged stays in CommentModerationNames.
 func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([]CommentModerationQueueRow, error) {
 	rows, err := q.db.Query(ctx, commentModerationQueue, rowLimit)
 	if err != nil {
@@ -164,6 +180,7 @@ func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([
 			&i.NeedsReview,
 			&i.OpenFlags,
 			&i.FlagReasons,
+			&i.FlagNotes,
 			&i.Pending,
 		); err != nil {
 			return nil, err

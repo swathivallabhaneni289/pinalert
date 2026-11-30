@@ -111,6 +111,9 @@ type p813Item struct {
 	// PostedBy and FlaggedBy are quick 261126-w3y (owner 2026-11-26).
 	PostedBy  string   `json:"posted_by"`
 	FlaggedBy []string `json:"flagged_by"`
+	// FlagNotes is quick 261130-lqw (owner 2026-11-30): the open flags with a
+	// note, newest first, the same shape as a report's flags.notes.
+	FlagNotes []map[string]any `json:"flag_notes"`
 }
 
 // modList reads the moderator list and returns the items and the raw body.
@@ -235,6 +238,11 @@ func TestModerateComments(t *testing.T) {
 			if it.FlaggedBy == nil || strings.Join(it.FlaggedBy, "|") != strings.Join(want.flagged, "|") {
 				t.Errorf("%s: flagged_by = %#v, want %v", name, it.FlaggedBy, want.flagged)
 			}
+			// Quick 261130-lqw (owner 2026-11-30): nobody wrote a note here, so
+			// every item carries an empty flag_notes list, never null.
+			if it.FlagNotes == nil || len(it.FlagNotes) != 0 {
+				t.Errorf("%s: flag_notes = %#v, want an empty list", name, it.FlagNotes)
+			}
 		}
 
 		// No key and no value names an author or a flagger (T-08-65). Amended
@@ -250,7 +258,11 @@ func TestModerateComments(t *testing.T) {
 		// the newest moderator decision, names nobody and is allowed.
 		allowed := map[string]bool{"comments": true, "id": true, "report_id": true, "category": true, "words": true, "at": true, "last_action_id": true,
 			"reasons": true, "flag_reasons": true, "held": true, "needs_review": true, "flags": true,
-			"posted_by": true, "flagged_by": true}
+			"posted_by": true, "flagged_by": true,
+			// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer
+			// what it is"): flag_notes and its note, reason and label keys carry
+			// each flag's own words and reasons and name nobody.
+			"flag_notes": true, "note": true, "reason": true, "label": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)
@@ -429,5 +441,56 @@ func TestModerateCommentsNonModerator404(t *testing.T) {
 	// Nothing was changed by the refused requests.
 	if n := e.count(t, `SELECT count(*) FROM comment_moderation_actions`); n != 0 {
 		t.Errorf("audit rows = %d after refused requests, want 0", n)
+	}
+}
+
+// TestModerateCommentFlagNotes is quick 261130-lqw (owner 2026-11-30: "i think
+// if they pick somethis else. they should answer what it is"): a moderator's
+// comment item carries flag_notes, each noted flag's reasons with their dialog
+// labels and its trimmed note, newest first, the same shape as a report's
+// flags.notes. Who flagged stays in flagged_by under the quick 261126-w3y rule.
+func TestModerateCommentFlagNotes(t *testing.T) {
+	e := p813Setup(t)
+	c := e.postComment(t, e.ann, "lqw words with two flags")
+	path := "/api/comments/" + strconv.FormatInt(c.ID, 10) + "/flag"
+	p20Status(t, "ben flags", e.send(t, e.ben, http.MethodPost, path,
+		`{"reasons":["spam","false"],"note":"  Looks copied.  "}`), http.StatusCreated)
+	// The reporter flags later, so theirs is the newer note. The created_at of
+	// Ben's flag is moved back a minute so the order never rests on the clock.
+	if _, err := e.pool.Exec(context.Background(),
+		`UPDATE comment_flags SET created_at = created_at - interval '1 minute' WHERE comment_id = $1`, c.ID); err != nil {
+		t.Fatalf("moving Ben's flag back: %v", err)
+	}
+	p20Status(t, "reporter flags", e.send(t, e.reporter, http.MethodPost, path,
+		`{"reasons":["other"],"note":"It is an advert."}`), http.StatusCreated)
+
+	byID, _, raw := e.modList(t)
+	it, ok := byID[c.ID]
+	if !ok {
+		t.Fatalf("comment %d missing from the moderator list: %s", c.ID, raw)
+	}
+	var want any
+	if err := json.Unmarshal([]byte(`[
+		{"note":"It is an advert.","reasons":[{"reason":"other","label":"Something else"}]},
+		{"note":"Looks copied.","reasons":[{"reason":"spam","label":"Spam or gibberish"},{"reason":"false","label":"False or a hoax"}]}
+	]`), &want); err != nil {
+		t.Fatalf("decoding the wanted notes: %v", err)
+	}
+	gotJSON, err := json.Marshal(it.FlagNotes)
+	if err != nil {
+		t.Fatalf("encoding the notes: %v", err)
+	}
+	wantJSON, err := json.Marshal(want)
+	if err != nil {
+		t.Fatalf("encoding the wanted notes: %v", err)
+	}
+	if string(gotJSON) != string(wantJSON) {
+		t.Errorf("flag_notes = %s, want %s", gotJSON, wantJSON)
+	}
+	if strings.Join(it.FlaggedBy, "|") != "rep_p813|ben_p813" {
+		t.Errorf("flagged_by = %#v, want rep_p813 then ben_p813", it.FlaggedBy)
+	}
+	if it.Flags != 2 {
+		t.Errorf("flags = %d, want 2", it.Flags)
 	}
 }

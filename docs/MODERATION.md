@@ -688,8 +688,12 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   the report routes and left out of the public API reference on purpose. It lists, newest first and
   capped at 200, each comment that is not deleted or removed and has an open flag, is marked for
   review, or is held. A row shows the words, the category, the reasons (Flagged by people, Near the
-  line, Check not finished), the flag reasons and the count. A comment flag's note is stored but
-  not yet shown on this list (noted 2026-11-30, quick 261130-kns). ~~It carries no account, email or
+  line, Check not finished), the flag reasons and the count. ~~A comment flag's note is stored but
+  not yet shown on this list (noted 2026-11-30, quick 261130-kns).~~ Amended 2026-11-30 (owner,
+  quick 261130-lqw: "they should answer what it is"): each row also carries `flag_notes`, the open
+  flags with a note, newest first, at most 20, each with its reasons and labels, the same as a
+  report's `flags.notes`, naming nobody; the item shows them as What people wrote under the labels
+  (`TestModerateCommentFlagNotes`, `TestLqwCommentNotesOnlyForModerators`). ~~It carries no account, email or
   username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
   `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
   account, an email or a real name. Keep and Remove run in one transaction: change the comment,

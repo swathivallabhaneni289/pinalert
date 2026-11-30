@@ -2339,7 +2339,9 @@
   // 2026-11-27 (owner, quick 261127-kcd): it is drawn in the order of a
   // report's row: the words in bold and the who group, the labels, the quiet
   // line with the Hidden until checked chip on a held comment, then Keep and
-  // Remove.
+  // Remove. Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer
+  // what it is"): under the labels it shows What people wrote, drawn by
+  // buildFlagNotes as on a report item.
   function buildCommentRow(item) {
     var id = item.id;
     var row = document.createElement('div');
@@ -2367,8 +2369,14 @@
 
     var evidence = makeEl('div', 'mod-row__evidence');
     var flags = buildCommentFlags(item);
+    var notes = buildFlagNotes(item.flag_notes);
     if (flags) {
       evidence.appendChild(flags);
+    }
+    if (notes) {
+      evidence.appendChild(notes);
+    }
+    if (evidence.firstChild) {
       row.appendChild(evidence);
     }
 
