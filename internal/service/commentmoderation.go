@@ -101,6 +101,10 @@ type CommentModerationItem struct {
 	// FlagReasons are the dialog labels of the distinct reasons people gave,
 	// in the dialog's order. Never nil, empty when nobody flagged.
 	FlagReasons []string
+	// FlagNotes are the open flags with a note, newest first, at most 20, each
+	// with its reasons and their labels. Never nil. It names nobody (quick
+	// 261130-lqw, owner 2026-11-30: "they should answer what it is").
+	FlagNotes []ModerationFlagNote
 	// Held is true for a comment whose check has not finished.
 	Held bool
 	// NeedsReview is true for a comment the check called near the line.
@@ -251,6 +255,11 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			}
 			flaggedBy = got
 		}
+		// Quick 261130-lqw: the notes people wrote, read like a report's.
+		notes, err := decodeFlagNotes(r.FlagNotes)
+		if err != nil {
+			return nil, fmt.Errorf("service: decoding flag notes of comment %d: %w", r.ID, err)
+		}
 		out = append(out, CommentModerationItem{
 			ID:          r.ID,
 			ReportID:    r.ReportID,
@@ -259,6 +268,7 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			At:          r.CreatedAt,
 			Reasons:     commentModerationReasons(r),
 			FlagReasons: commentFlagLabels(r.FlagReasons),
+			FlagNotes:   notes,
 			Held:        r.Pending,
 			NeedsReview: r.NeedsReview,
 			Flags:       int(r.OpenFlags),

@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -564,5 +566,88 @@ func TestCommentWriteQueries(t *testing.T) {
 	var deleted bool
 	if err := pool.QueryRow(ctx, `SELECT body, deleted_at IS NOT NULL FROM comments WHERE id = $1`, root.ID).Scan(&body, &deleted); err != nil || body != "" || !deleted {
 		t.Errorf("after delete: body %q deleted %v err %v, want empty and deleted", body, deleted, err)
+	}
+}
+
+// TestCommentModerationQueueFlagNotes proves the flag_notes column of the
+// moderator comment list (quick 261130-lqw, owner 2026-11-30: "they should
+// answer what it is"): the open flags with a note, newest first, each entry
+// only its reasons and its note, '[]' when there is none, and a dismissed flag
+// drops out. The entries name nobody.
+func TestCommentModerationQueueFlagNotes(t *testing.T) {
+	pool := testutil.NewTestDB(t)
+	ctx := context.Background()
+	w := cmtNewWorld(t, pool)
+
+	flagged := w.comment(t, testutil.CommentSeed{AccountID: w.alice, Body: "lqw flagged words"})
+	marked := w.comment(t, testutil.CommentSeed{AccountID: w.alice, Body: "lqw marked words"})
+	if _, err := pool.Exec(ctx, `UPDATE comments SET needs_review = true WHERE id = $1`, marked); err != nil {
+		t.Fatalf("marking the comment for review: %v", err)
+	}
+	insert := func(account int64, reasons []string, note *string, ago time.Duration) {
+		t.Helper()
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO comment_flags (comment_id, account_id, reasons, note, created_at) VALUES ($1, $2, $3, $4, now() - make_interval(secs => $5))`,
+			flagged, account, reasons, note, ago.Seconds()); err != nil {
+			t.Fatalf("flag by %d: %v", account, err)
+		}
+	}
+	note := func(s string) *string { return &s }
+	insert(w.carol, []string{"spam", "false"}, note("first <b>note</b>"), 3*time.Minute)
+	// An old flag from before quick 261130-kns: Something else with no note.
+	insert(w.bob, []string{"other"}, nil, 2*time.Minute)
+	insert(w.reporter, []string{"other"}, note("It is an advert."), time.Minute)
+
+	type storedNote struct {
+		Reasons []string `json:"reasons"`
+		Note    string   `json:"note"`
+	}
+	read := func() map[int64][]storedNote {
+		t.Helper()
+		rows, err := w.q.CommentModerationQueue(ctx, 200)
+		if err != nil {
+			t.Fatalf("CommentModerationQueue: %v", err)
+		}
+		out := make(map[int64][]storedNote, len(rows))
+		for _, r := range rows {
+			var keys []map[string]json.RawMessage
+			if err := json.Unmarshal(r.FlagNotes, &keys); err != nil {
+				t.Fatalf("decoding flag_notes %s of comment %d: %v", r.FlagNotes, r.ID, err)
+			}
+			for _, k := range keys {
+				if len(k) != 2 {
+					t.Errorf("a flag_notes entry of comment %d has keys %v, want only reasons and note", r.ID, k)
+				}
+			}
+			var got []storedNote
+			if err := json.Unmarshal(r.FlagNotes, &got); err != nil {
+				t.Fatalf("decoding flag_notes %s: %v", r.FlagNotes, err)
+			}
+			if got == nil {
+				t.Errorf("flag_notes of comment %d is %s, want an array", r.ID, r.FlagNotes)
+			}
+			out[r.ID] = got
+		}
+		return out
+	}
+
+	got := read()
+	want := []storedNote{
+		{Reasons: []string{"other"}, Note: "It is an advert."},
+		{Reasons: []string{"spam", "false"}, Note: "first <b>note</b>"},
+	}
+	if !reflect.DeepEqual(got[flagged], want) {
+		t.Errorf("flag_notes = %+v, want %+v", got[flagged], want)
+	}
+	if n, ok := got[marked]; !ok || len(n) != 0 {
+		t.Errorf("a marked comment with no flags: flag_notes %+v (listed %v), want []", n, ok)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE comment_flags SET dismissed_at = now() WHERE comment_id = $1 AND account_id = $2`, flagged, w.reporter); err != nil {
+		t.Fatalf("dismissing the newest flag: %v", err)
+	}
+	got = read()
+	if !reflect.DeepEqual(got[flagged], want[1:]) {
+		t.Errorf("after dismissing the newest flag: flag_notes = %+v, want %+v", got[flagged], want[1:])
 	}
 }

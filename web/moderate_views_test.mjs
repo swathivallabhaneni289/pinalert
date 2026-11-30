@@ -1228,3 +1228,20 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   assert.deepEqual(kcdTags(comment.item()), [bad]);
   assert.equal(comment.item().querySelectorAll('img').length, 0);
 });
+
+// Quick 261130-lqw (owner 2026-11-30: "they should answer what it is"): a
+// comment item reads like a report item, the reason labels and then What
+// people wrote with each note's reason line and its words.
+test('lqw: a comment item shows what people wrote under its labels', async () => {
+  const env = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Something else'],
+    flag_notes: [{ note: 'It is an advert.', reasons: [{ reason: 'other', label: 'Something else' }] }] }] });
+  const row = env.item();
+  const evidence = row.querySelector('.mod-row__evidence');
+  assert.deepEqual(evidence.children.map((c) => c.className), ['mod-tags', 'mod-flag-notes']);
+  const notes = evidence.children[1];
+  assert.equal(notes.getAttribute('role'), 'list');
+  assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
+  assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
+    [['mod-flag-note__reasons|Something else', 'mod-flag-note__text|It is an advert.']]);
+  assert.doesNotMatch(row.textContent, /What people wrote/);
+});
