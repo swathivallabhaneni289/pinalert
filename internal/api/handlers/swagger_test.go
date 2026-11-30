@@ -469,6 +469,9 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 		path, method string
 		codes        []string
 	}{
+		// Amended 2026-11-30 (owner, quick 261130-w8x): the people search of the
+		// Nearby search box.
+		{"/people", "get", []string{"200", "400", "401", "429"}},
 		{"/people/{username}", "get", []string{"200", "401", "404", "429"}},
 		{"/people/{username}/followers", "get", []string{"200", "400", "401", "404", "429"}},
 		{"/people/{username}/following", "get", []string{"200", "400", "401", "404", "429"}},

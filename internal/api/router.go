@@ -1085,6 +1085,8 @@ func NewRouter(deps Deps) *chi.Mux {
 		// is keyed on the network address (CGNAT). Every route that reads a
 		// person answers one byte equal 404 for any person the caller may not
 		// see (handlers.writePersonNotFound).
+		// Quick 261130-w8x: the Nearby search box finds people; the collection path, so no username is shadowed.
+		r.With(rateGate.PeopleReadMiddleware()).Get("/api/people", handlers.SearchPeople(people))
 		r.With(rateGate.PeopleReadMiddleware()).Get("/api/people/{username}", handlers.PersonProfile(people))
 		r.With(rateGate.PeopleReadMiddleware()).Get("/api/people/{username}/followers", handlers.PersonFollowers(people))
 		r.With(rateGate.PeopleReadMiddleware()).Get("/api/people/{username}/following", handlers.PersonFollowing(people))

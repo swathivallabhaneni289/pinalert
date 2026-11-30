@@ -894,6 +894,67 @@ func (q *Queries) PublicProfilePathsForViewer(ctx context.Context, arg PublicPro
 	return items, nil
 }
 
+const searchPublicPeople = `-- name: SearchPublicPeople :many
+SELECT a.id, a.username, a.display_name
+FROM accounts a
+WHERE a.profile_public
+  AND a.deleted_at IS NULL
+  AND a.username IS NOT NULL
+  AND a.username_screen = 'clear'
+  AND NOT EXISTS (
+      SELECT 1 FROM person_blocks b
+      WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
+  AND (starts_with(a.username, $2::text)
+       OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $2::text) > 0)
+ORDER BY CASE
+             WHEN a.username = $2::text THEN 0
+             WHEN starts_with(a.username, $2::text) THEN 1
+             ELSE 2
+         END,
+         a.username
+LIMIT $3
+`
+
+type SearchPublicPeopleParams struct {
+	ViewerID int64
+	Term     string
+	RowLimit int32
+}
+
+type SearchPublicPeopleRow struct {
+	ID          int64
+	Username    *string
+	DisplayName *string
+}
+
+// Quick 261130-w8x (owner 2026-11-30, "use that search bar on the mainpage to
+// find users also"): the people a viewer may find by name or username, the
+// same face as the profile page. Profile switched on, username screened clear,
+// not deleted, and no block either way between the two people. The term
+// arrives trimmed and lowercased; starts_with and strpos treat _ and % as plain
+// characters. Exact username first, then a username prefix, then a word of the
+// name, each by username.
+func (q *Queries) SearchPublicPeople(ctx context.Context, arg SearchPublicPeopleParams) ([]SearchPublicPeopleRow, error) {
+	rows, err := q.db.Query(ctx, searchPublicPeople, arg.ViewerID, arg.Term, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchPublicPeopleRow
+	for rows.Next() {
+		var i SearchPublicPeopleRow
+		if err := rows.Scan(&i.ID, &i.Username, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setFollowNotify = `-- name: SetFollowNotify :execrows
 UPDATE account_follows
 SET notify = $1::boolean,

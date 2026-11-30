@@ -418,3 +418,31 @@ WHERE follower_id = sqlc.arg(account_id)::bigint
 DELETE FROM person_blocks
 WHERE blocker_id = sqlc.arg(account_id)::bigint
    OR blocked_id = sqlc.arg(account_id)::bigint;
+
+-- name: SearchPublicPeople :many
+-- Quick 261130-w8x (owner 2026-11-30, "use that search bar on the mainpage to
+-- find users also"): the people a viewer may find by name or username, the
+-- same face as the profile page. Profile switched on, username screened clear,
+-- not deleted, and no block either way between the two people. The term
+-- arrives trimmed and lowercased; starts_with and strpos treat _ and % as plain
+-- characters. Exact username first, then a username prefix, then a word of the
+-- name, each by username.
+SELECT a.id, a.username, a.display_name
+FROM accounts a
+WHERE a.profile_public
+  AND a.deleted_at IS NULL
+  AND a.username IS NOT NULL
+  AND a.username_screen = 'clear'
+  AND NOT EXISTS (
+      SELECT 1 FROM person_blocks b
+      WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint))
+  AND (starts_with(a.username, sqlc.arg(term)::text)
+       OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || sqlc.arg(term)::text) > 0)
+ORDER BY CASE
+             WHEN a.username = sqlc.arg(term)::text THEN 0
+             WHEN starts_with(a.username, sqlc.arg(term)::text) THEN 1
+             ELSE 2
+         END,
+         a.username
+LIMIT sqlc.arg(row_limit);
