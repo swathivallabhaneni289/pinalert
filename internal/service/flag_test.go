@@ -62,6 +62,10 @@ func TestServerCopyFlag(t *testing.T) {
 		{"FlagOwnReportMessage", service.FlagOwnReportMessage, "You can't flag your own report."},
 		{"FlagNotFoundMessage", service.FlagNotFoundMessage, "This report is no longer available."},
 		{"FlagAlreadyMessage", service.FlagAlreadyMessage, "You already flagged this report. Moderators will see it."},
+		// Quick 261130-kns (owner, 2026-11-30: "if they pick something else
+		// they should answer what it is"): the answer to Something else with
+		// no note.
+		{"FlagNoteNeededMessage", service.FlagNoteNeededMessage, "Tell the moderators what it is."},
 	}
 	for _, m := range messages {
 		t.Run(m.name, func(t *testing.T) {
@@ -91,6 +95,121 @@ func TestServerCopyFlag(t *testing.T) {
 	if got := service.FlagReasonLabel("hoax"); got != "" {
 		t.Errorf("FlagReasonLabel(hoax) = %q, want the empty string", got)
 	}
+
+	// Quick 261130-kns: only Something else needs a note.
+	for _, r := range service.FlagReasons {
+		if got, want := r.NeedsNote(), r == service.FlagOther; got != want {
+			t.Errorf("%q.NeedsNote() = %v, want %v", r, got, want)
+		}
+	}
+}
+
+// TestFlagOtherNeedsNote pins quick 261130-kns (owner, 2026-11-30: "if they
+// pick something else they should answer what it is"): reason other with an
+// empty or blank note is refused on field note, every other reason still needs
+// no note, and the reasons and length rules still come first.
+func TestFlagOtherNeedsNote(t *testing.T) {
+	r := func(xs ...service.FlagReason) []service.FlagReason { return xs }
+	needed := service.ValidationError{Field: "note", Message: service.FlagNoteNeededMessage}
+	tests := []struct {
+		name        string
+		in          service.FlagInput
+		wantErr     *service.ValidationError
+		wantReasons []service.FlagReason
+		wantNote    string
+	}{
+		{name: "other with no note", in: service.FlagInput{Reasons: r("other")}, wantErr: &needed},
+		{name: "other with spaces", in: service.FlagInput{Reasons: r("other"), Note: "   "}, wantErr: &needed},
+		{name: "other with a tab and a newline", in: service.FlagInput{Reasons: r("other"), Note: "\t\n"}, wantErr: &needed},
+		{name: "other and spam with no note", in: service.FlagInput{Reasons: r("other", "spam")}, wantErr: &needed},
+		{name: "other with a note", in: service.FlagInput{Reasons: r("other"), Note: "  It is an advert. "}, wantReasons: r("other"), wantNote: "It is an advert."},
+		{name: "other with a 301 character note is too long", in: service.FlagInput{Reasons: r("other"), Note: strings.Repeat("a", 301)}, wantErr: &service.ValidationError{Field: "note", Message: service.FlagNoteTooLongMessage}},
+		{name: "unknown reason comes first", in: service.FlagInput{Reasons: r("other", "hoax")}, wantErr: &service.ValidationError{Field: "reasons", Message: service.FlagReasonsBadMessage}},
+		{name: "spam with no note", in: service.FlagInput{Reasons: r("spam")}, wantReasons: r("spam")},
+		{name: "abusive with no note", in: service.FlagInput{Reasons: r("abusive")}, wantReasons: r("abusive")},
+		{name: "false with no note", in: service.FlagInput{Reasons: r("false")}, wantReasons: r("false")},
+		{name: "dangerous with no note", in: service.FlagInput{Reasons: r("dangerous")}, wantReasons: r("dangerous")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			reasons, note, err := service.ValidateFlagInput(tc.in)
+			if tc.wantErr != nil {
+				var ve service.ValidationError
+				if !errors.As(err, &ve) || ve != *tc.wantErr {
+					t.Fatalf("err = %v, want %+v", err, *tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			if !reflect.DeepEqual(reasons, tc.wantReasons) {
+				t.Errorf("reasons = %v, want %v", reasons, tc.wantReasons)
+			}
+			if note != tc.wantNote {
+				t.Errorf("note = %q, want %q", note, tc.wantNote)
+			}
+		})
+	}
+}
+
+// TestFlagServiceOtherNeedsNote: a Something else flag with no words is
+// refused before the report is read, with no text check and no insert, while
+// one with words is still screened, so a hateful note is still refused (quick
+// 261130-kns).
+func TestFlagServiceOtherNeedsNote(t *testing.T) {
+	other := int64(9)
+	clearRow := sqlcgen.ReportVoteContextRow{Severity: "low", Category: "flood", ModerationState: "clear", ReporterAccountID: &other, ExpiresAt: time.Now().Add(time.Hour)}
+	hateful := moderation.Result{Model: "m", Scores: map[string]float64{"hate": 0.99}}
+	flag := func(svc *service.FlagService, reasons []service.FlagReason, note string) error {
+		return svc.Flag(context.Background(), service.FlagInput{ReportID: 41, AccountID: 7, Reasons: reasons, Note: note})
+	}
+
+	t.Run("other with no note touches nothing", func(t *testing.T) {
+		for _, note := range []string{"", "  \n"} {
+			q := &fakeFlagQuerier{row: clearRow}
+			scr := &fakeTextScreener{}
+			err := flag(service.NewFlagService(q, service.WithFlagScreener(scr)), []service.FlagReason{service.FlagOther}, note)
+			var ve service.ValidationError
+			if !errors.As(err, &ve) || ve.Field != "note" || ve.Message != service.FlagNoteNeededMessage {
+				t.Errorf("note %q: err = %v, want the note needed error", note, err)
+			}
+			if len(q.calls) != 0 || scr.calls != 0 || len(q.inserted) != 0 {
+				t.Errorf("note %q: calls %v, screens %d, inserts %d, want none", note, q.calls, scr.calls, len(q.inserted))
+			}
+		}
+	})
+	t.Run("other with a note is screened and stored", func(t *testing.T) {
+		q := &fakeFlagQuerier{row: clearRow}
+		scr := &fakeTextScreener{}
+		if err := flag(service.NewFlagService(q, service.WithFlagScreener(scr)), []service.FlagReason{service.FlagOther}, "  It is an advert.  "); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		want := sqlcgen.InsertReportFlagParams{ReportID: 41, AccountID: 7, Reasons: []string{"other"}, Note: strPtr("It is an advert.")}
+		if scr.calls != 1 || len(q.inserted) != 1 || !reflect.DeepEqual(q.inserted[0], want) {
+			t.Errorf("screens %d, inserted %+v, want 1 and %+v", scr.calls, q.inserted, want)
+		}
+	})
+	t.Run("other with a hateful note is still refused", func(t *testing.T) {
+		q := &fakeFlagQuerier{row: clearRow}
+		scr := &fakeTextScreener{result: hateful}
+		err := flag(service.NewFlagService(q, service.WithFlagScreener(scr)), []service.FlagReason{service.FlagOther}, "some hateful words here")
+		var nr service.FlagNoteRejectedError
+		if !errors.As(err, &nr) || scr.calls != 1 || len(q.inserted) != 0 {
+			t.Errorf("err = %v, screens %d, inserts %d, want a refused note, 1 screen and no insert", err, scr.calls, len(q.inserted))
+		}
+	})
+	t.Run("spam with no note is stored with no note", func(t *testing.T) {
+		q := &fakeFlagQuerier{row: clearRow}
+		scr := &fakeTextScreener{}
+		if err := flag(service.NewFlagService(q, service.WithFlagScreener(scr)), []service.FlagReason{service.FlagSpam}, ""); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		want := sqlcgen.InsertReportFlagParams{ReportID: 41, AccountID: 7, Reasons: []string{"spam"}}
+		if scr.calls != 0 || len(q.inserted) != 1 || !reflect.DeepEqual(q.inserted[0], want) {
+			t.Errorf("screens %d, inserted %+v, want 0 and %+v", scr.calls, q.inserted, want)
+		}
+	})
 }
 
 // TestServerCopyReviewHide pins the words of quick 261117-vvb: the four bell
@@ -249,6 +368,7 @@ func TestFlagServiceRules(t *testing.T) {
 	tests := []struct {
 		name       string
 		reason     service.FlagReason
+		note       string // Amended 2026-11-30 (owner, quick 261130-kns): other needs a note
 		row        sqlcgen.ReportVoteContextRow
 		readErr    error
 		insertErr  error
@@ -268,7 +388,9 @@ func TestFlagServiceRules(t *testing.T) {
 		{name: "pending critical report is published", reason: service.FlagFalse, row: row(service.SeverityCritical, service.CategoryFlood, service.ModerationPending, &other), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
 		{name: "pending low rescue needed is published", reason: service.FlagDangerous, row: row(service.SeverityLow, service.CategoryRescueNeeded, service.ModerationPending, &other), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
 		{name: "clear report", reason: service.FlagAbusive, row: row(service.SeverityLow, service.CategoryFlood, service.ModerationClear, &other), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
-		{name: "zero moderation value reads as clear", reason: service.FlagOther, row: row(service.SeverityLow, service.CategoryFlood, "", &other), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
+		// Amended 2026-11-30 (owner, quick 261130-kns): Something else now
+		// carries a note, so this case still reaches the insert.
+		{name: "zero moderation value reads as clear", reason: service.FlagOther, note: "an advert", row: row(service.SeverityLow, service.CategoryFlood, "", &other), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
 		{name: "own report", reason: service.FlagSpam, row: row(service.SeverityLow, service.CategoryFlood, service.ModerationClear, &self), wantErr: service.ErrFlagOwnReport, wantCalls: []string{"ReportVoteContext"}},
 		{name: "own removed report reads as not found", reason: service.FlagSpam, row: row(service.SeverityLow, service.CategoryFlood, service.ModerationRemoved, &self), wantErr: service.ErrReportNotFound, wantCalls: []string{"ReportVoteContext"}},
 		{name: "report with no reporter account", reason: service.FlagSpam, row: row(service.SeverityLow, service.CategoryFlood, service.ModerationClear, nil), wantCalls: []string{"ReportVoteContext", "InsertReportFlag"}, wantInsert: 1},
@@ -288,7 +410,7 @@ func TestFlagServiceRules(t *testing.T) {
 			if tc.reason != "" {
 				reasons = []service.FlagReason{tc.reason}
 			}
-			err := svc.Flag(context.Background(), service.FlagInput{ReportID: reportID, AccountID: accountID, Reasons: reasons})
+			err := svc.Flag(context.Background(), service.FlagInput{ReportID: reportID, AccountID: accountID, Reasons: reasons, Note: tc.note})
 
 			switch {
 			case tc.wantVal:
@@ -328,6 +450,9 @@ func TestFlagServiceRules(t *testing.T) {
 			}
 			if tc.wantInsert == 1 {
 				want := sqlcgen.InsertReportFlagParams{ReportID: reportID, AccountID: accountID, Reasons: []string{string(tc.reason)}}
+				if tc.note != "" {
+					want.Note = strPtr(tc.note)
+				}
 				if !reflect.DeepEqual(q.inserted[0], want) {
 					t.Errorf("inserted %+v, want %+v", q.inserted[0], want)
 				}
@@ -371,9 +496,11 @@ func TestValidateFlagInput(t *testing.T) {
 		{name: "unknown reason", in: service.FlagInput{Reasons: r("spam", "hoax")}, wantField: "reasons", wantMsg: service.FlagReasonsBadMessage},
 		{name: "empty reason", in: service.FlagInput{Reasons: r("")}, wantField: "reasons", wantMsg: service.FlagReasonsBadMessage},
 		{name: "duplicate reason", in: service.FlagInput{Reasons: r("false", "false")}, wantField: "reasons", wantMsg: service.FlagReasonsBadMessage},
-		{name: "one reason", in: service.FlagInput{Reasons: r("other")}, wantReasons: r("other")},
-		{name: "set is put in dialog order", in: service.FlagInput{Reasons: r("other", "spam", "false")}, wantReasons: r("spam", "false", "other")},
-		{name: "all five", in: service.FlagInput{Reasons: r("dangerous", "other", "false", "abusive", "spam")}, wantReasons: r("spam", "abusive", "false", "dangerous", "other")},
+		// Amended 2026-11-30 (owner, quick 261130-kns): these three send
+		// Something else, which now needs a note, so each carries one.
+		{name: "one reason", in: service.FlagInput{Reasons: r("other"), Note: "an advert"}, wantReasons: r("other"), wantNote: "an advert"},
+		{name: "set is put in dialog order", in: service.FlagInput{Reasons: r("other", "spam", "false"), Note: "an advert"}, wantReasons: r("spam", "false", "other"), wantNote: "an advert"},
+		{name: "all five", in: service.FlagInput{Reasons: r("dangerous", "other", "false", "abusive", "spam"), Note: "an advert"}, wantReasons: r("spam", "abusive", "false", "dangerous", "other"), wantNote: "an advert"},
 		{name: "note is trimmed", in: service.FlagInput{Reasons: r("false"), Note: "  old photo from 2019 \n"}, wantReasons: r("false"), wantNote: "old photo from 2019"},
 		{name: "blank note means none", in: service.FlagInput{Reasons: r("false"), Note: " \t\n "}, wantReasons: r("false"), wantNote: ""},
 		{name: "300 characters after trimming", in: service.FlagInput{Reasons: r("false"), Note: "  " + long300 + "  "}, wantReasons: r("false"), wantNote: long300},
@@ -453,8 +580,11 @@ func TestFlagServiceNote(t *testing.T) {
 			if tc.noScreener {
 				svc = service.NewFlagService(q)
 			}
+			// Amended 2026-11-30 (owner, quick 261130-kns): Something else now
+			// needs a note, so the set is false and dangerous and the no note
+			// and blank note cases still test a NULL note.
 			err := svc.Flag(context.Background(), service.FlagInput{
-				ReportID: 41, AccountID: self, Reasons: []service.FlagReason{"other", "false"}, Note: tc.note,
+				ReportID: 41, AccountID: self, Reasons: []service.FlagReason{"dangerous", "false"}, Note: tc.note,
 			})
 			switch {
 			case tc.wantReject != "":
@@ -478,7 +608,7 @@ func TestFlagServiceNote(t *testing.T) {
 				t.Fatalf("inserted %d flags, want %d", len(q.inserted), tc.wantInsert)
 			}
 			if tc.wantInsert == 1 {
-				want := sqlcgen.InsertReportFlagParams{ReportID: 41, AccountID: self, Reasons: []string{"false", "other"}, Note: tc.wantNote}
+				want := sqlcgen.InsertReportFlagParams{ReportID: 41, AccountID: self, Reasons: []string{"false", "dangerous"}, Note: tc.wantNote}
 				if !reflect.DeepEqual(q.inserted[0], want) {
 					t.Errorf("inserted %+v, want %+v", q.inserted[0], want)
 				}

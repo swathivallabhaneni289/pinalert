@@ -495,8 +495,9 @@ func DeleteComment(svc *service.CommentService) http.HandlerFunc {
 //
 // @Summary Flag a comment for the moderators
 // @Description Sends a comment to the moderators with one or more of five reasons: spam, abusive,
-// @Description false, dangerous or other, each at most once, and an optional note of at most 300
-// @Description characters that only moderators see. The note goes through the same text check as a
+// @Description false, dangerous or other, each at most once, and a note of at most 300 characters that
+// @Description only moderators see. The note is needed when the reasons include other, and without one the
+// @Description answer is 400 on the note. The note goes through the same text check as a
 // @Description report flag note, and a refused note gets 422. A flag never hides or changes the
 // @Description comment. Each account can flag a comment once, and a repeat gets 409; your own
 // @Description comment also gets 409. Flagging stays open after the comments close. It shares the
@@ -506,7 +507,7 @@ func DeleteComment(svc *service.CommentService) http.HandlerFunc {
 // @Accept json
 // @Produce json
 // @Param id path int true "Comment id"
-// @Param body body FlagRequest true "One or more of the five reasons and an optional note"
+// @Param body body FlagRequest true "One or more of the five reasons and a note, needed with other"
 // @Success 201 {object} FlagResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse

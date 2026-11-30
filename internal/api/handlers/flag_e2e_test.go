@@ -154,6 +154,19 @@ func p20Flag(t *testing.T, client *http.Client, baseURL string, reportID int64, 
 	return p20PostFlagRaw(t, client, url, string(buf), ip)
 }
 
+// p20FlagNote is p20Flag with a note (quick 261130-kns, owner 2026-11-30:
+// Something else needs a note), so a flag with reason other still reaches the
+// status its test expects.
+func p20FlagNote(t *testing.T, client *http.Client, baseURL string, reportID int64, reason, note, ip string) *http.Response {
+	t.Helper()
+	buf, err := json.Marshal(map[string]string{"reason": reason, "note": note})
+	if err != nil {
+		t.Fatalf("marshalling flag body: %v", err)
+	}
+	url := baseURL + "/api/reports/" + strconv.FormatInt(reportID, 10) + "/flag"
+	return p20PostFlagRaw(t, client, url, string(buf), ip)
+}
+
 // p20Status flags and requires the status, returning the raw body.
 func p20Status(t *testing.T, label string, resp *http.Response, want int) []byte {
 	t.Helper()
@@ -430,7 +443,9 @@ func TestFlagOnePerAccount(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE report_flags SET dismissed_at = now() WHERE report_id = $1 AND account_id = $2`, r1, idB); err != nil {
 		t.Fatalf("dismissing B's flag: %v", err)
 	}
-	p20WantError(t, "flag after a dismissal", p20Flag(t, b, srv.URL, r1, "other", ""), http.StatusConflict, "report", service.FlagAlreadyMessage)
+	// Amended 2026-11-30 (owner, quick 261130-kns): Something else needs a
+	// note, so this flag carries one and still meets the 409.
+	p20WantError(t, "flag after a dismissal", p20FlagNote(t, b, srv.URL, r1, "other", "Looks made up.", ""), http.StatusConflict, "report", service.FlagAlreadyMessage)
 	p20WantFlagRows(t, "after the dismissal", pool, r1, map[int64]string{idB: "spam", idC: "false"})
 
 	idURL := srv.URL + "/api/reports/" + strconv.FormatInt(r1, 10) + "/flag"
@@ -698,8 +713,11 @@ func TestFlagNeverChangesVisibility(t *testing.T) {
 	reasons := []string{"spam", "abusive", "false", "dangerous", "other"}
 	for i, reason := range reasons {
 		c := newVerifiedClient(t, srv, mailer, "p20-vis-f"+strconv.Itoa(i)+"@example.com")
-		p20Status(t, "flag low "+reason, p20Flag(t, c, srv.URL, low, reason, ""), http.StatusCreated)
-		p20Status(t, "flag critical "+reason, p20Flag(t, c, srv.URL, critical, reasons[(i+1)%len(reasons)], ""), http.StatusCreated)
+		// Amended 2026-11-30 (owner, quick 261130-kns): every flag carries a
+		// note, because Something else now needs one; a note changes no feed
+		// object and no report row.
+		p20Status(t, "flag low "+reason, p20FlagNote(t, c, srv.URL, low, reason, "Looks made up.", ""), http.StatusCreated)
+		p20Status(t, "flag critical "+reason, p20FlagNote(t, c, srv.URL, critical, reasons[(i+1)%len(reasons)], "Looks made up.", ""), http.StatusCreated)
 	}
 
 	after := p20FeedObjects(t, viewer, srv.URL)
@@ -795,7 +813,8 @@ func TestFlagViewerMarker(t *testing.T) {
 		t.Errorf("a dismissed flag must still read true for B")
 	}
 
-	p20Status(t, "B flags r2", p20Flag(t, b, srv.URL, r2, "other", ""), http.StatusCreated)
+	// Amended 2026-11-30 (owner, quick 261130-kns): Something else needs a note.
+	p20Status(t, "B flags r2", p20FlagNote(t, b, srv.URL, r2, "other", "Looks made up.", ""), http.StatusCreated)
 	got, _ = p20ViewerFlagged(t, "B with both", b, srv.URL)
 	if !got[r1] || !got[r2] {
 		t.Errorf("B's viewer_flagged = r1 %v, r2 %v, want true and true", got[r1], got[r2])

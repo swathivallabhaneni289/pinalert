@@ -665,7 +665,7 @@ const docTemplate = `{
         },
         "/comments/{id}/flag": {
             "post": {
-                "description": "Sends a comment to the moderators with one or more of five reasons: spam, abusive,\nfalse, dangerous or other, each at most once, and an optional note of at most 300\ncharacters that only moderators see. The note goes through the same text check as a\nreport flag note, and a refused note gets 422. A flag never hides or changes the\ncomment. Each account can flag a comment once, and a repeat gets 409; your own\ncomment also gets 409. Flagging stays open after the comments close. It shares the\nreport flag limit, and a blocked flag gets 429 with a Retry-After header.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Sends a comment to the moderators with one or more of five reasons: spam, abusive,\nfalse, dangerous or other, each at most once, and a note of at most 300 characters that\nonly moderators see. The note is needed when the reasons include other, and without one the\nanswer is 400 on the note. The note goes through the same text check as a\nreport flag note, and a refused note gets 422. A flag never hides or changes the\ncomment. Each account can flag a comment once, and a repeat gets 409; your own\ncomment also gets 409. Flagging stays open after the comments close. It shares the\nreport flag limit, and a blocked flag gets 429 with a Retry-After header.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -685,7 +685,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "One or more of the five reasons and an optional note",
+                        "description": "One or more of the five reasons and a note, needed with other",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -3390,7 +3390,7 @@ const docTemplate = `{
         },
         "/reports/{id}/flag": {
             "post": {
-                "description": "Sends a report to the moderators with one or more of five reasons: spam, abusive,\nfalse, dangerous or other, each at most once, and an optional note of at most 300\ncharacters that only moderators see. The note goes through the same text check as a\nreport description, and a refused note gets 422. The older single reason field is\nstill accepted on its own as a one reason flag. The body may carry the flagger's latitude and\nlongitude, both or neither; only the place cell is kept. One flag never hides the report: once\npeople in three different places flag it, it is hidden until a moderator keeps or removes it.\nA Critical report is never hidden that way: it stays shown with being_checked true and sends\nno phone notification until a moderator keeps or removes it.\nEach account can flag a report once, and a repeat gets 409. Your own report gets 403. A\nreport that does not exist, or that is not shown in any feed, gets 404. Flagging is limited per\nverified account, and a blocked flag gets 429 with a Retry-After header.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Sends a report to the moderators with one or more of five reasons: spam, abusive,\nfalse, dangerous or other, each at most once, and a note of at most 300 characters that\nonly moderators see. The note is needed when the reasons include other, and without one the\nanswer is 400 on the note. The note goes through the same text check as a\nreport description, and a refused note gets 422. The older single reason field is\nstill accepted on its own as a one reason flag. The body may carry the flagger's latitude and\nlongitude, both or neither; only the place cell is kept. One flag never hides the report: once\npeople in three different places flag it, it is hidden until a moderator keeps or removes it.\nA Critical report is never hidden that way: it stays shown with being_checked true and sends\nno phone notification until a moderator keeps or removes it.\nEach account can flag a report once, and a repeat gets 409. Your own report gets 403. A\nreport that does not exist, or that is not shown in any feed, gets 404. Flagging is limited per\nverified account, and a blocked flag gets 429 with a Retry-After header.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3410,7 +3410,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "One or more of the five reasons and an optional note",
+                        "description": "One or more of the five reasons and a note, needed with other",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -4859,6 +4859,7 @@ const docTemplate = `{
                     "example": 80.2707
                 },
                 "note": {
+                    "description": "Note is for the moderators only. It is needed when the reasons include other.",
                     "type": "string",
                     "maxLength": 300,
                     "example": "The photo is from a flood in 2019."

@@ -834,7 +834,8 @@ func (s *CommentService) setLike(ctx context.Context, commentID, accountID int64
 // report, because a flag is a safety action, and it never hides the comment
 // (D-14). The order of the checks is the specification:
 //
-//  1. ValidateFlagInput: the reasons and the note length.
+//  1. ValidateFlagInput: the reasons, the note length and a note with
+//     reason other (quick 261130-kns, owner 2026-11-30).
 //  2. actOnComment: the comment, then the report check (ErrReportNotFound,
 //     review W5).
 //  3. A finished Rescue report shows no comments, and a comment that is

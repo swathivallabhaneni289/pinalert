@@ -623,6 +623,32 @@ func TestCommentFlagRoutes(t *testing.T) {
 			t.Errorf("as cat sees it = %+v (listed %v), want it listed and not flagged by cat", other, ok)
 		}
 	})
+
+	// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+	// should answer what it is"): a comment flag with Something else needs a
+	// note too, and every other reason still needs none.
+	t.Run("something else needs a note", func(t *testing.T) {
+		c2 := e.mustPost(t, e.ann, e.report, "visit my shop for cheap boats", 0)
+		rows := func() int {
+			var n int
+			if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM comment_flags WHERE comment_id = $1`, c2.ID).Scan(&n); err != nil {
+				t.Fatalf("counting flags: %v", err)
+			}
+			return n
+		}
+		p20WantError(t, "something else with no note", e.flag(t, e.ben, c2.ID, `{"reasons":["other"]}`),
+			http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
+		p20WantError(t, "something else with a blank note", e.flag(t, e.ben, c2.ID, `{"reasons":["other"],"note":"  "}`),
+			http.StatusBadRequest, "note", service.FlagNoteNeededMessage)
+		if n := rows(); n != 0 {
+			t.Fatalf("flag rows = %d after the refusals, want 0", n)
+		}
+		p20Status(t, "something else with a note", e.flag(t, e.ben, c2.ID, `{"reasons":["other"],"note":"It is an advert."}`), http.StatusCreated)
+		p20Status(t, "spam with no note", e.flag(t, e.cat, c2.ID, `{"reasons":["spam"]}`), http.StatusCreated)
+		if n := rows(); n != 2 {
+			t.Errorf("flag rows = %d, want 2", n)
+		}
+	})
 }
 
 func TestCommentRoutesAreGated(t *testing.T) {

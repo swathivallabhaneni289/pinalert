@@ -470,3 +470,30 @@ test('a comment flag never carries a position', () => {
   assert.deepEqual(t.fetches[0].body, { reasons: ['spam'], note: '' });
   assert.equal(t.known.calls, 0);
 });
+
+// Quick 261130-kns (owner, 2026-11-30: "if they pick something else they
+// should answer what it is"): the server answers Something else with no note
+// with 400 on field note. Whatever sent it (a page loaded before this change),
+// the window shows that sentence under the note box, as it shows a refused
+// note, and keeps the ticks and the text.
+test('a 400 on the note shows the server sentence under the box', async () => {
+  const t = load();
+  t.open();
+  t.boxes[0].checked = true;
+  t.text.value = 'ad';
+  t.send.fire('click');
+  assert.equal(t.fetches.length, 1);
+  t.fetches[0].answer(400, { error: { field: 'note', message: 'Tell the moderators what it is.' } });
+  await flush();
+  assert.equal(t.backdrop.hidden, false);
+  assert.equal(t.textError.hidden, false);
+  assert.equal(t.textError.textContent, 'Tell the moderators what it is.');
+  assert.equal(t.textError.getAttribute('role'), 'alert');
+  assert.equal(t.text.getAttribute('aria-invalid'), 'true');
+  assert.equal(t.text.getAttribute('aria-describedby'), 'flag-dialog-text-error');
+  assert.equal(t.doc.activeElement, t.text);
+  assert.equal(t.choose.hidden, true);
+  assert.equal(t.error.hidden, true);
+  assert.deepEqual(t.boxes.map((b) => b.checked), [true, false, false, false, false]);
+  assert.equal(t.text.value, 'ad');
+});
