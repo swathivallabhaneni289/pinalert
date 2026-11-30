@@ -729,8 +729,11 @@ window.PinalertMapTools = (function () {
       if (!quiet && searchQuiet) {
         searchQuiet = false;
         cancelBack();
-        closeResults();
-        showStatus(MESSAGE_SEARCHING, false);
+        // Person rows for this text already drawn stay (quick 261130-w8x).
+        if (personButtons.length === 0 || peopleShownTerm !== q) {
+          closeResults();
+          showStatus(MESSAGE_SEARCHING, false);
+        }
       }
       return;
     }
@@ -792,7 +795,9 @@ window.PinalertMapTools = (function () {
               return;
             }
             var lastTry = searchQuiet && busy;
-            if (lastTry) {
+            // Person rows stay; the line becomes a note in Places (quick
+            // 261130-w8x).
+            if (lastTry && personButtons.length === 0) {
               closeResults();
             }
             if (!searchQuiet || lastTry) {

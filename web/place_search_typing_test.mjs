@@ -1036,3 +1036,47 @@ test('a click on a person opens the profile, a click on a place picks it', async
   assert.deepEqual(p.moves, [[17.385, 78.4867, 15]]);
   assert.deepEqual(p.assigned, ['/u/ravi_k']);
 });
+
+test('Enter while places are out keeps the person rows already drawn', async () => {
+  const p = setup({ people: 'manual' });
+  p.view.zoom = 5; // the whole country, so the line is the India wide one
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  await settle();
+  assert.equal(p.personRows().length, 2);
+  p.enter();
+  assert.equal(p.requests.length, 1, 'Enter takes the place search over');
+  assert.equal(p.personRows().length, 2, 'the People group stays');
+  p.answer(p.requests[0], 200, hyderabad);
+  await settle();
+  assert.equal(p.personRows().length, 2);
+  assert.equal(p.rows().length, 1);
+
+  p.type('Ravi K');
+  p.advance(300);
+  p.answer(p.peopleRequests[1], 200, twoPeople);
+  await settle();
+  p.enter();
+  p.answer(p.requests[1], 200, { results: [] });
+  await settle();
+  assert.equal(p.personRows().length, 2, 'no place found still shows the people');
+  assert.equal(p.results.querySelectorAll('.map-search__note')[0].textContent, NO_MATCH);
+  p.enter();
+  assert.equal(p.personRows().length, 0, 'Enter on the text already shown searches again');
+});
+
+test('the last quiet place failure keeps the person rows and notes the line', async () => {
+  const p = setup({ people: 'manual' });
+  p.type('Ravi');
+  p.advance(300);
+  p.answer(p.peopleRequests[0], 200, twoPeople);
+  for (let i = 0; i < 4; i++) {
+    p.answer(p.requests[i], 503, {});
+    await settle();
+    p.advance(1000);
+  }
+  assert.equal(p.requests.length, 4);
+  assert.equal(p.personRows().length, 2);
+  assert.equal(p.results.querySelectorAll('.map-search__note')[0].textContent, UNAVAILABLE);
+});
