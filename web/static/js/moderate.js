@@ -282,6 +282,10 @@
   var MESSAGE_COUNTER_FROM = 40;
   var MESSAGE_COUNTER_NEAR = 10;
   var MESSAGE_COUNTER_END = 0;
+  // Past 280 letters the counter reads "N too many", as the comment box since
+  // quick 261127-lp0 (quick 261201-0nu), spoken once on crossing.
+  var MESSAGE_COUNTER_OVER = -1;
+  var MESSAGE_OVER_WORDS = ' too many';
   // The box's Remove reads this word again after Sending; it is the same word
   // as the rating Remove.
   var REMOVE_BOX_GO_LABEL = RATING_REMOVE_LABEL;
@@ -1232,20 +1236,25 @@
   // writeMessageCounter shows "N left" in the last MESSAGE_COUNTER_FROM and
   // hides it before; each of the three bands is spoken once through the
   // field's status line, again only after the words went back above it.
+  // Amended 2026-12-01 (quick 261201-0nu): past the limit it reads "N too
+  // many" in the warning look (the class mod-message__counter--over), a
+  // fourth band spoken once on crossing, as comments.js writeCounter.
   function writeMessageCounter(field) {
     if (!field) {
       return;
     }
     var left = messageLeft(field.input.value);
     field.counter.hidden = left > MESSAGE_COUNTER_FROM;
+    field.counter.className = left < MESSAGE_COUNTER_END ? 'mod-message__counter mod-message__counter--over' : 'mod-message__counter';
     if (left > MESSAGE_COUNTER_FROM) {
       Pinalert.setText(field.counter, '');
       field.band = Infinity;
       return;
     }
-    var words = left + ' left';
+    var words = left < MESSAGE_COUNTER_END ? String(-left) + MESSAGE_OVER_WORDS : left + ' left';
     Pinalert.setText(field.counter, words);
-    var band = left <= MESSAGE_COUNTER_END ? MESSAGE_COUNTER_END : (left <= MESSAGE_COUNTER_NEAR ? MESSAGE_COUNTER_NEAR : MESSAGE_COUNTER_FROM);
+    var band = left <= MESSAGE_COUNTER_OVER ? MESSAGE_COUNTER_OVER
+      : (left <= MESSAGE_COUNTER_END ? MESSAGE_COUNTER_END : (left <= MESSAGE_COUNTER_NEAR ? MESSAGE_COUNTER_NEAR : MESSAGE_COUNTER_FROM));
     if (band < field.band) {
       Pinalert.setText(field.status, words);
     }

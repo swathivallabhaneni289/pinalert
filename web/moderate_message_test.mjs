@@ -747,3 +747,52 @@ test('vb9: Other with words sends the remove with the message; a server 400 on m
   assert.equal(env.doc.byId['mod-remove-error'].textContent, 'Write why you removed it.');
   assert.equal(env.doc.activeElement, env.boxInput);
 });
+
+// ---- Added 2026-12-01 (quick 261201-0nu): past 280 letters the counter reads
+// "N too many" in the warning look, as the comment box since quick 261127-lp0 ----
+
+const OVER_CLASS = 'mod-message__counter mod-message__counter--over';
+
+test('0nu: the decision box counter reads N too many past 280, spoken once on crossing, and N left again at 280', async () => {
+  const env = await open('people', 'people');
+  button(env.item(), 'keep').click();
+  const counter = env.doc.byId['mod-decide-message-counter'];
+  const status = env.doc.byId['mod-decide-message-status'];
+  typeIn(env.dinput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter');
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.equal(counter.hidden, false);
+  assert.equal(counter.textContent, '1 too many');
+  assert.equal(counter.className, OVER_CLASS);
+  assert.equal(status.textContent, '1 too many', 'spoken on crossing');
+  typeIn(env.dinput, 'a'.repeat(285));
+  assert.equal(counter.textContent, '5 too many');
+  assert.equal(status.textContent, '1 too many', 'not spoken again');
+  typeIn(env.dinput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter', 'the over look is gone');
+  typeIn(env.dinput, 'a'.repeat(239));
+  assert.equal(counter.hidden, true);
+  assert.equal(counter.className, 'mod-message__counter');
+  typeIn(env.dinput, 'a'.repeat(281));
+  assert.equal(status.textContent, '1 too many');
+  typeIn(env.dinput, 'a'.repeat(280));
+  typeIn(env.dinput, 'a'.repeat(282));
+  assert.equal(counter.textContent, '2 too many');
+  assert.equal(status.textContent, '2 too many', 'crossing past 280 again speaks again');
+});
+
+test('0nu: the Why remove? box counter reads 1 too many at 281 and 0 left at 280', async () => {
+  const env = await openComment([{ ...COMMENTS[0], last_action_id: 6 }, COMMENTS[1]]);
+  commentRemove(env).click();
+  const counter = env.doc.byId['mod-remove-message-counter'];
+  const status = env.doc.byId['mod-remove-message-status'];
+  typeIn(env.boxInput, 'a'.repeat(281));
+  assert.equal(counter.textContent, '1 too many');
+  assert.equal(counter.className, OVER_CLASS);
+  assert.equal(status.textContent, '1 too many');
+  typeIn(env.boxInput, 'a'.repeat(280));
+  assert.equal(counter.textContent, '0 left');
+  assert.equal(counter.className, 'mod-message__counter');
+});
