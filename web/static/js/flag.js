@@ -19,6 +19,12 @@ window.PinalertFlag = (function () {
 
   var FLAG_LABEL = 'Flag this report';
   var FLAGGED_LABEL = 'Flagged';
+  // Amended 2026-11-28 (owner, quick task 0cw: "i wamt smaller ver of
+  // flag"): in the full report Flag is a small button in the badge row that
+  // shows one word. Its accessible name and its tooltip keep the long words,
+  // so voice control still matches the visible word, which starts the name.
+  var FLAG_SHORT_LABEL = 'Flag';
+  var SHORT_ATTRIBUTE = 'data-flag-short';
   var SEND_LABEL = 'Send to moderators';
   var SENDING_LABEL = 'Sending';
   var FLAG_SENT_TOAST = 'Flag sent. Moderators will see it.';
@@ -100,15 +106,55 @@ window.PinalertFlag = (function () {
     }
     var flagged = isFlagged(report);
     var word = flagged ? FLAGGED_LABEL : FLAG_LABEL;
-    if (el.textContent !== word) {
-      Pinalert.setText(el, word);
+    var shown = flagged ? FLAGGED_LABEL : (isShort(el) ? FLAG_SHORT_LABEL : FLAG_LABEL);
+    if (el.textContent !== shown) {
+      Pinalert.setText(el, shown);
     }
     el.setAttribute('aria-label', accessibleName(word, report));
+    writeShortTitle(el, flagged);
     if (flagged) {
       el.setAttribute('aria-disabled', 'true');
     } else {
       el.removeAttribute('aria-disabled');
     }
+  }
+
+  function isShort(el) {
+    return el.getAttribute(SHORT_ATTRIBUTE) === 'true';
+  }
+
+  // writeShortTitle gives the short Flag its tooltip, Flag this report, and
+  // takes it away once the report is flagged or the control is long again.
+  function writeShortTitle(el, flagged) {
+    if (isShort(el) && !flagged) {
+      el.setAttribute('title', FLAG_LABEL);
+    } else {
+      el.removeAttribute('title');
+    }
+  }
+
+  // setFlagShort switches a control between the short word, Flag, in the full
+  // report's badge row, and the long row, Flag this report, in the laptop
+  // bubble. map.js calls it on every placement. A flagged control keeps
+  // reading Flagged either way.
+  function setFlagShort(control, on) {
+    var el = control && control.el ? control.el : control;
+    if (!el || typeof el.setAttribute !== 'function') {
+      return;
+    }
+    if (on === true) {
+      el.setAttribute(SHORT_ATTRIBUTE, 'true');
+    } else {
+      el.removeAttribute(SHORT_ATTRIBUTE);
+    }
+    var flagged = el.getAttribute('aria-disabled') === 'true';
+    if (!flagged) {
+      var word = on === true ? FLAG_SHORT_LABEL : FLAG_LABEL;
+      if (el.textContent !== word) {
+        Pinalert.setText(el, word);
+      }
+    }
+    writeShortTitle(el, flagged);
   }
 
   // markFlaggedEverywhere flips every control for the report on the page. The
@@ -125,6 +171,7 @@ window.PinalertFlag = (function () {
       }
       Pinalert.setText(el, FLAGGED_LABEL);
       el.setAttribute('aria-disabled', 'true');
+      el.removeAttribute('title');
       var label = el.getAttribute('aria-label');
       if (label && label.indexOf(FLAG_LABEL) === 0) {
         el.setAttribute('aria-label', FLAGGED_LABEL + label.slice(FLAG_LABEL.length));
@@ -698,6 +745,7 @@ window.PinalertFlag = (function () {
   return {
     createFlagControl: createFlagControl,
     updateFlagControl: updateFlagControl,
+    setFlagShort: setFlagShort,
     openForComment: openForComment
   };
 }());

@@ -122,12 +122,27 @@ func TestCommentsHiddenGuard(t *testing.T) {
 // Amended 2026-10-29 by the Phase 8 review fix (WR-T01): the pin is position
 // fixed, not sticky, because a sticky box only held while .comments was on
 // screen. TestPanelComposerPinnedToPanelBottom pins its geometry.
+//
+// Amended 2026-11-28 (owner, quick 261128-0cw): the phone comments open full
+// screen in their own sheet, and the box is pinned (sticky) at the sheet's
+// foot. That one phone.css rule, inside the narrow block and scoped to the
+// sheet host .report-comments, is allowed too; a pinned box anywhere else
+// (the phone report page itself, comments.css) still fails.
 func TestComposerPinnedOnLaptopOnly(t *testing.T) {
 	pinned := 0
+	sheetPinned := 0
 	for _, file := range []string{"static/css/comments.css", "static/css/phone.css", "static/css/report-panel.css"} {
 		for _, r := range commentRules(t, file) {
 			pos := r.Decls["position"]
 			if (pos != "sticky" && pos != "fixed") || !strings.Contains(r.Head, "composer") {
+				continue
+			}
+			if file == "static/css/phone.css" && pos == "sticky" && strings.Contains(r.Media, "max-width: 899.98px") &&
+				strings.Contains(r.Head, ".report-comments ") {
+				sheetPinned++
+				if r.Decls["bottom"] != "0" {
+					t.Errorf("the sheet's pinned box has bottom %q, want 0", r.Decls["bottom"])
+				}
 				continue
 			}
 			if file != "static/css/report-panel.css" || !strings.Contains(r.Media, "min-width: 900px") {
@@ -142,6 +157,9 @@ func TestComposerPinnedOnLaptopOnly(t *testing.T) {
 	}
 	if pinned == 0 {
 		t.Errorf("report-panel.css pins no composer; the laptop box is pinned to the bottom of the panel (UI-SPEC 7c)")
+	}
+	if sheetPinned != 1 {
+		t.Errorf("phone.css pins %d sheet boxes, want 1 (quick 261128-0cw)", sheetPinned)
 	}
 }
 

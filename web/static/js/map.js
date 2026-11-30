@@ -218,6 +218,11 @@ window.PinalertMap = (function () {
     // there. The Open report row is the bubble's alone.
     if (card && card.page) {
       card.page.setHosted(phone);
+      // Where the comments open (quick 261128-0cw): full screen on a phone, a
+      // column beside the laptop panel, nowhere in the laptop bubble.
+      if (typeof card.page.setCommentsMode === 'function') {
+        card.page.setCommentsMode(phoneDetail() ? 'sheet' : (panelOpen ? 'column' : 'none'));
+      }
     }
     if (card && card.openRow) {
       card.openRow.hidden = phone;
@@ -248,37 +253,112 @@ window.PinalertMap = (function () {
     // comes before Flag in the tab order wherever they are.
     var mute = card.mute && card.mute.el ? card.mute : null;
     var lastParent = phone ? body : actions;
-    if (phone) {
-      body.insertBefore(fade, trust);
-      body.insertBefore(actions, trust);
-    } else {
-      body.insertBefore(trust, fade);
+    // put moves node to sit just before ref in parent (ref null: at the end),
+    // and only when it is not there already. Moving a node takes focus off it
+    // and off anything inside it, and the card is placed again on every map
+    // resize, which opening or closing the laptop comments column makes, so
+    // a move that changes nothing would drop the focus of the Comments
+    // button, Confirm or Flag (quick 261128-0cw).
+    function put(parent, node, ref) {
+      if (node.parentNode !== parent || node.nextSibling !== ref) {
+        parent.insertBefore(node, ref);
+      }
     }
-    // The report page node is the last child of the body (Phase 8 plan 05,
-    // research Pitfall 5b). On a phone Stop updates and Flag are put in front
-    // of it, never after it, so they stay above the history and the comments
-    // however often the card is placed again, a resize across 900px included.
-    var pageEl = card.page && card.page.el && card.page.el.parentNode === body ? card.page.el : null;
-    function place(node) {
-      if (lastParent === body && pageEl) {
-        body.insertBefore(node, pageEl);
+    if (phone) {
+      put(body, actions, trust);
+      put(body, fade, actions);
+    } else {
+      put(body, trust, fade);
+    }
+    // Amended 2026-11-28 (owner, quick 261128-0cw: "move the flag this report
+    // to top or something when we open the full report", "i wamt smaller ver
+    // of flag"): in the full report (the phone and the laptop panel) Flag is
+    // a small button at the right end of the badge row, reading Flag, and
+    // Stop updates is the last row, under the history. The comments are no
+    // longer in the page node (they open in their own host), so the page node
+    // is no longer the body's last child there (research Pitfall 5b,
+    // amended). The laptop bubble keeps Stop updates and Flag as the last
+    // rows of its actions block, as before. Every move is to a fixed place,
+    // so placing the card again, a resize across 900px included, leaves one
+    // of each node in the same order.
+    var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
+    // The last rows are placed from the end backwards, each before the one
+    // after it: Flag, then the Mute error line, then Mute.
+    var end = null;
+    if (flag) {
+      if (pills) {
+        put(pills, flag, null);
       } else {
-        lastParent.appendChild(node);
+        put(actions, flag, null);
+        if (!phone) {
+          end = flag;
+        }
+      }
+      if (window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
+        window.PinalertFlag.setFlagShort(card.flag, pills !== null);
       }
     }
     if (mute) {
-      place(mute.el);
       if (mute.error) {
-        place(mute.error);
+        put(lastParent, mute.error, end);
+        end = mute.error;
       }
-    }
-    // Flag goes last: under the trust details on a phone (owner, 2026-10-21:
-    // "the flag the report thing can go down"), and as the last child of the
-    // actions block on a laptop.
-    if (flag) {
-      place(flag);
+      put(lastParent, mute.el, end);
     }
   }
+
+  // ---- The comments beside the report (quick 261128-0cw) ----
+  // Amended 2026-11-28 (owner: "i wish the comments open on the side"): on a
+  // laptop the comments open in a column beside the report panel and the map
+  // gives it room (report-panel.css narrows the grid while the root carries
+  // data-comments-open="column"). The map then puts the open report's pin in
+  // the middle of what is left. On a phone they open full screen, and the
+  // browser's back closes them first (noteSheetChange, in the report view
+  // section below).
+  // The one timer of the recentre, so it is never scheduled twice.
+  var recentreTimer = 0;
+
+  // onCommentsChange is every report page's hook (report-page.js). The column
+  // recentres when it opens with the report, and when the reader opens or
+  // closes it; a close because the report closed or moved (Back, the panel
+  // closing, a switch) moves nothing, as before.
+  function onCommentsChange(id, open, mode, reason) {
+    if (mode === 'column') {
+      if ((open && reason === 'report') || reason === 'reader') {
+        scheduleRecentre();
+      }
+      return;
+    }
+    if (mode === 'sheet' && typeof noteSheetChange === 'function') {
+      noteSheetChange(id, open, reason, function () {
+        var card = cards[id];
+        if (card && card.page) {
+          card.page.closeComments('history');
+        }
+      });
+    }
+  }
+
+  // scheduleRecentre measures the map again one turn later, once the grid
+  // has its new width, and moves the open report's pin to the middle of the
+  // map. moveTo keeps the reduced motion rule (no animation then).
+  function scheduleRecentre() {
+    if (recentreTimer) {
+      return;
+    }
+    recentreTimer = window.setTimeout(function () {
+      recentreTimer = 0;
+      var id = activePopup ? reportIdForPopup(activePopup) : null;
+      var marker = id !== null ? markers[id] : null;
+      if (!map || !marker || phoneDetail() || !panelOpen) {
+        return;
+      }
+      map.invalidateSize({ animate: false, pan: false });
+      var at = marker.getLatLng();
+      moveTo(at.lat, at.lng, map.getZoom());
+    }, 0);
+  }
+  // ---- End of the comments beside the report (quick 261128-0cw) ----
 
   // ---- The laptop report panel (Phase 8 plan 07) ----
   // D-18 default A (owner, 2026-10-19: "the laptop ver looks good i dont want
@@ -1160,9 +1240,17 @@ window.PinalertMap = (function () {
     // Demo page builds the page too, reading the history and the comments from
     // the visit's own Demo routes through the API base; report-page.js keeps
     // Share hidden there.
-    var page = window.PinalertReportPage ? PinalertReportPage.create(report) : null;
+    // Amended 2026-11-28 (owner, quick 261128-0cw): Share sits in the page's
+    // tools row with the Comments button, and the page tells this file when
+    // its comments open or close (onCommentsChange).
+    var reportKey = String(report.id);
+    var page = window.PinalertReportPage ? PinalertReportPage.create(report, {
+      onCommentsChange: function (open, mode, reason) {
+        onCommentsChange(reportKey, open, mode, reason);
+      }
+    }) : null;
     if (page) {
-      actions.appendChild(page.share);
+      actions.appendChild(page.tools);
     }
     // The Mute control (Phase 3.2, D-11) comes first, then the Flag control, so
     // the two are rows with Mute just above Flag (plan 04-30; arrangeCard puts
@@ -1220,6 +1308,7 @@ window.PinalertMap = (function () {
       trust: trust,
       fade: fade,
       votes: block,
+      pills: pills,
       mute: muteControl,
       actions: actions,
       flag: flagControl,
@@ -1398,8 +1487,16 @@ window.PinalertMap = (function () {
       close.setAttribute('aria-label', BACK_TO_LIST_LABEL);
     }
     // The report page starts its history read. It touches no focus, address or
-    // history entry.
+    // history entry. Its comments host goes in the popup container as its
+    // last child, beside the scrolling wrapper and never inside it, so a fixed
+    // column or sheet is never clipped (real iPhone Safari clips fixed
+    // children of a scroller). It moves only by appendChild and is never
+    // rebuilt (quick 261128-0cw).
     if (id !== null && cards[id] && cards[id].page) {
+      var commentsHost = cards[id].page.commentsHost;
+      if (commentsHost && container.lastChild !== commentsHost) {
+        container.appendChild(commentsHost);
+      }
       cards[id].page.open();
     }
 
@@ -2293,6 +2390,10 @@ window.PinalertMap = (function () {
 
   var REPORT_PARAM = 'report';
   var HISTORY_KEY = 'pinalertReport';
+  // The phone comments sheet's own history entry (quick 261128-0cw): the same
+  // address as the report's, so the browser's back closes the sheet first and
+  // the report stays.
+  var SHEET_KEY = 'pinalertComments';
   var REPORT_ID_TEXT = /^[1-9][0-9]{0,17}$/;
   // The phone's Back is Leaflet's own close anchor in the top row, so its name
   // is Back there. The laptop keeps Leaflet's own name.
@@ -2318,6 +2419,12 @@ window.PinalertMap = (function () {
   // focus before it showed.
   var goneFocus = null;
   var goneOpener = null;
+  // The open phone sheet: its report id and how to close it, or null.
+  var sheetOpen = null;
+  // True for the one popstate after a back this script made because a report
+  // closed under its open sheet in a page that arrived with the address: that
+  // popstate only takes the id out of the address and never reopens it.
+  var sheetBackPending = false;
 
   // currentReportParam is the report id in the address, or null.
   function currentReportParam() {
@@ -2439,7 +2546,16 @@ window.PinalertMap = (function () {
     historyMode = null;
     if (!fromHistory) {
       var state = window.history ? window.history.state : null;
-      if (mode === 'pushed' && state && state[HISTORY_KEY]) {
+      // The report closed under its open sheet (a resize across 900px, a poll
+      // that took it away): the sheet's entry goes too, in one traversal.
+      if (state && state[SHEET_KEY]) {
+        if (mode === 'pushed') {
+          window.history.go(-2);
+        } else {
+          sheetBackPending = true;
+          window.history.back();
+        }
+      } else if (mode === 'pushed' && state && state[HISTORY_KEY]) {
         window.history.back();
       } else if (currentReportParam() !== null) {
         writeReportAddress(null, 'replace');
@@ -2453,6 +2569,22 @@ window.PinalertMap = (function () {
   // a report opens it.
   function onReportPopState() {
     var key = currentReportParam();
+    if (sheetBackPending) {
+      sheetBackPending = false;
+      if (key !== null && !activePopup) {
+        writeReportAddress(null, 'replace');
+      }
+      return;
+    }
+    // The browser's back with the phone sheet open closes the sheet and
+    // leaves the report open (quick 261128-0cw).
+    var state = window.history ? window.history.state : null;
+    if (sheetOpen && !(state && state[SHEET_KEY])) {
+      var sheet = sheetOpen;
+      sheetOpen = null;
+      sheet.close();
+      return;
+    }
     hideReportGone(false);
     if (key === null) {
       historyMode = null;
@@ -2468,6 +2600,35 @@ window.PinalertMap = (function () {
     }
     historyOpenId = key;
     Pinalert.openReport(key);
+  }
+
+  // noteSheetChange follows the phone comments sheet (report-page.js, through
+  // onCommentsChange). The reader opening it adds one entry with the same
+  // address; the reader closing it (the X, Escape) goes back over that entry.
+  // A close because the report closed or moved, or one the browser's back
+  // made, moves no history here (settleReportClosed and onReportPopState own
+  // those).
+  function noteSheetChange(id, open, reason, close) {
+    var history = window.history;
+    if (open) {
+      sheetOpen = { id: String(id), close: typeof close === 'function' ? close : function () {} };
+    } else if (sheetOpen && sheetOpen.id === String(id)) {
+      sheetOpen = null;
+    }
+    if (reason !== 'reader' || !history || typeof history.pushState !== 'function') {
+      return;
+    }
+    if (open) {
+      var entry = {};
+      entry[HISTORY_KEY] = String(id);
+      entry[SHEET_KEY] = true;
+      history.pushState(entry, '', window.location.pathname + window.location.search + window.location.hash);
+      return;
+    }
+    var state = history.state;
+    if (state && state[SHEET_KEY]) {
+      history.back();
+    }
   }
 
   // openReport opens one report that has a pin, by id, and says whether it

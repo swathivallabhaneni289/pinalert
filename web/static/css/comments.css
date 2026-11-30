@@ -790,3 +790,63 @@
     background-color: ButtonText;
   }
 }
+
+/* ---- The head row and its close button (quick 261128-0cw) ----
+   Only the report page asks for them (comments.js opts.closeLabel), where the
+   comments open in a column beside the laptop panel or full screen on a
+   phone. The heading and a 44px close button, the x glyph at 20px, the app's
+   own focus ring and a soft fill on hover. The profile's report window has no
+   head row. */
+.leaflet-container .report-page .comments .comments__head:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.leaflet-container .report-page .comments .comments__head > .comments__heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.leaflet-container .report-page .comments .comments__close-button:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.leaflet-container .report-page .comments .comments__close-button::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/x.svg") center / contain no-repeat;
+  mask: url("/static/icons/x.svg") center / contain no-repeat;
+}
+
+.leaflet-container .report-page .comments .comments__close-button:not([hidden]):hover,
+.leaflet-container .report-page .comments .comments__close-button:not([hidden]):active {
+  background: var(--color-surface);
+}
+
+.leaflet-container .report-page .comments .comments__close-button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .leaflet-container .report-page .comments .comments__close-button::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+}

@@ -47,6 +47,7 @@ function between(source, from, to) {
 class FakeEl {
   constructor(doc, tag) {
     this.doc = doc;
+    this.nodeType = 1;
     this.tagName = tag.toUpperCase();
     this.children = [];
     this.parentNode = null;
@@ -57,6 +58,9 @@ class FakeEl {
     this.className = '';
     this.hidden = false;
     this.focusCalls = 0;
+    // Added 2026-11-28 (quick 261128-0cw): the phone sheet writes inline top
+    // and height.
+    this.style = {};
   }
   get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) {
@@ -66,6 +70,9 @@ class FakeEl {
   }
   get firstChild() { return this.children[0] || null; }
   get lastChild() { return this.children[this.children.length - 1] || null; }
+  // Added 2026-11-28 (quick 261128-0cw): arrangeCard moves a node only when it
+  // is not in place already.
+  get nextSibling() { if (!this.parentNode) { return null; } const sib = this.parentNode.children; return sib[sib.indexOf(this) + 1] || null; }
   setAttribute(n, v) { this.attrs[n] = String(v); }
   getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
   hasAttribute(n) { return Object.hasOwn(this.attrs, n); }
@@ -87,7 +94,26 @@ class FakeEl {
   }
   removeChild(node) { this.detach(node); return node; }
   addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
-  focus() { this.focusCalls += 1; this.doc.activeElement = this; }
+  removeEventListener(type, fn) { this.handlers[type] = (this.handlers[type] || []).filter((f) => f !== fn); }
+  // Amended 2026-11-28 (quick 261128-0cw): as in a browser, focus() does
+  // nothing on a node inside an inert part of the page, so a close that moves
+  // focus before it takes inert away fails here.
+  focus() {
+    this.focusCalls += 1;
+    for (let n = this; n; n = n.parentNode) {
+      if (n.hasAttribute && n.hasAttribute('inert')) { return; }
+    }
+    this.doc.activeElement = this;
+  }
+  // The controls the sheet's Tab wrap looks for, in document order.
+  querySelectorAll() {
+    return walk(this).slice(1).filter((n) => ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(n.tagName) ||
+      (n.tagName === 'A' && n.hasAttribute('href')) || n.hasAttribute('tabindex'));
+  }
+  getClientRects() {
+    for (let n = this; n; n = n.parentNode) { if (n.hidden) { return []; } }
+    return [{}];
+  }
   fire(type, evt = {}) {
     const event = { type, target: this, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; }, ...evt };
     (this.handlers[type] || []).slice().forEach((fn) => fn(event));
@@ -120,12 +146,19 @@ function load({ online = true, visible = true, share = false, comments = false, 
     visibilityState: visible ? 'visible' : 'hidden',
     all: [],
     createElement(tag) { const el = new FakeEl(doc, tag); doc.all.push(el); return el; },
+    // Added 2026-11-28 (quick 261128-0cw): the history writes its sentence as
+    // text nodes, with the action word in a strong.
+    createTextNode(v) { const t = new FakeEl(doc, '#text'); t.nodeType = 3; t.own = String(v); return t; },
     // The page listens for the tab coming back (review fix IN-B06, 2026-10-29).
     listeners: {},
     addEventListener(type, fn) { (doc.listeners[type] = doc.listeners[type] || []).push(fn); },
     removeEventListener(type, fn) { doc.listeners[type] = (doc.listeners[type] || []).filter((f) => f !== fn); },
     dispatch(type) { (doc.listeners[type] || []).slice().forEach((fn) => fn({ type })); }
   };
+  // Added 2026-11-28 (quick 261128-0cw): the root carries data-comments-open.
+  doc.documentElement = new FakeEl(doc, 'html');
+  doc.body = new FakeEl(doc, 'body');
+  doc.documentElement.appendChild(doc.body);
   const fetches = [];
   const timers = { now: 0, nextId: 1, list: [] };
   const clock = {
@@ -187,10 +220,32 @@ function load({ online = true, visible = true, share = false, comments = false, 
     // the page's forwarding of update, open and close can be seen.
     sandbox.PinalertComments = {
       views: [],
-      create(rep, mount) {
+      create(rep, mount, opts) {
         const calls = [];
-        const view = { calls, rep, mount, el: null };
+        const view = { calls, rep, mount, opts, el: null };
         for (const name of ['update', 'open', 'close', 'refresh']) { view[name] = (arg) => calls.push(name + (arg ? ':' + arg.id : '')); }
+        // Amended 2026-11-28 (quick 261128-0cw): the fake builds a root with a
+        // heading and, when asked, the Close comments button, and can tell a
+        // count, as comments.js does.
+        const root = new FakeEl(doc, 'section');
+        root.className = 'comments';
+        const heading = new FakeEl(doc, 'h2');
+        heading.className = 'comments__heading';
+        heading.id = 'comments-1-heading';
+        root.appendChild(heading);
+        view.heading = heading;
+        view.closeButton = null;
+        if (opts && opts.closeLabel) {
+          const x = new FakeEl(doc, 'button');
+          x.className = 'comments__close-button';
+          x.setAttribute('aria-label', opts.closeLabel);
+          x.addEventListener('click', () => opts.onClose());
+          root.appendChild(x);
+          view.closeButton = x;
+        }
+        mount.appendChild(root);
+        view.el = root;
+        view.tell = (n) => opts.onCount(n);
         this.views.push(view);
         return view;
       }
@@ -249,13 +304,21 @@ test('build once', () => {
   const heading = walk(section).find((n) => n.tagName === 'H2');
   assert.equal(heading.textContent, 'What happened so far');
   assert.equal(walk(section).filter((n) => n.tagName === 'OL' && n.hasClass('report-timeline')).length, 1);
-  const comments = find(page.el, 'report-page__comments');
-  assert.ok(comments, 'the comments mount point');
-  assert.equal(comments.getAttribute('data-report-id'), 'r1');
-  assert.equal(comments.children.length, 0, 'the mount point is empty');
+  // Amended 2026-11-28 (owner, quick 261128-0cw): the comments live in their
+  // own host, outside el, and a page with no comments script has neither a
+  // host nor a Comments button.
+  assert.deepEqual(page.el.children, [section], 'el holds only the history');
+  assert.equal(page.commentsHost, null, 'no comments script, no host');
+  assert.equal(find(page.tools, 'report-page__comments-toggle'), null);
   assert.equal(page.share.tagName, 'BUTTON');
   assert.ok(page.share.hasClass('vote-btn') && page.share.hasClass('report-page__share'));
-  assert.equal(page.share.textContent, 'Share');
+  // Amended 2026-11-28 (owner, quick 261128-0cw: "share option can be smaller
+  // maybe just the symbol is enough"): Share is the glyph alone, named and
+  // titled Share.
+  assert.equal(page.share.textContent, '', 'no visible words');
+  assert.equal(page.share.children.length, 0);
+  assert.equal(page.share.getAttribute('aria-label'), 'Share');
+  assert.equal(page.share.getAttribute('title'), 'Share');
   assert.equal(env.fetches.length, 0, 'building fetches nothing');
   for (const name of ['update', 'setHosted', 'open', 'close', 'refresh']) {
     assert.equal(typeof page[name], 'function', name);
@@ -302,6 +365,8 @@ test('timeline states', async () => {
   assert.equal(env.fetches[0].opts.credentials, 'same-origin');
 
   // Filled: one li per event, a time element, an aria-hidden dot, the text.
+  // Amended 2026-11-28 (owner, quick 261128-0cw): newest first, so row i shows
+  // the event i places from the end of the server's oldest first list.
   env.fetches[0].reply(200, eventsBody);
   await flush();
   assert.equal(list.getAttribute('aria-busy'), 'false');
@@ -309,13 +374,14 @@ test('timeline states', async () => {
   assert.equal(rows.length, 3);
   assert.equal(findAll(list, 'report-timeline__row--skeleton').length, 0);
   rows.forEach((row, i) => {
+    const event = eventsBody.events[eventsBody.events.length - 1 - i];
     assert.equal(row.tagName, 'LI');
     const time = walk(row).find((n) => n.tagName === 'TIME');
-    assert.equal(time.getAttribute('datetime'), eventsBody.events[i].at);
+    assert.equal(time.getAttribute('datetime'), event.at);
     const dot = find(row, 'report-timeline__dot');
     assert.equal(dot.getAttribute('aria-hidden'), 'true');
-    assert.ok(dot.hasClass('report-timeline__dot--' + eventsBody.events[i].tone));
-    assert.equal(find(row, 'report-timeline__text').textContent, eventsBody.events[i].text);
+    assert.ok(dot.hasClass('report-timeline__dot--' + event.tone));
+    assert.equal(find(row, 'report-timeline__text').textContent, event.text);
   });
   assert.equal(find(page.el, 'report-page__timeline').hidden, false);
 
@@ -325,7 +391,9 @@ test('timeline states', async () => {
   wrapped.fetches[0].reply(200, { events: [{ kind: 'posted', tone: 'neutral', text: '<b>x</b>', at: '2026-10-29T08:00:00Z', yours: false }] });
   await flush();
   assert.equal(find(p2.el, 'report-timeline__text').textContent, '<b>x</b>');
-  assert.equal(findAll(p2.el, 'report-timeline__text')[0].children.length, 0);
+  // Amended 2026-11-28 (quick 261128-0cw): the sentence is a text node now
+  // (one, as it does not start with its kind's word), never an element.
+  assert.deepEqual(findAll(p2.el, 'report-timeline__text')[0].children.map((n) => n.nodeType), [3]);
 
   // A 500: the error block, then Try again fetches again and focuses the heading.
   env = load();
@@ -522,6 +590,11 @@ function buildOrderFixture() {
   const muteError = make('mute-error');
   const flag = make('flag');
   const pageEl = make('page');
+  // Added 2026-11-28 (quick 261128-0cw): the badge row inside the header.
+  const pills = make('pills');
+  pills.appendChild(make('badge'));
+  pills.appendChild(make('severity'));
+  header.appendChild(pills);
   [header, title, meta, trust, fade, actions, pageEl].forEach((n) => body.appendChild(n));
   actions.appendChild(muteEl);
   actions.appendChild(muteError);
@@ -530,11 +603,12 @@ function buildOrderFixture() {
     trust: { el: trust },
     fade,
     actions,
+    pills,
     mute: { el: muteEl, error: muteError },
     flag: { el: flag },
     page: { el: pageEl }
   };
-  return { body, card, names: () => body.children.map((n) => n.className) };
+  return { body, card, pills, names: () => body.children.map((n) => n.className) };
 }
 
 test('child order across a resize', () => {
@@ -543,22 +617,45 @@ test('child order across a resize', () => {
   vm.createContext(sandbox);
   vm.runInContext(source + '\nthis.arrangeCard = arrangeCard;', sandbox, { filename: 'arrangeCard' });
 
+  // Amended 2026-11-28 (owner, quick 261128-0cw): in the full report (the
+  // phone and the laptop panel) Flag is the last child of the badge row and
+  // Stop updates with its error line follow the page node, under the history;
+  // in the laptop bubble all three are back at the end of the actions block.
+  // setFlagShort is told which, on every placement.
   const fixture = buildOrderFixture();
+  const shortCalls = [];
+  sandbox.window = { PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } } };
+  const pane = ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'page', 'mute', 'mute-error'];
+  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'page'];
+  const pillNames = () => fixture.pills.children.map((n) => n.className);
+  const actionNames = () => fixture.card.actions.children.map((n) => n.className);
   sandbox.arrangeCard(fixture.card, true);
-  assert.deepEqual(fixture.names(),
-    ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'mute', 'mute-error', 'flag', 'page'],
-    'the phone order: Stop updates and Flag above the page');
+  assert.deepEqual(fixture.names(), pane, 'the pane order: Stop updates under the page');
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag'], 'Flag ends the badge row');
+  assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
+  assert.deepEqual(shortCalls.pop(), ['flag', true]);
 
   sandbox.arrangeCard(fixture.card, false);
-  assert.equal(fixture.body.lastChild.className, 'page', 'the laptop pass leaves the page last');
-  assert.deepEqual(fixture.names(), ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'page']);
+  assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
+  assert.deepEqual(fixture.names(), bubble);
+  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag'], 'the bubble keeps its rows');
+  assert.deepEqual(pillNames(), ['badge', 'severity']);
+  assert.deepEqual(shortCalls.pop(), ['flag', false]);
 
-  sandbox.arrangeCard(fixture.card, true);
-  assert.deepEqual(fixture.names(),
-    ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'mute', 'mute-error', 'flag', 'page'],
-    'back to the phone after a resize');
-  sandbox.arrangeCard(fixture.card, true);
-  assert.equal(fixture.body.lastChild.className, 'page', 'a repeat placement keeps the page last');
+  for (let i = 0; i < 3; i += 1) {
+    sandbox.arrangeCard(fixture.card, true);
+  }
+  assert.deepEqual(fixture.names(), pane, 'back to the pane after a resize, three placements');
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag']);
+  for (let i = 0; i < 3; i += 1) {
+    sandbox.arrangeCard(fixture.card, false);
+  }
+  assert.deepEqual(fixture.names(), bubble, 'three bubble placements');
+  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag']);
+  const all = walk(fixture.body).map((n) => n.className);
+  for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade']) {
+    assert.equal(all.filter((c) => c === name).length, 1, 'one ' + name);
+  }
 });
 
 // Amended 2026-10-29 by Phase 8 plan 16 (D-02): the page builds the comments
@@ -569,7 +666,9 @@ test('the comments section is built into the mount and follows the page', () => 
   const page = env.Page.create(report());
   const views = env.sandbox.PinalertComments.views;
   assert.equal(views.length, 1, 'one comments section per page');
-  const mount = find(page.el, 'report-page__comments');
+  // Amended 2026-11-28 (owner, quick 261128-0cw): the mount sits in the
+  // comments host, not in el.
+  const mount = find(page.commentsHost, 'report-page__comments');
   assert.equal(views[0].mount, mount, 'built into the page mount point');
   assert.equal(views[0].rep.id, 'r1');
   page.open();
@@ -638,4 +737,530 @@ test('03h: a Demo page with no usable base sends no request and shows the error 
   assert.equal(env.fetches.length, 0, 'Try again sends nothing either');
   env.advance(30000);
   assert.equal(env.fetches.length, 0, 'the poll sends nothing');
+});
+
+// ---------------------------------------------------------------------------
+// Quick 261128-0cw (owner 2026-11-28: "i wish the comments open on the side"):
+// the comments host, the tools row, the Comments button and the column.
+// ---------------------------------------------------------------------------
+
+function columnPage(env, rep = report({ comment_count: 4 }), mode = 'column') {
+  const changes = [];
+  const page = env.Page.create(rep, { onCommentsChange: (open, m, reason) => changes.push([open, m, reason]) });
+  page.setHosted(true);
+  page.setCommentsMode(mode);
+  return { page, changes, toggle: find(page.tools, 'report-page__comments-toggle'), host: page.commentsHost };
+}
+
+test('0cw: the host is built once and holds the mount and the comments; el holds only the history', () => {
+  const env = load({ comments: true, share: true });
+  const { page, host } = columnPage(env);
+  assert.ok(host.hasClass('report-comments'));
+  assert.equal(host.tagName, 'DIV');
+  assert.match(host.id, /^report-comments-\d+$/);
+  assert.equal(host.hidden, true, 'born hidden');
+  const mount = host.children[0];
+  assert.ok(mount.hasClass('report-page') && mount.hasClass('report-page__comments'), 'the mount keeps the report-page scope');
+  assert.equal(mount.getAttribute('data-report-id'), 'r1');
+  assert.equal(find(mount, 'comments'), env.sandbox.PinalertComments.views[0].el);
+  assert.equal(page.el.children.length, 1);
+  assert.ok(page.el.children[0].hasClass('report-page__timeline'));
+  assert.equal(env.sandbox.PinalertComments.views[0].opts.closeLabel, 'Close comments');
+});
+
+test('0cw: the tools row is Share, then the Comments button', () => {
+  const env = load({ comments: true, share: true });
+  const { page, toggle, host } = columnPage(env);
+  assert.ok(page.tools.hasClass('report-page__tools'));
+  assert.deepEqual(page.tools.children, [page.share, toggle]);
+  assert.equal(toggle.tagName, 'BUTTON');
+  assert.ok(toggle.hasClass('vote-btn'));
+  assert.equal(toggle.getAttribute('type'), 'button');
+  assert.equal(toggle.getAttribute('aria-controls'), host.id);
+  assert.equal(toggle.children[0].textContent, 'Comments');
+  assert.equal(page.tools.hidden, false);
+  page.setHosted(false);
+  assert.equal(page.tools.hidden, true, 'the bubble shows no tools row');
+});
+
+test('0cw: the column opens with the report and says so', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  assert.equal(host.hidden, true, 'not open before the report opens');
+  page.open();
+  assert.equal(host.hidden, false);
+  assert.equal(page.commentsOpen(), true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  assert.deepEqual(changes, [[true, 'column', 'report']]);
+  assert.equal(env.doc.activeElement, null, 'opening with the report moves no focus');
+});
+
+test('0cw: the X closes the column and focus goes to the button when it was inside', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  page.open();
+  const view = env.sandbox.PinalertComments.views[0];
+  view.heading.focus();
+  view.closeButton.fire('click');
+  assert.equal(host.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.equal(env.doc.activeElement, toggle);
+  assert.deepEqual(changes[changes.length - 1], [false, 'column', 'reader']);
+  // Focus elsewhere in the report stays where it is.
+  toggle.fire('click');
+  assert.equal(host.hidden, false);
+  const other = env.doc.createElement('button');
+  env.doc.body.appendChild(other);
+  other.focus();
+  view.closeButton.fire('click');
+  assert.equal(env.doc.activeElement, other, 'focus the reader put elsewhere stays there');
+});
+
+test('0cw: the button toggles the column', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env);
+  page.open();
+  const evt = toggle.fire('click');
+  assert.equal(evt.stopped, true);
+  assert.equal(host.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  toggle.fire('click');
+  assert.equal(host.hidden, false);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(changes.slice(1), [[false, 'column', 'reader'], [true, 'column', 'reader']]);
+  const key = toggle.fire('keydown', { key: 'Enter' });
+  assert.equal(key.stopped, true, 'Enter stops at the button');
+});
+
+test('0cw: a close and an open in the same turn end open with the column mark', () => {
+  const env = load({ comments: true });
+  const a = columnPage(env, report({ id: 'r1' }));
+  const b = columnPage(env, report({ id: 'r2' }));
+  a.page.open();
+  // A switch: the old report closes, the new one opens.
+  a.page.close();
+  b.page.open();
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column');
+  // The other order: the new one opens first, then the old one closes.
+  b.page.close();
+  a.page.open();
+  b.page.close();
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column', 'a late close never takes the mark of the open page');
+  a.page.close();
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+});
+
+test('0cw: mode none keeps the comments hidden, and the button opens nothing', () => {
+  const env = load({ comments: true });
+  const { page, changes, toggle, host } = columnPage(env, report(), 'none');
+  page.open();
+  assert.equal(host.hidden, true);
+  toggle.fire('click');
+  assert.equal(host.hidden, true);
+  assert.equal(changes.length, 0);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+});
+
+test('0cw: a placement that does not change the mode never reopens a column the reader closed', () => {
+  const env = load({ comments: true });
+  const { page, toggle, host, changes } = columnPage(env);
+  page.open();
+  toggle.fire('click');
+  assert.equal(host.hidden, true);
+  for (let i = 0; i < 3; i += 1) {
+    page.setHosted(true);
+    page.setCommentsMode('column');
+  }
+  assert.equal(host.hidden, true, 'a resize inside the laptop width keeps it closed');
+  assert.equal(changes.length, 2);
+  // A new open of the full report opens it again.
+  page.close();
+  page.open();
+  assert.equal(host.hidden, false);
+});
+
+test('0cw: the count follows the comments heading; none reads Comments', () => {
+  const env = load({ comments: true });
+  const { page, toggle } = columnPage(env, report({ comment_count: 5 }));
+  const count = find(toggle, 'report-page__comments-count');
+  assert.equal(count.textContent, '5');
+  assert.equal(count.hidden, false);
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments, 5');
+  const view = env.sandbox.PinalertComments.views[0];
+  view.tell(6);
+  assert.equal(count.textContent, '6');
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments, 6');
+  view.tell(0);
+  assert.equal(count.textContent, '');
+  assert.equal(count.hidden, true);
+  assert.equal(toggle.getAttribute('aria-label'), 'Comments');
+  assert.ok(toggle.getAttribute('aria-label').startsWith(toggle.children[0].textContent), 'the name starts with the visible word');
+  const fresh = columnPage(load({ comments: true }), report({ comment_count: 0 }));
+  assert.equal(fresh.toggle.getAttribute('aria-label'), 'Comments');
+  assert.equal(page.commentsOpen(), false);
+});
+
+test('0cw: twenty updates keep the same host, mount and button', () => {
+  const env = load({ comments: true, share: true });
+  const { page, toggle, host } = columnPage(env);
+  page.open();
+  const mount = host.children[0];
+  const tools = page.tools;
+  for (let i = 0; i < 20; i += 1) {
+    page.update(report({ comment_count: i, trust: { confirmed_places: i % 3, disputed_places: 0 } }));
+  }
+  assert.equal(page.commentsHost, host);
+  assert.equal(host.children[0], mount);
+  assert.equal(find(page.tools, 'report-page__comments-toggle'), toggle);
+  assert.equal(page.tools, tools);
+  assert.equal(host.hidden, false);
+});
+
+// ---- The phone sheet (quick 261128-0cw, task 2) ----
+// sheetPage puts the page in a popup container as map.js does: the scrolling
+// wrapper holds the tools row and the page, Back is a sibling, and the host is
+// the container's last child. The comments root gets a field and a Post
+// button after the X, so the Tab wrap has a first and a last control.
+function sheetPage(env, rep = report({ comment_count: 2 })) {
+  const made = columnPage(env, rep, 'sheet');
+  const container = env.doc.createElement('div');
+  container.className = 'leaflet-popup';
+  const wrapper = env.doc.createElement('div');
+  wrapper.className = 'leaflet-popup-content-wrapper';
+  const back = env.doc.createElement('a');
+  back.className = 'leaflet-popup-close-button';
+  back.setAttribute('href', '#close');
+  container.appendChild(back);
+  container.appendChild(wrapper);
+  wrapper.appendChild(made.page.tools);
+  wrapper.appendChild(made.page.el);
+  container.appendChild(made.host);
+  env.doc.body.appendChild(container);
+  const view = env.sandbox.PinalertComments.views[env.sandbox.PinalertComments.views.length - 1];
+  const field = env.doc.createElement('textarea');
+  const post = env.doc.createElement('button');
+  view.el.appendChild(field);
+  view.el.appendChild(post);
+  return { ...made, container, wrapper, back, view, field, post };
+}
+
+function fakeViewport(env, at = { offsetTop: 0, height: 844 }) {
+  const vv = {
+    ...at,
+    handlers: {},
+    addEventListener(type, fn) { (vv.handlers[type] = vv.handlers[type] || []).push(fn); },
+    removeEventListener(type, fn) { vv.handlers[type] = (vv.handlers[type] || []).filter((f) => f !== fn); },
+    fire(type) { (vv.handlers[type] || []).slice().forEach((fn) => fn({ type })); },
+    count() { return Object.values(vv.handlers).reduce((n, list) => n + list.length, 0); }
+  };
+  env.sandbox.visualViewport = vv;
+  return vv;
+}
+
+test('0cw sheet: a report open leaves the sheet closed', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.page.commentsOpen(), false);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.equal(t.toggle.getAttribute('aria-expanded'), 'false');
+});
+
+test('0cw sheet: the button opens a modal dialog with focus on its heading and the rest inert', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.focus();
+  t.toggle.fire('click');
+  assert.equal(t.host.hidden, false);
+  assert.equal(t.host.getAttribute('role'), 'dialog');
+  assert.equal(t.host.getAttribute('aria-modal'), 'true');
+  assert.equal(t.host.getAttribute('aria-labelledby'), t.view.heading.id);
+  assert.ok(env.doc.activeElement === t.view.heading, 'focus starts on the heading');
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'sheet');
+  assert.equal(t.wrapper.hasAttribute('inert'), true, 'the report under it is inert');
+  assert.equal(t.back.hasAttribute('inert'), true, 'Back too');
+  assert.equal(t.host.hasAttribute('inert'), false);
+  assert.equal(env.doc.body.hasAttribute('inert'), false, 'nothing outside the popup container');
+  assert.deepEqual(t.changes[t.changes.length - 1], [true, 'sheet', 'reader']);
+});
+
+test('0cw sheet: Tab wraps inside the sheet both ways, from the heading too', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  const tab = (shiftKey) => {
+    let prevented = false;
+    t.host.fire('keydown', { key: 'Tab', shiftKey, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  // From the heading: Shift+Tab goes to the last control, Tab to the first.
+  assert.equal(tab(true), true);
+  assert.ok(env.doc.activeElement === t.post, 'Shift+Tab from the heading lands on the last control');
+  assert.equal(tab(false), true);
+  assert.ok(env.doc.activeElement === t.view.closeButton, 'Tab from the last control goes to the first');
+  assert.equal(tab(true), true);
+  assert.ok(env.doc.activeElement === t.post, 'Shift+Tab from the first goes to the last');
+  t.field.focus();
+  assert.equal(tab(false), false, 'a Tab in the middle is left to the browser');
+  // Closed, the listener does nothing.
+  t.view.closeButton.fire('click');
+  t.field.focus();
+  assert.equal(tab(false), false);
+});
+
+test('0cw sheet: the X closes it, takes inert away first and puts focus on the button', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.focus();
+  t.toggle.fire('click');
+  t.field.focus();
+  t.view.closeButton.fire('click');
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.back.hasAttribute('inert'), false);
+  for (const name of ['role', 'aria-modal', 'aria-labelledby']) {
+    assert.equal(t.host.hasAttribute(name), false, name + ' is gone');
+  }
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.ok(env.doc.activeElement === t.toggle, 'focus is back on the Comments button (it was refused under inert)');
+  assert.equal(t.toggle.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(t.changes[t.changes.length - 1], [false, 'sheet', 'reader']);
+});
+
+test('0cw sheet: a sibling that was inert before the sheet opened stays inert after it closes', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.back.setAttribute('inert', '');
+  t.page.open();
+  t.toggle.fire('click');
+  t.view.closeButton.fire('click');
+  assert.equal(t.back.hasAttribute('inert'), true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+});
+
+test('0cw sheet: it follows the visual viewport while open, and close clears it and the listeners', () => {
+  const env = load({ comments: true });
+  const vv = fakeViewport(env, { offsetTop: 0, height: 844 });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(vv.count(), 0, 'nothing listens while closed');
+  t.toggle.fire('click');
+  assert.equal(t.host.style.top, '0px', 'set at once on open');
+  assert.equal(t.host.style.height, '844px');
+  assert.equal(t.host.style.bottom, 'auto');
+  vv.offsetTop = 120;
+  vv.height = 400;
+  vv.fire('resize');
+  assert.equal(t.host.style.top, '120px');
+  assert.equal(t.host.style.height, '400px');
+  vv.offsetTop = 140;
+  vv.fire('scroll');
+  assert.equal(t.host.style.top, '140px');
+  t.view.closeButton.fire('click');
+  assert.equal(t.host.style.top, '');
+  assert.equal(t.host.style.height, '');
+  assert.equal(t.host.style.bottom, '');
+  assert.equal(vv.count(), 0, 'the listeners are gone');
+});
+
+test('0cw sheet: the report closing under the open sheet closes it with no focus move', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  t.page.close();
+  assert.equal(t.host.hidden, true);
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.host.hasAttribute('role'), false);
+  assert.equal(env.doc.documentElement.hasAttribute('data-comments-open'), false);
+  assert.ok(env.doc.activeElement === t.view.heading, 'a close the reader did not make moves no focus');
+  assert.deepEqual(t.changes[t.changes.length - 1], [false, 'sheet', 'report']);
+  // A placement to the laptop panel with the sheet open closes it the same way.
+  t.page.open();
+  t.toggle.fire('click');
+  t.page.setCommentsMode('column');
+  assert.equal(t.wrapper.hasAttribute('inert'), false);
+  assert.equal(t.host.hasAttribute('aria-modal'), false);
+  assert.equal(env.doc.documentElement.getAttribute('data-comments-open'), 'column', 'the column opens instead');
+});
+
+test('0cw sheet: the comments are not at the foot of the phone report', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  assert.equal(find(t.wrapper, 'report-page__comments'), null, 'no comments inside the scrolling report');
+  assert.equal(find(t.wrapper, 'comments'), null);
+  assert.equal(t.container.lastChild, t.host);
+});
+
+// ---- The history newest first, the action word in semibold, the icon Share
+// (quick 261128-0cw, task 3) ----
+
+const fourEvents = {
+  events: [
+    { kind: 'posted', tone: 'neutral', text: 'Posted as Critical.', at: '2026-10-29T08:00:00Z', yours: false },
+    { kind: 'confirmed', tone: 'good', text: 'Confirmed from a second spot.', at: '2026-10-29T08:10:00Z', yours: false },
+    { kind: 'yours', tone: 'good', text: 'You confirmed it.', at: '2026-10-29T08:15:00Z', yours: true },
+    { kind: 'reopened', tone: 'neutral', text: 'No longer marked Disputed.', at: '2026-10-29T08:20:00Z', yours: false }
+  ]
+};
+
+test('0cw history: four events oldest first from the server come out newest first, dot, text, time', async () => {
+  const env = load();
+  const page = openHosted(env);
+  const skeleton = findAll(page.el, 'report-timeline__row--skeleton')[0];
+  assert.deepEqual(skeleton.children.map((n) => n.className.split(' ').pop()),
+    ['report-timeline__bar--dot', 'report-timeline__bar--text', 'report-timeline__bar--time'], 'the skeleton follows the same order');
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const rows = findAll(page.el, 'report-timeline__row');
+  assert.deepEqual(rows.map((r) => find(r, 'report-timeline__text').textContent),
+    ['No longer marked Disputed.', 'You confirmed it.', 'Confirmed from a second spot.', 'Posted as Critical.']);
+  rows.forEach((row) => {
+    assert.deepEqual(row.children.map((n) => n.className.split(' ')[0]),
+      ['report-timeline__dot', 'report-timeline__text', 'report-timeline__time'], 'the sentence is read before its time');
+  });
+  const list = find(page.el, 'report-timeline');
+  assert.equal(list.hasAttribute('reversed'), false, 'the order is the DOM order, not ol reversed');
+});
+
+test('0cw history: the action word from the kind in a strong, the sentence unchanged', async () => {
+  const env = load();
+  const page = openHosted(env);
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const texts = findAll(page.el, 'report-timeline__text');
+  const strongOf = (node) => node.children.filter((n) => n.tagName === 'STRONG');
+  // Confirmed from a second spot.
+  const confirmed = texts[2];
+  assert.deepEqual(strongOf(confirmed).map((n) => n.textContent), ['Confirmed']);
+  assert.equal(confirmed.children[0].tagName, 'STRONG', 'the word starts the sentence');
+  assert.equal(confirmed.children[1].nodeType, 3);
+  assert.equal(confirmed.textContent, 'Confirmed from a second spot.');
+  assert.deepEqual(strongOf(texts[3]).map((n) => n.textContent), ['Posted']);
+  // Kind yours and a sentence that does not start with its kind's word: no strong.
+  assert.equal(strongOf(texts[1]).length, 0, 'You confirmed it. has no bold word');
+  assert.equal(strongOf(texts[0]).length, 0, 'No longer marked Disputed. has no bold word');
+  texts.forEach((t, i) => {
+    assert.equal(t.textContent, fourEvents.events[fourEvents.events.length - 1 - i].text, 'textContent equals the server sentence');
+    walk(t).slice(1).forEach((n) => assert.ok(n.nodeType === 3 || n.tagName === 'STRONG', 'only text nodes and a strong'));
+  });
+  // A kind word that is only a prefix of another word is not bold.
+  const env2 = load();
+  const p2 = openHosted(env2);
+  env2.fetches[0].reply(200, { events: [{ kind: 'faded', tone: 'neutral', text: 'Fadedness.', at: '2026-10-29T08:00:00Z' }] });
+  await flush();
+  assert.equal(strongOf(find(p2.el, 'report-timeline__text')).length, 0);
+});
+
+test('0cw history: a refresh with the same words writes nothing', async () => {
+  const env = load();
+  const page = openHosted(env);
+  env.fetches[0].reply(200, fourEvents);
+  await flush();
+  const texts = findAll(page.el, 'report-timeline__text');
+  const before = texts.map((t) => t.children.slice());
+  page.update(report({ trust: { confirmed_places: 4, disputed_places: 0 } }));
+  env.fetches[1].reply(200, fourEvents);
+  await flush();
+  findAll(page.el, 'report-timeline__text').forEach((t, i) => {
+    assert.equal(t, texts[i], 'the same text node');
+    assert.equal(t.children.length, before[i].length);
+    t.children.forEach((c, j) => assert.ok(c === before[i][j], 'row ' + i + ' child ' + j + ' was not rewritten'));
+  });
+  // A new event at the end of the server list becomes the new first row.
+  page.update(report({ trust: { confirmed_places: 5, disputed_places: 1 } }));
+  env.fetches[2].reply(200, { events: [...fourEvents.events,
+    { kind: 'disputed', tone: 'bad', text: 'Disputed by someone nearby.', at: '2026-10-29T08:30:00Z' }] });
+  await flush();
+  const first = findAll(page.el, 'report-timeline__text')[0];
+  assert.equal(first.textContent, 'Disputed by someone nearby.');
+  assert.equal(first.children[0].tagName, 'STRONG');
+  assert.equal(findAll(page.el, 'report-timeline__row').length, 5);
+});
+
+test('0cw: Share has no visible words and is named and titled Share, and still opens the Share window', () => {
+  const env = load({ share: true });
+  const page = openHosted(env);
+  assert.equal(page.share.hidden, false);
+  assert.equal(page.share.textContent, '');
+  assert.equal(page.share.getAttribute('aria-label'), 'Share');
+  assert.equal(page.share.getAttribute('title'), 'Share');
+  page.share.fire('click');
+  assert.equal(env.sandbox.PinalertShare.calls.length, 1);
+  assert.ok(env.sandbox.PinalertShare.calls[0].opener === page.share, 'focus returns to the icon button');
+});
+
+// Added 2026-11-28 (quick 261128-0cw, found in the live check): opening or
+// closing the laptop comments column resizes the map, and every map resize
+// places the card again. A move of a node that is already in place took the
+// focus off the Comments button (the browser drops focus from a moved node),
+// so arrangeCard moves a node only when it is not where it belongs.
+test('0cw: a repeat placement moves no node, so focus stays where it is', () => {
+  const source = between(mapSource, '  function arrangeCard(card, phone) {', '\n  }\n') + '\n  }\n';
+  const sandbox = { window: {} };
+  vm.createContext(sandbox);
+  vm.runInContext(source + '\nthis.arrangeCard = arrangeCard;', sandbox, { filename: 'arrangeCard' });
+  for (const phone of [true, false]) {
+    const fixture = buildOrderFixture();
+    sandbox.arrangeCard(fixture.card, phone);
+    let moves = 0;
+    for (const node of walk(fixture.body)) {
+      const insert = node.insertBefore.bind(node);
+      const append = node.appendChild.bind(node);
+      node.insertBefore = (n, r) => { moves += 1; return insert(n, r); };
+      node.appendChild = (n) => { moves += 1; return append(n); };
+    }
+    const before = walk(fixture.body).map((n) => n.className).join(',');
+    for (let i = 0; i < 3; i += 1) {
+      sandbox.arrangeCard(fixture.card, phone);
+    }
+    assert.equal(moves, 0, (phone ? 'the pane' : 'the bubble') + ': no node is moved when all are in place');
+    assert.equal(walk(fixture.body).map((n) => n.className).join(','), before);
+  }
+});
+
+// Added 2026-11-28 (quick 261128-0cw, found in the live check): Safari's Tab
+// skips buttons by default, so from the field focus went past the sheet to the
+// map behind. While the sheet is open a focusin listener brings it back: to
+// the first control, or the last after Shift+Tab; a dialog opened from the
+// sheet (Delete, Block) or a locked page (the Flag dialog) keeps its focus.
+test('0cw sheet: focus that leaves the open sheet comes back, but not from a dialog it opened', () => {
+  const env = load({ comments: true });
+  const t = sheetPage(env);
+  t.page.open();
+  t.toggle.fire('click');
+  const focusin = () => (env.doc.listeners.focusin || []);
+  assert.equal(focusin().length, 1, 'listening while open');
+  const outside = env.doc.createElement('button');
+  env.doc.body.appendChild(outside);
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === t.view.closeButton, 'back to the first control');
+  t.host.fire('keydown', { key: 'Tab', shiftKey: true, preventDefault() {} });
+  t.field.focus();
+  t.host.fire('keydown', { key: 'Tab', shiftKey: true, preventDefault() {} });
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === t.post, 'after Shift+Tab, back to the last control');
+  const dialog = env.doc.createElement('dialog');
+  const yes = env.doc.createElement('button');
+  dialog.appendChild(yes);
+  env.doc.body.appendChild(dialog);
+  yes.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: yes }));
+  assert.ok(env.doc.activeElement === yes, 'a dialog opened from the sheet keeps its focus');
+  env.doc.documentElement.setAttribute('data-modal-open', 'true');
+  outside.focus();
+  focusin().forEach((fn) => fn({ type: 'focusin', target: outside }));
+  assert.ok(env.doc.activeElement === outside, 'a locked page (the Flag dialog) keeps its focus');
+  env.doc.documentElement.removeAttribute('data-modal-open');
+  t.view.closeButton.fire('click');
+  assert.equal(focusin().length, 0, 'the listener goes with the sheet');
 });

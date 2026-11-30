@@ -705,13 +705,18 @@ func TestPhoneDetailMapScript(t *testing.T) {
 		"popup.options.pane = phone ? 'detailPane' : 'popupPane'",
 		"popup.options.autoPan = !reducedMotion && !phone",
 		"arrangeCard(card, phone);")
+	// Amended 2026-11-28 (owner, quick 261128-0cw): the same order, fade and
+	// the actions above the trust details on the phone and trust above fade on
+	// the laptop, now through put, which moves a node only when it is not in
+	// place already (a move drops focus, and the comments column resizes the
+	// map). The actions go before trust, then fade before the actions.
 	arrange := jsFunctionBody(t, code, "arrangeCard(card, phone)")
 	p13Ordered(t, arrange, "arrangeCard",
 		"if (phone) {",
-		"body.insertBefore(fade, trust);",
-		"body.insertBefore(actions, trust);",
+		"put(body, actions, trust);",
+		"put(body, fade, actions);",
 		"} else {",
-		"body.insertBefore(trust, fade);")
+		"put(body, trust, fade);")
 
 	upsert := jsFunctionBody(t, code, "upsertMarker(report)")
 	p13Ordered(t, upsert, "upsertMarker", "marker.bindPopup(", "applyPopupPlacement(marker.getPopup(), card);", "marker.on('click'")

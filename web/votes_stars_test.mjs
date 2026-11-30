@@ -542,7 +542,9 @@ test(NAME + 'map.js keeps the order the box relies on: the vote block, then Shar
   const controls = at('actions.appendChild(block.controls);');
   const note = at('actions.appendChild(block.note);');
   const error = at('actions.appendChild(block.error);');
-  const share = at('actions.appendChild(page.share);');
+  // Amended 2026-11-28 (owner, quick 261128-0cw): Share sits in the page's tools
+  // row with the Comments button, so the row joins the actions group.
+  const share = at('actions.appendChild(page.tools);');
   assert.ok(controls < note && note < error && error < share, 'controls, note, error, then Share');
   assert.ok(at('body.appendChild(actions);') < at('body.appendChild(page.el);'), 'the page node comes after the actions group');
   assert.ok(!/rate-box/.test(mapSource), 'map.js does not build the box');

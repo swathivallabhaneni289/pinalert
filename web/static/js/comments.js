@@ -376,8 +376,19 @@ window.PinalertComments = (function () {
   }
 
   // create builds the comments section into mount. The nodes are made here,
-  // once. The returned object is { el, update, open, close, refresh }.
-  function create(report, mount) {
+  // once. The returned object is { el, heading, closeButton, update, open,
+  // close, refresh }.
+  //
+  // Amended 2026-11-28 (owner, quick 261128-0cw: "i wish the comments open on
+  // the side"): opts is optional. opts.closeLabel puts the heading in a head
+  // row with a 44px close button of that name, whose press calls
+  // opts.onClose; opts.onCount(total) is called whenever the count the heading
+  // shows changes. opts.revealPosted true scrolls a new comment into view
+  // above the pinned box after a post (review, see revealPosted). Without opts
+  // (the profile's report window) the section is built exactly as before.
+  function create(report, mount, opts) {
+    var options = opts || {};
+    var onCount = typeof options.onCount === 'function' ? options.onCount : null;
     var reportId = String(report.id);
     var current = report;
     var active = false;
@@ -526,7 +537,27 @@ window.PinalertComments = (function () {
       Pinalert.setText(listStatus, DELETED_STATUS);
     }
 
-    root.appendChild(heading);
+    // The head row (quick 261128-0cw): only when the host asks for a close
+    // button. It is a real button, 44px square, named by the host.
+    var closeButton = null;
+    if (typeof options.closeLabel === 'string' && options.closeLabel !== '') {
+      var head = element('div', 'comments__head');
+      closeButton = element('button', 'comments__close-button');
+      closeButton.setAttribute('type', 'button');
+      closeButton.setAttribute('aria-label', options.closeLabel);
+      closeButton.setAttribute('title', options.closeLabel);
+      closeButton.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        if (typeof options.onClose === 'function') {
+          options.onClose();
+        }
+      });
+      head.appendChild(heading);
+      head.appendChild(closeButton);
+      root.appendChild(head);
+    } else {
+      root.appendChild(heading);
+    }
     root.appendChild(listStatus);
     root.appendChild(list);
     root.appendChild(emptyLine);
@@ -1685,9 +1716,16 @@ window.PinalertComments = (function () {
       }
     }
 
+    var toldCount = null;
+
     function writeCount() {
       countNode.hidden = !(total > 0);
       writeText(countNode, total > 0 ? String(total) : '');
+      var shown = total > 0 ? total : 0;
+      if (onCount && shown !== toldCount) {
+        toldCount = shown;
+        onCount(shown);
+      }
     }
 
     // syncParts shows the pieces the mode and the report's state call for.
@@ -2458,6 +2496,66 @@ window.PinalertComments = (function () {
       }
     }
 
+    // revealPosted (review, quick 261128-0cw): in the laptop column and the
+    // phone sheet the box is pinned at the foot of the section's own scroll,
+    // so a new comment landed below it, out of sight, and a reader who sees
+    // nothing land may post twice. After a post that is not a reply, the
+    // scroller holding the new comment moves just far enough that the comment
+    // sits above the pinned box; its top never goes under the scroller's top.
+    // Smooth, or instant with reduced motion, as revealComposer. A reply keeps
+    // its place: its thread is in view when Reply is pressed. Only a host that
+    // asks (opts.revealPosted, report-page.js) gets it. It runs two frames
+    // after the post, as the Reply reveal: WebKit stopped a smooth scroll
+    // started in the same frame as the focus back to the field, at its start.
+    function revealPosted(li) {
+      if (!li || typeof li.getBoundingClientRect !== 'function' ||
+          typeof form.getBoundingClientRect !== 'function' ||
+          typeof window.getComputedStyle !== 'function') {
+        return;
+      }
+      var scroller = null;
+      for (var n = li.parentNode; n && n !== document.body && n.nodeType !== 9 && n.nodeType !== 11; n = n.parentNode) {
+        var style = window.getComputedStyle(n);
+        var overflowY = style ? style.overflowY : '';
+        if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > n.clientHeight &&
+            typeof n.scrollTo === 'function' && typeof n.getBoundingClientRect === 'function') {
+          scroller = n;
+          break;
+        }
+      }
+      if (!scroller) {
+        return;
+      }
+      var view = scroller.getBoundingClientRect();
+      var top = view.top;
+      var bottom = view.bottom;
+      // The pinned head row covers the scroller's top, the pinned box its foot.
+      var headRow = closeButton ? closeButton.parentNode : null;
+      if (headRow && typeof headRow.getBoundingClientRect === 'function') {
+        var headBox = headRow.getBoundingClientRect();
+        if (headBox.bottom > top && headBox.bottom < bottom) {
+          top = headBox.bottom;
+        }
+      }
+      if (!form.hidden) {
+        var formBox = form.getBoundingClientRect();
+        if (formBox.top > top && formBox.top < bottom) {
+          bottom = formBox.top;
+        }
+      }
+      var box = li.getBoundingClientRect();
+      if (box.bottom <= bottom) {
+        return;
+      }
+      var delta = Math.min(box.bottom - bottom, box.top - top);
+      if (delta <= 0) {
+        return;
+      }
+      var calm = typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: calm ? 'auto' : 'smooth' });
+    }
+
     function onPostAnswer(res, target, sent) {
       var message = res.body && res.body.error && typeof res.body.error.message === 'string' ? res.body.error.message : '';
       var field = res.body && res.body.error && typeof res.body.error.field === 'string' ? res.body.error.field : '';
@@ -2468,6 +2566,13 @@ window.PinalertComments = (function () {
         onInput();
         speak(POSTED_STATUS);
         input.focus();
+        if (!target && options.revealPosted === true) {
+          var postedRec = nodes[String(res.body.id)];
+          var postedLi = postedRec ? postedRec.li : null;
+          afterCaretScroll(function () {
+            revealPosted(postedLi);
+          });
+        }
         load();
         return;
       }
@@ -2649,7 +2754,7 @@ window.PinalertComments = (function () {
       }
     }
 
-    return { el: root, update: update, open: open, close: close, refresh: refresh };
+    return { el: root, heading: heading, closeButton: closeButton, update: update, open: open, close: close, refresh: refresh };
   }
 
   return { create: create };

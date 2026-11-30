@@ -76,10 +76,108 @@
   mask-size: contain;
 }
 
-.popup-card__actions .report-page__share:not([hidden]):hover,
-.popup-card__actions .report-page__share:not([hidden]):active {
+/* Hover and press: the edge turns to the text colour, no fill. Amended
+   2026-11-28 (owner, quick 261128-0cw, review): the head repeats trust.css's
+   generic .vote-btn hover chain, so it outranks that (0,7,0) rule. Before,
+   the generic grey fill won, and on an iPhone the sticky hover left a closed
+   button grey after the sheet closed with the browser back. */
+.popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
+.popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
   background: var(--color-bg);
   border-color: currentColor;
+}
+
+
+/* ---- The tools row: Share, then the Comments button (quick 261128-0cw) ----
+   Amended 2026-11-28 (owner: "i wish the comments open on the side"): one row
+   under Confirm and Dispute. The Comments button is the outlined .vote-btn
+   look on the page colour with the message glyph, the word and the count in
+   regular weight; while the comments are open it reads as on, the surface
+   fill and the muted edge. */
+.popup-card__actions .report-page__tools:not([hidden]) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+/* Amended 2026-11-28 (owner, quick 261128-0cw: "share option can be
+   smaller maybe just the symbol is enough", "no need to keep a big box for
+   share"): in the tools row Share is a 44px square with the share glyph
+   alone; its name and tooltip say Share (report-page.js). */
+.popup-card__actions .report-page__tools > .report-page__share:not([hidden]) {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  min-width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin-top: 0;
+  padding: 0;
+}
+
+.popup-card__actions .report-page__comments-toggle:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.popup-card__actions .report-page__comments-toggle:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+}
+
+.popup-card__actions .report-page__comments-toggle .report-page__comments-count {
+  font-weight: var(--font-weight-regular);
+}
+
+/* Hover and press, the same head shape as Share's above (review, quick
+   261128-0cw), so trust.css's generic grey fill never wins. */
+.popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
+.popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
+  background: var(--color-bg);
+  border-color: currentColor;
+}
+
+/* On while open. Amended 2026-11-28 (owner, quick 261128-0cw, review): the
+   head carries the generic chain plus aria-expanded and comes after the hover
+   rule, so the on look also holds under the mouse and a press. */
+.popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
+  background: var(--color-surface);
+  border-color: var(--color-text-muted);
+}
+
+/* ---- The comments host (quick 261128-0cw) ----
+   The host sits in the popup container beside the scrolling wrapper, so the
+   popup content's own font rules do not reach it: it states the page font
+   itself. The mount inside it takes no top margin. Where it sits (the laptop
+   column, the phone sheet) is report-panel.css and phone.css. */
+.leaflet-container .report-comments {
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.leaflet-container .report-comments > .report-page.report-page__comments:not([hidden]),
+.leaflet-container .report-comments > .report-page__comments:not(:empty) {
+  margin-top: 0;
 }
 
 /* ---- What happened so far ---- */
@@ -90,11 +188,16 @@
   list-style: none;
 }
 
-/* One row: the time, the dot and its connector, the sentence. The row gap is
-   12px and the bottom padding 16px on every row but the last. */
+/* One row: the dot and its connector, the sentence, the time under it.
+   Amended 2026-11-28 (owner, quick 261128-0cw: "what happend so far ...
+   maybe you can design it better"): newest first (report-page.js writes the
+   rows in that order), the time column on the left is gone, so the sentence
+   starts at the dot and its action word is semibold. The row gap is 12px and
+   the bottom padding 16px on every row but the last. */
 .report-timeline__row:not([hidden]) {
   display: grid;
-  grid-template-columns: 88px 12px minmax(0, 1fr);
+  grid-template-columns: 12px minmax(0, 1fr);
+  grid-template-areas: "dot text" "dot time";
   column-gap: var(--space-12);
   margin: 0;
   padding: 0 0 var(--space-md);
@@ -104,22 +207,31 @@
   padding-bottom: 0;
 }
 
+/* The time sits under the sentence, smaller, in the text colour (the phone
+   page is severity tinted, P8-R8); the laptop panel mutes it on the page
+   colour (report-panel.css). */
 .leaflet-container .report-page .report-timeline__time {
   display: block;
-  text-align: right;
+  grid-area: time;
+  text-align: left;
   white-space: nowrap;
   font-size: var(--font-size-label);
-  line-height: var(--space-lg);
+  line-height: var(--line-height-label);
   font-weight: var(--font-weight-regular);
   color: var(--color-text);
 }
 
 .leaflet-container .report-page .report-timeline__text {
+  grid-area: text;
   margin: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   color: var(--color-text);
   overflow-wrap: anywhere;
+}
+
+.leaflet-container .report-page .report-timeline__text strong {
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The dot cell stretches the height of its row. The dot is its ::before, 12px
@@ -130,6 +242,7 @@
    beside it says the same. */
 .report-timeline__dot {
   position: relative;
+  grid-area: dot;
   align-self: stretch;
   width: 12px;
 }
@@ -175,11 +288,13 @@
 }
 
 .report-timeline__bar--time {
-  justify-self: end;
+  grid-area: time;
+  justify-self: start;
   width: var(--space-3xl);
 }
 
 .report-timeline__bar--dot {
+  grid-area: dot;
   width: 12px;
   height: 12px;
   margin-top: 6px;
@@ -187,6 +302,7 @@
 }
 
 .report-timeline__bar--text {
+  grid-area: text;
   width: 100%;
 }
 
@@ -252,6 +368,19 @@
   .popup-card__actions .report-page__share:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
+  }
+
+  /* Quick 261128-0cw: the Comments button glyph, the same way. */
+  .popup-card__actions .report-page__comments-toggle:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  /* Review, quick 261128-0cw: forced colours replace the on fill and edge
+     colour, so the open state shows as a 2px edge, which they keep. The
+     button is border-box, so its height stays 44px. */
+  .popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
+    border-width: 2px;
   }
 
   .report-timeline__row:not(:last-child) .report-timeline__dot::after {
