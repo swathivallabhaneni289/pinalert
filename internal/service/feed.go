@@ -117,6 +117,11 @@ type ReportView struct {
 	// finished row tied to a username could be matched to its exact point
 	// (D-20, review B1).
 	ReporterProfilePath string
+	// ReporterName is the reporter's display name, set only beside
+	// ReporterProfilePath and under the same rule (quick 261201-juk). It is viewer
+	// dependent like the path, never inside Trust (D-04, D-12), and empty on every
+	// finished view (D-20).
+	ReporterName string
 	// reporterAccountID is the reporter's account, kept for service code that
 	// needs it later (mute and follow notes). It is unexported and never
 	// serialised, so no account id reaches the wire (T-09-34).

@@ -1158,6 +1158,15 @@
    Canvas, so nothing moves on hover. The chevron opts out of the adjustment so
    it stays visible (A78). System colour keywords appear only in this block. */
 @media (forced-colors: active) {
+  /* The reporter line's disc and Reliable tag keep their ring (quick 261201-juk). */
+  .popup-card__reporter-disc {
+    border-color: CanvasText;
+  }
+
+  .popup-card__reporter-tag {
+    border-color: CanvasText;
+  }
+
   .trust-icon:not([hidden]) {
     forced-color-adjust: none;
     background-color: CanvasText;
@@ -1446,6 +1455,129 @@
   row-gap: var(--space-xs);
   min-height: 32px;
   margin-bottom: var(--space-md);
+}
+
+/* The reporter's top line (quick 261201-juk, owner 2026-12-01): the letter
+   disc, the name and the @username as one 44px link, in place of the See this
+   reporter row. Two classes so Leaflet's link colour never wins. No top or
+   bottom margin in the plain block flow of the body, so the line takes the 44px the row took
+   (less its 1px border). The right margin is the pills row's close button
+   clearance, as a margin so the hover fill, the focus ring and the tap area
+   stop short of the close button too. The name and handle cut off with an
+   ellipsis so a long name never makes the line taller.
+   Amended 2026-12-01 (owner, quick 261201-juk, review): like the head of a
+   post, the name sits over the @username and the Reliable tag, so the line
+   fits beside the badges in the full report on a phone with the whole name
+   showing. A grid places the disc and the three words; the words' own span
+   takes no box. */
+.popup-card a.popup-card__reporter:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  justify-content: start;
+  column-gap: var(--space-sm);
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  margin: 0 var(--space-2xl) 0 0;
+  padding: 0 var(--space-xs);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.popup-card a.popup-card__reporter:hover {
+  background: var(--color-surface);
+  text-decoration: none;
+}
+
+.popup-card a.popup-card__reporter:focus-visible {
+  outline-offset: -2px;
+}
+
+.popup-card__reporter-disc:not([hidden]) {
+  display: inline-flex;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.popup-card__reporter-text:not([hidden]) {
+  display: contents;
+}
+
+.popup-card__reporter-name,
+.popup-card__reporter-handle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-card__reporter-name {
+  grid-column: 2 / 4;
+  grid-row: 1;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.popup-card__reporter-handle {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+/* The Reliable tag of a reliable reporter, like the people search chip
+   (amended 2026-12-01, owner, quick 261201-juk), after the @username. It
+   never shrinks; the handle and then the name give way first. */
+.popup-card__reporter-tag:not([hidden]) {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
+  box-sizing: border-box;
+  padding: 0 var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+/* In the full report (the phone page and the laptop panel) the line is the
+   first item of the header row, with the badges and Flag on its right, like
+   the head of a post. The actions sit above the trust card there, so a line
+   of its own would push Confirm down 44px (review, amended 2026-12-01). Its
+   block margins take back the 12px it is taller than the 32px badge row, as
+   Flag's do, so the row keeps its height. It starts from no width and takes
+   what the badges leave, and no close button shares the row, so it has no
+   right margin. Below 96px it lets the badges wrap under it instead. */
+.leaflet-container .leaflet-detail-pane .popup-card__header > a.popup-card__reporter:not([hidden]) {
+  flex: 1 1 0;
+  min-width: 96px;
+  margin: calc((32px - var(--touch-target-min)) / 2) 0;
+  overflow: hidden;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__header > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
+  flex: 0 1 auto;
 }
 
 .popup-card__pills:not([hidden]) {

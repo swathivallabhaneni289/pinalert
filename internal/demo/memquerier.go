@@ -445,6 +445,12 @@ func (m *memQuerier) PublicProfilePathsForViewer(_ context.Context, _ sqlcgen.Pu
 	return nil, nil
 }
 
+// DisplayNamesByAccountIDs answers nothing: the Demo has no people profiles,
+// so no report carries a reporter name (quick 261201-juk).
+func (m *memQuerier) DisplayNamesByAccountIDs(_ context.Context, _ []int64) ([]sqlcgen.DisplayNamesByAccountIDsRow, error) {
+	return nil, nil
+}
+
 // ReportExtrasForReports mirrors reports.sql ReportExtrasForReports: one row
 // per existing requested report with its moderation state and display only
 // written time. The Demo has no flags and no mutes, so both viewer booleans

@@ -432,6 +432,13 @@ definitions:
       longitude:
         example: 80.2707
         type: number
+      reporter_name:
+        description: |-
+          ReporterName is the reporter's display name, sent only beside
+          reporter_profile_path and under the same rule, for the card's top line.
+          Display only. Omitted when absent.
+        example: Ravi Kumar
+        type: string
       reporter_profile_path:
         description: |-
           ReporterProfilePath is the path of the reporter's public profile. It is

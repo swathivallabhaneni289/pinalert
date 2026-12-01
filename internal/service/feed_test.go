@@ -81,6 +81,12 @@ func (f *fakeFeedQuerier) PublicProfilePathsForViewer(_ context.Context, arg sql
 	return out, nil
 }
 
+// DisplayNamesByAccountIDs answers no names (quick 261201-juk); the database
+// tests in reportername_test.go cover the real read.
+func (f *fakeFeedQuerier) DisplayNamesByAccountIDs(_ context.Context, _ []int64) ([]sqlcgen.DisplayNamesByAccountIDsRow, error) {
+	return nil, nil
+}
+
 // ReportExtrasForReports records the call. Configured, it returns only the
 // rows of the requested ids, like the query's own filter (a non nil empty
 // slice therefore returns none); unconfigured it returns one clear row per

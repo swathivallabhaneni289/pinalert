@@ -49,6 +49,9 @@
   // one copy this module owns, with no number or date in them.
   var PROFILE_PATH = /^\/u\/[a-z\d_][a-z\d_.][a-z\d_.]+$/;
   var PROFILE_LINK_WORDS = 'See this reporter';
+  // The tag the report card's top line shows for a reliable reporter
+  // (setReporterHead, quick 261201-juk).
+  var REPORTER_HEAD_TAG = 'Reliable';
 
   // The kinds of fact row in the server's order, which is also the order of
   // the slots the list builds, and the tones a row can carry (A89).
@@ -902,6 +905,123 @@
     target.profileLink = link;
   }
 
+  // initialOf is the letter of a person's disc: the first a to z letter of
+  // the username in upper case, else its first character upper cased. It is
+  // the rule of service.initialOf, duplicated like map-tools.js and
+  // people-list.js do.
+  function initialOf(username) {
+    for (var i = 0; i < username.length; i++) {
+      var c = username.charAt(i);
+      if (c >= 'a' && c <= 'z') {
+        return c.toUpperCase();
+      }
+    }
+    return username.charAt(0).toUpperCase();
+  }
+
+  // reporterHeadHost is where the line sits: the body's first child in the
+  // laptop bubble, and the header row's first child, before the badges, in the
+  // full report (the phone page and the laptop panel), where the actions come
+  // above the trust card and a line of its own would push Confirm down
+  // (amended 2026-12-01, owner, quick 261201-juk, review). placeReporterHead
+  // records which.
+  function reporterHeadHost(target) {
+    return target.reporterInHeader && target.header ? target.header : target.body;
+  }
+
+  // isReliable says whether the card shows the reliable reporter tag: the
+  // trust data's reporter tag is reliable with a label, as signalState reads
+  // it (amended 2026-12-01, owner, quick 261201-juk).
+  function isReliable(trust) {
+    return !!trust && typeof trust === 'object' && signalState(trust).reporter &&
+      trust.reporter.tag === 'reliable';
+  }
+
+  // setReporterHead draws or removes the report card's top line (quick
+  // 261201-juk, owner 2026-12-01): the reporter's letter disc, name in
+  // semibold, @username and, for a reliable reporter, the Reliable tag, the
+  // whole line one link to their profile. It replaces the card's old profile
+  // row. A path that is not of the shape PROFILE_PATH draws nothing and removes
+  // an earlier line. With no display name the name part shows the username.
+  // Every word goes through Pinalert.setText.
+  function setReporterHead(target, path, name, trust) {
+    if (!target || !target.body) {
+      return;
+    }
+    var host = reporterHeadHost(target);
+    var username = typeof path === 'string' && PROFILE_PATH.test(path) ? path.replace(/^\/u\//, '') : '';
+    var shown = typeof name === 'string' && name.trim() !== '' ? name.trim() : username;
+    var reliable = isReliable(trust);
+    // The same path, name and tag again keep the same node, so a poll never
+    // drops the focus of a reader who has Tabbed to the line (as WR-B02).
+    if (username && target.reporterHead && target.reporterHead.parentNode === host &&
+        target.reporterHead.getAttribute('href') === path &&
+        target.reporterHeadName === shown &&
+        target.reporterHeadReliable === reliable) {
+      return;
+    }
+    if (target.reporterHead) {
+      target.reporterHead.remove();
+      target.reporterHead = null;
+      target.reporterHeadName = null;
+      target.reporterHeadReliable = null;
+    }
+    if (!username) {
+      return;
+    }
+    var link = document.createElement('a');
+    link.className = 'popup-card__reporter';
+    link.setAttribute('href', path);
+
+    var disc = document.createElement('span');
+    disc.className = 'popup-card__reporter-disc';
+    disc.setAttribute('aria-hidden', 'true');
+    Pinalert.setText(disc, initialOf(username));
+
+    var words = document.createElement('span');
+    words.className = 'popup-card__reporter-text';
+    var nameEl = document.createElement('span');
+    nameEl.className = 'popup-card__reporter-name';
+    Pinalert.setText(nameEl, shown);
+    var handle = document.createElement('span');
+    handle.className = 'popup-card__reporter-handle';
+    Pinalert.setText(handle, '@' + username);
+    words.appendChild(nameEl);
+    words.appendChild(handle);
+
+    link.appendChild(disc);
+    link.appendChild(words);
+    if (reliable) {
+      var tag = document.createElement('span');
+      tag.className = 'popup-card__reporter-tag';
+      Pinalert.setText(tag, REPORTER_HEAD_TAG);
+      link.appendChild(tag);
+    }
+    host.insertBefore(link, host.firstChild);
+    target.reporterHead = link;
+    target.reporterHeadName = shown;
+    target.reporterHeadReliable = reliable;
+  }
+
+  // placeReporterHead records where the card's top line sits (inHeader true
+  // in the full report) and moves a drawn line there. A line already in place
+  // is not moved, so placing the card again on a resize keeps the focus of a
+  // reader on the line.
+  function placeReporterHead(target, inHeader) {
+    if (!target || !target.body) {
+      return;
+    }
+    target.reporterInHeader = !!inHeader;
+    var line = target.reporterHead;
+    if (!line) {
+      return;
+    }
+    var host = reporterHeadHost(target);
+    if (line.parentNode !== host || host.firstChild !== line) {
+      host.insertBefore(line, host.firstChild);
+    }
+  }
+
   // ---- The Being checked mark (quick 261118-saj, owner 2026-11-18) ----
   //
   // People in different places flagged this Critical report and no moderator
@@ -1122,6 +1242,8 @@
     updateTrustBlock: updateTrustBlock,
     updateTrustCard: updateTrustCard,
     setProfileLink: setProfileLink,
+    setReporterHead: setReporterHead,
+    placeReporterHead: placeReporterHead,
     fadeStage: fadeStage,
     focusToggle: focusToggle
   };
