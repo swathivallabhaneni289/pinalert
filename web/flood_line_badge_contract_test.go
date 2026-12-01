@@ -63,10 +63,22 @@ func TestBflBadgeCSS(t *testing.T) {
 	// Review fix: in the full report the reporter keeps its whole width while
 	// the state pill shows, so the pills wrap under it instead of clipping the
 	// @username; with no state pill it keeps its no-width basis.
+	// Review round 2: when the pills wrap under the reporter, Flag stays at the
+	// row end and their 44px boxes never meet. On one row the reporter still
+	// takes the free space (1000 to 1), so the pills keep their place by Flag;
+	// alone on its row it stops 8rem short of the end, past the widest Flag
+	// (Flagged); the pills row alone on its row takes the whole width, so Flag's
+	// auto margin puts it at the end.
 	state, _ := p13Rule(t, rules, "", ".leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden])")
-	decl(state, "flex-basis", "auto")
-	if len(state.Decls) != 1 {
-		t.Errorf("%q declares %v, want flex-basis alone", state.Head, state.Decls)
+	decl(state, "flex", "1000 1 auto")
+	decl(state, "max-width", "calc(100% - 8rem)")
+	if len(state.Decls) != 2 {
+		t.Errorf("%q declares %v, want flex and max-width alone", state.Head, state.Decls)
+	}
+	statePills, _ := p13Rule(t, rules, "", ".leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden])")
+	decl(statePills, "flex", "1 1 auto")
+	if len(statePills.Decls) != 1 {
+		t.Errorf("%q declares %v, want flex alone", statePills.Head, statePills.Decls)
 	}
 
 	badge, _ := p13Rule(t, rules, "", ".popup-card__meta > .icon-badge")
