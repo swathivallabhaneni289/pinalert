@@ -1804,7 +1804,11 @@
    the flag it looks too big"): the box is 32px like the severity pill, with
    label size words and a 16px glyph, so it needs no block margins; an
    invisible ::after reaches 6px above and below, which keeps the 44px tap
-   area. */
+   area. Then "maybe keep a symbol" and "maybe use a flag instead": the box is
+   a 32px square showing only the flag glyph, like the Share icon button; the word (Flag, or Flagged) is
+   still its text, so it stays the accessible name, and the tooltip stays
+   Flag this report (flag.js). The ::after reaches 6px on every side, a 44 by
+   44 tap area. */
 .leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
   padding-right: 0;
 }
@@ -1814,19 +1818,19 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-xs);
-  width: auto;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
   min-height: 32px;
   margin: 0 0 0 auto;
-  padding: 0 var(--space-sm);
+  padding: 0;
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  font-weight: var(--font-weight-semibold);
-  text-align: left;
+  font-size: 0;
+  line-height: 0;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -1834,17 +1838,18 @@
 .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::after {
   content: "";
   position: absolute;
-  inset: calc((32px - var(--touch-target-min)) / 2) 0;
+  inset: calc((32px - var(--touch-target-min)) / 2);
 }
 
 .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before {
   content: "";
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   background-color: currentColor;
-  -webkit-mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
-  mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
+  /* "maybe use a flag instead" (owner, 2026-12-01): the flag glyph. */
+  -webkit-mask: url("/static/icons/flag.svg") center / contain no-repeat;
+  mask: url("/static/icons/flag.svg") center / contain no-repeat;
 }
 
 .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled="true"]:not([hidden]) {

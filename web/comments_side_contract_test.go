@@ -199,18 +199,22 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 	// looks too big"): the box is 32px with label words and no block margins;
 	// an invisible ::after reaches half the difference above and below, so the
 	// tap area stays 44px and the row keeps its 32px.
+	// Then "maybe keep a symbol": a 32px square with the glyph only; the word
+	// stays as the text (font-size 0), so it is still the accessible name, and
+	// the ::after reaches out on every side for a 44 by 44 tap area.
 	p16MustDecl(t, "the small Flag", flag, map[string]string{
 		"position":    "relative",
+		"width":       "32px",
 		"min-height":  "32px",
 		"margin":      "0 0 0 auto",
 		"border":      "1px solid var(--color-border)",
-		"font-size":   "var(--font-size-label)",
+		"font-size":   "0",
 		"white-space": "nowrap",
 	})
 	hit := p16Rule(t, trust, "", flagHead+"::after")
 	p16MustDecl(t, "the small Flag's tap area", hit, map[string]string{
 		"position": "absolute",
-		"inset":    half + " 0",
+		"inset":    half,
 	})
 	header := p16Rule(t, trust, "", ".popup-card__header:not([hidden])")
 	if header.Decls["min-height"] != "32px" {
