@@ -166,6 +166,10 @@ type FeedReportResponse struct {
 	// on the row beside is_own_report and never inside trust, so the feed and the
 	// vote response still build equal trust objects. Omitted when absent.
 	ReporterProfilePath string `json:"reporter_profile_path,omitempty" example:"/u/ravi.k"`
+	// ReporterName is the reporter's display name, sent only beside
+	// reporter_profile_path and under the same rule, for the card's top line.
+	// Display only. Omitted when absent.
+	ReporterName string `json:"reporter_name,omitempty" example:"Ravi Kumar"`
 	// Trust is the server built trust object the vote response also carries
 	// for this report (D-21). It is always present, the same for every
 	// viewer, and never contains an identifier.
@@ -388,6 +392,7 @@ func reportViewToResponse(v service.ReportView) FeedReportResponse {
 		YourVote:              yourVote,
 		IsOwnReport:           v.IsOwnReport,
 		ReporterProfilePath:   v.ReporterProfilePath,
+		ReporterName:          v.ReporterName,
 		Trust:                 trustToResponse(v.Trust),
 		View:                  string(v.View),
 		History:               historyToResponse(v.History),

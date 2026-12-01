@@ -501,6 +501,9 @@ type Querier interface {
 	// PublicProfilePathsForViewer is the one batched read of which reporters of a
 	// page have a profile the viewer may open (D-04, D-12). Skipped for viewer 0.
 	PublicProfilePathsForViewer(ctx context.Context, arg sqlcgen.PublicProfilePathsForViewerParams) ([]sqlcgen.PublicProfilePathsForViewerRow, error)
+	// DisplayNamesByAccountIDs reads the display names of the reporters the path
+	// read already returned, for the card's top line (quick 261201-juk).
+	DisplayNamesByAccountIDs(ctx context.Context, ids []int64) ([]sqlcgen.DisplayNamesByAccountIDsRow, error)
 }
 
 // ReportService validates, computes derived fields, and persists reports.
@@ -1069,6 +1072,12 @@ func (s *ReportService) Nearby(ctx context.Context, q NearbyQuery) ([]ReportView
 	if err != nil {
 		return nil, err
 	}
+	// The display names of exactly those reporters, for the card's top line
+	// (quick 261201-juk).
+	reporterNames, err := loadReporterNames(ctx, s.q, profilePaths)
+	if err != nil {
+		return nil, err
+	}
 
 	views := make([]ReportView, 0, len(rows))
 	for _, row := range rows {
@@ -1159,6 +1168,9 @@ func (s *ReportService) Nearby(ctx context.Context, q NearbyQuery) ([]ReportView
 			last.reporterAccountID = *reporterID
 			if !isOwn {
 				last.ReporterProfilePath = profilePaths[*reporterID]
+				if last.ReporterProfilePath != "" {
+					last.ReporterName = reporterNames[*reporterID]
+				}
 			}
 		}
 	}

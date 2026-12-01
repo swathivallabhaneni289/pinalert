@@ -63,6 +63,9 @@ type readContext struct {
 	// viewer may open. Only Focus fills it (the one read that shows a live report
 	// to an identified reader); every other read leaves it nil (D-04, D-20).
 	profilePaths map[int64]string
+	// reporterNames maps the same accounts to their display names (quick
+	// 261201-juk). Filled only beside profilePaths.
+	reporterNames map[int64]string
 }
 
 // The three candidate row types are the same twelve columns as NearbyReports,
@@ -300,6 +303,9 @@ type viewInput struct {
 	// ProfilePaths maps a reporter account to the path of the profile the viewer
 	// may open (D-04). Nil on every read that does not link a name.
 	ProfilePaths map[int64]string
+	// ReporterNames maps the same accounts to their display names, read only for
+	// the accounts ProfilePaths holds (quick 261201-juk).
+	ReporterNames map[int64]string
 }
 
 // baseView builds the fields every read path fills, the same way Nearby does:
@@ -323,15 +329,19 @@ func baseView(in viewInput) ReportView {
 		Reporter:          reporterSignalRef(in.Signals, c.reporterID),
 	})
 	var reporterAccount int64
-	var profilePath string
+	var profilePath, reporterName string
 	if c.reporterID != nil {
 		reporterAccount = *c.reporterID
 		if !isOwn {
 			profilePath = in.ProfilePaths[reporterAccount]
+			if profilePath != "" {
+				reporterName = in.ReporterNames[reporterAccount]
+			}
 		}
 	}
 	return ReportView{
 		ReporterProfilePath: profilePath,
+		ReporterName:        reporterName,
 		reporterAccountID:   reporterAccount,
 		Report:              r,
 		Visibility:          c.visibility,
@@ -375,6 +385,7 @@ func buildFinishedView(in viewInput) ReportView {
 	// sequential, so a finished row tied to a name could be matched to its exact
 	// point. Every finished view leaves the service through here.
 	v.ReporterProfilePath = ""
+	v.ReporterName = ""
 	c := in.Class
 	outcome := OutcomeNeutral
 	if c.view == FeedViewPast {
@@ -546,6 +557,10 @@ func (s *ReportService) Focus(ctx context.Context, q FocusQuery) (FocusResult, e
 		if err != nil {
 			return FocusResult{}, err
 		}
+		rc.reporterNames, err = loadReporterNames(ctx, s.q, rc.profilePaths)
+		if err != nil {
+			return FocusResult{}, err
+		}
 	}
 	in := viewInput{
 		Report:          r,
@@ -555,6 +570,7 @@ func (s *ReportService) Focus(ctx context.Context, q FocusQuery) (FocusResult, e
 		Centre:          GeoPoint{Lat: q.Latitude, Lon: q.Longitude},
 		Now:             now,
 		ProfilePaths:    rc.profilePaths,
+		ReporterNames:   rc.reporterNames,
 	}
 
 	var view ReportView
