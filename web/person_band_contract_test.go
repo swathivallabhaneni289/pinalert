@@ -106,7 +106,9 @@ func TestPersonProfileCompact(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "person.html.tmpl")
 	// The DOM order is the reading order: the letter, the username, the name, the
 	// edit panel (your own page), the counts group, the tag line, the details line,
-	// the private line, the action row, Your rating, then the action error line.
+	// the action row, Your rating, then the action error line. Amended 2026-12-01
+	// (owner, quick 261201-jle): every profile is public, so the private line is
+	// gone.
 	fkuIDs(t, "the header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -124,7 +126,6 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-facts" class="person-facts"`,
 		`id="person-member-since"`,
 		`id="person-home-area"`,
-		`id="person-state-line"`,
 		`id="person-actions"`,
 		`id="person-edit"`,
 		`id="person-follow"`,
@@ -293,20 +294,23 @@ func TestPersonProfileCompact(t *testing.T) {
 	// The details line: one muted line, 10px under the tag line, no icons.
 	fkuWant(t, "details", base, ".person-facts", "color", "var(--color-text-muted)")
 	fkuWant(t, "details", base, ".person-facts", "margin", "10px 0 0")
-	// The state line and Your rating are centred (the header centres its text).
-	fkuWant(t, "state line", base, ".person-state-line", "color", "var(--color-text-muted)")
+	// Your rating is centred (the header centres its text). Amended 2026-12-01
+	// (owner, quick 261201-jle): the private state line and its rule are gone.
+	if _, ok := fkuDecl(base, ".person-state-line", "color"); ok {
+		t.Errorf("person.css still styles the removed .person-state-line")
+	}
 	fkuWant(t, "rating", base, ".person-rating", "align-items", "center")
 	fkuWant(t, "rating row", base, ".person-rating .stars-control__row", "justify-content", "center")
 
 	// The edit panel: a bordered list of three rows and Done, 480px at most, and
-	// while it is open the counts, the tag line, the details, the private line,
-	// the action row and Your rating are not drawn.
+	// while it is open the counts, the tag line, the details, the action row and
+	// Your rating are not drawn.
 	fkuWant(t, "edit panel", base, ".person-edit:not([hidden])", "display", "flex")
 	fkuWant(t, "edit panel", base, ".person-edit:not([hidden])", "flex-direction", "column")
 	fkuWant(t, "edit box", base, ".person-edit__box", "max-width", "480px")
 	fkuWant(t, "edit row", base, ".person-edit .place-row", "min-height", "48px")
 	fkuWant(t, "edit row line", base, ".person-edit .place-box > * + *", "border-top", "1px solid var(--color-border)")
-	for _, part := range []string{".person-stats", ".person-tag-line", ".person-facts", ".person-state-line", ".person-actions", ".person-rating"} {
+	for _, part := range []string{".person-stats", ".person-tag-line", ".person-facts", ".person-actions", ".person-rating"} {
 		fkuWant(t, "editing", base, ".person-header--editing > "+part, "display", "none")
 	}
 

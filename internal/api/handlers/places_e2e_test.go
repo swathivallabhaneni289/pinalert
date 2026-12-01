@@ -264,7 +264,10 @@ func TestSettingsRows(t *testing.T) {
 		// Amended 2026-10-29 by Phase 9 plan 12 (D-04, UI-SPEC P9-C17): the People and
 		// reports line names the public profile, in place of "Reports you have turned
 		// updates off for.".
-		"Choose what Pinalert tells you about.", "Your public profile and the lists that go with it.",
+		"Choose what Pinalert tells you about.",
+		// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+		// the People and reports line names only the muted and blocked lists.
+		"Reports and people you muted or blocked.",
 		`<form class="place-row-form" method="post" action="/auth/logout">`,
 		`<section class="place-section" aria-labelledby="settings-account-title">`,
 		"People and reports", "Muted reports", "Log out of all devices", "Delete my account",

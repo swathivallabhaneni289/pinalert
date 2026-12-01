@@ -1,7 +1,7 @@
 // settings_people_e2e_test.go proves the Phase 9 plan 12 people rows of /settings
 // end to end over the real router and a real Postgres (D-04, D-12, UI-SPEC
-// Surface 7): the four rows in the owner's order with the right counts, the
-// switch state, and the switch saving through PATCH /api/me/visibility. It reuses
+// Surface 7): the rows in the owner's order with the right counts. Amended
+// 2026-12-01 (owner, quick 261201-jle): the switch and its route are gone. It reuses
 // the 09-07 helpers (p907Server, p907Person, p907Do) by name. Every package level
 // identifier added here carries the p912 prefix.
 package handlers_test
@@ -55,6 +55,10 @@ func p912Value(t *testing.T, body, id string) string {
 // Followers count stays on the wrapper as data-followers, which the switch
 // reads before it is turned off. The seeded follows are kept so that count is
 // still proven.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// page renders for an account with no switch, no turn off box and no
+// data-followers; the rows are Muted reports, Muted people and Blocked people.
 func TestSettingsPeopleRows(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	me, meID := p907Person(t, srv, mailer, pool, "p912-rows@example.com", "rows_me", false)
@@ -77,9 +81,8 @@ func TestSettingsPeopleRows(t *testing.T) {
 		t.Fatalf("GET /settings status = %d, want 200: %s", resp.StatusCode, body)
 	}
 
-	// The order of the four rows.
+	// The order of the three rows.
 	order := []string{
-		`id="settings-profile-switch"`,
 		`id="settings-muted-row"`,
 		`id="settings-muted-people-row"`,
 		`id="settings-blocked-row"`,
@@ -91,12 +94,9 @@ func TestSettingsPeopleRows(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Your public profile and the lists that go with it.",
-		`<span class="place-row__label">Public profile</span>`,
-		`<span class="place-row__sub">Anyone can see your profile and follow you.</span>`,
+		"Reports and people you muted or blocked.",
 		"Muted reports", "Muted people", "Blocked people",
-		`data-username="rows_me" data-followers="1"`,
-		`id="settings-profile-off-confirm"`, "Turn off your public profile?",
+		`data-username="rows_me">`,
 		`id="people-list-window"`,
 		`/static/js/settings-people.js`, `/static/js/people-list.js`, `/static/css/person.css`,
 	} {
@@ -117,8 +117,12 @@ func TestSettingsPeopleRows(t *testing.T) {
 		}
 	}
 
-	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public, so
-	// the "off by default" check of the profile switch is gone with the switch.
+	// Amended 2026-12-01 (owner, quick 261201-jle): the page carries no switch.
+	for _, gone := range []string{"settings-profile-switch", `name="profile_public"`, "settings-profile-off", "data-followers", "Turn off your public profile"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("/settings still holds %q", gone)
+		}
+	}
 
 	// The three rows that left Settings are gone, and there is no follow posts
 	// switch.

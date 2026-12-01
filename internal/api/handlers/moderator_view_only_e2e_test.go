@@ -287,7 +287,7 @@ func TestV8nWelcomeStepsForBothKinds(t *testing.T) {
 	for _, want := range []string{
 		`data-about-step="4"`, `data-land-on="/"`, `<p class="welcome__label">Step 4 of 4</p>`, `id="welcome-step-4"`,
 		`id="welcome-username-input"`, `id="welcome-home-input"`, `id="welcome-allow-location"`,
-		"All three are needed to finish signing up.", "Shown only if your profile is public.",
+		"All three are needed to finish signing up.", "Shown on your profile.", // Amended 2026-12-01 (owner, quick 261201-jle): every profile is public.
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a normal account's /welcome lacks %q", want)

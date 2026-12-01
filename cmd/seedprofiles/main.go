@@ -33,15 +33,16 @@
 //	              two finished reports, one live report
 //	anita.r       public, Reliable reporter, two raters (stars show from five), one live report
 //	new.reporter  public, New reporter, one live report
-//	private.one   profile switched off, one live report
+//	priya.nair    public, New reporter, one live report
 //	follows between them, and people who only vote or rate (voter.a, voter.b,
 //	rater.one to rater.six)
 //
 // It writes accounts, sessions, reports and votes directly, because there is
 // no other way to place reports in the past. Everything else goes through the
 // real services: the ratings (RatingService.Rate), the follows
-// (PeopleService.Follow) and the stars that come out of the real arithmetic. At the end it reads the four profiles back
-// through PeopleService.Profile and fails unless they read as described.
+// (PeopleService.Follow) and the stars that come out of the real arithmetic. At
+// the end it reads the four profiles back through PeopleService.Profile and
+// fails unless they read as described.
 //
 // Exit codes: 0 done, 1 refused or failed, 2 bad usage.
 package main
@@ -267,7 +268,7 @@ var (
 	raviK       = person{"ravi.k", "Ravi Kumar"}
 	anitaR      = person{"anita.r", "Anita Rao"}
 	newReporter = person{"new.reporter", "Kiran Babu"}
-	privateOne  = person{"private.one", "Priya Nair"}
+	priyaN      = person{"priya.nair", "Priya Nair"}
 	voterA      = person{"voter.a", "Voter A"}
 	voterB      = person{"voter.b", "Voter B"}
 	raters      = []person{
@@ -289,7 +290,7 @@ var (
 
 // allPeople is every made up account, in the order they are made.
 func allPeople() []person {
-	return append([]person{raviK, anitaR, newReporter, privateOne, voterA, voterB}, raters...)
+	return append([]person{raviK, anitaR, newReporter, priyaN, voterA, voterB}, raters...)
 }
 
 // spot is a point near Benz Circle, as offsets in degrees.
@@ -307,7 +308,7 @@ type historyReport struct {
 }
 
 // seed writes the base data once, then (always, and safely to repeat) the
-// profile switches, ratings and follows through the real services, then the
+// ratings and follows through the real services, then the
 // viewer's part, then reads the profiles back. out gets usernames and paths
 // only.
 func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Writer) error {
@@ -356,7 +357,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 		{anitaR, raviK},
 		{newReporter, raviK},
 		{newReporter, anitaR},
-		{privateOne, raviK},
+		{priyaN, raviK},
 		{raviK, anitaR},
 	} {
 		if err := people.Follow(ctx, ids[f[0].username], f[1].username); err != nil {
@@ -460,7 +461,7 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := s.live(newReporter, "traffic", "low", "Slow traffic towards the railway station", spot{0.0004, 0.0021}, 15*time.Minute, 3*time.Hour); err != nil {
 		return err
 	}
-	if _, err := s.live(privateOne, "power_outage", "low", "Power cut in the lane behind the circle", spot{-0.0019, -0.0012}, 20*time.Minute, 3*time.Hour); err != nil {
+	if _, err := s.live(priyaN, "power_outage", "low", "Power cut in the lane behind the circle", spot{-0.0019, -0.0012}, 20*time.Minute, 3*time.Hour); err != nil {
 		return err
 	}
 
@@ -671,14 +672,16 @@ func verify(ctx context.Context, people *service.PeopleService, ids map[string]i
 		return fmt.Errorf("%s should be a New reporter with no stars (%q)", newReporter.username, fresh.TagWord)
 	}
 
-	if _, err := people.Profile(ctx, viewer, privateOne.username); !errors.Is(err, service.ErrPersonNotFound) {
-		return fmt.Errorf("%s should not be found by others (err %v)", privateOne.username, err)
+	// Every profile is public (owner 2026-12-01, quick 261201-jle), so the person
+	// who used to be the private seed person is found by others.
+	if _, err := people.Profile(ctx, viewer, priyaN.username); err != nil {
+		return fmt.Errorf("reading back %s: %w", priyaN.username, err)
 	}
 
 	fmt.Fprintf(out, "/u/%s   %s, %s stars, ratings by 6 people\n", raviK.username, ravi.TagWord, ravi.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, %s stars, fewer than five raters\n", anitaR.username, anita.TagWord, anita.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, no stars\n", newReporter.username, fresh.TagWord)
-	fmt.Fprintf(out, "/u/%s  profile off (others get Profile not found)\n", privateOne.username)
+	fmt.Fprintf(out, "/u/%s  public profile, one live report\n", priyaN.username)
 	fmt.Fprintf(out, "Every seeded person signs in with the shared password %q (the address pattern is in -h).\n", seedPassword)
 	fmt.Fprintln(out, "The live reports end 3 to 5 hours after the first seed run; for a later viewing, seed a fresh database.")
 	return nil

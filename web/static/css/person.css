@@ -10,8 +10,8 @@
  * laptop and on the phone the header is one short centred column, top to
  * bottom: a 64px letter, the username, the name, one bordered group of three
  * counts (Stars, Followers, Following), the reporter tag with its sentence on
- * one line, Member since and the home area on one line joined by a dot, the
- * private line on your own page, then the action row (Edit profile on your own
+ * one line, Member since and the home area on one line joined by a dot, then the
+ * action row (Edit profile on your own
  * page; Follow, the bell and More on someone else's) and Your rating on someone
  * else's. A line under the header separates it from Recent reports, which stays
  * a full width section. On your own page Edit profile swaps the counts, the tag,
@@ -42,7 +42,7 @@
 
 /* The header: one centred column, the same on both sizes. The DOM order is the
    drawn order (the letter, the username, the name, the edit panel, the counts,
-   the tag line, the details, the private line, the action row, Your rating, then
+   the tag line, the details, the action row, Your rating, then
    the error line), so Tab and a screen reader follow what the eye sees. No CSS
    order property is used. Centred text is only for these short lines. The gaps
    between the lines are the top margins of each part, 4 to 12px; the header ends
@@ -324,7 +324,6 @@ h1.person-username {
 .person-header--editing > .person-stats,
 .person-header--editing > .person-tag-line,
 .person-header--editing > .person-facts,
-.person-header--editing > .person-state-line,
 .person-header--editing > .person-actions,
 .person-header--editing > .person-rating {
   display: none;
@@ -458,17 +457,6 @@ h1.person-username {
 
 .person-menu__item:focus-visible {
   outline-offset: -2px;
-}
-
-/* 1g: the state line under the details on your own page, centred and muted at
-   the label size (quick 261113-k9t). Since quick 261113-t4y it is drawn only for a
-   profile that is off. */
-.person-state-line {
-  margin: 10px 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  font-weight: var(--font-weight-regular);
 }
 
 /* Surface 5, the part this plan draws: the section title. Quick 261109-n25

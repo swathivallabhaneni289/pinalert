@@ -866,7 +866,6 @@ side by side in `cmd/server/main.go`.
 | People reads (profiles, lists) | account | 60 | 1 per second | `peopleReadBurst`, `peopleReadEvery` |
 | People actions (follow, block, mute, notify and the rest) | account | 20 | 1 per 3 seconds | `peopleActionBurst`, `peopleActionEvery` |
 | Star ratings and removing your own rating | account | 10 | 1 per 30 seconds | `rateBurst`, `rateEvery` |
-| Visibility (turning the profile on; turning it off is never limited) | account | 6 | 1 per 20 seconds | `visibilityBurst`, `visibilityEvery` |
 | Network backstop, reports | client address | 2000 | 1 per second | `ipBackstopReportBurst`, `ipBackstopReportEvery` |
 | Network backstop, votes | client address | 2000 | 1 per 150 milliseconds | `ipBackstopVoteBurst`, `ipBackstopVoteEvery` |
 | Network backstop, flags | client address | 1000 | 1 per 1.2 seconds | `ipBackstopFlagBurst`, `ipBackstopFlagEvery` |
@@ -879,19 +878,14 @@ beside it does the same for each action family. Phase 8 added the comment, like 
 to both (a comment Flag spends the report Flag bucket and backstop). Amended 2026-10-29 by Phase 8
 plan 19.
 
-Phase 9 added the four people rows. They are per account only and have no network backstop,
+Phase 9 added four people rows; three remain. They are per account only and have no network backstop,
 because many phones share one carrier address: the lists are public to every signed in account, so
 reads are bounded to slow scraping of the follow graph, and actions are bounded to slow follow
 churn. A rating also has the once in 24 hours change rule on top (`RatingChangeGap`, see
-TRUST-MODEL.md). Amended 2026-10-30 by Phase 9 plan 27.
+TRUST-MODEL.md). Amended 2026-10-30 by Phase 9 plan 27. Amended 2026-12-01 (owner, quick
+261201-jle): the Visibility row went with the profile switch, because every profile is public.
 
-The Visibility row (review WR-E02) takes a token for every request that asks for on, including a
-request that finds the profile already on, because the handler takes the token before it knows the
-stored state; that request calls no screener and changes nothing, but it still spends a token.
-Each real switch on can send the Name to the screener, which is why the bucket exists; turning it
-off is never refused by it. Amended 2026-10-30 (skeptic SK-I02). A refusal
-is a 429 with the field `rate_visibility`, the same body shape and Retry-After as
-`rate_people_action`. The profile page `/u/{username}` takes its token from the People reads bucket
+The profile page `/u/{username}` takes its token from the People reads bucket
 (review WR-E01), the same one the JSON profile and lists use, so a person cannot walk the pages
 round the JSON limit. When that bucket is empty the page answers a 429 page with Retry-After, never
 JSON. Amended 2026-10-30 by the Phase 9 round 2 fixes.

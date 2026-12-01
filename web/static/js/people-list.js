@@ -19,7 +19,7 @@
 // The window is closed only by its X and Escape (Escape closes the confirm box
 // first when it is open). The page behind it is inert while it is open. Blocked
 // and Muted rows carry an outlined Unblock or Unmute button and no link, and
-// always show the username (a muted person may have gone private since).
+// always show the username (a muted person may have been hidden since).
 //
 // SECURITY (T-09-41, T-09-42): every word reaches the page through textContent,
 // every node comes from createElement, and an address is built only from a

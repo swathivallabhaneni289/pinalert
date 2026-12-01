@@ -191,7 +191,7 @@
         <div class="welcome__field">
           <label class="app-window__label" for="welcome-name-input">Name</label>
           <input class="app-window__field" type="text" id="welcome-name-input" name="display_name" maxlength="60" autocomplete="name" enterkeyhint="{{if .Moderator}}done{{else}}next{{end}}" value="{{.DisplayName}}" aria-describedby="welcome-name-help">
-          {{if .Moderator}}<p class="app-window__help" id="welcome-name-help">Shown only to other moderators.</p>{{else}}<p class="app-window__help" id="welcome-name-help">Shown only if your profile is public.</p>{{end}}
+          {{if .Moderator}}<p class="app-window__help" id="welcome-name-help">Shown only to other moderators.</p>{{else}}<p class="app-window__help" id="welcome-name-help">Shown on your profile.</p>{{end}}
         </div>
         {{if not .Moderator}}
         <div class="welcome__field">

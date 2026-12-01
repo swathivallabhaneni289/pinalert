@@ -219,7 +219,8 @@ func TestPersonPageNotFoundIsUniform(t *testing.T) {
 		}
 	}
 	for _, text := range []string{
-		"Profile not found", "There is no public profile with this username.", "Go to Nearby",
+		// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public.
+		"Profile not found", "There is no profile with this username.", "Go to Nearby",
 		"<title>Pinalert: Profile not found</title>",
 	} {
 		if !strings.Contains(want, text) {

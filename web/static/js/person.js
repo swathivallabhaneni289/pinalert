@@ -915,7 +915,7 @@ window.PinalertPerson = (function () {
   // ---- Unblock ----------------------------------------------------------------
 
   // unblock undoes the block with no confirmation and reloads, so the server
-  // draws a normal profile, or the not found page if they have gone private.
+  // draws a normal profile, or the not found page if they can no longer be seen.
   function unblock() {
     if (busy) {
       return Promise.resolve(false);

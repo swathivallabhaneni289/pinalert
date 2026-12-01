@@ -131,7 +131,9 @@ func TestSeedBuildsViewingData(t *testing.T) {
 	if err := seed(ctx, pool, "", &out); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/private.one"} {
+	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+	// the seed person who used to be private is priya.nair and is found.
+	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/priya.nair"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the output does not list %s: %q", want, out.String())
 		}
@@ -160,7 +162,7 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("ravi.k parts = %q and %q, want a ratings part from 6 people", ravi.StarsFromReports, ravi.StarsFromRatings)
 	}
 	if ravi.FollowersCount != 3 {
-		t.Errorf("ravi.k followers = %d, want 3 (anita.r, new.reporter, private.one)", ravi.FollowersCount)
+		t.Errorf("ravi.k followers = %d, want 3 (anita.r, new.reporter, priya.nair)", ravi.FollowersCount)
 	}
 
 	anita, err := people.Profile(ctx, viewerID, "anita.r")
@@ -179,8 +181,11 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("new.reporter should be New with no stars: tag %q stars %q", fresh.TagWord, fresh.StarsNumber)
 	}
 
-	if _, err := people.Profile(ctx, viewerID, "private.one"); err != service.ErrPersonNotFound {
-		t.Errorf("Profile private.one = %v, want ErrPersonNotFound", err)
+	priya, err := people.Profile(ctx, viewerID, "priya.nair")
+	if err != nil {
+		t.Errorf("Profile priya.nair = %v, want it found", err)
+	} else if priya.Name != "Priya Nair" {
+		t.Errorf("priya.nair name = %q, want Priya Nair", priya.Name)
 	}
 
 	// The raters really sit in six different places.

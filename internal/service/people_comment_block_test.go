@@ -122,7 +122,10 @@ func TestBlockCommentAuthorBlocksAnyCommenter(t *testing.T) {
 	report := r.report(session, "flood", "clear", time.Hour)
 
 	t.Run("a private commenter, and the words leave the viewer's list only", func(t *testing.T) {
-		private := testutil.SeedPerson(t, r.pool, "u78-private@example.com", "private.one", false)
+		// Amended 2026-12-01 (owner, quick 261201-jle): the old private seed username
+		// is gone; the commenter keeps its flag false (see seedFlagOffPerson), so a
+		// block still works for an author who cannot be seen.
+		private := seedFlagOffPerson(t, r.pool, "u78-private@example.com", "priya.nair")
 		c := testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: report, AccountID: private, Body: "private words"})
 		if !contains(r.words(report, viewer), "private words") {
 			t.Fatal("the comment is not shown before the block")

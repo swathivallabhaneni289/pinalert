@@ -6,7 +6,6 @@ package web
 
 import (
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -20,29 +19,30 @@ func round2Doc(t *testing.T, name string) string {
 	return strings.Join(strings.Fields(string(raw)), " ")
 }
 
-// TestModerationDocNamesTheVisibilityBucketAndTheProfilePage pins the rate table
-// row of the Visibility bucket with the numbers main.go holds, the note that
-// /u/{username} shares the People reads bucket and answers a 429 page, and the
-// words "first written" for the restore window (WR-S01).
-func TestModerationDocNamesTheVisibilityBucketAndTheProfilePage(t *testing.T) {
+// TestModerationDocNamesTheProfilePage was
+// TestModerationDocNamesTheVisibilityBucketAndTheProfilePage. It pins the note
+// that /u/{username} shares the People reads bucket and answers a 429 page, and
+// the words "first written" for the restore window (WR-S01).
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): the Visibility bucket went with
+// the profile switch, so its rate table row and main.go constants are gone and
+// the doc must not name them.
+func TestModerationDocNamesTheProfilePage(t *testing.T) {
 	doc := round2Doc(t, "MODERATION.md")
 	main, err := os.ReadFile("../cmd/server/main.go")
 	if err != nil {
 		t.Fatalf("reading cmd/server/main.go: %v", err)
 	}
-	burst := regexp.MustCompile(`visibilityBurst\s*=\s*(\d+)`).FindStringSubmatch(string(main))
-	every := regexp.MustCompile(`visibilityEvery\s*=\s*(\d+) \* time\.Second`).FindStringSubmatch(string(main))
-	if burst == nil || every == nil {
-		t.Fatal("cmd/server/main.go does not define visibilityBurst and visibilityEvery in seconds")
+	for _, gone := range []string{"visibilityBurst", "visibilityEvery"} {
+		if strings.Contains(string(main), gone) || strings.Contains(doc, gone) {
+			t.Errorf("%s is still named in cmd/server/main.go or docs/MODERATION.md", gone)
+		}
 	}
-	row := "| account | " + burst[1] + " | 1 per " + every[1] + " seconds | `visibilityBurst`, `visibilityEvery` |"
-	if !strings.Contains(doc, row) {
-		t.Errorf("docs/MODERATION.md rate table lacks the Visibility row %q", row)
+	if strings.Contains(doc, "rate_visibility") {
+		t.Error("docs/MODERATION.md still names the rate_visibility field")
 	}
 	for _, want := range []string{
-		"Phase 9 added the four people rows.",
-		"turning it off is never refused by it",
-		"the field `rate_visibility`",
+		"Phase 9 added four people rows; three remain.",
 		"The profile page `/u/{username}` takes its token from the People reads bucket",
 		"the page answers a 429 page with Retry-After, never JSON",
 		"since the earliest removed rating was first written are restored",

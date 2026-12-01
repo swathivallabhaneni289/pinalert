@@ -284,13 +284,12 @@ func (s *PeopleService) MyUsername(ctx context.Context, accountID int64) (string
 }
 
 // OwnProfileState is what the Settings page needs to draw the people rows: the
-// caller's own username (empty when none is saved yet) and its profile flag.
+// caller's own username (empty when none is saved yet).
 type OwnProfileState struct {
-	Username      string
-	ProfilePublic bool
+	Username string
 }
 
-// MyProfileState reads the caller's own username and profile flag in one read
+// MyProfileState reads the caller's own username
 // (Phase 9 plan 12, D-04). An account with no username is not an error here:
 // Settings still draws the rows. A missing account is ErrPersonNotFound.
 func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (OwnProfileState, error) {
@@ -301,7 +300,7 @@ func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (Ow
 		}
 		return OwnProfileState{}, fmt.Errorf("service: MyProfileState: reading account %d: %w", accountID, err)
 	}
-	state := OwnProfileState{ProfilePublic: row.ProfilePublic}
+	var state OwnProfileState
 	if row.Username != nil {
 		state.Username = *row.Username
 	}
