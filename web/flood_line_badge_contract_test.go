@@ -97,11 +97,12 @@ func TestBflBadgeCSS(t *testing.T) {
 	}
 
 	phone := p13ParseCSS(p13ReadStatic(t, "static/css/phone.css"))
-	hide, _ := p13Rule(t, phone, "max-width: 899.98px", ".leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-badge")
-	decl(hide, "display", "none")
-	reset, _ := p13Rule(t, phone, "max-width: 899.98px", ".leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-badge + .popup-card__meta-lines")
-	decl(reset, "padding-top", "0")
+	// Amended 2026-12-01 (owner, gsd-fast): option B on every surface, so the
+	// phone sheet draws the meta badge too; no phone rule hides or resets it.
 	for _, r := range phone {
+		if strings.Contains(r.Head, ".popup-card__meta > .icon-badge") {
+			t.Errorf("phone.css keeps %q; the phone sheet draws the meta badge like the laptop", r.Head)
+		}
 		if strings.Contains(r.Head, ".popup-card__pills > .icon-badge") || strings.Contains(r.Head, ".popup-card__meta > .icon-glyph") {
 			t.Errorf("phone.css keeps %q; the badge left the pills and the meta glyph is gone", r.Head)
 		}

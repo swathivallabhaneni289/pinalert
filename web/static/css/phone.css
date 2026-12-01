@@ -1063,18 +1063,10 @@
     padding: var(--space-md) 0 0;
   }
 
-  /* The picture shows the severity pill alone and a plain meta line, so the
-     category badge is not drawn. Amended 2026-12-01 (owner, quick
-     261201-bfl): the badge moved to the start of the meta line, in place of
-     the small meta glyph, which is gone; the phone keeps its plain meta line,
-     so the lines lose the padding that centres them on the badge. */
-  .leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-badge {
-    display: none;
-  }
-
-  .leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-badge + .popup-card__meta-lines {
-    padding-top: 0;
-  }
+  /* Amended 2026-12-01 (owner, gsd-fast after quick 261201-bfl): the owner
+     picked option B for every surface, so the phone sheet draws the round
+     category badge at the start of the meta line like the laptop; no phone
+     rule hides it. */
 
   .leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
     padding-right: 0;

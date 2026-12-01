@@ -713,9 +713,8 @@ var sizeOnlyNamed = map[string]string{
 	".people-page__back":      "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
 	".person-username--phone": "phone profile: the username as a plain line under the top bar title, which is the phone's h1; the laptop shows the same words as the h1 (review fix IN-T02).",
 	".leaflet-container .leaflet-detail-pane .leaflet-popup-tip-container": "phone detail sheet: a sheet has no pointer tip; the laptop popup keeps it (kept as built, UI-SPEC Not designed here).",
-	// Amended 2026-12-01 (owner, quick 261201-bfl): the badge moved from the pills row to the start
-	// of the meta line, in place of the small meta glyph, which is gone with its hide part.
-	".leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-badge":                       "phone detail sheet: the category badge is not drawn; the phone picture shows the severity pill alone and a plain meta line, kept as built (UI-SPEC Not designed here; moved to the meta line by quick 261201-bfl).",
+	// Amended 2026-12-01 (owner, gsd-fast after quick 261201-bfl): the phone sheet draws the
+	// meta badge like the laptop (option B on every surface), so its phone-only hide entry is gone.
 	"body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open=\"true\"]) .leaflet-control-zoom": "phone: an open detail sheet covers the map controls (R3 nothing under something floating); the laptop popup does not cover them.",
 	"body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open=\"true\"]) .map-tools":            "phone: an open detail sheet covers the map tools; same reason as the zoom control.",
 	"body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open=\"true\"]) .map-label":            "phone: an open detail sheet covers the map label; same reason as the zoom control.",
