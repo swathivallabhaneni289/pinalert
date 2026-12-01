@@ -3,6 +3,14 @@
 // and that opens like a small pop-up. What if I have like 100 people that I'm
 // following? ... I think we should make sure it does something which will be
 // easy to see." Every pin here carries that reason.
+//
+// Amended 2026-12-01 (owner, quick 261201-ppd): "instead of keeping it only in
+// the middle of the page can you design it better" and "i think you can show
+// the number of people following better instead of just writing it following
+// 1". Of three prototypes the owner picked A, the wide table, and said "A
+// looks good but rating is looking off". The 640px column, the separate
+// whose line (.people-page__whose), the plain title (.people-page__title) and
+// the phone grid that put the tag under the name are gone with their pins.
 package web
 
 import (
@@ -12,6 +20,8 @@ import (
 )
 
 // TestPeopleListPageTemplate pins the words and controls of the page shell.
+// Amended 2026-12-01 (owner, quick 261201-ppd): the head row holds Back, whose
+// list, the count switch and the search; the rows sit in one card.
 func TestPeopleListPageTemplate(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "people_list_page.html.tmpl")
 	for _, want := range []string{
@@ -24,6 +34,13 @@ func TestPeopleListPageTemplate(t *testing.T) {
 		`<span id="people-page-count">{{.Count}}</span>`,
 		`src="/static/js/people-list-page.js?v={{.AssetVersion}}"`,
 		`href="/static/css/people-list-page.css?v={{.AssetVersion}}"`,
+		// Amended 2026-12-01 (owner, quick 261201-ppd).
+		`<div class="people-page__head">`,
+		`<span class="people-page__disc" aria-hidden="true">{{.Initial}}</span>`,
+		`<span class="people-page__who-name">{{.Name}}</span>`,
+		`<span class="people-page__who-handle">@{{.Username}}</span>`,
+		`<div class="people-page__switch">`,
+		`<div class="people-page__card">`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("people_list_page.html.tmpl lacks %s", want)
@@ -43,16 +60,64 @@ func TestPeopleListPageTemplate(t *testing.T) {
 	if !strings.Contains(tmpl[strings.Index(tmpl, guard):], `id="people-page-remove-all"`) {
 		t.Errorf("Remove all followers is not inside the own Followers guard")
 	}
-	for _, banned := range []string{"—", "–"} {
+	for _, banned := range []string{"—", "–", "people-page__whose", "people-page__title", "people-page__cols", "Rating"} {
 		if strings.Contains(tmpl, banned) {
-			t.Errorf("people_list_page.html.tmpl holds a long dash")
+			t.Errorf("people_list_page.html.tmpl holds %q", banned)
+		}
+	}
+	// The card holds the loading rows, the list, No one matches and the others
+	// line, so it is not drawn for the empty and the error state.
+	cardAt := strings.Index(tmpl, `<div class="people-page__card">`)
+	if cardAt < 0 {
+		t.Fatal("no people-page__card")
+	}
+	card := tmpl[cardAt:]
+	if end := strings.Index(card, `<div class="people-page__actions">`); end > 0 {
+		card = card[:end]
+	}
+	for _, id := range []string{"people-page-loading", "people-page-rows", "people-page-none", "people-page-others"} {
+		if !strings.Contains(card, `id="`+id+`"`) {
+			t.Errorf("the card lacks #%s", id)
 		}
 	}
 }
 
-// TestPeopleListPageCSS pins the look: the 640px laptop column with its Back
-// button, the full width phone column without it, 44px controls, focus rings,
-// the dark and forced colours blocks, no motion and no underline.
+// TestPeopleListPageSwitchTemplate pins the count switch (quick 261201-ppd,
+// owner 2026-12-01: "i think you can show the number of people following
+// better instead of just writing it following 1"). Each cell is written once,
+// the number then the word with the server's singular and plural word on it;
+// the current cell is the page h1 and the other cell a link to the other list;
+// Followers is the left cell on both pages.
+func TestPeopleListPageSwitchTemplate(t *testing.T) {
+	tmpl := p421ReadTemplate(t, "people_list_page.html.tmpl")
+	for _, want := range []string{
+		`{{if eq .Kind "followers"}}{{template "people_page_current_cell" .}}{{template "people_page_other_cell" .}}{{else}}{{template "people_page_other_cell" .}}{{template "people_page_current_cell" .}}{{end}}`,
+		`{{define "people_page_current_cell"}}<h1 id="people-page-title" class="people-page__cell" tabindex="-1" data-one="{{.WordOne}}" data-many="{{.WordMany}}"><span id="people-page-count">{{.Count}}</span> <span id="people-page-word">{{.Word}}</span></h1>`,
+		`{{define "people_page_other_cell"}}<a id="people-page-other" class="people-page__cell" href="/u/{{.Username}}/{{.OtherKind}}" data-one="{{.OtherWordOne}}" data-many="{{.OtherWordMany}}"><span id="people-page-other-count">{{.OtherCount}}</span> <span id="people-page-other-word">{{.OtherWord}}</span></a>`,
+	} {
+		if !strings.Contains(tmpl, want) {
+			t.Errorf("people_list_page.html.tmpl lacks %s", want)
+		}
+	}
+	for _, id := range []string{`id="people-page-title"`, `id="people-page-count"`, `id="people-page-word"`, `id="people-page-other"`} {
+		if strings.Count(tmpl, id) != 1 {
+			t.Errorf("%s is written %d times, want once", id, strings.Count(tmpl, id))
+		}
+	}
+	// The h1 is seen: the switch cell is the page heading, never clipped.
+	css := p421ReadStatic(t, "css/people-list-page.css")
+	if strings.Contains(css, "clip: rect(") {
+		t.Errorf("people-list-page.css clips something; the h1 cell must stay visible")
+	}
+}
+
+// TestPeopleListPageCSS pins the look. Amended 2026-12-01 (owner, quick
+// 261201-ppd: "instead of keeping it only in the middle of the page can you
+// design it better"): from 900px the page takes the full content width with
+// the profile's margins, one header row over one bordered card; under 900px
+// the phone column has no Back of its own and the switch is the full width.
+// 44px controls, focus rings, the dark and forced colours blocks, no motion
+// and no underline as before.
 func TestPeopleListPageCSS(t *testing.T) {
 	css := p421ReadStatic(t, "css/people-list-page.css")
 	laptopAt := strings.Index(css, "@media (min-width: 900px)")
@@ -63,13 +128,27 @@ func TestPeopleListPageCSS(t *testing.T) {
 	if end := strings.Index(laptop[1:], "\n@media"); end > 0 {
 		laptop = laptop[:end+1]
 	}
-	for _, want := range []string{"max-width: 640px;", "margin-inline: auto;", ".people-page__back {\n    display: inline-flex;"} {
+	for _, want := range []string{
+		"padding: calc(var(--space-md) + var(--space-xs)) var(--space-lg) var(--space-lg);",
+		".people-page__head {\n    flex-direction: row;\n    flex-wrap: wrap;",
+		"border-bottom: 1px solid var(--color-border);",
+		".people-page__back {\n    display: inline-flex;",
+		".people-page__search {\n    flex: 1 1 240px;\n    max-width: 320px;\n    margin-left: auto;",
+		".people-page__who {\n    flex: 0 1 auto;\n    max-width: 320px;",
+		".people-page__card {\n    box-sizing: border-box;\n    border: 1px solid var(--color-border);\n    border-radius: 12px;",
+		"min-height: 60px;",
+	} {
 		if !strings.Contains(laptop, want) {
 			t.Errorf("the 900px block lacks %q", want)
 		}
 	}
+	for _, gone := range []string{"max-width: 640px;", "margin-inline: auto;", ".people-page__title", ".people-page__whose", ".people-page__cols", "--pp-rating"} {
+		if strings.Contains(css, gone) {
+			t.Errorf("people-list-page.css still holds %q (quick 261201-ppd dropped it)", gone)
+		}
+	}
 	phone := css[:laptopAt]
-	for _, want := range []string{".people-page__back {\n  display: none;\n}", "width: 100%;"} {
+	for _, want := range []string{".people-page__back {\n  display: none;\n}", "width: 100%;", ".people-page__switch {\n  display: flex;\n  box-sizing: border-box;\n  width: 100%;"} {
 		if !strings.Contains(phone, want) {
 			t.Errorf("the phone rules lack %q", want)
 		}
@@ -85,7 +164,7 @@ func TestPeopleListPageCSS(t *testing.T) {
 			t.Errorf("%s does not reach the 44px touch target", sel)
 		}
 	}
-	for _, sel := range []string{".people-page__link:focus-visible", ".people-page__clear:focus-visible", ".people-page__input:focus-visible"} {
+	for _, sel := range []string{".people-page__link:focus-visible", ".people-page__clear:focus-visible", ".people-page__input:focus-visible", "a.people-page__cell:focus-visible"} {
 		if !strings.Contains(css, sel+" {") {
 			t.Errorf("no focus ring rule %s", sel)
 		}
@@ -103,36 +182,68 @@ func TestPeopleListPageCSS(t *testing.T) {
 	}
 }
 
+// TestPeopleListPageSwitchCSS pins the count switch (quick 261201-ppd): two
+// cells in one 10px box, never a pill, each 64px tall with the number over
+// the word, styled by position (the first child is the number, the last the
+// word) so the pinned ids carry no classes; the h1 cell has a bar under it and
+// a bold word; in forced colours the unused bars take Canvas and the current
+// bar is a real CanvasText border.
+func TestPeopleListPageSwitchCSS(t *testing.T) {
+	css := p421ReadStatic(t, "css/people-list-page.css")
+	for _, want := range []string{
+		"border-radius: 10px;\n  overflow: hidden;",
+		".people-page__cell {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;",
+		"min-height: var(--space-3xl);",
+		"border-bottom: 3px solid transparent;",
+		".people-page__cell > :first-child {",
+		"font-size: var(--font-size-display);",
+		".people-page__cell > :last-child {",
+		"h1.people-page__cell {\n  border-bottom-color: var(--color-text);\n}",
+		"h1.people-page__cell > :last-child {\n  color: var(--color-text);\n  font-weight: var(--font-weight-semibold);\n}",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("people-list-page.css lacks %q", want)
+		}
+	}
+	forcedAt := strings.Index(css, "@media (forced-colors: active)")
+	if forcedAt < 0 {
+		t.Fatal("no forced colours block")
+	}
+	forced := css[forcedAt:]
+	for _, want := range []string{
+		".people-page__cell {\n    border-top-color: Canvas;\n    border-bottom-color: Canvas;\n  }",
+		"h1.people-page__cell {\n    border-bottom-color: CanvasText;\n  }",
+		".people-page__cell + .people-page__cell {\n    border-left-color: CanvasText;\n  }",
+	} {
+		if !strings.Contains(forced, want) {
+			t.Errorf("the forced colours block lacks %q", want)
+		}
+	}
+	if strings.Contains(css, "999px") || strings.Contains(css, "border-radius: 9999") {
+		t.Errorf("people-list-page.css draws a pill")
+	}
+}
+
 // TestPeopleListPageReviewCSS pins the review fixes. Amended 2026-12-01
 // (owner, quick 261201-jma): "I think we should make sure it does something
 // which will be easy to see."
-//   - Under 900px the Reliable reporter tag goes under the name and @username,
-//     so the name keeps the row width less the letter and the button (the tag
-//     and the button beside the name left it 0px wide at 320px).
 //   - Safari's own clear button is hidden, so the box has one clear button.
 //   - The search box follows the theme chosen on the laptop toggle, not only
 //     the device setting.
+//
+// Amended 2026-12-01 (owner, quick 261201-ppd: "A looks good but rating is
+// looking off"): the Reliable reporter tag sits right after the name on the
+// name line, which wraps it under the name only when the line is too narrow;
+// the name keeps the line and ends in an ellipsis. Under 900px the tag's words
+// may wrap inside the chip, so at 320px with the button the name is never
+// squeezed to nothing. This replaces the phone grid that put the tag under
+// @username.
 func TestPeopleListPageReviewCSS(t *testing.T) {
 	css := p421ReadStatic(t, "css/people-list-page.css")
-	phoneAt := strings.Index(css, "@media not all and (min-width: 900px) {")
-	if phoneAt < 0 {
-		t.Fatal("no phone block for the row")
-	}
-	phone := css[phoneAt:]
-	if end := strings.Index(phone[1:], "\n@media"); end > 0 {
-		phone = phone[:end+1]
-	}
 	for _, want := range []string{
-		".people-page__link {\n    display: grid;",
-		"grid-template-columns: 40px minmax(0, 1fr);",
-		".people-page__tag {\n    grid-column: 2;",
-		"max-width: 100%;",
-	} {
-		if !strings.Contains(phone, want) {
-			t.Errorf("the phone row block lacks %q", want)
-		}
-	}
-	for _, want := range []string{
+		".people-page__line {\n  display: flex;\n  flex-wrap: wrap;",
+		".people-page__name {\n  min-width: 0;\n  max-width: 100%;",
+		".people-page__tag {\n  flex: none;\n  box-sizing: border-box;\n  max-width: 100%;",
 		".people-page__input::-webkit-search-cancel-button,\n.people-page__input::-webkit-search-decoration {",
 		"-webkit-appearance: none;",
 		"@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) .people-page__input {",
@@ -141,5 +252,19 @@ func TestPeopleListPageReviewCSS(t *testing.T) {
 		if !strings.Contains(css, want) {
 			t.Errorf("people-list-page.css lacks %q", want)
 		}
+	}
+	phoneAt := strings.Index(css, "@media not all and (min-width: 900px) {")
+	if phoneAt < 0 {
+		t.Fatal("no phone block for the tag")
+	}
+	phone := css[phoneAt:]
+	if end := strings.Index(phone[1:], "\n@media"); end > 0 {
+		phone = phone[:end+1]
+	}
+	if !strings.Contains(phone, ".people-page__tag {\n    white-space: normal;") {
+		t.Errorf("under 900px the tag's words do not wrap inside the chip")
+	}
+	if strings.Contains(phone, "grid-row: 2") || strings.Contains(css, "grid-column: 3") {
+		t.Errorf("the tag is placed in a row or a column of its own; it belongs on the name line")
 	}
 }
