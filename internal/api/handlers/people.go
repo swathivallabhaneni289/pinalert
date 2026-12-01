@@ -503,7 +503,7 @@ func personActionWith(name string, act func(ctx context.Context, accountID int64
 // FollowPerson produces the handler of POST /people/{username}/follow.
 //
 // @Summary Follow a person
-// @Description Starts following a person who turned on a public profile and holds the Reliable reporter
+// @Description Starts following a person who holds the Reliable reporter
 // @Description tag. Send no body or an empty object. Following someone already followed changes nothing
 // @Description and answers 204. A person you cannot follow right now (yourself, someone you blocked, or
 // @Description someone who is not a Reliable reporter) answers 409 with the field follow; so does the

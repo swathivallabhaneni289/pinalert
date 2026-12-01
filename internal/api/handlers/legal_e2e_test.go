@@ -773,7 +773,9 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		"When you set or change your name, it is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location. A name the check refuses, or cannot finish checking, is not shown.",
 		"Report, comment, username and name checks: OpenAI, as described above.",
 		// Review fix WR-T04, 2026-10-30: every item Phase 9 stores.
-		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, or tag lost) until you delete your account.",
+		// Amended 2026-12-01 (owner, quick 261201-jle): old profile_off rows are
+		// kept, so their reason stays named.
+		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, tag lost, or profile switched off before December 2026) until you delete your account.",
 		"Follows are public. Blocks, mutes and ended follows are private.",
 		"When your profile became public.",
 		"When you remove your own rating it stops counting, but the rating stays stored and a moderator can still see it.",

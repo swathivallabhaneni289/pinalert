@@ -3695,7 +3695,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Starts following a person who turned on a public profile and holds the Reliable reporter
+        Starts following a person who holds the Reliable reporter
         tag. Send no body or an empty object. Following someone already followed changes nothing
         and answers 204. A person you cannot follow right now (yourself, someone you blocked, or
         someone who is not a Reliable reporter) answers 409 with the field follow; so does the
