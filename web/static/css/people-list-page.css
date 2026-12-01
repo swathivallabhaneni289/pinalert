@@ -57,6 +57,15 @@
   line-height: var(--line-height-body);
 }
 
+/* Safari draws its own clear button inside a search box. The page has its own
+   44px one, so Safari's is hidden and the box shows one clear button. */
+.people-page__input::-webkit-search-cancel-button,
+.people-page__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 .people-page__input:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
@@ -220,6 +229,39 @@
   display: none;
 }
 
+/* Under 900px the Reliable reporter tag goes under the name and @username, so
+   the name keeps the row width less the letter and the button. Beside them,
+   the tag and the button left the name 0px wide at 320px (quick 261201-jma
+   review: on your own Following page every row has both). */
+@media not all and (min-width: 900px) {
+  .people-page__link {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: var(--space-12);
+    align-items: center;
+  }
+
+  .people-page__disc {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .people-page__text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .people-page__tag {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-top: var(--space-xs);
+    white-space: normal;
+  }
+}
+
 @media (min-width: 900px) {
   .people-page {
     max-width: 640px;
@@ -242,10 +284,17 @@
   }
 }
 
+/* The search box sits on the surface colour in dark. It follows the theme
+   chosen on the laptop toggle as well as the device setting, the three part
+   pattern of person.css (quick 261201-jma review). */
 @media (prefers-color-scheme: dark) {
-  .people-page__input {
+  :root:not([data-theme="light"]) .people-page__input {
     background: var(--color-surface);
   }
+}
+
+:root[data-theme="dark"] .people-page__input {
+  background: var(--color-surface);
 }
 
 @media (forced-colors: active) {

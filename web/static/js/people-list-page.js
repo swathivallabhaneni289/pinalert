@@ -149,8 +149,10 @@ window.PinalertPeopleListPage = (function () {
     return fallback;
   }
 
-  function listUrl(after) {
-    var address = PEOPLE_URL + encodeURIComponent(subject) + '/' + kind + '?limit=' + PAGE_SIZE;
+  // listUrl is the address of one page of the list. limit is PAGE_SIZE unless
+  // a Back is reading the rows it had again (restorePlace).
+  function listUrl(after, limit) {
+    var address = PEOPLE_URL + encodeURIComponent(subject) + '/' + kind + '?limit=' + (limit || PAGE_SIZE);
     if (after) {
       address += '&after=' + encodeURIComponent(after);
     }
@@ -201,17 +203,19 @@ window.PinalertPeopleListPage = (function () {
     return node;
   }
 
-  // drawButton sets one row button to Following (pressed) or Follow. The same
-  // element flips, so focus stays on it.
+  // drawButton sets one row button to Following or Follow. The same element
+  // flips, so focus stays on it. Its words say the state, as on the profile;
+  // it is never a pressed toggle (quick 261201-jma review), and the live line
+  // says "You followed ...". data-following keeps the state for the click.
   function drawButton(button, following) {
     var word = button.querySelector('.people-page__word');
     if (following) {
       button.className = 'btn people-page__action';
-      button.setAttribute('aria-pressed', 'true');
+      button.setAttribute('data-following', 'true');
       setText(word, 'Following');
     } else {
       button.className = 'btn btn--primary people-page__action';
-      button.removeAttribute('aria-pressed');
+      button.setAttribute('data-following', 'false');
       setText(word, 'Follow');
     }
   }
@@ -252,6 +256,9 @@ window.PinalertPeopleListPage = (function () {
     if (entry.reliable === true) {
       link.appendChild(span('people-page__tag', TAG_RELIABLE));
     }
+    link.addEventListener('click', function () {
+      savePlace(name);
+    });
     li.appendChild(link);
     if (entry.is_you !== true && (entry.following === true || entry.can_follow === true)) {
       li.appendChild(followButton(entry, li, link));
@@ -338,7 +345,7 @@ window.PinalertPeopleListPage = (function () {
 
   // ---- Loading ------------------------------------------------------------------
 
-  function load(after) {
+  function load(after, limit) {
     var first = !after;
     loadSeq += 1;
     var seq = loadSeq;
@@ -346,7 +353,7 @@ window.PinalertPeopleListPage = (function () {
     if (first && els.rows.firstChild === null) {
       showState('loading');
     }
-    return get(listUrl(after)).then(function (answer) {
+    return get(listUrl(after, limit)).then(function (answer) {
       if (seq !== loadSeq) {
         return false;
       }
@@ -409,11 +416,24 @@ window.PinalertPeopleListPage = (function () {
     }
   }
 
+  // normaliseSearch reads the box as the server's people search does: control
+  // characters dropped, trimmed, one leading @ dropped, runs of spaces made one
+  // and lower case. So "@" alone is no search here as it is on the server,
+  // which keeps the others line and Remove all (quick 261201-jma review).
+  function normaliseSearch(raw) {
+    var s = String(raw || '').replace(/[\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F]/g, '');
+    s = s.replace(/^\s+|\s+$/g, '');
+    if (s.charAt(0) === '@') {
+      s = s.slice(1);
+    }
+    return s.replace(/\s+/g, ' ').replace(/^ | $/g, '').toLowerCase();
+  }
+
   // runSearch reads the list again for the box's text, from the top. A text
   // equal to the one shown sends nothing. q changes reset the cursor.
   function runSearch() {
     cancelSearchTimer();
-    var text = String(els.search.value || '').replace(/^\s+|\s+$/g, '');
+    var text = normaliseSearch(els.search.value);
     if (text === q) {
       return;
     }
@@ -469,7 +489,7 @@ window.PinalertPeopleListPage = (function () {
     if (button.disabled) {
       return Promise.resolve(false);
     }
-    var following = button.getAttribute('aria-pressed') === 'true';
+    var following = button.getAttribute('data-following') === 'true';
     var failed = following ? UNFOLLOW_FAILED : FOLLOW_FAILED;
     hideError();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -609,7 +629,117 @@ window.PinalertPeopleListPage = (function () {
     window.history.back();
   }
 
+  // ---- Your place, kept for Back --------------------------------------------------
+  //
+  // The page is never kept by the browser (Cache-Control: no-store), so Back
+  // from a profile opened here loads it again. Opening a row writes the search,
+  // the number of rows loaded, the person and the scroll into this history
+  // entry's state (replaceState, never a new entry). Back to this entry reads
+  // the same rows again, 50 at a time up to RESTORE_MAX, puts the search back
+  // and puts focus on the row that was opened. A fresh visit from the profile
+  // is a new entry with no state, so it starts at the top. Quick 261201-jma
+  // review, the owner: "What if I have like 100 people that I'm following?"
+
+  var PLACE_KEY = 'peopleList';
+  var RESTORE_PAGE = 50;
+  var RESTORE_MAX = 200;
+
+  function pagePath() {
+    return window.location && typeof window.location.pathname === 'string' ? window.location.pathname : '';
+  }
+
+  // savePlace runs on a row click, before the browser leaves the page. It
+  // merges its key into whatever state the entry already holds.
+  function savePlace(opened) {
+    var history = window.history;
+    if (!history || typeof history.replaceState !== 'function') {
+      return;
+    }
+    var state = {};
+    var old = history.state;
+    if (old && typeof old === 'object') {
+      for (var k in old) {
+        if (Object.prototype.hasOwnProperty.call(old, k)) {
+          state[k] = old[k];
+        }
+      }
+    }
+    state[PLACE_KEY] = {
+      path: pagePath(),
+      q: q,
+      rows: els.rows.children.length,
+      opened: opened,
+      y: typeof window.scrollY === 'number' ? Math.round(window.scrollY) : 0
+    };
+    try {
+      history.replaceState(state, '');
+    } catch (e) {
+      // A browser that refuses the state only loses the place, never the link.
+    }
+  }
+
+  // savedPlace is the place kept in this entry, or null when there is none for
+  // this page or it does not read as one.
+  function savedPlace() {
+    var state = window.history ? window.history.state : null;
+    var place = state && typeof state === 'object' ? state[PLACE_KEY] : null;
+    if (!place || typeof place !== 'object' || place.path !== pagePath() ||
+        typeof place.q !== 'string' || typeof place.rows !== 'number' ||
+        !(place.rows > 0)) {
+      return null;
+    }
+    return {
+      q: normaliseSearch(place.q),
+      rows: Math.min(Math.floor(place.rows), RESTORE_MAX),
+      opened: typeof place.opened === 'string' ? place.opened : '',
+      y: typeof place.y === 'number' && place.y > 0 ? place.y : 0
+    };
+  }
+
+  // restorePlace reads the rows the reader had, page by page from the top, and
+  // then puts the scroll and the focus back. A failed read keeps what was drawn
+  // and says so, as any read does.
+  function restorePlace(place) {
+    q = place.q;
+    if (q !== '') {
+      els.search.value = q;
+      els.clear.hidden = false;
+    }
+    function step(after, have) {
+      var want = Math.min(RESTORE_PAGE, place.rows - have);
+      return load(after, want).then(function (ok) {
+        if (!ok) {
+          return false;
+        }
+        var now = els.rows.children.length;
+        if (now >= place.rows || next === '' || now <= have) {
+          return true;
+        }
+        return step(next, now);
+      });
+    }
+    return step('', 0).then(function (ok) {
+      if (!ok) {
+        return;
+      }
+      if (place.y > 0 && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, place.y);
+      }
+      var rows = els.rows.children;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-username') === place.opened) {
+          var link = rows[i].querySelector('a');
+          if (link) {
+            link.focus({ preventScroll: true });
+          }
+          break;
+        }
+      }
+    });
+  }
+
   // ---- Wiring -------------------------------------------------------------------
+
 
   function on(node, type, fn) {
     if (node) {
@@ -702,6 +832,16 @@ window.PinalertPeopleListPage = (function () {
         els.removeAll.focus();
       }
     });
+    // The page puts the scroll back itself, after its rows are read, so the
+    // browser must not jump first to a place past the rows.
+    if (window.history && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    var place = savedPlace();
+    if (place !== null) {
+      restorePlace(place);
+      return;
+    }
     load('');
   }
 

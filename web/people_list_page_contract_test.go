@@ -102,3 +102,44 @@ func TestPeopleListPageCSS(t *testing.T) {
 		t.Errorf("people-list-page.css underlines something")
 	}
 }
+
+// TestPeopleListPageReviewCSS pins the review fixes. Amended 2026-12-01
+// (owner, quick 261201-jma): "I think we should make sure it does something
+// which will be easy to see."
+//   - Under 900px the Reliable reporter tag goes under the name and @username,
+//     so the name keeps the row width less the letter and the button (the tag
+//     and the button beside the name left it 0px wide at 320px).
+//   - Safari's own clear button is hidden, so the box has one clear button.
+//   - The search box follows the theme chosen on the laptop toggle, not only
+//     the device setting.
+func TestPeopleListPageReviewCSS(t *testing.T) {
+	css := p421ReadStatic(t, "css/people-list-page.css")
+	phoneAt := strings.Index(css, "@media not all and (min-width: 900px) {")
+	if phoneAt < 0 {
+		t.Fatal("no phone block for the row")
+	}
+	phone := css[phoneAt:]
+	if end := strings.Index(phone[1:], "\n@media"); end > 0 {
+		phone = phone[:end+1]
+	}
+	for _, want := range []string{
+		".people-page__link {\n    display: grid;",
+		"grid-template-columns: 40px minmax(0, 1fr);",
+		".people-page__tag {\n    grid-column: 2;",
+		"max-width: 100%;",
+	} {
+		if !strings.Contains(phone, want) {
+			t.Errorf("the phone row block lacks %q", want)
+		}
+	}
+	for _, want := range []string{
+		".people-page__input::-webkit-search-cancel-button,\n.people-page__input::-webkit-search-decoration {",
+		"-webkit-appearance: none;",
+		"@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) .people-page__input {",
+		":root[data-theme=\"dark\"] .people-page__input {",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("people-list-page.css lacks %q", want)
+		}
+	}
+}

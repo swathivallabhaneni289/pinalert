@@ -28,7 +28,7 @@ const flush = async () => {
 
 // load builds the page as fake nodes and runs the script. route(method,
 // address) answers each call with {status, body} or a promise of one.
-function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true } = {}) {
+function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true, historyState = null } = {}) {
   const sinks = [];
   const state = { active: null };
   const calls = [];
@@ -152,12 +152,22 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
       if (at >= 0) { timers.splice(at, 1); }
     },
     confirm() { return false; },
-    location: { origin: 'https://pinalert.test', href: 'https://pinalert.test/u/' + username + '/' + kind },
+    location: { origin: 'https://pinalert.test', pathname: '/u/' + username + '/' + kind, href: 'https://pinalert.test/u/' + username + '/' + kind },
+    // Amended 2026-12-01 (owner, quick 261201-jma review): the fake history
+    // keeps one entry's state, so Back to the page can find its place again.
     history: {
+      state: historyState,
+      scrollRestoration: 'auto',
       back() { historyCalls.push('back'); },
       pushState(...args) { historyCalls.push('pushState ' + args.join(' ')); },
-      replaceState(...args) { historyCalls.push('replaceState ' + args.join(' ')); }
-    }
+      replaceState(value, ...args) {
+        historyCalls.push('replaceState');
+        this.state = value;
+      }
+    },
+    scrollY: 0,
+    scrollCalls: [],
+    scrollTo(x, y) { this.scrollCalls.push([x, y]); this.scrollY = y; }
   };
   const fetch = (address, init = {}) => {
     const method = init.method || 'GET';
@@ -180,7 +190,7 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
       t.fn();
     }
   };
-  return { api: window.PinalertPeopleListPage, els, calls, sinks, state, confirm, live, tick, timers, historyCalls, navigator };
+  return { api: window.PinalertPeopleListPage, els, calls, sinks, state, confirm, live, tick, timers, historyCalls, navigator, window };
 }
 
 const ROWS = {
@@ -252,7 +262,9 @@ test('the button is Following for a person you follow, Follow for one you may fo
   assert.equal(following.tag, 'button');
   assert.equal(following.type, 'button');
   assert.equal(following.className, 'btn people-page__action');
-  assert.equal(following.getAttribute('aria-pressed'), 'true');
+  // Amended 2026-12-01 (owner, quick 261201-jma review): the button is two plain
+  // words, as on the profile, never a pressed toggle.
+  assert.equal(following.getAttribute('aria-pressed'), null);
   assert.equal(following.querySelector('.people-page__word').textContent, 'Following');
   assert.equal(following.querySelector('.visually-hidden').textContent, ' ravi_a');
 
@@ -469,7 +481,7 @@ test('Follow flips the same button to Following and says it; unfollow mirrors it
   await flush();
   assert.equal(h.calls[1].method + ' ' + h.calls[1].address, 'POST /api/people/rani_b/follow');
   assert.equal(h.calls.length, 2, 'one POST, and no count read on someone else\'s page');
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.getAttribute('aria-pressed'), null, 'Amended 2026-12-01 (owner, quick 261201-jma review): no pressed toggle');
   assert.equal(button.className, 'btn people-page__action');
   assert.equal(button.querySelector('.people-page__word').textContent, 'Following');
   assert.equal(h.state.active, button);
@@ -564,4 +576,92 @@ test('Back goes back in history only for an unmodified click from this profile',
   const fresh = load({ route: okRoute(ROWS), referrer: '' });
   await flush();
   assert.equal(fresh.els['people-page-back'].fire('click', { button: 0 }).prevented, false);
+});
+
+// ---- Review fixes (Amended 2026-12-01, owner, quick 261201-jma) ----------------
+// The owner: "What if I have like 100 people that I'm following? ... I think we
+// should make sure it does something which will be easy to see." A search of
+// only "@" is no search, as on the server, and Back from a profile opened from
+// the list finds the reader's place again.
+
+test('a box holding only @ or spaces is no search: nothing is sent and the others line stays', async () => {
+  const h = load({ route: okRoute(ROWS) });
+  await flush();
+  const box = h.els['people-page-search'];
+  box.value = '@';
+  box.fire('input');
+  h.tick(300);
+  box.value = '  @  ';
+  box.fire('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(h.calls.length, 1, 'only the first read was sent');
+  assert.equal(h.els['people-page-others'].hidden, false);
+  assert.equal(h.els['people-page-search-clear'].hidden, false, 'the clear button follows the box text');
+  box.value = ' @Ravi   K ';
+  box.fire('keydown', { key: 'Enter' });
+  assert.equal(h.calls[1].address, '/api/people/asha_k/followers?limit=30&q=ravi%20k', 'the text is normalised as the server does');
+});
+
+test('opening a row keeps q, the rows loaded, the person and the scroll in this history entry', async () => {
+  const h = load({ route: (m, a) => ({ status: 200, body: a.includes('q=') ? page(['p1', 'p2', 'p3']) : page(['p1', 'p2', 'p3', 'p4']) }) });
+  await flush();
+  h.els['people-page-search'].value = 'P';
+  h.els['people-page-search'].fire('keydown', { key: 'Enter' });
+  await flush();
+  h.window.scrollY = 640;
+  const link = partsOf(rowsOf(h)[1]).link;
+  const evt = link.fire('click', { button: 0 });
+  assert.equal(evt.prevented, false, 'the link still opens the profile');
+  assert.deepEqual(h.historyCalls, ['replaceState'], 'the entry is replaced, never pushed');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.window.history.state.peopleList)), { path: '/u/asha_k/followers', q: 'p', rows: 3, opened: 'p2', y: 640 });
+});
+
+test('Back to the page reads as many rows as were loaded, puts q back and focuses the opened row', async () => {
+  const names = (from, n) => Array.from({ length: n }, (_, i) => 'p' + (from + i));
+  const h = load({
+    historyState: { other: 1, peopleList: { path: '/u/asha_k/followers', q: 'lak', rows: 72, opened: 'p65', y: 3616 } },
+    route: (m, a) => {
+      if (a.includes('after=c50')) { return { status: 200, body: page(names(51, 22), 'c72') }; }
+      return { status: 200, body: page(names(1, 50), 'c50') };
+    }
+  });
+  await flush();
+  assert.equal(h.window.history.scrollRestoration, 'manual');
+  assert.deepEqual(h.calls.map((c) => c.address), [
+    '/api/people/asha_k/followers?limit=50&q=lak',
+    '/api/people/asha_k/followers?limit=22&after=c50&q=lak'
+  ]);
+  assert.equal(h.els['people-page-search'].value, 'lak');
+  assert.equal(h.els['people-page-search-clear'].hidden, false);
+  assert.equal(rowsOf(h).length, 72);
+  assert.equal(h.els['people-page-more'].hidden, false, 'Show more goes on from the last cursor');
+  assert.deepEqual(h.window.scrollCalls, [[0, 3616]]);
+  assert.equal(h.state.active, partsOf(rowsOf(h)[64]).link, 'focus is on the row that was opened');
+  h.els['people-page-more'].fire('click');
+  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30&after=c72&q=lak');
+});
+
+test('a place saved for another page, a bad one or a failed read starts from the top', async () => {
+  const other = load({ historyState: { peopleList: { path: '/u/someone/following', q: 'x', rows: 90, opened: 'p1', y: 9 } }, route: okRoute(ROWS) });
+  await flush();
+  assert.deepEqual(other.calls.map((c) => c.address), ['/api/people/asha_k/followers?limit=30']);
+  const bad = load({ historyState: { peopleList: { path: '/u/asha_k/followers', q: 5, rows: 'many' } }, route: okRoute(ROWS) });
+  await flush();
+  assert.deepEqual(bad.calls.map((c) => c.address), ['/api/people/asha_k/followers?limit=30']);
+  let n = 0;
+  const failed = load({
+    historyState: { peopleList: { path: '/u/asha_k/followers', q: '', rows: 80, opened: 'p1', y: 10 } },
+    route: () => { n += 1; return n === 2 ? { status: 500, body: {} } : { status: 200, body: page(['p1'], n === 1 ? 'c' : '') }; }
+  });
+  await flush();
+  assert.deepEqual(failed.calls.map((c) => c.address), [
+    '/api/people/asha_k/followers?limit=50',
+    '/api/people/asha_k/followers?limit=50&after=c'
+  ]);
+  assert.equal(failed.els['people-page-error'].hidden, false, 'the failed read says so and keeps what it drew');
+  assert.equal(rowsOf(failed).length, 1);
+  // A huge saved count is capped at 200 rows.
+  const big = load({ historyState: { peopleList: { path: '/u/asha_k/followers', q: '', rows: 5000, opened: '', y: 0 } }, route: okRoute(page(['p1'], '')) });
+  await flush();
+  assert.deepEqual(big.calls.map((c) => c.address), ['/api/people/asha_k/followers?limit=50']);
 });
