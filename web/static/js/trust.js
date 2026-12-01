@@ -197,30 +197,12 @@
   // from the fixed table in app.js and the value reaches the class name only
   // when it is one of that table's own keys, so an unexpected value never
   // reads as a severity (T-03-06).
-  //
-  // A label given the category icon by addCategoryIcon (the report card's one
-  // pill, quick 261201-ltv) keeps its three nodes: the word goes in the word
-  // node and the category words in the hidden node, so a poll never replaces
-  // them. Its class list ends with severity-label--icon, which drops the dot.
-  // With no known severity it still shows the icon and the category word.
   function updateSeverityLabel(label, report) {
     if (!label) {
       return;
     }
-    var parts = label.pinalertCategoryIcon || null;
     var severity = report && report.severity;
-    var known = Object.prototype.hasOwnProperty.call(Pinalert.SEVERITY_WORDS, severity);
-    if (parts) {
-      var word = known ? Pinalert.SEVERITY_WORDS[severity] : '';
-      var category = Pinalert.categoryLabel(report && report.category);
-      label.className = (known ? 'severity-label severity-label--' + severity : 'severity-label') + ' severity-label--icon';
-      parts.icon.className = Pinalert.iconClass(report && report.category) + ' popup-card__sev-icon';
-      Pinalert.setText(parts.name, word ? category + ', ' : category);
-      Pinalert.setText(parts.word, word);
-      label.removeAttribute('hidden');
-      return;
-    }
-    if (known) {
+    if (Object.prototype.hasOwnProperty.call(Pinalert.SEVERITY_WORDS, severity)) {
       label.className = 'severity-label severity-label--' + severity;
       Pinalert.setText(label, Pinalert.SEVERITY_WORDS[severity]);
       label.removeAttribute('hidden');
@@ -229,27 +211,6 @@
     label.className = 'severity-label';
     Pinalert.setText(label, '');
     label.setAttribute('hidden', '');
-  }
-
-  // addCategoryIcon turns a label from createSeverityLabel into the report
-  // card's one pill (quick 261201-ltv, owner 2026-12-01: "that symbol looks
-  // stacked", "im talking about the yellow water drop and medium"): the
-  // category icon, then the severity word, on the tint the pill has always
-  // had, in place of a round category badge beside it. The icon is hidden
-  // from screen readers and a visually hidden node says the category, so the
-  // pill reads as, for example, Flood, Medium. It returns the label;
-  // updateSeverityLabel writes all three nodes.
-  function addCategoryIcon(label) {
-    var icon = document.createElement('span');
-    icon.setAttribute('aria-hidden', 'true');
-    var name = document.createElement('span');
-    name.className = 'visually-hidden';
-    var word = document.createElement('span');
-    label.appendChild(icon);
-    label.appendChild(name);
-    label.appendChild(word);
-    label.pinalertCategoryIcon = { icon: icon, name: name, word: word };
-    return label;
   }
 
   // createTrustBlock is the row builder, for the feed row and the Activity row
@@ -1270,7 +1231,6 @@
   window.PinalertTrust = {
     createSeverityLabel: createSeverityLabel,
     updateSeverityLabel: updateSeverityLabel,
-    addCategoryIcon: addCategoryIcon,
     createCheckMark: createCheckMark,
     updateCheckMark: updateCheckMark,
     closeCheckLine: closeCheckLine,

@@ -712,10 +712,8 @@ var sizeOnlyNamed = map[string]string{
 	// Followers and Following page.
 	".people-page__back":      "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
 	".person-username--phone": "phone profile: the username as a plain line under the top bar title, which is the phone's h1; the laptop shows the same words as the h1 (review fix IN-T02).",
-	".leaflet-container .leaflet-detail-pane .leaflet-popup-tip-container": "phone detail sheet: a sheet has no pointer tip; the laptop popup keeps it (kept as built, UI-SPEC Not designed here).",
-	// Amended 2026-12-01 (owner, quick 261201-ltv): the entry for the badge of
-	// the phone detail sheet (.popup-card__pills > .icon-badge) is gone with the
-	// badge; the severity pill carries the category icon on both sizes.
+	".leaflet-container .leaflet-detail-pane .leaflet-popup-tip-container":                          "phone detail sheet: a sheet has no pointer tip; the laptop popup keeps it (kept as built, UI-SPEC Not designed here).",
+	".leaflet-container .leaflet-detail-pane .popup-card__pills > .icon-badge":                      "phone detail sheet: the badge repeats the heading's glyph; kept as built (UI-SPEC Not designed here).",
 	".leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-glyph":                       "phone detail sheet: the meta glyph is dropped at sheet width; kept as built (UI-SPEC Not designed here).",
 	"body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open=\"true\"]) .leaflet-control-zoom": "phone: an open detail sheet covers the map controls (R3 nothing under something floating); the laptop popup does not cover them.",
 	"body:has(.leaflet-detail-pane .leaflet-popup[data-popup-open=\"true\"]) .map-tools":            "phone: an open detail sheet covers the map tools; same reason as the zoom control.",

@@ -1273,31 +1273,6 @@
   background-color: var(--severity-current);
 }
 
-/* The report card's one pill (quick 261201-ltv, owner 2026-12-01: "that
-   symbol looks stacked", "im talking about the yellow water drop and
-   medium"): the category icon comes first inside the severity pill, in
-   place of the round category badge that sat beside it, so the dot is not
-   drawn. Same weight as the dot rule above, so it comes after it. The icon
-   paints currentColor, the pill's own text colour; in forced colours the
-   popup glyph rule paints it CanvasText and the label keeps its border. */
-.severity-label.severity-label--icon::before {
-  content: none;
-}
-
-/* The icon pill takes exactly the width the dot pill took: 4px pad, the 16px
-   icon and a 4px gap match 8px pad, the 8px dot and an 8px gap. A wider pill
-   pushed the phone reporter line to wrap under 390px and lowered Confirm. */
-.severity-label.severity-label--icon:not([hidden]) {
-  gap: var(--space-xs);
-  padding-left: var(--space-xs);
-}
-
-.popup-card__sev-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
 /* On a feed row or an Activity row the fill is the page colour with a 1px
    border in the current severity colour, and 8px sit between the label and
    the title (A81). At (0,3,0) this beats the level fills above and sets no
@@ -1605,16 +1580,12 @@
   flex: 0 1 auto;
 }
 
-/* Amended 2026-12-01 (owner, quick 261201-ltv): the 32px round category
-   badge is gone, so the row keeps its 32px floor itself. Without it the row
-   drops to the 24px pill and pulls the state line up under the close X. */
 .popup-card__pills:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   min-width: 0;
-  min-height: 32px;
   flex: 1 1 100%;
   padding-right: var(--space-2xl);
 }
