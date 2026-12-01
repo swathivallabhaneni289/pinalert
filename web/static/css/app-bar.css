@@ -204,7 +204,9 @@ html:has(.app-topbar) {
   flex: 1 1 auto;
   min-width: 0;
   min-height: var(--touch-target-min);
-  padding: 0 0 0 var(--space-sm);
+  /* Amended 2026-12-01 (owner, gsd-fast, "the cross button is cutting off"):
+     8px at the right too, so Safari's own clear X sits inside the focus ring. */
+  padding: 0 var(--space-sm);
   border: 0;
   border-radius: 8px 0 0 8px;
   background: transparent;
