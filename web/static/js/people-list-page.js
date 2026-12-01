@@ -5,12 +5,13 @@
 // following? ... I think we should make sure it does something which will be
 // easy to see."
 //
-// The server writes the head of the page (the word, the count, Back, the search
-// box) and this script reads the rows from GET /api/people/{username}/{kind},
-// 30 at a time, with a Show more button (never infinite scroll). A row is a link
-// to the person's profile with the letter, the name, @username and the Reliable
-// reporter tag, and beside it (never inside it) the reader's own Follow or
-// Following button. Search this list asks the server (q) after a 300ms pause,
+// The server writes the head of the page (whose list, both counts with their
+// words, Back, the search box) and this script reads the rows from
+// GET /api/people/{username}/{kind}, 30 at a time, with a Show more button
+// (never infinite scroll). A row is a link to the person's profile with the
+// letter, the name, @username and the Reliable reporter tag, and beside it
+// (never inside it) the reader's own Follow or Following button. Search this
+// list asks the server (q) after a 300ms pause,
 // so it finds people past the loaded rows; it never adds a history entry, so
 // the browser Back always leaves the page. The server decides who is named and
 // what each row may show; this script decides nothing about who may be shown.
@@ -235,8 +236,11 @@ window.PinalertPeopleListPage = (function () {
     return button;
   }
 
-  // makeRow draws one named person: the link (letter, name, @username, tag)
-  // and, as its sibling, the button when the reader has one.
+  // makeRow draws one named person: the link (letter, the name line, @username)
+  // and, as its sibling, the button when the reader has one. The name line is
+  // the name and, right after it, the Reliable reporter tag (quick 261201-ppd,
+  // the owner of the wide table: "A looks good but rating is looking off"), so
+  // the tag is never a column of its own far from the name.
   function makeRow(entry) {
     var name = entry.username;
     var li = document.createElement('li');
@@ -250,12 +254,14 @@ window.PinalertPeopleListPage = (function () {
     link.appendChild(disc);
     var text = span('people-page__text', '');
     var shown = typeof entry.name === 'string' && entry.name !== '' ? entry.name : name;
-    text.appendChild(span('people-page__name', shown));
+    var line = span('people-page__line', '');
+    line.appendChild(span('people-page__name', shown));
+    if (entry.reliable === true) {
+      line.appendChild(span('people-page__tag', TAG_RELIABLE));
+    }
+    text.appendChild(line);
     text.appendChild(span('people-page__handle', '@' + name));
     link.appendChild(text);
-    if (entry.reliable === true) {
-      link.appendChild(span('people-page__tag', TAG_RELIABLE));
-    }
     link.addEventListener('click', function () {
       savePlace(name);
     });
@@ -468,8 +474,26 @@ window.PinalertPeopleListPage = (function () {
 
   // ---- Follow and Following -----------------------------------------------------
 
+  // drawCell writes one count cell: the number and its word. The word is the
+  // server's when it sent one, else the cell's own singular or plural word the
+  // server wrote on the page (data-word-one, data-word-many), so a cell never
+  // reads 1 Followers or 0 Follower (quick 261201-ppd).
+  function drawCell(cell, countNode, wordNode, n, word) {
+    if (typeof n !== 'number') {
+      return;
+    }
+    setText(countNode, n);
+    if (typeof word !== 'string' || word === '') {
+      word = cell ? cell.getAttribute(n === 1 ? 'data-word-one' : 'data-word-many') : null;
+    }
+    if (typeof word === 'string' && word !== '') {
+      setText(wordNode, word);
+    }
+  }
+
   // redrawCount reads your own profile again after a follow change and redraws
-  // the heading count of this page's list from the server.
+  // both count cells from the server: on your own Followers page following
+  // someone back changes the Following cell (quick 261201-ppd).
   function redrawCount() {
     if (!own) {
       return;
@@ -478,10 +502,13 @@ window.PinalertPeopleListPage = (function () {
       if (!answer.ok || !answer.body) {
         return;
       }
-      var n = kind === 'followers' ? answer.body.followers_count : answer.body.following_count;
-      if (typeof n === 'number') {
-        setText(els.count, n);
-      }
+      var b = answer.body;
+      var followers = [b.followers_count, b.followers_word];
+      var following = [b.following_count, b.following_word];
+      var mine = kind === 'followers' ? followers : following;
+      var theirs = kind === 'followers' ? following : followers;
+      drawCell(els.title, els.count, els.word, mine[0], mine[1]);
+      drawCell(els.other, els.otherCount, els.otherWord, theirs[0], theirs[1]);
     }, function () {});
   }
 
@@ -598,7 +625,7 @@ window.PinalertPeopleListPage = (function () {
       clearRows();
       next = '';
       showEmpty(true);
-      setText(els.count, 0);
+      drawCell(els.title, els.count, els.word, 0, '');
       say('No one follows you now.');
       return true;
     }, function () {
@@ -786,7 +813,12 @@ window.PinalertPeopleListPage = (function () {
     els = {
       page: page,
       back: byId('people-page-back'),
+      title: byId('people-page-title'),
       count: byId('people-page-count'),
+      word: byId('people-page-word'),
+      other: byId('people-page-other'),
+      otherCount: byId('people-page-other-count'),
+      otherWord: byId('people-page-other-word'),
       search: byId('people-page-search'),
       clear: byId('people-page-search-clear'),
       error: byId('people-page-error'),

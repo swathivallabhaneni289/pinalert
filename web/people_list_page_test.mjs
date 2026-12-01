@@ -104,9 +104,22 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
   main.setAttribute('data-self', self ? 'true' : 'false');
   const back = add('a', 'people-page-back');
   back.setAttribute('href', '/u/' + username);
-  add('h1', 'people-page-title');
-  add('span', 'people-page-word', { textContent: kind === 'followers' ? 'Followers' : 'Following' });
+  // Amended 2026-12-01 (owner, quick 261201-ppd): the current cell is the h1
+  // and the other list is a link cell; each carries the server's singular and
+  // plural word for its count.
+  const words = (k) => (k === 'followers' ? { one: 'Follower', many: 'Followers' } : { one: 'Following', many: 'Following' });
+  const otherKind = kind === 'followers' ? 'following' : 'followers';
+  const title = add('h1', 'people-page-title');
+  title.setAttribute('data-word-one', words(kind).one);
+  title.setAttribute('data-word-many', words(kind).many);
+  add('span', 'people-page-word', { textContent: words(kind).many });
   add('span', 'people-page-count', { textContent: '12' });
+  const other = add('a', 'people-page-other');
+  other.setAttribute('data-word-one', words(otherKind).one);
+  other.setAttribute('data-word-many', words(otherKind).many);
+  other.setAttribute('href', '/u/' + username + '/' + otherKind);
+  add('span', 'people-page-other-word', { textContent: words(otherKind).many });
+  add('span', 'people-page-other-count', { textContent: '3' });
   add('input', 'people-page-search');
   add('button', 'people-page-search-clear', { hidden: true });
   add('p', 'people-page-error', { hidden: true });
@@ -243,6 +256,15 @@ test('a row is the letter, the name, @username and the tag, and the link opens t
   assert.equal(link.querySelector('.people-page__name').textContent, 'Ravi A');
   assert.equal(link.querySelector('.people-page__handle').textContent, '@ravi_a');
   assert.equal(link.querySelector('.people-page__tag').textContent, 'Reliable reporter');
+  // Amended 2026-12-01 (owner, quick 261201-ppd: "A looks good but rating is
+  // looking off"): the tag sits right after the name, on the name line inside
+  // the text, never in a column of its own; @username is the next line.
+  const text = link.querySelector('.people-page__text');
+  const line = text.children[0];
+  assert.equal(line.className, 'people-page__line');
+  assert.deepEqual(line.children.map((c) => c.className), ['people-page__name', 'people-page__tag']);
+  assert.equal(text.children[1].className, 'people-page__handle');
+  assert.deepEqual(link.children.map((c) => c.className), ['people-page__disc', 'people-page__text']);
 
   // The name falls back to the username, and a person who is not Reliable has no tag.
   const plain = partsOf(rows[2]).link;
@@ -522,12 +544,56 @@ test('on your own page a follow change redraws the count from the server, and a 
   await flush();
   assert.equal(h.calls[2].address, '/api/people/asha_k');
   assert.equal(h.els['people-page-count'].textContent, '7');
+  // Amended 2026-12-01 (owner, quick 261201-ppd): both cells are redrawn; with
+  // no word in the answer each cell takes its own plural word for a count
+  // other than 1.
+  assert.equal(h.els['people-page-other-count'].textContent, '4');
+  assert.equal(h.els['people-page-other-word'].textContent, 'Followers');
+  assert.equal(h.els['people-page-word'].textContent, 'Following');
   refuse = true;
   const other = partsOf(rowsOf(h)[0]).button;
   other.fire('click');
   await flush();
   assert.equal(h.els['people-page-error'].textContent, 'You can follow up to 200 people.');
   assert.equal(other.querySelector('.people-page__word').textContent, 'Following', 'the button is left as it was');
+});
+
+// Added 2026-12-01 (owner, quick 261201-ppd: "i think you can show the number
+// of people following better instead of just writing it following 1"): on
+// your own Followers page, following someone back changes the Following cell,
+// so both cells are redrawn with the server's own words.
+test('on your own Followers page a follow redraws both cells with the server words', async () => {
+  const h = load({
+    self: true,
+    route: (m, a) => {
+      if (m === 'POST') { return { status: 204 }; }
+      if (a === '/api/people/asha_k') { return { status: 200, body: { followers_count: 1, following_count: 5, followers_word: 'Follower', following_word: 'Following' } }; }
+      return { status: 200, body: ROWS };
+    }
+  });
+  await flush();
+  partsOf(rowsOf(h)[1]).button.fire('click');
+  await flush();
+  assert.equal(h.els['people-page-count'].textContent, '1');
+  assert.equal(h.els['people-page-word'].textContent, 'Follower');
+  assert.equal(h.els['people-page-other-count'].textContent, '5');
+  assert.equal(h.els['people-page-other-word'].textContent, 'Following');
+});
+
+test('with no word in the answer a count of 1 takes the cell\'s singular word', async () => {
+  const h = load({
+    self: true,
+    route: (m, a) => {
+      if (m === 'POST') { return { status: 204 }; }
+      if (a === '/api/people/asha_k') { return { status: 200, body: { followers_count: 1, following_count: 1 } }; }
+      return { status: 200, body: ROWS };
+    }
+  });
+  await flush();
+  partsOf(rowsOf(h)[1]).button.fire('click');
+  await flush();
+  assert.equal(h.els['people-page-word'].textContent, 'Follower');
+  assert.equal(h.els['people-page-other-word'].textContent, 'Following');
 });
 
 test('Remove all followers asks first, then clears the list, the count and says it', async () => {
@@ -537,6 +603,10 @@ test('Remove all followers asks first, then clears the list, the count and says 
     route: (m) => (m === 'POST' ? (fail ? { status: 429, body: { error: { message: 'Wait a minute.' } } } : { status: 204 }) : { status: 200, body: ROWS })
   });
   await flush();
+  // Amended 2026-12-01 (owner, quick 261201-ppd): one follower reads 1
+  // Follower, and after Remove all the cell reads 0 Followers, never 0 Follower.
+  h.els['people-page-count'].textContent = '1';
+  h.els['people-page-word'].textContent = 'Follower';
   const removeAll = h.els['people-page-remove-all'];
   assert.equal(removeAll.hidden, false);
   removeAll.fire('click');
@@ -559,6 +629,8 @@ test('Remove all followers asks first, then clears the list, the count and says 
   assert.equal(h.els['people-page-empty'].hidden, false);
   assert.equal(h.state.active, h.els['people-page-empty-title']);
   assert.equal(h.els['people-page-count'].textContent, '0');
+  assert.equal(h.els['people-page-word'].textContent, 'Followers');
+  assert.equal(h.els['people-page-other-count'].textContent, '3', 'Remove all leaves the Following cell as it was');
   assert.equal(h.live.textContent, 'No one follows you now.');
 });
 

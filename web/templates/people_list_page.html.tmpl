@@ -23,26 +23,39 @@
   <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
 
   <div class="app-content">
-  {{/* Quick 261201-jma (owner 2026-12-01: "What if I have like 100 people that I'm following? ... I think we should make sure it does something which will be easy to see"): a Followers or Following list as its own page. On the laptop a centred column under the app bar with its own Back button; on the phone the whole screen, the top bar arrow is the Back. The server writes only the head; people-list-page.js reads the rows from the list API, 30 at a time, and fills them with textContent. Every value below goes through html/template escaping. */}}
+  {{/* Quick 261201-jma (owner 2026-12-01: "What if I have like 100 people that I'm following? ... I think we should make sure it does something which will be easy to see"): a Followers or Following list as its own page. On the laptop the full content width under the app bar with its own Back button; on the phone the whole screen, the top bar arrow is the Back. The server writes only the head; people-list-page.js reads the rows from the list API, 30 at a time, and fills them with textContent. Every value below goes through html/template escaping. */}}
+  {{/* Amended 2026-12-01 (owner, quick 261201-ppd: "instead of keeping it only in the middle of the page can you design it better", "i think you can show the number of people following better instead of just writing it following 1", and of the picked prototype A "rating is looking off"): the head names whose list it is and shows both counts as two cells, a big number over a small word, Followers always on the left. The cell of this list is the page h1; the other is a link to the other list. Both counts and their singular or plural words are written here by the server, so nothing is fetched to fill the head. The rows sit in one card; the Reliable reporter tag is on each row's name line, so the tag never sits in a column of its own. */}}
   <main id="people-page" class="people-page" data-kind="{{.Kind}}" data-username="{{.Username}}" data-self="{{if .IsSelf}}true{{else}}false{{end}}">
-    <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
-    <h1 id="people-page-title" class="people-page__title" tabindex="-1"><span id="people-page-word">{{.Word}}</span> <span id="people-page-count">{{.Count}}</span></h1>
-    {{if not .IsSelf}}<p class="people-page__whose">@{{.Username}}</p>{{end}}
-    <div class="people-page__search" role="search">
-      <label for="people-page-search" class="visually-hidden">Search this list</label>
-      <input type="search" id="people-page-search" class="people-page__input" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search this list">
-      <button type="button" id="people-page-search-clear" class="people-page__clear" aria-label="Clear search" hidden><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+    <div class="people-page__head">
+      <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
+      <div class="people-page__who">
+        <span class="people-page__disc" aria-hidden="true">{{.Initial}}</span>
+        <span class="people-page__who-text">
+          <span class="people-page__who-name">{{.Name}}</span>
+          <span class="people-page__who-handle">@{{.Username}}</span>
+        </span>
+      </div>
+      <div class="people-page__switch">
+        {{if eq .Kind "followers"}}{{template "people_page_current_cell" .}}{{template "people_page_other_cell" .}}{{else}}{{template "people_page_other_cell" .}}{{template "people_page_current_cell" .}}{{end}}
+      </div>
+      <div class="people-page__search" role="search">
+        <label for="people-page-search" class="visually-hidden">Search this list</label>
+        <input type="search" id="people-page-search" class="people-page__input" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search this list">
+        <button type="button" id="people-page-search-clear" class="people-page__clear" aria-label="Clear search" hidden><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+      </div>
     </div>
     <p class="inline-error" id="people-page-error" role="alert" hidden></p>
-    <div id="people-page-loading" class="people-page__loading" aria-hidden="true">
-      <div class="skeleton-row"></div>
-      <div class="skeleton-row"></div>
-      <div class="skeleton-row"></div>
-      <div class="skeleton-row"></div>
+    <div class="people-page__card">
+      <div id="people-page-loading" class="people-page__loading" aria-hidden="true">
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+      </div>
+      <ul id="people-page-rows" class="people-page__list" hidden></ul>
+      <p id="people-page-none" class="people-page__none" hidden>No one matches</p>
+      <p id="people-page-others" class="people-page__others" hidden></p>
     </div>
-    <ul id="people-page-rows" class="people-page__list" hidden></ul>
-    <p id="people-page-none" class="people-page__none" hidden>No one matches</p>
-    <p id="people-page-others" class="people-page__others" hidden></p>
     <div class="people-page__actions">
       <button type="button" class="btn" id="people-page-more" hidden>Show more</button>
       {{if and .IsSelf (eq .Kind "followers")}}
@@ -92,3 +105,6 @@
   <script src="/static/js/people-list-page.js?v={{.AssetVersion}}" defer></script>
 </body>
 </html>
+{{/* The two cells of the count switch (quick 261201-ppd). Each is written once and placed by the switch above, so Followers is on the left on both pages. Each cell is the number then the word, and carries the server's singular and plural word, which people-list-page.js uses when it redraws a count. */ -}}
+{{define "people_page_current_cell"}}<h1 id="people-page-title" class="people-page__cell" tabindex="-1" data-word-one="{{.WordOne}}" data-word-many="{{.WordMany}}"><span id="people-page-count">{{.Count}}</span> <span id="people-page-word">{{.Word}}</span></h1>{{end -}}
+{{define "people_page_other_cell"}}<a id="people-page-other" class="people-page__cell" href="/u/{{.Username}}/{{.OtherKind}}" data-word-one="{{.OtherWordOne}}" data-word-many="{{.OtherWordMany}}"><span id="people-page-other-count">{{.OtherCount}}</span> <span id="people-page-other-word">{{.OtherWord}}</span></a>{{end -}}

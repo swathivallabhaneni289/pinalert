@@ -226,29 +226,50 @@ func jmaPage(t *testing.T, client *http.Client, base, path string) (int, string,
 // TestPeopleListPage: both pages, on someone else's profile and your own, the
 // heading with the profile's count, the Back link, the search box, Remove all
 // followers on your own Followers page only, the profile's 404 bytes for every
-// not found cause, and the signed out answer of the profile.
+// not found cause, and the signed out answer of the profile. Amended
+// 2026-12-01 (owner, quick 261201-ppd): the head also names whose list and
+// shows both counts with the server's singular or plural words.
 func TestPeopleListPage(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, viewerID := p907Person(t, srv, mailer, pool, "jma-page-viewer@example.com", "jp_viewer", true)
 	now := time.Now().UTC()
 	rep := testutil.SeedPublicReporter(t, pool, "jma-page-rep@example.com", "jp_rep", "sess-jp-rep", now)
+	var fan int64
 	for i := 0; i < 12; i++ {
 		id := testutil.SeedPerson(t, pool, fmt.Sprintf("jma-pfan-%02d@example.com", i), fmt.Sprintf("jp_fan_%02d", i), true)
 		testutil.SeedFollow(t, pool, id, rep, now.Add(-time.Duration(i+1)*time.Minute))
+		if i == 0 {
+			fan = id
+		}
 	}
 	testutil.SeedFollow(t, pool, rep, viewerID, now.Add(-time.Hour))
+	if _, err := pool.Exec(context.Background(), "UPDATE accounts SET display_name = 'Jaya Rao' WHERE id = $1", rep); err != nil {
+		t.Fatalf("naming jp_rep: %v", err)
+	}
+	// Amended 2026-12-01 (owner, quick 261201-ppd: "i think you can show the
+	// number of people following better instead of just writing it following
+	// 1"): jp_one has exactly one follower, so its cell reads 1 Follower, never
+	// 1 Followers, while the title and the top bar keep the list's name.
+	one := testutil.SeedPublicReporter(t, pool, "jma-page-one@example.com", "jp_one", "sess-jp-one", now)
+	testutil.SeedFollow(t, pool, fan, one, now.Add(-time.Hour))
 
+	// name, initial, otherCount, otherWord and otherKind are the head of the
+	// page (quick 261201-ppd): whose list, and the other list's cell, a link.
 	type pageCase struct {
 		path, kind, word, count, username, self string
 		removeAll                               bool
+		listWord, name, initial                 string
+		otherCount, otherWord, otherKind        string
 	}
 	for _, c := range []pageCase{
-		{"/u/jp_rep/followers", "followers", "Followers", "12", "jp_rep", "false", false},
-		{"/u/jp_rep/following", "following", "Following", "1", "jp_rep", "false", false},
+		{"/u/jp_rep/followers", "followers", "Followers", "12", "jp_rep", "false", false, "Followers", "Jaya Rao", "J", "1", "Following", "following"},
+		{"/u/jp_rep/following", "following", "Following", "1", "jp_rep", "false", false, "Following", "Jaya Rao", "J", "12", "Followers", "followers"},
 		// The viewer reads New, so the evaluate on touch of the profile head ends
 		// the follow of jp_rep and the count is 0, as on the profile.
-		{"/u/jp_viewer/followers", "followers", "Followers", "0", "jp_viewer", "true", true},
-		{"/u/jp_viewer/following", "following", "Following", "0", "jp_viewer", "true", false},
+		{"/u/jp_viewer/followers", "followers", "Followers", "0", "jp_viewer", "true", true, "Followers", "Person jp_viewer", "J", "0", "Following", "following"},
+		{"/u/jp_viewer/following", "following", "Following", "0", "jp_viewer", "true", false, "Following", "Person jp_viewer", "J", "0", "Followers", "followers"},
+		{"/u/jp_one/followers", "followers", "Follower", "1", "jp_one", "false", false, "Followers", "jp_one", "J", "0", "Following", "following"},
+		{"/u/jp_one/following", "following", "Following", "0", "jp_one", "false", false, "Following", "jp_one", "J", "1", "Follower", "followers"},
 	} {
 		status, body, header := jmaPage(t, viewer, srv.URL, c.path)
 		if status != http.StatusOK {
@@ -277,11 +298,30 @@ func TestPeopleListPage(t *testing.T) {
 			"No one matches", "Show more",
 			`src="/static/js/people-list-page.js?v=`,
 			`href="/static/css/people-list-page.css?v=`,
-			`<title>Pinalert: ` + c.username + `, ` + c.word + `</title>`,
+			`<title>Pinalert: ` + c.username + `, ` + c.listWord + `</title>`,
+			// Amended 2026-12-01 (owner, quick 261201-ppd): the head says whose
+			// list on every page, your own too, and the other list is a link
+			// cell with its own count and word, both written by the server.
+			`<span class="people-page__disc" aria-hidden="true">` + c.initial + `</span>`,
+			`<span class="people-page__who-name">` + c.name + `</span>`,
+			`<span class="people-page__who-handle">@` + c.username + `</span>`,
+			`<span id="people-page-count">` + c.count + `</span> <span id="people-page-word">` + c.word + `</span>`,
+			`href="/u/` + c.username + `/` + c.otherKind + `"`,
+			`<span id="people-page-other-count">` + c.otherCount + `</span> <span id="people-page-other-word">` + c.otherWord + `</span>`,
+			`<h1 class="app-topbar__title">` + c.listWord + `</h1>`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET %s: the page lacks %s", c.path, want)
 			}
+		}
+		// Followers is always the left cell and Following the right one.
+		followersAt := strings.Index(body, `data-word-one="Follower"`)
+		followingAt := strings.Index(body, `data-word-one="Following"`)
+		if followersAt < 0 || followingAt < 0 || followersAt > followingAt {
+			t.Errorf("GET %s: the Followers cell (%d) is not before the Following cell (%d)", c.path, followersAt, followingAt)
+		}
+		if strings.Contains(body, "1 Followers") || strings.Contains(body, ">1</span> <span id=\"people-page-word\">Followers<") {
+			t.Errorf("GET %s: the page says 1 Followers", c.path)
 		}
 		back, _ := p908Tag(body, "people-page-back")
 		if !strings.Contains(back, `href="/u/`+c.username+`"`) {

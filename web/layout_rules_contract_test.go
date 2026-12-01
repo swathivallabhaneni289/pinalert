@@ -404,6 +404,10 @@ var touchControls = []string{
 	// Amended 2026-12-01 (owner, quick 261201-jma): the row link and the search
 	// clear button of the Followers and Following page. No other entry changed.
 	".people-page__link", ".people-page__clear",
+	// Amended 2026-12-01 (owner, quick 261201-ppd): the other list's cell of
+	// the count switch is a link, 64px tall through --space-3xl. No other entry
+	// changed.
+	".people-page__cell",
 	// Amended 2026-10-29 by Phase 9 plan 20 (D-12, UI-SPEC 1e, 4b and 7a): the
 	// Muted people Settings row is a .place-row (52px), the Unmute button of a
 	// Muted people row is the .people-row__action entry above, and the Mute or
