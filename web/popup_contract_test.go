@@ -389,11 +389,12 @@ func TestPopupCardSurfaceAndGeometry(t *testing.T) {
 	top(".popup-card__body", map[string]string{"padding": "var(--space-md)"})
 	// A80, A81: the header keeps its gap and adds the two longhands after it,
 	// loses the close button clearance (the pills row owns it) and carries the
-	// 16px bottom margin to the title.
+	// 16px bottom margin to the title. Amended 2026-12-01 (owner, quick 261201-bfl,
+	// "keep it a little up"): the bottom margin is 8px, so the title sits 8px higher.
 	header := top(".popup-card__header:not([hidden])", map[string]string{
 		"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "var(--space-sm)",
 		"min-height": "32px", "column-gap": "var(--space-sm)", "row-gap": "var(--space-xs)",
-		"margin-bottom": "var(--space-md)",
+		"margin-bottom": "var(--space-sm)",
 	})
 	if _, ok := p17Decls(header)["padding-right"]; ok {
 		t.Errorf("the popup header must not declare padding-right, the pills row owns the clearance (A80)")
@@ -420,7 +421,9 @@ func TestPopupCardSurfaceAndGeometry(t *testing.T) {
 		"display": "flex", "align-items": "flex-start", "gap": "var(--space-sm)",
 		"margin-top": "var(--space-xs)", "padding": "0 var(--space-xs)", "color": "var(--color-text-muted)",
 	})
-	top(".popup-card__meta .icon-glyph", map[string]string{"flex": "none", "width": "16px", "height": "20px"})
+	// Amended 2026-12-01 (owner, quick 261201-bfl): the small meta glyph is gone; the round
+	// badge starts the meta line (flood_line_badge_contract_test.go pins its rules).
+	top(".popup-card__meta > .icon-badge", map[string]string{"flex": "none"})
 	top(".popup-card__meta-lines", map[string]string{"min-width": "0"})
 	top(".leaflet-container .popup-card .popup-card__meta-line", map[string]string{
 		"margin": "0", "font-size": "var(--font-size-label)", "line-height": "var(--line-height-label)",

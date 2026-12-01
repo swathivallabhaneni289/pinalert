@@ -1367,9 +1367,9 @@ window.PinalertMap = (function () {
   }
 
   // buildPopupCard constructs the popup card once per marker, as DOM nodes
-  // only (D-20, A21). The header is the badge row (badge, severity label)
-  // then the state line (state label, reporter words) (A80), then come the
-  // title, the meta lines, the trust block and the actions. The
+  // only (D-20, A21). The header is the pills row (severity label, state
+  // label), then come the title, the meta lines (the round category badge
+  // first), the trust block and the actions. The
   // card has no comments link (A11); its last row is Open report, with the
   // server's comment count (Phase 8 plan 07). The report text is the
   // title and reports have no edit path, so it is written once here. Every
@@ -1386,16 +1386,17 @@ window.PinalertMap = (function () {
     header.className = 'popup-card__header';
     var pills = document.createElement('div');
     pills.className = 'popup-card__pills';
-    var badge = document.createElement('span');
-    badge.className = 'icon-badge icon-badge--sm';
-    var glyph = document.createElement('span');
-    glyph.setAttribute('aria-hidden', 'true');
-    badge.appendChild(glyph);
     var severity = PinalertTrust.createSeverityLabel();
     var tag = PinalertVisibility.createVisibilityTag();
-    pills.appendChild(badge);
     pills.appendChild(severity);
-    // Quick 261118-saj: the Being checked mark, right after the severity pill.
+    // Amended 2026-12-01 (owner, quick 261201-bfl): the state pill sits right
+    // after the severity pill on the one pills row, which wraps only when it is
+    // too narrow; it used to have a state line of its own. The space keeps the
+    // two words apart for a screen reader and is not drawn between flex items.
+    pills.appendChild(document.createTextNode(' '));
+    pills.appendChild(tag);
+    // Quick 261118-saj: the Being checked mark, after the severity and state
+    // pills.
     var check = PinalertTrust.createCheckMark();
     pills.appendChild(check.el);
     // The Demo tag in the badge row of the popup and the detail sheet (plan
@@ -1415,8 +1416,18 @@ window.PinalertMap = (function () {
 
     var meta = document.createElement('div');
     meta.className = 'popup-card__meta';
-    var metaGlyph = document.createElement('span');
-    metaGlyph.setAttribute('aria-hidden', 'true');
+    // Amended 2026-12-01 (owner, quick 261201-bfl, "b"): the round category
+    // badge, the same 32px and severity tint, starts the meta line in place of
+    // the small glyph, beside its first line. It is hidden from a screen
+    // reader: the meta words already name the category. updatePopupCard
+    // writes its glyph on every refresh, and the tint comes from the popup's
+    // severity class.
+    var badge = document.createElement('span');
+    badge.className = 'icon-badge icon-badge--sm';
+    badge.setAttribute('aria-hidden', 'true');
+    var glyph = document.createElement('span');
+    glyph.setAttribute('aria-hidden', 'true');
+    badge.appendChild(glyph);
     var metaLines = document.createElement('div');
     metaLines.className = 'popup-card__meta-lines';
     var metaLine = document.createElement('p');
@@ -1438,14 +1449,13 @@ window.PinalertMap = (function () {
     metaLines.appendChild(writtenLine);
     metaLines.appendChild(shelterLine);
     metaLines.appendChild(privacyLine);
-    meta.appendChild(metaGlyph);
+    meta.appendChild(badge);
     meta.appendChild(metaLines);
 
-    // The popup holds the always showing trust card (A91, A92). It has no reporter
-    // words, so the state line carries the state label alone and the reporter
-    // is the last tick row.
+    // The popup holds the always showing trust card (A91, A92). It has no
+    // reporter words, so the state label needs no line of its own and sits in
+    // the pills row (quick 261201-bfl).
     var trust = PinalertTrust.createTrustCard();
-    header.appendChild(PinalertTrust.createStateLine('popup-card__stateline', tag, trust));
 
     // The fade line sits under the card, above the vote buttons (A95).
     var fade = document.createElement('p');
@@ -1532,7 +1542,6 @@ window.PinalertMap = (function () {
       check: check,
       tag: tag,
       title: titleEl,
-      metaGlyph: metaGlyph,
       metaLine: metaLine,
       writtenLine: writtenLine,
       shelterLine: shelterLine,
@@ -1561,11 +1570,15 @@ window.PinalertMap = (function () {
   // own state, which is what lets a poll leave an open popup alone (A19).
   function updatePopupCard(card, report) {
     card.glyph.className = Pinalert.iconClass(report.category);
-    card.metaGlyph.className = Pinalert.iconClass(report.category);
 
     PinalertTrust.updateSeverityLabel(card.severity, report);
     PinalertTrust.updateCheckMark(card.check, report);
     PinalertVisibility.updateVisibilityTag(card.tag, report);
+    // Amended 2026-12-01 (owner, quick 261201-bfl, review): the header says
+    // whether the state pill shows, so the full report gives the reporter its
+    // own width then and the longer pills row wraps under it rather than
+    // clipping the @username (trust.css).
+    card.header.classList.toggle('popup-card__header--state', !card.tag.hasAttribute('hidden'));
 
     // A finished Rescue report arrives approximate with a blank description,
     // so its title is the fixed Rescue needed words (C17). Any other report

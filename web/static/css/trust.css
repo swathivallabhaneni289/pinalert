@@ -1443,9 +1443,13 @@
   padding: var(--space-md);
 }
 
-/* The badge row keeps the close button clearance and the state line uses the
-   full width (A80). The bottom margin merges with the title's 8px top margin,
-   so heading to title is 16px (A81). */
+/* The pills row keeps the close button clearance (A80). Amended 2026-12-01
+   (owner, quick 261201-bfl, "keep it a little up"): the bottom margin is 8px
+   and merges with the title's 8px top margin, so the pills row to the title
+   is 8px, the title 8px higher than the 16px of A81. The round badge left the
+   row for the meta line and the state pill joined it, so the row is one line
+   of pills; the 32px floor keeps its height, the close X clearance and the
+   small Flag's margins. */
 .popup-card__header:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -1454,7 +1458,7 @@
   column-gap: var(--space-sm);
   row-gap: var(--space-xs);
   min-height: 32px;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-sm);
 }
 
 /* The reporter's top line (quick 261201-juk, owner 2026-12-01): the letter
@@ -1576,8 +1580,30 @@
   overflow: hidden;
 }
 
+/* Amended 2026-12-01 (owner, quick 261201-bfl, review): while the state pill
+   shows, the pills row holds it beside the severity pill and Flag, and a
+   reporter starting from no width would clip its @username beside them. It
+   starts from its own width then, so the pills wrap under it when the row is
+   too narrow. The base header had two rows whenever the state pill showed, so
+   the card is no taller. With no state pill the line keeps the rule above.
+   Amended 2026-12-01 (owner, quick 261201-bfl, review round 2): on one row
+   the line still takes the free space, so the pills and Flag keep their place
+   at the row end. When the pills wrap under it, the pills row takes the whole
+   width and Flag stays at the row end, and the line stops 8rem short of that
+   end, so its 44px box no longer meets Flag's (Flagged is the widest label,
+   about 7rem). On one row the line never reaches that limit, as the pills and
+   Flag beside it are wider than 8rem. */
+.leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) {
+  flex: 1000 1 auto;
+  max-width: calc(100% - 8rem);
+}
+
 .leaflet-container .leaflet-detail-pane .popup-card__header > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
   flex: 0 1 auto;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
+  flex: 1 1 auto;
 }
 
 .popup-card__pills:not([hidden]) {
@@ -1590,24 +1616,9 @@
   padding-right: var(--space-2xl);
 }
 
-.popup-card__stateline:not([hidden]) {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-sm);
-  row-gap: var(--space-xs);
-  min-width: 0;
-}
-
-/* A83: an empty flex line would add the 4px row gap above the title, so a
-   line whose children are all hidden takes no space. It can only hide a line
-   whose every child is already hidden, so a showing state label is never
-   hidden. Engines before Chromium 105, Safari 15.4 and Firefox 121 drop the
-   rule and pay those 4px. */
-.popup-card__stateline:not([hidden]):not(:has(> :not([hidden]))) {
-  display: none;
-}
+/* The popup's own state line and its A83 empty line rule are gone (amended
+   2026-12-01, owner, quick 261201-bfl): the state pill sits in the pills row
+   right after the severity pill, so no line can stand empty above the title. */
 
 /* Three classes so the title margin outranks the paragraph reset. Four lines
    at most, and a long unbroken word wraps (RR-5). */
@@ -1634,10 +1645,22 @@
   color: var(--color-text-muted);
 }
 
-.popup-card__meta .icon-glyph {
+/* Amended 2026-12-01 (owner, quick 261201-bfl, "b and keep the text like the
+   picture"): the round 32px category badge starts the meta line in place of
+   the small glyph. It is centred on the first line, 2px higher than the line
+   box's top so the title keeps its clearance, and its bottom margin gives back
+   what it is taller than the line, so the meta stays one line tall plus the
+   lines' 4.2px top padding, less than the 8px the title rose. The Written,
+   shelter and privacy lines stay beside it, under the first line. The lines'
+   padding is set only after a badge; the phone hides the badge and puts the
+   padding back to 0 (phone.css). */
+.popup-card__meta > .icon-badge {
   flex: none;
-  width: 16px;
-  height: 20px;
+  margin: -2px 0 calc((calc(var(--font-size-label) * var(--line-height-label)) - 32px) / 2);
+}
+
+.popup-card__meta > .icon-badge + .popup-card__meta-lines {
+  padding-top: calc(14px - calc(var(--font-size-label) * var(--line-height-label)) / 2);
 }
 
 .popup-card__meta-lines {
