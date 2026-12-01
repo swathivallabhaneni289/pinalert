@@ -315,8 +315,8 @@ func TestPeopleListPage(t *testing.T) {
 			}
 		}
 		// Followers is always the left cell and Following the right one.
-		followersAt := strings.Index(body, `data-one="Follower"`)
-		followingAt := strings.Index(body, `data-one="Following"`)
+		followersAt := strings.Index(body, `data-word-one="Follower"`)
+		followingAt := strings.Index(body, `data-word-one="Following"`)
 		if followersAt < 0 || followingAt < 0 || followersAt > followingAt {
 			t.Errorf("GET %s: the Followers cell (%d) is not before the Following cell (%d)", c.path, followersAt, followingAt)
 		}

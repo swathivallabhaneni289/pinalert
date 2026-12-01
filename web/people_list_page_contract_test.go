@@ -92,8 +92,8 @@ func TestPeopleListPageSwitchTemplate(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "people_list_page.html.tmpl")
 	for _, want := range []string{
 		`{{if eq .Kind "followers"}}{{template "people_page_current_cell" .}}{{template "people_page_other_cell" .}}{{else}}{{template "people_page_other_cell" .}}{{template "people_page_current_cell" .}}{{end}}`,
-		`{{define "people_page_current_cell"}}<h1 id="people-page-title" class="people-page__cell" tabindex="-1" data-one="{{.WordOne}}" data-many="{{.WordMany}}"><span id="people-page-count">{{.Count}}</span> <span id="people-page-word">{{.Word}}</span></h1>`,
-		`{{define "people_page_other_cell"}}<a id="people-page-other" class="people-page__cell" href="/u/{{.Username}}/{{.OtherKind}}" data-one="{{.OtherWordOne}}" data-many="{{.OtherWordMany}}"><span id="people-page-other-count">{{.OtherCount}}</span> <span id="people-page-other-word">{{.OtherWord}}</span></a>`,
+		`{{define "people_page_current_cell"}}<h1 id="people-page-title" class="people-page__cell" tabindex="-1" data-word-one="{{.WordOne}}" data-word-many="{{.WordMany}}"><span id="people-page-count">{{.Count}}</span> <span id="people-page-word">{{.Word}}</span></h1>`,
+		`{{define "people_page_other_cell"}}<a id="people-page-other" class="people-page__cell" href="/u/{{.Username}}/{{.OtherKind}}" data-word-one="{{.OtherWordOne}}" data-word-many="{{.OtherWordMany}}"><span id="people-page-other-count">{{.OtherCount}}</span> <span id="people-page-other-word">{{.OtherWord}}</span></a>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("people_list_page.html.tmpl lacks %s", want)

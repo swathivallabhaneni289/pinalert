@@ -110,13 +110,13 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
   const words = (k) => (k === 'followers' ? { one: 'Follower', many: 'Followers' } : { one: 'Following', many: 'Following' });
   const otherKind = kind === 'followers' ? 'following' : 'followers';
   const title = add('h1', 'people-page-title');
-  title.setAttribute('data-one', words(kind).one);
-  title.setAttribute('data-many', words(kind).many);
+  title.setAttribute('data-word-one', words(kind).one);
+  title.setAttribute('data-word-many', words(kind).many);
   add('span', 'people-page-word', { textContent: words(kind).many });
   add('span', 'people-page-count', { textContent: '12' });
   const other = add('a', 'people-page-other');
-  other.setAttribute('data-one', words(otherKind).one);
-  other.setAttribute('data-many', words(otherKind).many);
+  other.setAttribute('data-word-one', words(otherKind).one);
+  other.setAttribute('data-word-many', words(otherKind).many);
   other.setAttribute('href', '/u/' + username + '/' + otherKind);
   add('span', 'people-page-other-word', { textContent: words(otherKind).many });
   add('span', 'people-page-other-count', { textContent: '3' });

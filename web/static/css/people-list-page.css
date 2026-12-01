@@ -1,11 +1,23 @@
 /* people-list-page.css - the Followers and Following page (quick 261201-jma).
    The owner, 2026-12-01: "What if I have like 100 people that I'm following?
    ... I think we should make sure it does something which will be easy to
-   see." On the phone the list is the whole screen under the top bar, whose
-   arrow is the Back; on the laptop it is one centred column of about 640px
-   under the app bar, with its own Back button. The rows are links to the
-   profiles, 56px tall, with the reader's Follow or Following button beside the
-   link. Every colour is an app token, so light and dark follow the app; forced
+   see." Amended 2026-12-01 (owner, quick 261201-ppd): "instead of keeping it
+   only in the middle of the page can you design it better" and "i think you
+   can show the number of people following better instead of just writing it
+   following 1". Of three prototypes the owner picked A, the wide table, and
+   said "A looks good but rating is looking off", so there is no Rating
+   column: the Reliable reporter tag sits right after the name.
+
+   The head says whose list it is and shows both counts as a switch of two
+   cells, a big number over a small word, Followers on the left and Following
+   on the right. The cell of the list you are on is the page h1, with a bar
+   under it and a bold word; the other cell is a link to the other list. On
+   the laptop the page uses the full content width with the profile's margins:
+   one header row (Back, the person, the switch, Search this list at the end)
+   over one bordered card of rows, like Recent reports on the profile. On the
+   phone the whole screen stays: the person, the two cells as full width
+   halves, the search, then the rows; the top bar arrow is the Back there.
+   Every colour is an app token, so light and dark follow the app; forced
    colours use system colours. Nothing moves, so there is no motion rule. */
 
 .people-page {
@@ -22,20 +34,133 @@
   display: none;
 }
 
-.people-page__title {
-  margin: 0;
+/* ---- The head: whose list, the counts, the search ------------------------ */
+
+.people-page__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+/* Whose list: the letter, the name, @username. */
+.people-page__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.people-page__who-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.people-page__who-name,
+.people-page__who-handle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-page__who-name {
   color: var(--color-text);
-  font-size: var(--font-size-heading);
-  line-height: var(--line-height-heading);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
 }
 
-.people-page__whose {
-  margin: calc(var(--space-sm) * -1) 0 0;
+.people-page__who-handle {
   color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+/* The switch: two cells in one bordered box, 10px corners like the profile
+   counts, never a pill. Each cell is 64px tall, the number over the word. The
+   cells are styled by position: the first child is the number, the last the
+   word. */
+.people-page__switch {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.people-page__cell {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--space-3xl);
+  margin: 0;
+  padding: var(--space-xs) var(--space-md);
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  background: var(--color-bg);
+  color: var(--color-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  text-align: center;
+  text-decoration: none;
+}
+
+.people-page__cell + .people-page__cell {
+  border-left: 1px solid var(--color-border);
+}
+
+.people-page__cell > :first-child {
+  max-width: 100%;
+  color: var(--color-text);
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.people-page__cell > :last-child {
+  max-width: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
+}
+
+/* The list you are on: the h1 cell, a bar under it and the word in bold, the
+   app bar's mark for the page you are on. */
+h1.people-page__cell {
+  border-bottom-color: var(--color-text);
+}
+
+h1.people-page__cell > :last-child {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Muted text sits on --color-bg only, so the word takes the text colour on
+   the hover fill. */
+a.people-page__cell:hover {
+  background: var(--color-surface);
+}
+
+a.people-page__cell:hover > :last-child {
+  color: var(--color-text);
+}
+
+/* The box clips, so the ring is drawn inside the cell. */
+a.people-page__cell:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 
 /* Search this list: full width, the clear button inside its end. */
@@ -103,6 +228,19 @@
   outline-offset: -2px;
 }
 
+/* ---- The rows ------------------------------------------------------------- */
+
+/* The card holds the loading rows, the list, No one matches and the others
+   line. With none of them showing (the empty and the error state) it is not
+   drawn at all. */
+.people-page__card {
+  min-width: 0;
+}
+
+.people-page__card:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 .people-page__list {
   margin: 0;
   padding: 0;
@@ -168,6 +306,18 @@
   min-width: 0;
 }
 
+/* The name line: the name, then the Reliable reporter tag right after it. A
+   name too long for the line keeps the line and ends in an ellipsis, and the
+   tag wraps under it; a short name keeps the tag beside it. */
+.people-page__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-sm);
+  row-gap: var(--space-xs);
+  min-width: 0;
+}
+
 .people-page__name,
 .people-page__handle {
   overflow: hidden;
@@ -176,6 +326,8 @@
 }
 
 .people-page__name {
+  min-width: 0;
+  max-width: 100%;
   color: var(--color-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -190,6 +342,8 @@
 
 .people-page__tag {
   flex: none;
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 2px var(--space-sm);
   border: 1px solid var(--color-border);
   border-radius: 6px;
@@ -225,53 +379,51 @@
   gap: var(--space-sm);
 }
 
-.people-page__actions:empty {
+/* The actions row with both buttons hidden is not drawn, so it leaves no
+   extra gap above the empty state (":empty" never matched: it holds the
+   hidden buttons). */
+.people-page__actions:not(:has(> :not([hidden]))) {
   display: none;
 }
 
-/* Under 900px the Reliable reporter tag goes under the name and @username, so
-   the name keeps the row width less the letter and the button. Beside them,
-   the tag and the button left the name 0px wide at 320px (quick 261201-jma
-   review: on your own Following page every row has both). */
+/* Under 900px the text column is the row less the letter and the button, so
+   at 320px with both the tag and the button the tag may be wider than the
+   column: its words wrap inside the chip and are never clipped. */
 @media not all and (min-width: 900px) {
-  .people-page__link {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    column-gap: var(--space-12);
-    align-items: center;
-  }
-
-  .people-page__disc {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  .people-page__text {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
   .people-page__tag {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-    box-sizing: border-box;
-    max-width: 100%;
-    margin-top: var(--space-xs);
     white-space: normal;
   }
 }
 
+/* ---- Laptop --------------------------------------------------------------- */
+
 @media (min-width: 900px) {
+  /* The full content width with the profile's margins: 20px over the head,
+     24px at the sides. */
   .people-page {
-    max-width: 640px;
-    margin-inline: auto;
-    padding: var(--space-lg);
+    padding: calc(var(--space-md) + var(--space-xs)) var(--space-lg) var(--space-lg);
+    gap: var(--space-md);
+  }
+
+  /* One header row: Back, whose list, the switch, and the search at the end.
+     A line under it runs to the page edges, as under the profile header. The
+     search's base is 240px, so when the row is too narrow for all four the
+     search wraps under it before anything overflows; whose list then gives
+     way with an ellipsis on the name. */
+  .people-page__head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-lg);
+    row-gap: var(--space-12);
+    margin: 0 calc(var(--space-lg) * -1);
+    padding: 0 var(--space-lg) var(--space-md);
+    border-bottom: 1px solid var(--color-border);
   }
 
   .people-page__back {
     display: inline-flex;
-    align-self: flex-start;
+    flex: none;
     align-items: center;
     gap: var(--space-xs);
     min-height: var(--touch-target-min);
@@ -281,6 +433,101 @@
   .people-page__back .app-icon {
     width: 20px;
     height: 20px;
+  }
+
+  .people-page__who {
+    flex: 0 1 auto;
+    max-width: 320px;
+  }
+
+  .people-page__who .people-page__disc {
+    width: var(--space-2xl);
+    height: var(--space-2xl);
+    font-size: var(--font-size-heading);
+  }
+
+  .people-page__who-name {
+    font-size: var(--font-size-heading);
+    line-height: var(--line-height-heading);
+  }
+
+  .people-page__switch {
+    flex: none;
+    width: auto;
+  }
+
+  .people-page__cell {
+    flex: none;
+    min-width: 120px;
+  }
+
+  .people-page__search {
+    flex: 1 1 240px;
+    max-width: 320px;
+    margin-left: auto;
+  }
+
+  /* The table: one bordered card, a 12px corner, rows 60px tall with a line
+     between them. There is no column header row: each row says what it is. */
+  .people-page__card {
+    box-sizing: border-box;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--color-bg);
+  }
+
+  .people-page__row {
+    gap: var(--space-md);
+    min-height: 60px;
+    padding: 0 var(--space-lg) 0 var(--space-md);
+  }
+
+  .people-page__link {
+    padding: 10px var(--space-sm);
+  }
+
+  .people-page__row:hover,
+  .people-page__row .people-page__link:hover {
+    background: var(--color-surface);
+  }
+
+  /* Muted text sits on --color-bg only, so @username takes the text colour
+     on the hover fill. */
+  .people-page__row:hover .people-page__handle {
+    color: var(--color-text);
+  }
+
+  .people-page__loading {
+    padding: var(--space-sm) var(--space-lg) 0;
+  }
+
+  .people-page__none,
+  .people-page__others {
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  /* Under the card: Show more at the start, Remove all followers at the end,
+     away from the rows' buttons. */
+  .people-page__actions #people-page-remove-all {
+    margin-left: auto;
+  }
+
+  /* The empty and the error state sit in a box like Recent reports' empty
+     state, the words at the start. */
+  .people-page #people-page-empty .empty-state,
+  .people-page #people-page-load-error .error-state {
+    align-items: flex-start;
+    box-sizing: border-box;
+    padding: var(--space-lg) var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    text-align: left;
+  }
+
+  .people-page #people-page-empty .empty-state h2 {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
   }
 }
 
@@ -297,10 +544,15 @@
   background: var(--color-surface);
 }
 
+/* Forced colours: every line is CanvasText; the cells' unused bars take the
+   Canvas colour so only the current cell's bar shows, a real border. */
 @media (forced-colors: active) {
   .people-page__input,
   .people-page__disc,
-  .people-page__tag {
+  .people-page__tag,
+  .people-page__switch,
+  .people-page__card,
+  .people-page__head {
     border-color: CanvasText;
   }
 
@@ -309,9 +561,28 @@
     border-color: CanvasText;
   }
 
+  .people-page__cell {
+    border-top-color: Canvas;
+    border-bottom-color: Canvas;
+  }
+
+  .people-page__cell + .people-page__cell {
+    border-left-color: CanvasText;
+  }
+
+  h1.people-page__cell {
+    border-bottom-color: CanvasText;
+  }
+
+  .people-page #people-page-empty .empty-state,
+  .people-page #people-page-load-error .error-state {
+    border-color: CanvasText;
+  }
+
   .people-page__link:focus-visible,
   .people-page__clear:focus-visible,
-  .people-page__input:focus-visible {
+  .people-page__input:focus-visible,
+  a.people-page__cell:focus-visible {
     outline-color: Highlight;
   }
 

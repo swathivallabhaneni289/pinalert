@@ -25,7 +25,10 @@ type peopleListViewModel struct {
 	Chrome       Chrome
 	Nav          NavView
 	PageTitle    string
-	// Kind is followers or following; Word is Followers or Following.
+	// Kind is followers or following. Word is the word under this list's count,
+	// singular or plural for the count as the profile header writes it
+	// (Follower for 1, Followers otherwise; Following always); the page title
+	// and the top bar keep the list's own name (quick 261201-ppd).
 	Kind     string
 	Word     string
 	Username string
@@ -33,6 +36,30 @@ type peopleListViewModel struct {
 	// Count is the profile's own total for this list, as the profile header
 	// shows it.
 	Count int
+	// Name and Initial say whose list it is in the head: the profile's name
+	// (the username when it has none) and its letter (quick 261201-ppd).
+	Name    string
+	Initial string
+	// OtherKind, OtherCount and OtherWord are the other list's cell, a link to
+	// its page. WordOne, WordMany, OtherWordOne and OtherWordMany are each
+	// cell's singular and plural word, for the script's redraw of a count.
+	OtherKind     string
+	OtherCount    int
+	OtherWord     string
+	WordOne       string
+	WordMany      string
+	OtherWordOne  string
+	OtherWordMany string
+}
+
+// peopleCountForms returns one list's singular and plural word, from the
+// profile's own wording (service.FollowersWord), so a redrawn count never
+// says 1 Followers. Following is the same for every count.
+func peopleCountForms(followers bool, following string) (one, many string) {
+	if followers {
+		return service.FollowersWord(1), service.FollowersWord(2)
+	}
+	return following, following
 }
 
 // PeopleListPage handles GET /u/{username}/followers and
@@ -94,18 +121,35 @@ func PeopleListPage(tmpl *template.Template, people *service.PeopleService, cfg 
 		}
 
 		back := "/u/" + url.PathEscape(profile.Username)
+		name := profile.Name
+		if name == "" {
+			name = profile.Username
+		}
+		followersOne, followersMany := peopleCountForms(true, profile.FollowingWord)
+		followingOne, followingMany := peopleCountForms(false, profile.FollowingWord)
 		vm := peopleListViewModel{
-			AssetVersion: cfg.AssetVersion,
-			Chrome:       chrome,
-			PageTitle:    "Pinalert: " + profile.Username + ", " + word,
-			Kind:         kind,
-			Word:         word,
-			Username:     profile.Username,
-			IsSelf:       profile.IsSelf,
-			Count:        profile.FollowingCount,
+			AssetVersion:  cfg.AssetVersion,
+			Chrome:        chrome,
+			PageTitle:     "Pinalert: " + profile.Username + ", " + word,
+			Kind:          kind,
+			Word:          profile.FollowingWord,
+			Username:      profile.Username,
+			IsSelf:        profile.IsSelf,
+			Count:         profile.FollowingCount,
+			Name:          name,
+			Initial:       profile.Initial,
+			OtherKind:     "followers",
+			OtherCount:    profile.FollowersCount,
+			OtherWord:     profile.FollowersWord,
+			WordOne:       followingOne,
+			WordMany:      followingMany,
+			OtherWordOne:  followersOne,
+			OtherWordMany: followersMany,
 		}
 		if followers {
-			vm.Count = profile.FollowersCount
+			vm.Word, vm.Count, vm.WordOne, vm.WordMany = profile.FollowersWord, profile.FollowersCount, followersOne, followersMany
+			vm.OtherKind, vm.OtherCount, vm.OtherWord = "following", profile.FollowingCount, profile.FollowingWord
+			vm.OtherWordOne, vm.OtherWordMany = followingOne, followingMany
 		}
 		if profile.IsSelf {
 			vm.Nav = navFor(NavProfile, navTitle(word), navBack(back))
