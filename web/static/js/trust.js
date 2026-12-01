@@ -902,6 +902,77 @@
     target.profileLink = link;
   }
 
+  // initialOf is the letter of a person's disc: the first a to z letter of
+  // the username in upper case, else its first character upper cased. It is
+  // the rule of service.initialOf, duplicated like map-tools.js and
+  // people-list.js do.
+  function initialOf(username) {
+    for (var i = 0; i < username.length; i++) {
+      var c = username.charAt(i);
+      if (c >= 'a' && c <= 'z') {
+        return c.toUpperCase();
+      }
+    }
+    return username.charAt(0).toUpperCase();
+  }
+
+  // setReporterHead draws or removes the report card's top line (quick
+  // 261201-juk, owner 2026-12-01): the reporter's letter disc, name in
+  // semibold and @username, the whole line one link to their profile. It is
+  // the first child of target.body and replaces the card's old profile
+  // row. A path that is not of the shape PROFILE_PATH draws nothing and removes
+  // an earlier line. With no display name the name part shows the username.
+  // Every word goes through Pinalert.setText; the line carries no reporter
+  // words, which stay in the trust state line.
+  function setReporterHead(target, path, name) {
+    if (!target || !target.body) {
+      return;
+    }
+    var host = target.body;
+    var username = typeof path === 'string' && PROFILE_PATH.test(path) ? path.replace(/^\/u\//, '') : '';
+    var shown = typeof name === 'string' && name.trim() !== '' ? name.trim() : username;
+    // The same path and name again keep the same node, so a poll never drops
+    // the focus of a reader who has Tabbed to the line (as WR-B02).
+    if (username && target.reporterHead && target.reporterHead.parentNode === host &&
+        target.reporterHead.getAttribute('href') === path &&
+        target.reporterHeadName === shown) {
+      return;
+    }
+    if (target.reporterHead) {
+      target.reporterHead.remove();
+      target.reporterHead = null;
+      target.reporterHeadName = null;
+    }
+    if (!username) {
+      return;
+    }
+    var link = document.createElement('a');
+    link.className = 'popup-card__reporter';
+    link.setAttribute('href', path);
+
+    var disc = document.createElement('span');
+    disc.className = 'popup-card__reporter-disc';
+    disc.setAttribute('aria-hidden', 'true');
+    Pinalert.setText(disc, initialOf(username));
+
+    var words = document.createElement('span');
+    words.className = 'popup-card__reporter-text';
+    var nameEl = document.createElement('span');
+    nameEl.className = 'popup-card__reporter-name';
+    Pinalert.setText(nameEl, shown);
+    var handle = document.createElement('span');
+    handle.className = 'popup-card__reporter-handle';
+    Pinalert.setText(handle, '@' + username);
+    words.appendChild(nameEl);
+    words.appendChild(handle);
+
+    link.appendChild(disc);
+    link.appendChild(words);
+    host.insertBefore(link, host.firstChild);
+    target.reporterHead = link;
+    target.reporterHeadName = shown;
+  }
+
   // ---- The Being checked mark (quick 261118-saj, owner 2026-11-18) ----
   //
   // People in different places flagged this Critical report and no moderator
@@ -1122,6 +1193,7 @@
     updateTrustBlock: updateTrustBlock,
     updateTrustCard: updateTrustCard,
     setProfileLink: setProfileLink,
+    setReporterHead: setReporterHead,
     fadeStage: fadeStage,
     focusToggle: focusToggle
   };

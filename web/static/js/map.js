@@ -1519,6 +1519,7 @@ window.PinalertMap = (function () {
 
     var card = {
       el: el,
+      body: body,
       glyph: glyph,
       severity: severity,
       check: check,
@@ -1609,9 +1610,10 @@ window.PinalertMap = (function () {
     card.privacy.hidden = !approximate;
 
     PinalertTrust.updateTrustCard(card.trust, report.trust);
-    // The server's profile path for this report, drawn as the last line of the
-    // card and removed when a later read no longer sends it (plan 09-09, D-04).
-    PinalertTrust.setProfileLink(card.trust, report.reporter_profile_path);
+    // The reporter's disc, name and @username as the card's top line, a link to
+    // their profile, removed when a later read no longer sends the path (quick
+    // 261201-juk, owner 2026-12-01; was the See this reporter row of plan 09-09).
+    PinalertTrust.setReporterHead(card, report.reporter_profile_path, report.reporter_name);
     PinalertVotes.updateVoteBlock(card.votes, report);
     if (card.mute && window.PinalertMute) {
       PinalertMute.updateMuteControl(card.mute, report);

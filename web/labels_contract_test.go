@@ -470,6 +470,13 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/feed.css" && r.Head == ".map-search__disc" {
 			continue
 		}
+		// Amended 2026-12-01 (owner, quick 261201-juk): the 32px letter disc of the
+		// report card's reporter line is a drawing, not a control. It is
+		// aria-hidden and the name beside it names the link. trust.css is exempted
+		// for exactly this head.
+		if r.File == "static/css/trust.css" && r.Head == ".popup-card__reporter-disc:not([hidden])" {
+			continue
+		}
 		exempt := false
 		for _, name := range exemptControls {
 			if strings.Contains(r.Head, name) {

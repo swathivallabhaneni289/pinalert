@@ -1158,6 +1158,11 @@
    Canvas, so nothing moves on hover. The chevron opts out of the adjustment so
    it stays visible (A78). System colour keywords appear only in this block. */
 @media (forced-colors: active) {
+  /* The reporter line's disc keeps its ring (quick 261201-juk). */
+  .popup-card__reporter-disc {
+    border-color: CanvasText;
+  }
+
   .trust-icon:not([hidden]) {
     forced-color-adjust: none;
     background-color: CanvasText;
@@ -1446,6 +1451,78 @@
   row-gap: var(--space-xs);
   min-height: 32px;
   margin-bottom: var(--space-md);
+}
+
+/* The reporter's top line (quick 261201-juk, owner 2026-12-01): the letter
+   disc, the name and the @username as one 44px link, in place of the See this
+   reporter row. Two classes so Leaflet's link colour never wins. Margin 0 in
+   the plain block flow of the body, so the line takes the 44px the row took
+   (less its 1px border). The right padding is the pills row's close button
+   clearance; the name and handle cut off with an ellipsis so a long name never
+   makes the line taller. */
+.popup-card a.popup-card__reporter:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-2xl) 0 var(--space-xs);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.popup-card a.popup-card__reporter:hover {
+  background: var(--color-surface);
+  text-decoration: none;
+}
+
+.popup-card a.popup-card__reporter:focus-visible {
+  outline-offset: -2px;
+}
+
+.popup-card__reporter-disc:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.popup-card__reporter-text:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.popup-card__reporter-name,
+.popup-card__reporter-handle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+}
+
+.popup-card__reporter-name {
+  flex: 0 1 auto;
+  font-weight: var(--font-weight-semibold);
+}
+
+.popup-card__reporter-handle {
+  flex: 0 10 auto;
+  color: var(--color-text-muted);
 }
 
 .popup-card__pills:not([hidden]) {

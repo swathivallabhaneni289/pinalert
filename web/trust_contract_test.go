@@ -176,6 +176,10 @@ func TestTrustBlockMountedOnBothSurfaces(t *testing.T) {
 		// the reporter signal this check keeps out of the browser, so the one
 		// exact reference is set aside before the ".reporter" check.
 		text = strings.ReplaceAll(text, "report.reporter_profile_path", "report.PROFILE_PATH")
+		// Amended 2026-12-01 (owner, quick 261201-juk): the reporter's display
+		// name rides beside that path under the same rule for the card's top line,
+		// so its one exact reference is set aside too.
+		text = strings.ReplaceAll(text, "report.reporter_name", "report.REPORTER_NAME")
 		p13MustNotContain(t, label, text,
 			"'trust-", "\"trust-",
 			"trust-block", "trust-num", "trust-signal", "trust-icon",
