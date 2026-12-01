@@ -1580,6 +1580,16 @@
   overflow: hidden;
 }
 
+/* Amended 2026-12-01 (owner, quick 261201-bfl, review): while the state pill
+   shows, the pills row holds it beside the severity pill and Flag, and a
+   reporter starting from no width would clip its @username beside them. It
+   starts from its own width then, so the pills wrap under it when the row is
+   too narrow. The base header had two rows whenever the state pill showed, so
+   the card is no taller. With no state pill the line keeps the rule above. */
+.leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) {
+  flex-basis: auto;
+}
+
 .leaflet-container .leaflet-detail-pane .popup-card__header > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
   flex: 0 1 auto;
 }

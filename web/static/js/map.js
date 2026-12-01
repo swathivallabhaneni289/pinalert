@@ -1574,6 +1574,11 @@ window.PinalertMap = (function () {
     PinalertTrust.updateSeverityLabel(card.severity, report);
     PinalertTrust.updateCheckMark(card.check, report);
     PinalertVisibility.updateVisibilityTag(card.tag, report);
+    // Amended 2026-12-01 (owner, quick 261201-bfl, review): the header says
+    // whether the state pill shows, so the full report gives the reporter its
+    // own width then and the longer pills row wraps under it rather than
+    // clipping the @username (trust.css).
+    card.header.classList.toggle('popup-card__header--state', !card.tag.hasAttribute('hidden'));
 
     // A finished Rescue report arrives approximate with a blank description,
     // so its title is the fixed Rescue needed words (C17). Any other report
