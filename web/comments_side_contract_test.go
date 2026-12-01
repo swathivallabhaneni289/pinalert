@@ -219,6 +219,22 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 			if !strings.Contains(r.Head, "leaflet-detail-pane") || !strings.Contains(r.Head, "popup-card__header") {
 				continue
 			}
+			// Amended 2026-12-01 (owner, quick 261201-juk): the reporter's line
+			// is an item of the badge row in the full report and takes back the
+			// 12px it is taller with the same block margins as the small Flag,
+			// so the row keeps its 32px. Its rules style the line and the
+			// badges beside it, not the row.
+			if strings.Contains(r.Head, "popup-card__header > a.popup-card__reporter") {
+				if m, ok := r.Decls["margin"]; ok && m != half+" 0" {
+					t.Errorf("%s (%q) sets the reporter line's margin to %q in the full report; want %q so Confirm stays put", file, r.Head, m, half+" 0")
+				}
+				for _, name := range []string{"min-height", "height", "padding"} {
+					if v, ok := r.Decls[name]; ok {
+						t.Errorf("%s (%q) sets the reporter line's %s to %q in the full report; Confirm would move down", file, r.Head, name, v)
+					}
+				}
+				continue
+			}
 			for _, name := range []string{"min-height", "height", "margin-bottom", "margin", "padding"} {
 				if v, ok := r.Decls[name]; ok {
 					t.Errorf("%s (%q) sets the badge row's %s to %q in the full report; Confirm would move down", file, r.Head, name, v)

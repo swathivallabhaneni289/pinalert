@@ -237,6 +237,12 @@ window.PinalertMap = (function () {
   // laptop). The nodes move rather than being reordered by CSS, so the reading
   // and tab order stay the same as what is seen.
   function arrangeCard(card, phone) {
+    // The reporter's top line sits in the badge row in the full report, so
+    // it adds no height above Confirm there (amended 2026-12-01, owner, quick
+    // 261201-juk, review), and on its own above the badges in the bubble.
+    if (card && window.PinalertTrust && typeof window.PinalertTrust.placeReporterHead === 'function') {
+      window.PinalertTrust.placeReporterHead(card, phone);
+    }
     if (!card || !card.trust || !card.trust.el || !card.fade || !card.actions) {
       return;
     }
@@ -1520,6 +1526,7 @@ window.PinalertMap = (function () {
     var card = {
       el: el,
       body: body,
+      header: header,
       glyph: glyph,
       severity: severity,
       check: check,
@@ -1613,7 +1620,8 @@ window.PinalertMap = (function () {
     // The reporter's disc, name and @username as the card's top line, a link to
     // their profile, removed when a later read no longer sends the path (quick
     // 261201-juk, owner 2026-12-01; was the See this reporter row of plan 09-09).
-    PinalertTrust.setReporterHead(card, report.reporter_profile_path, report.reporter_name);
+    // The trust data says whether the line shows the Reliable tag (review fix).
+    PinalertTrust.setReporterHead(card, report.reporter_profile_path, report.reporter_name, report.trust);
     PinalertVotes.updateVoteBlock(card.votes, report);
     if (card.mute && window.PinalertMute) {
       PinalertMute.updateMuteControl(card.mute, report);

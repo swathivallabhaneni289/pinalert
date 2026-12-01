@@ -60,10 +60,10 @@ func TestTrustProfileLinkRow(t *testing.T) {
 
 	// The two surfaces that show a trust object call it, and the Activity card
 	// carries the path to the page as a data attribute.
-	// Amended 2026-12-01 (owner, quick 261201-juk): the card shows the reporter as its top line; the row stays on Activity only.
+	// Amended 2026-12-01 (owner, quick 261201-juk): the card shows the reporter as its top line; the row stays on Activity only. Amended again the same day (review): the trust data rides along for the Reliable tag.
 	mapJS := p13ReadStatic(t, "static/js/map.js")
 	p13MustContain(t, "map.js", mapJS,
-		"PinalertTrust.setReporterHead(card, report.reporter_profile_path, report.reporter_name)")
+		"PinalertTrust.setReporterHead(card, report.reporter_profile_path, report.reporter_name, report.trust)")
 	p13MustNotContain(t, "map.js", mapJS, "PinalertTrust.setProfileLink(card.trust")
 	p13MustContain(t, "activity.js", p13ReadStatic(t, "static/js/activity.js"),
 		"PinalertTrust.setProfileLink(trustBlock, row.dataset.reporterProfilePath)")
