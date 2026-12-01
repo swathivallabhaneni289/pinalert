@@ -6,12 +6,17 @@
 -- name: GetPersonByUsername :one
 -- A person by the canonical (lowercase) username, for the profile page. The
 -- service normalises the typed name first. A deleted account returns no row.
--- Callers show a name only when username_screen is clear (07.1 D-16), and show
--- the profile only when profile_public is true (D-01).
+-- Callers show a name only when username_screen is clear (07.1 D-16). Every
+-- live account is public (owner 2026-12-01, quick 261201-jle); profile_public
+-- is false only after the delete scrub. A listed moderator (an email in
+-- MODERATOR_EMAILS and a password set, the service.IsModerator rule) returns no
+-- row, so a moderator has no public face. The check is written with IS NOT TRUE
+-- so a NULL or empty list hides nobody.
 SELECT id, username, username_screen, display_name, home_area_name, created_at, profile_public
 FROM accounts
 WHERE username = sqlc.arg(username)::text
-  AND deleted_at IS NULL;
+  AND deleted_at IS NULL
+  AND (password_hash IS NOT NULL AND email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE;
 
 -- name: GetPersonByID :one
 -- The same person columns by id. A deleted account returns no row.
@@ -19,37 +24,6 @@ SELECT id, username, username_screen, display_name, home_area_name, created_at, 
 FROM accounts
 WHERE id = sqlc.arg(id)::bigint
   AND deleted_at IS NULL;
-
--- name: SetProfilePublic :execrows
--- "Let others follow me" (D-01). profile_public_at is the time the profile was
--- last switched on: it moves only on a real off to on change, and a switch off
--- leaves it (the accounts_profile_public_at_set check needs it set only while
--- the profile is public). 0 rows means the account is deleted.
-UPDATE accounts
-SET profile_public = sqlc.arg(is_public)::boolean,
-    profile_public_at = CASE
-        WHEN sqlc.arg(is_public)::boolean AND NOT profile_public THEN sqlc.arg(now)::timestamptz
-        ELSE profile_public_at
-    END
-WHERE id = sqlc.arg(id)::bigint
-  AND deleted_at IS NULL;
-
--- name: SetProfilePublicOn :execrows
--- Switches the profile on only while the stored Name is still the Name that was
--- screened (WR-S04, review 2026-10-30). The Name screen is a slow network call;
--- a Name edit that commits while it runs would otherwise go public unscreened.
--- 0 rows means the account is deleted or the Name changed since the screen.
--- profile_public_at moves only on a real off to on change, as in
--- SetProfilePublic.
-UPDATE accounts
-SET profile_public = true,
-    profile_public_at = CASE
-        WHEN NOT profile_public THEN sqlc.arg(now)::timestamptz
-        ELSE profile_public_at
-    END
-WHERE id = sqlc.arg(id)::bigint
-  AND deleted_at IS NULL
-  AND display_name = sqlc.arg(screened_name)::text;
 
 -- name: MarkUsernameScreenClear :execrows
 -- The result of a re-screen of a pending name (07.1 D-16). Race safe: it writes
@@ -64,7 +38,8 @@ WHERE id = sqlc.arg(id)::bigint
 
 -- name: FollowAccount :execrows
 -- Follow a person (D-01, D-12, D-21). One statement checks every precondition:
--- the followee is opted in, not deleted, has a username whose screen is clear,
+-- the followee is a live account (profile_public, true for every live account
+-- since 2026-12-01), not deleted, has a username whose screen is clear,
 -- and no block exists between the two in either direction. A new pair inserts a
 -- row; an ended pair is reactivated with a fresh created_at and no end. Zero
 -- rows means already following or refused; the service tells them apart with
@@ -225,8 +200,9 @@ SELECT
 
 -- name: FollowersPage :many
 -- The named followers of a person, newest first (D-03). Only active follows of
--- people who are opted in, not deleted, with a clear username and no block in
--- either direction with the viewer are named; everyone else is only counted.
+-- live accounts (every live account is public since 2026-12-01), not deleted,
+-- with a clear username, not a listed moderator and no block in either
+-- direction with the viewer are named; everyone else is only counted.
 -- Keyset on (created_at, username), both descending; usernames are unique, so
 -- the order is total.
 -- Quick 261201-jma (owner 2026-12-01, the list as its own page): the row also carries the id (for the tag read, never sent), the name, whether the viewer follows the person, and an optional term filter by username or a word of the name.
@@ -240,6 +216,7 @@ WHERE f.followee_id = sqlc.arg(account_id)::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
@@ -264,6 +241,7 @@ WHERE f.follower_id = sqlc.arg(account_id)::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
@@ -286,6 +264,7 @@ WHERE f.followee_id = sqlc.arg(account_id)::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
@@ -302,6 +281,7 @@ WHERE f.follower_id = sqlc.arg(account_id)::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
@@ -360,8 +340,9 @@ WHERE b.blocker_id = sqlc.arg(blocker_id)::bigint
   AND a.username IS NOT NULL;
 
 -- name: PublicProfilePathsForViewer :many
--- Which of these accounts have a public profile the viewer may open (D-01,
--- D-12): opted in, not deleted, a clear username, and not blocking the viewer.
+-- Which of these accounts have a public profile the viewer may open (D-12): a
+-- live account (every live account is public since 2026-12-01), not deleted, a
+-- clear username, not a listed moderator, and not blocking the viewer.
 -- A batch read for pages that link a name to its profile.
 SELECT a.id, a.username::text AS username
 FROM accounts a
@@ -370,6 +351,7 @@ WHERE a.id = ANY(sqlc.arg(account_ids)::bigint[])
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint);
@@ -400,9 +382,9 @@ ORDER BY f.follower_id, f.followee_id
 LIMIT sqlc.arg(row_limit)::int;
 
 -- name: FolloweeStanding :many
--- Whether each account is still followable: opted in, a clear username and not
--- deleted (D-01). The sweep ends the follows of anyone who is not (reason
--- profile_off).
+-- Whether each account is still followable: a live account with a clear
+-- username, not deleted (D-01; every live account is public since 2026-12-01).
+-- The sweep ends the follows of anyone who is not (reason unavailable).
 SELECT a.id,
        COALESCE(a.profile_public AND a.username IS NOT NULL AND a.username_screen = 'clear'
                 AND a.deleted_at IS NULL, false)::bool AS followable
@@ -428,8 +410,9 @@ WHERE blocker_id = sqlc.arg(account_id)::bigint
 -- name: SearchPublicPeople :many
 -- Quick 261130-w8x (owner 2026-11-30, "use that search bar on the mainpage to
 -- find users also"): the people a viewer may find by name or username, the
--- same face as the profile page. Profile switched on, username screened clear,
--- not deleted, and no block either way between the two people. The term
+-- same face as the profile page. A live account (every live account is public
+-- since 2026-12-01), username screened clear, not deleted, not a listed
+-- moderator, and no block either way between the two people. The term
 -- arrives trimmed and lowercased; starts_with and strpos treat _ and % as plain
 -- characters. Exact username first, then a username prefix, then a word of the
 -- name, each by username.
@@ -439,6 +422,7 @@ WHERE a.profile_public
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)

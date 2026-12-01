@@ -58,7 +58,7 @@ type followStep struct {
 //  1. Read the account's Notify me follows (active follows only), at most
 //     NotifyFollowsCap, with the time each bell was turned on.
 //  2. Drop the people the reader muted (D-12) and the people who are not
-//     followable now: private, a pending username or deleted (D-01).
+//     followable now: a pending username or deleted (D-01).
 //  3. Read their listable live reports through the shared pipeline, only those
 //     posted after the bell was turned on, at most FollowedPostsCap.
 //  4. Oldest report first, skip the reader's own, skip unless the one predicate

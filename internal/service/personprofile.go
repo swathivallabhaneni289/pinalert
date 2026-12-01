@@ -76,18 +76,12 @@ type PersonProfile struct {
 	FollowersCount int
 	FollowingCount int
 
-	// StateLine is the line on your own page (UI-SPEC 1g): only the private one
-	// while the profile is off, empty for a public profile since quick 261113-t4y
-	// (owner decision 2026-11-13), and empty on anyone else's.
-	StateLine string
-
-	IsSelf        bool
-	ProfilePublic bool
-	Reliable      bool
-	CanFollow     bool
-	Following     bool
-	FollowsYou    bool
-	BlockedByYou  bool
+	IsSelf       bool
+	Reliable     bool
+	CanFollow    bool
+	Following    bool
+	FollowsYou   bool
+	BlockedByYou bool
 
 	// Muted says the viewer muted this person (plan 09-18, D-12). It is the
 	// viewer's own state, never the other way round: the muted person can never
@@ -131,15 +125,15 @@ func initialOf(username string) string {
 
 // Profile reads the profile of the person with this username for the viewer.
 //
-// One error for four cases: an unknown, private, deleted or pending username,
+// One error for four cases: an unknown, moderator, deleted or pending username,
 // and a person who blocked the viewer, all return ErrPersonNotFound and nothing
-// else, so the answer never tells who opted in (research Pitfall 9, T-09-10).
+// else, so the answer never tells who can be seen (research Pitfall 9, T-09-10).
 // The not found branches return before any count read and before any tag read
 // for a person the viewer cannot see. A viewer who blocked the person gets the
 // Blocked by you face; your own page always opens, whatever its switch or its
 // username state.
 //
-// Evaluate on touch (SC5, D-24): when the profile is on, the tag is read now
+// Evaluate on touch (SC5, D-24): for a live account, the tag is read now
 // through LoadReporterSignals, and when it is not Reliable reporter every active
 // follow of the person ends with reason tag_lost before the counts are read, so
 // the page shows 0 Followers. The write inside a read is safe because it only
@@ -152,7 +146,7 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 	if !ok {
 		return PersonProfile{}, ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PersonProfile{}, ErrPersonNotFound
@@ -216,7 +210,6 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 		FollowersText:  FollowersCountText(int(counts.Followers)),
 		FollowingText:  FollowingCountText(int(counts.Following)),
 		IsSelf:         self,
-		ProfilePublic:  person.ProfilePublic,
 		Reliable:       reliable,
 		Following:      following,
 		FollowsYou:     rel.FollowsViewer,
@@ -244,9 +237,7 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 			p.StarsLabel = StarsGroupLabelParts(*sig.Score, p.StarsFromReports, p.StarsFromRatings)
 		}
 	}
-	if self {
-		p.StateLine = OwnStateLine(person.ProfilePublic, reliable)
-	} else {
+	if !self {
 		p.CanFollow = reliable && !following
 		muted, err := s.q.PersonMuted(ctx, sqlcgen.PersonMutedParams{MuterID: viewerID, MutedID: person.ID})
 		if err != nil {
@@ -293,18 +284,14 @@ func (s *PeopleService) MyUsername(ctx context.Context, accountID int64) (string
 }
 
 // OwnProfileState is what the Settings page needs to draw the people rows: the
-// caller's own username (empty when none is saved yet) and whether the public
-// profile switch is on.
+// caller's own username (empty when none is saved yet).
 type OwnProfileState struct {
-	Username      string
-	ProfilePublic bool
+	Username string
 }
 
-// MyProfileState reads the caller's own username and switch state in one read
+// MyProfileState reads the caller's own username
 // (Phase 9 plan 12, D-04). An account with no username is not an error here:
-// Settings still draws the rows, and turning the switch on is refused by
-// SetProfilePublic with the Name or username sentence. A missing account is
-// ErrPersonNotFound.
+// Settings still draws the rows. A missing account is ErrPersonNotFound.
 func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (OwnProfileState, error) {
 	row, err := s.q.GetPersonByID(ctx, accountID)
 	if err != nil {
@@ -313,7 +300,7 @@ func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (Ow
 		}
 		return OwnProfileState{}, fmt.Errorf("service: MyProfileState: reading account %d: %w", accountID, err)
 	}
-	state := OwnProfileState{ProfilePublic: row.ProfilePublic}
+	var state OwnProfileState
 	if row.Username != nil {
 		state.Username = *row.Username
 	}

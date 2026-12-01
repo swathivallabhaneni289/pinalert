@@ -1,13 +1,14 @@
 // people.go is the JSON surface of followable reporter profiles (Phase 9 plan
 // 07): reading a profile, its Followers and Following lists and its recent
-// reports, following, unfollowing, removing a follower, blocking, unblocking,
-// the Let others follow me switch and the Blocked list. Every handler acts for
+// reports, following, unfollowing, removing a follower, blocking, unblocking
+// and the Blocked list. Every profile is public (owner 2026-12-01, quick
+// 261201-jle); there is no switch. Every handler acts for
 // the account the gate resolved and never reads an account id from a request.
 // Every rule lives in service.PeopleService and service.ReportService.
 //
-// One answer for "there is nobody you may see by that name": an unknown, private,
-// pending, deleted or blocking username, and a malformed one, all get the same
-// 404 body (writePersonNotFound), so the API never tells who opted in (research
+// One answer for "there is nobody you may see by that name": an unknown,
+// moderator, pending, deleted or blocking username, and a malformed one, all get the same
+// 404 body (writePersonNotFound), so the API never tells who can be seen (research
 // Pitfall 9, T-09-23). Nothing here writes an account id, an email, a session, a
 // cell, a voter or a coordinate (T-09-25), and a finished report row carries no
 // report id. The routes are gated, and a cross site POST carries no session
@@ -53,16 +54,12 @@ type PersonProfileResponse struct {
 	FollowingWord    string `json:"following_word" example:"Following"`
 	FollowersText    string `json:"followers_text" example:"12 Followers"`
 	FollowingText    string `json:"following_text" example:"3 Following"`
-	// StateLine is the line under the buttons on your own page and empty on
-	// anyone else's.
-	StateLine     string `json:"state_line" example:""`
-	IsSelf        bool   `json:"is_self" example:"false"`
-	ProfilePublic bool   `json:"profile_public" example:"true"`
-	Reliable      bool   `json:"reliable" example:"true"`
-	CanFollow     bool   `json:"can_follow" example:"true"`
-	Following     bool   `json:"following" example:"false"`
-	FollowsYou    bool   `json:"follows_you" example:"false"`
-	BlockedByYou  bool   `json:"blocked_by_you" example:"false"`
+	IsSelf           bool   `json:"is_self" example:"false"`
+	Reliable         bool   `json:"reliable" example:"true"`
+	CanFollow        bool   `json:"can_follow" example:"true"`
+	Following        bool   `json:"following" example:"false"`
+	FollowsYou       bool   `json:"follows_you" example:"false"`
+	BlockedByYou     bool   `json:"blocked_by_you" example:"false"`
 	// Muted says the caller muted this person (D-12). It is the caller's own
 	// state: false on your own page and never revealed to the muted person.
 	Muted bool `json:"muted" example:"false"`
@@ -96,7 +93,7 @@ type FollowListEntryResponse struct {
 }
 
 // PeopleListResponse is one page of a Followers or Following list. People who
-// are not named (private, pending, deleted or blocked) are counted in
+// are not named (moderator, pending, deleted or blocked) are counted in
 // others_count and others_text. next is the opaque cursor for the next page and
 // an empty string on the last page. While q is set, others_count is 0 and
 // others_text is empty (quick 261201-jma).
@@ -153,16 +150,6 @@ type ProfileReportsResponse struct {
 	Rows    []ProfileReportRowResponse `json:"rows"`
 	Cut     bool                       `json:"cut" example:"false"`
 	CutText string                     `json:"cut_text" example:""`
-}
-
-// VisibilityRequest is the body of PATCH /me/visibility.
-type VisibilityRequest struct {
-	ProfilePublic *bool `json:"profile_public" example:"true"`
-}
-
-// VisibilityResponse is the saved state of the Let others follow me switch.
-type VisibilityResponse struct {
-	ProfilePublic bool `json:"profile_public" example:"true"`
 }
 
 // NotifyRequest is the body of POST /people/{username}/notify. On is required.
@@ -231,9 +218,7 @@ func profileResponse(p service.PersonProfile) PersonProfileResponse {
 		FollowingWord:    p.FollowingWord,
 		FollowersText:    p.FollowersText,
 		FollowingText:    p.FollowingText,
-		StateLine:        p.StateLine,
 		IsSelf:           p.IsSelf,
-		ProfilePublic:    p.ProfilePublic,
 		Reliable:         p.Reliable,
 		CanFollow:        p.CanFollow,
 		Following:        p.Following,
@@ -251,9 +236,9 @@ func profileResponse(p service.PersonProfile) PersonProfileResponse {
 // @Summary Read a person's profile
 // @Description Returns the profile header of the person with this username: name, home area, stars,
 // @Description the reporter tag, the member since line and the two counts, every string written by the
-// @Description server. A person who has not turned on a public profile, one whose username is still
+// @Description server. Every profile is public. A moderator account, one whose username is still
 // @Description being checked, one who has deleted the account and one who blocked the caller all get
-// @Description the same 404 as a username that does not exist, so nobody can tell who opted in. A person
+// @Description the same 404 as a username that does not exist, so nobody can tell which. A person
 // @Description the caller blocked returns only the username with blocked_by_you true. Your own profile
 // @Description always opens. The counts include people who are shown only as a number.
 // @Description Requires a session verified by email; an unverified caller receives 401.
@@ -311,7 +296,7 @@ func listResponse(l service.FollowList) PeopleListResponse {
 // @Description Returns the named people who follow this person, newest first, in pages of up to 50. Each
 // @Description named person carries the username, the name, reliable (reads Reliable reporter now), and
 // @Description the caller's own state: following, can_follow and is_you. People who are not named
-// @Description (private, pending, deleted or blocked) are counted in others_count with the sentence
+// @Description (moderator, pending, deleted or blocked) are counted in others_count with the sentence
 // @Description others_text. Pass the next value as after to read the next page. limit sets the page size
 // @Description (1 to 50, default 50). q filters by a username or a word of the name that starts with it
 // @Description (up to 40 characters, a leading @ is dropped); while q is set, others_count is 0. The same
@@ -575,7 +560,7 @@ func personActionWith(name string, act func(ctx context.Context, accountID int64
 // FollowPerson produces the handler of POST /people/{username}/follow.
 //
 // @Summary Follow a person
-// @Description Starts following a person who turned on a public profile and holds the Reliable reporter
+// @Description Starts following a person who holds the Reliable reporter
 // @Description tag. Send no body or an empty object. Following someone already followed changes nothing
 // @Description and answers 204. A person you cannot follow right now (yourself, someone you blocked, or
 // @Description someone who is not a Reliable reporter) answers 409 with the field follow; so does the
@@ -811,68 +796,6 @@ func NotifyPerson(people *service.PeopleService) http.HandlerFunc {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, NotifyResponse{Notify: *req.On})
-	}
-}
-
-// UpdateVisibility produces the handler of PATCH /me/visibility.
-//
-// @Summary Turn Let others follow me on or off
-// @Description Saves whether the signed in account has a public profile that others can follow. Turning
-// @Description it on needs a clear username and a name that can be shown in public; a username or name
-// @Description that is refused, or that could not be checked just now, answers 422 with the field
-// @Description profile_public and the reason, and the switch stays off. Turning it off ends every
-// @Description follower, and turning it on later starts with none. The answer is the saved state.
-// @Description Requires a session verified by email; an unverified caller receives 401.
-// @Tags people
-// @Accept json
-// @Produce json
-// @Param body body VisibilityRequest true "The switch"
-// @Success 200 {object} VisibilityResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 422 {object} ErrorResponse
-// @Failure 429 {object} RateLimitResponse "Blocked by a limit, see Retry-After"
-// @Header 429 {integer} Retry-After "Whole seconds to wait before trying again"
-// @Failure 500 {object} ErrorResponse
-// @Router /me/visibility [patch]
-func UpdateVisibility(people *service.PeopleService, gate *RateGate) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		acc, ok := account.FromContext(r.Context())
-		if !ok {
-			http.Error(w, "internal server error", http.StatusInternalServerError)
-			return
-		}
-		// Turning the switch on may call the text screener twice, which can take
-		// longer than the server's default write window.
-		extendWriteDeadline(w)
-
-		r.Body = http.MaxBytesReader(w, r.Body, maxMeBodyBytes)
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		var req VisibilityRequest
-		if err := decodeOneValue(dec, &req); err != nil || req.ProfilePublic == nil {
-			writeFieldError(w, http.StatusBadRequest, "profile_public", "Send profile_public as true or false.")
-			return
-		}
-
-		// Turning it on may call the shared text screener, so that change has a
-		// tight bucket of its own; turning it off never meets it (WR-E02).
-		if *req.ProfilePublic && !gate.AdmitVisibilityOn(w, acc.ID) {
-			return
-		}
-		if err := people.SetProfilePublic(r.Context(), acc.ID, *req.ProfilePublic); err != nil {
-			// A refused or unchecked name is the only 422.
-			var ve service.ValidationError
-			if errors.As(err, &ve) {
-				writeFieldError(w, http.StatusUnprocessableEntity, ve.Field, ve.Message)
-				return
-			}
-			peopleFailure(w, "UpdateVisibility", err)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, VisibilityResponse{ProfilePublic: *req.ProfilePublic})
 	}
 }
 

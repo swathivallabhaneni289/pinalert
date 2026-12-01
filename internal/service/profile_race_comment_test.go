@@ -39,7 +39,9 @@ func TestLostNameRaceCommentsAreTrue(t *testing.T) {
 	}
 	for _, want := range []string{
 		"a refusal by the screen changes nothing",
-		"Name that loses the race with the switch is the exception",
+		// Amended 2026-12-01 (owner, quick 261201-jle): the switch is gone; the
+		// comment names the column it races with.
+		"Name that loses the race with profile_public is the exception",
 		"the username written first and the home area of the same statement have already landed",
 	} {
 		if !strings.Contains(src, want) {

@@ -8,7 +8,7 @@ import (
 // BlockableAuthor answers whose account a Block button on this comment would
 // block, for the reader viewerID (quick 261030-u78, WR-E04). Every refusal is
 // ErrCommentGone, so the answer cannot be used to probe a report, a comment, a
-// private profile or who has blocked whom.
+// hidden profile or who has blocked whom.
 //
 // The order is the specification:
 //

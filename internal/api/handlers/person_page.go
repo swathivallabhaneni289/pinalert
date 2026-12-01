@@ -34,7 +34,7 @@ const (
 //
 // Profile is the same server written profile the JSON route returns, so the
 // page and the script never disagree. NotFound draws the one uniform not found
-// box and nothing from the request: every unknown, private, pending, deleted
+// box and nothing from the request: every unknown, moderator, pending, deleted
 // and blocking profile renders the same bytes for one viewer (research
 // Pitfall 9, T-09-30). BlockedByYou draws only the You blocked box.
 type personViewModel struct {

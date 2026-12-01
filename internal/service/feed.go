@@ -108,7 +108,7 @@ type ReportView struct {
 	// read by Resolve, and says nothing about who flagged or how many did.
 	BeingChecked bool
 	// ReporterProfilePath is "/u/" plus the reporter's username, set only when the
-	// reporter is opted in, has a clear username, is not deleted, is not the
+	// reporter is a live account with a clear username, is not deleted, is not the
 	// reader and has not blocked the reader, and only on a live view (Active or
 	// Disputed). It is viewer dependent, so it sits on the row beside
 	// IsOwnReport and must never move into Trust, which is built once and

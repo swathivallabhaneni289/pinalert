@@ -124,120 +124,62 @@ func seedBulkPeople(t *testing.T, pool *pgxpool.Pool, prefix string, n int, publ
 	return ids
 }
 
-func TestProfileOptInRules(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("no_username_refused", func(t *testing.T) {
-		pool, svc := newPeople(t)
-		id := seedNamedAccount(t, pool, "optin-nouser@example.com", "", "", ptr("Asha Rao"))
-		wantValidation(t, svc.SetProfilePublic(ctx, id, true), "profile_public", service.PublicUsernameRefusedMessage)
-		if isPublic(t, pool, id) {
-			t.Fatal("the switch turned on without a username")
-		}
-	})
-	t.Run("pending_username_clear_is_marked_and_switch_turns_on", func(t *testing.T) {
-		pool, svc := newPeople(t, service.WithPeopleScreener(screenAllClear))
-		id := seedNamedAccount(t, pool, "optin-pending@example.com", "asha.rao", "pending", ptr("Asha Rao"))
-		if err := svc.SetProfilePublic(ctx, id, true); err != nil {
-			t.Fatalf("SetProfilePublic: %v", err)
-		}
-		var screen string
-		if err := pool.QueryRow(ctx, "SELECT username_screen FROM accounts WHERE id = $1", id).Scan(&screen); err != nil || screen != "clear" {
-			t.Fatalf("username_screen = %q (%v), want clear", screen, err)
-		}
-		if !isPublic(t, pool, id) {
-			t.Fatal("the switch did not turn on")
-		}
-	})
-	t.Run("pending_username_borderline_and_rejected_refuse", func(t *testing.T) {
-		for name, sc := range map[string]service.TextScreener{"borderline": screenAllBorderline, "rejected": screenAllRejected} {
-			pool, svc := newPeople(t, service.WithPeopleScreener(sc))
-			id := seedNamedAccount(t, pool, "optin-"+name+"@example.com", "asha.rao", "pending", ptr("Asha Rao"))
-			wantValidation(t, svc.SetProfilePublic(ctx, id, true), "profile_public", service.PublicUsernameRefusedMessage)
-			if isPublic(t, pool, id) {
-				t.Fatalf("%s: the switch turned on", name)
-			}
-		}
-	})
-	t.Run("unfinished_check_refuses", func(t *testing.T) {
-		pool, svc := newPeople(t, service.WithPeopleScreener(screenDown))
-		pending := seedNamedAccount(t, pool, "optin-down-a@example.com", "asha.rao", "pending", ptr("Asha Rao"))
-		wantValidation(t, svc.SetProfilePublic(ctx, pending, true), "profile_public", service.PublicNameUnfinishedMessage)
-		clearName := seedNamedAccount(t, pool, "optin-down-b@example.com", "asha.two", "clear", ptr("Asha Rao"))
-		wantValidation(t, svc.SetProfilePublic(ctx, clearName, true), "profile_public", service.PublicNameUnfinishedMessage)
-		if isPublic(t, pool, pending) || isPublic(t, pool, clearName) {
-			t.Fatal("a check that could not finish turned the switch on")
-		}
-	})
-	t.Run("name_refused", func(t *testing.T) {
-		pool, svc := newPeople(t, service.WithPeopleScreener(screenAllClear))
-		reserved := seedNamedAccount(t, pool, "optin-res@example.com", "asha.one", "clear", ptr("NDMA Control Room"))
-		wantValidation(t, svc.SetProfilePublic(ctx, reserved, true), "profile_public", service.PublicNameRefusedMessage)
-		noName := seedNamedAccount(t, pool, "optin-noname@example.com", "asha.two", "clear", nil)
-		wantValidation(t, svc.SetProfilePublic(ctx, noName, true), "profile_public", service.PublicNameRefusedMessage)
-
-		rejecting := service.NewPeopleService(sqlcgen.New(pool), service.WithPeopleScreener(screenAllRejected))
-		rejected := seedNamedAccount(t, pool, "optin-rej@example.com", "asha.three", "clear", ptr("Asha Rao"))
-		wantValidation(t, rejecting.SetProfilePublic(ctx, rejected, true), "profile_public", service.PublicNameRefusedMessage)
-		for _, id := range []int64{reserved, noName, rejected} {
-			if isPublic(t, pool, id) {
-				t.Fatalf("account %d turned on with a refused name", id)
-			}
-		}
-	})
-	t.Run("clear_name_turns_on_and_repeat_is_quiet", func(t *testing.T) {
-		pool, svc := newPeople(t, service.WithPeopleScreener(screenAllClear))
-		id := seedNamedAccount(t, pool, "optin-ok@example.com", "asha.rao", "clear", ptr("Asha Rao"))
-		if err := svc.SetProfilePublic(ctx, id, true); err != nil {
-			t.Fatalf("SetProfilePublic: %v", err)
-		}
-		if !isPublic(t, pool, id) {
-			t.Fatal("the switch did not turn on")
-		}
-		if err := svc.SetProfilePublic(ctx, id, true); err != nil {
-			t.Fatalf("a repeat SetProfilePublic: %v", err)
-		}
-	})
-}
-
-func TestOptOutEndsFollowers(t *testing.T) {
+// TestEveryAccountIsPublic replaces TestProfileOptInRules and
+// TestOptOutEndsFollowers.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public and the
+// switch is gone, so the opt in rules and the switch off path have nothing left
+// to test. An account made with only its username and Name, never opted in, is
+// found by Profile and by Search for another viewer. It is still hidden from a
+// viewer it blocked, and once it is deleted.
+func TestEveryAccountIsPublic(t *testing.T) {
 	ctx := context.Background()
 	pool, svc := newPeople(t)
-	now := time.Now()
-
-	owner := testutil.SeedPublicReporter(t, pool, "optout-owner@example.com", "optout.owner", "optout-owner-sess", now)
-	other := testutil.SeedPublicReporter(t, pool, "optout-other@example.com", "optout.other", "optout-other-sess", now)
-	f1 := testutil.SeedPerson(t, pool, "optout-f1@example.com", "optout.one", false)
-	f2 := testutil.SeedPerson(t, pool, "optout-f2@example.com", "optout.two", false)
-	testutil.SeedFollow(t, pool, f1, owner, now)
-	testutil.SeedFollow(t, pool, f2, owner, now)
-	testutil.SeedFollow(t, pool, owner, other, now) // the owner's own Following row
-
-	if err := svc.SetProfilePublic(ctx, owner, false); err != nil {
-		t.Fatalf("switching off: %v", err)
-	}
-	if isPublic(t, pool, owner) {
-		t.Fatal("the profile is still on")
-	}
-	for _, f := range []int64{f1, f2} {
-		exists, ended, reason := followRow(t, pool, f, owner)
-		if !exists || !ended || reason != "profile_off" {
-			t.Errorf("follow %d -> owner: exists %v ended %v reason %q, want a row ended with profile_off", f, exists, ended, reason)
-		}
-	}
-	if !activeFollows(t, pool, owner, other) {
-		t.Error("switching off ended the owner's own Following row")
+	viewer := testutil.SeedReporterAccount(t, pool, "every-public-viewer@example.com")
+	blocked := testutil.SeedReporterAccount(t, pool, "every-public-blocked@example.com")
+	plain := seedNamedAccount(t, pool, "every-public-plain@example.com", "asha.rao", "clear", ptr("Asha Rao"))
+	if !isPublic(t, pool, plain) {
+		t.Fatal("a new account is not public")
 	}
 
-	if err := svc.SetProfilePublic(ctx, owner, true); err != nil {
-		t.Fatalf("switching on again: %v", err)
-	}
-	counts, err := svc.Counts(ctx, owner)
+	p, err := svc.Profile(ctx, viewer, "asha.rao")
 	if err != nil {
-		t.Fatalf("Counts: %v", err)
+		t.Fatalf("Profile for another viewer: %v", err)
 	}
-	if counts.Followers != 0 || counts.Following != 1 {
-		t.Errorf("after off and on: followers %d following %d, want 0 and 1", counts.Followers, counts.Following)
+	if p.Username != "asha.rao" || p.Name != "Asha Rao" {
+		t.Errorf("Profile = %q %q, want asha.rao and Asha Rao", p.Username, p.Name)
+	}
+	found := func(viewerID int64) bool {
+		t.Helper()
+		matches, err := svc.Search(ctx, viewerID, "asha")
+		if err != nil {
+			t.Fatalf("Search: %v", err)
+		}
+		for _, m := range matches {
+			if m.Username == "asha.rao" {
+				return true
+			}
+		}
+		return false
+	}
+	if !found(viewer) {
+		t.Error("Search did not find an account that never opted in")
+	}
+
+	testutil.SeedBlock(t, pool, plain, blocked)
+	if _, err := svc.Profile(ctx, blocked, "asha.rao"); !errors.Is(err, service.ErrPersonNotFound) {
+		t.Errorf("Profile for a viewer it blocked: %v, want ErrPersonNotFound", err)
+	}
+	if found(blocked) {
+		t.Error("Search found the account for a viewer it blocked")
+	}
+
+	testutil.MustExec(t, pool, "UPDATE accounts SET deleted_at = now() WHERE id = $1", plain)
+	if _, err := svc.Profile(ctx, viewer, "asha.rao"); !errors.Is(err, service.ErrPersonNotFound) {
+		t.Errorf("Profile after delete: %v, want ErrPersonNotFound", err)
+	}
+	if found(viewer) {
+		t.Error("Search found a deleted account")
 	}
 }
 
@@ -263,7 +205,7 @@ func TestFollowRules(t *testing.T) {
 	})
 
 	t.Run("not_found_for_every_invisible_person", func(t *testing.T) {
-		testutil.SeedPerson(t, pool, "follow-priv@example.com", "follow.priv", false)
+		seedFlagOffPerson(t, pool, "follow-priv@example.com", "follow.priv")
 		pending := testutil.SeedPublicReporter(t, pool, "follow-pend@example.com", "follow.pend", "follow-pend-sess", now)
 		testutil.SeedUsername(t, pool, pending, "follow.pend", "pending")
 		deleted := testutil.SeedPublicReporter(t, pool, "follow-del@example.com", "follow.del", "follow-del-sess", now)
@@ -391,7 +333,7 @@ func TestBlockEndsFollowsBothWays(t *testing.T) {
 	if err := svc.Block(ctx, a, "blk.alpha"); !errors.Is(err, service.ErrPersonNotFound) {
 		t.Errorf("blocking yourself = %v, want ErrPersonNotFound", err)
 	}
-	testutil.SeedPerson(t, pool, "blk-priv@example.com", "blk.private", false)
+	seedFlagOffPerson(t, pool, "blk-priv@example.com", "blk.private")
 	for _, name := range []string{"blk.private", "blk.nobody", "no"} {
 		if err := svc.Block(ctx, a, name); !errors.Is(err, service.ErrPersonNotFound) {
 			t.Errorf("Block(%q) = %v, want ErrPersonNotFound", name, err)
@@ -422,7 +364,7 @@ func TestRemoveFollower(t *testing.T) {
 	now := time.Now()
 
 	owner := testutil.SeedPublicReporter(t, pool, "rmf-owner@example.com", "rmf.owner", "rmf-owner-sess", now)
-	f1 := testutil.SeedPerson(t, pool, "rmf-f1@example.com", "rmf.one", false) // private: removal still works
+	f1 := seedFlagOffPerson(t, pool, "rmf-f1@example.com", "rmf.one") // hidden: removal still works
 	f2 := testutil.SeedPerson(t, pool, "rmf-f2@example.com", "rmf.two", true)
 	testutil.SeedFollow(t, pool, f1, owner, now)
 	testutil.SeedFollow(t, pool, f2, owner, now)
@@ -498,7 +440,7 @@ func TestPeopleListsSplit(t *testing.T) {
 
 	named1 := testutil.SeedPerson(t, pool, "split-n1@example.com", "split.named1", true)
 	named2 := testutil.SeedPerson(t, pool, "split-n2@example.com", "split.named2", true)
-	private := testutil.SeedPerson(t, pool, "split-p@example.com", "split.private", false)
+	private := seedFlagOffPerson(t, pool, "split-p@example.com", "split.private")
 	pending := testutil.SeedPerson(t, pool, "split-pe@example.com", "split.pending", true)
 	testutil.SeedUsername(t, pool, pending, "split.pending", "pending")
 	blocked := testutil.SeedPerson(t, pool, "split-b@example.com", "split.blocked", true)
@@ -646,4 +588,17 @@ func TestBlockedPeople(t *testing.T) {
 	if counts.Blocked != 3 || counts.Followers != 0 || counts.Following != 0 {
 		t.Errorf("Counts = %+v, want blocked 3 (live accounts), followers 0, following 0", counts)
 	}
+}
+
+// seedFlagOffPerson is testutil.SeedPerson with profile_public set false.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every account is public by
+// default now and only the delete scrub sets the flag false. The services still
+// hide a live account whose flag is false, so the tests that need such an
+// account to stand for a hidden person set it here.
+func seedFlagOffPerson(t *testing.T, pool *pgxpool.Pool, email, username string) int64 {
+	t.Helper()
+	id := testutil.SeedPerson(t, pool, email, username, false)
+	testutil.MustExec(t, pool, "UPDATE accounts SET profile_public = false WHERE id = $1", id)
+	return id
 }

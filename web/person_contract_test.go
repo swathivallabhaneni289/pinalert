@@ -31,6 +31,8 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 	// the counts group holds the stars, Followers and Following only, the tag line
 	// follows it, and the action row moves under the details line and the private
 	// line, with Your rating under it.
+	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+	// private line is gone from the header.
 	p421InOrder(t, "the profile header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -45,7 +47,6 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 		`id="person-tag-sentence"`,
 		`id="person-member-since"`,
 		`id="person-home-area"`,
-		`id="person-state-line"`,
 		`id="person-actions"`,
 		`id="person-edit"`,
 		`id="person-follow"`,
@@ -113,9 +114,11 @@ func TestPersonPageNoindexAndFrame(t *testing.T) {
 func TestPersonPageCopy(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "person.html.tmpl")
 	for _, want := range []string{
-		// P9-C14 Not found.
+		// P9-C14 Not found. Amended 2026-12-01 (owner, quick 261201-jle): every
+		// profile is public, so the line no longer says it may have been made
+		// private.
 		"Profile not found",
-		"There is no public profile with this username. It may have been made private, or the username may have changed.",
+		"There is no profile with this username. The username may have changed.",
 		"Go to Nearby",
 		// P9-C15 Blocked by you.
 		"You blocked ",
@@ -221,7 +224,8 @@ func TestPeopleListWindowMarkup(t *testing.T) {
 		`class="logout-confirm__body"`,
 		`<h2 class="logout-confirm__title" id="people-list-confirm-title" tabindex="-1">Remove all followers?</h2>`,
 		`<div class="logout-confirm__text" id="people-list-confirm-text">`,
-		`<p>Everyone who follows you stops following. Your profile stays on.</p>`,
+		// Amended 2026-12-01 (merge of quick 261201-jle): every profile is public, so the box no longer says the profile stays on.
+		`<p>Everyone who follows you stops following.</p>`,
 		`<p class="inline-error" id="people-list-confirm-error" role="alert" hidden></p>`,
 		`<div class="logout-confirm__actions">`,
 		`<button type="button" class="btn" id="people-list-confirm-cancel">Cancel</button>`,

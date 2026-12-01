@@ -302,7 +302,10 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 
 	// /low is last because it makes the browser remember the Low data view,
 	// after which / would redirect there.
-	pages := []string{"/", "/alerts", "/settings", "/profile", "/profile?part=updates", "/u/m4lmod", "/u/m4lreader", "/low"}
+	// Amended 2026-12-01 (owner, quick 261201-jle): a listed moderator has no
+	// public profile, so /u/m4lmod is 404 for everyone (checked below) and is not
+	// one of the pages that draw the menu.
+	pages := []string{"/", "/alerts", "/settings", "/profile", "/profile?part=updates", "/u/m4lreader", "/low"}
 	// Amended 2026-11-24 (owner, quick 261124-v8n): a moderator account has no
 	// profile, so its menu has no My profile and the extra item comes first.
 	const moderatorMenu = "Moderator screen Settings Log out"
@@ -310,6 +313,9 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 
 	t.Run("moderator", func(t *testing.T) {
 		_, client := m4lSignIn(t, srv, m4lModEmail, false)
+		if status, _ := m4lGet(t, client, srv.URL, "/u/m4lmod"); status != http.StatusNotFound {
+			t.Errorf("GET /u/m4lmod as the moderator: status %d, want 404 (a moderator has no public profile)", status)
+		}
 		for _, path := range pages {
 			status, body := m4lGet(t, client, srv.URL, path)
 			if status != http.StatusOK {
@@ -370,6 +376,9 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 
 	t.Run("not listed", func(t *testing.T) {
 		_, client := m4lSignIn(t, srv, m4lReaderEmail, false)
+		if status, _ := m4lGet(t, client, srv.URL, "/u/m4lmod"); status != http.StatusNotFound {
+			t.Errorf("GET /u/m4lmod as another account: status %d, want 404 (a moderator has no public profile)", status)
+		}
 		for _, path := range append(pages, "/demo", "/demo/alerts", "/demo/activity") {
 			status, body := m4lGet(t, client, srv.URL, path)
 			if status != http.StatusOK {

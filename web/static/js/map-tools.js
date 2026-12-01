@@ -47,7 +47,7 @@
 //
 // Amended 2026-11-30 (owner, quick 261130-w8x: "i think we should let people
 // also use that search bar on the mainpage to find users also"): the box also
-// finds people with a public profile. The same typing pause asks the people
+// finds people (every profile is public since 2026-12-01, quick 261201-jle). The same typing pause asks the people
 // route beside the place route, one list shows People (at most 5) above
 // Places, a text that starts with @ asks people only, and choosing a person
 // opens their profile. The box is a combobox: focus stays in the field, the

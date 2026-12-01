@@ -45,7 +45,7 @@ func MutePerson(people *service.PeopleService) http.HandlerFunc {
 //
 // @Summary Unmute a person
 // @Description Undoes a mute. Send no body or an empty object. It works for any username in the
-// @Description caller's own list, also one whose profile went private since. A well formed username that
+// @Description caller's own list, also one that was hidden since. A well formed username that
 // @Description matches nobody, or someone the caller did not mute, answers 204 and changes nothing. A
 // @Description malformed username answers the same 404 as the profile. The answer carries the header
 // @Description Pinalert-Changed, 1 when a mute of yours was taken back and 0 when nothing changed; it is 0

@@ -303,7 +303,8 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   accounts can only view.", the same on every route, before any rate limit runs. That covers
   posting a report, Mark resolved and its undo, confirm and dispute, Flag, Share, asking for review,
   comments, replies, likes, comment flags and blocks, follow and every other people action, ratings,
-  the profile switch, the alert distance, push subscribe and mutes. Still open: every moderator
+  the alert distance, push subscribe and mutes (the profile switch is gone since 2026-12-01,
+  quick 261201-jle). Still open: every moderator
   route, every read, consent, the name, first run done, marking the bell read, the device status and
   unsubscribe, Log out, Log out of all devices and Delete account. Low data and the look are choices
   kept in the browser. A route added later is refused by default until it is listed as open.
@@ -786,12 +787,15 @@ Tests: `TestUsernameSaveScreening`, `TestUsernameSaveRules`, `TestCheckUsernameS
 
 ## Names on a public profile
 
-Phase 9 shows a person's Name on their profile once Public profile is on (named Let others follow
-me before quick 261117-lq0, amended 2026-11-17). The Name is screened when the switch goes on and on every later edit of the Name while it is on. The reserved words come
+Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so a Name is screened at
+sign up and on every edit. Before that, Phase 9 showed a person's Name on their profile once Public
+profile was on, and screened it when the switch went on and on every later edit while it was on.
+A Name typed while a profile was off was never screened, and the 00031 migration made those
+profiles public. The reserved words come
 first, with no provider call, and then `ScreenAbuse`, the abuse screen again and not the gibberish
 rule. It fails closed: a borderline, rejected or unfinished check refuses the Name, because a Name
-is shown to strangers and nothing is held for later. A pending username is screened again when the
-switch goes on. The reserved list is ASCII, so a Name in another script is screened for abuse and is
+is shown to strangers and nothing is held for later. A pending username is shown again only after a rename clears its
+check. The reserved list is ASCII, so a Name in another script is screened for abuse and is
 not compared with the reserved words. Only the Name goes to the provider, never an account, an
 address or a location.
 
@@ -866,7 +870,6 @@ side by side in `cmd/server/main.go`.
 | People reads (profiles, lists) | account | 60 | 1 per second | `peopleReadBurst`, `peopleReadEvery` |
 | People actions (follow, block, mute, notify and the rest) | account | 20 | 1 per 3 seconds | `peopleActionBurst`, `peopleActionEvery` |
 | Star ratings and removing your own rating | account | 10 | 1 per 30 seconds | `rateBurst`, `rateEvery` |
-| Visibility (turning the profile on; turning it off is never limited) | account | 6 | 1 per 20 seconds | `visibilityBurst`, `visibilityEvery` |
 | Network backstop, reports | client address | 2000 | 1 per second | `ipBackstopReportBurst`, `ipBackstopReportEvery` |
 | Network backstop, votes | client address | 2000 | 1 per 150 milliseconds | `ipBackstopVoteBurst`, `ipBackstopVoteEvery` |
 | Network backstop, flags | client address | 1000 | 1 per 1.2 seconds | `ipBackstopFlagBurst`, `ipBackstopFlagEvery` |
@@ -879,19 +882,14 @@ beside it does the same for each action family. Phase 8 added the comment, like 
 to both (a comment Flag spends the report Flag bucket and backstop). Amended 2026-10-29 by Phase 8
 plan 19.
 
-Phase 9 added the four people rows. They are per account only and have no network backstop,
+Phase 9 added four people rows; three remain. They are per account only and have no network backstop,
 because many phones share one carrier address: the lists are public to every signed in account, so
 reads are bounded to slow scraping of the follow graph, and actions are bounded to slow follow
 churn. A rating also has the once in 24 hours change rule on top (`RatingChangeGap`, see
-TRUST-MODEL.md). Amended 2026-10-30 by Phase 9 plan 27.
+TRUST-MODEL.md). Amended 2026-10-30 by Phase 9 plan 27. Amended 2026-12-01 (owner, quick
+261201-jle): the Visibility row went with the profile switch, because every profile is public.
 
-The Visibility row (review WR-E02) takes a token for every request that asks for on, including a
-request that finds the profile already on, because the handler takes the token before it knows the
-stored state; that request calls no screener and changes nothing, but it still spends a token.
-Each real switch on can send the Name to the screener, which is why the bucket exists; turning it
-off is never refused by it. Amended 2026-10-30 (skeptic SK-I02). A refusal
-is a 429 with the field `rate_visibility`, the same body shape and Retry-After as
-`rate_people_action`. The profile page `/u/{username}` takes its token from the People reads bucket
+The profile page `/u/{username}` takes its token from the People reads bucket
 (review WR-E01), the same one the JSON profile and lists use, so a person cannot walk the pages
 round the JSON limit. When that bucket is empty the page answers a 429 page with Retry-After, never
 JSON. Amended 2026-10-30 by the Phase 9 round 2 fixes.
@@ -938,7 +936,8 @@ finishes, see Text check), and moderator actions without the report text. Phase 
 (the words, with the screen verdict and scores), the likes an account gave, comment flags with
 their notes, and comment moderator actions without the comment text. Deleting an account blanks
 its comments and removes its likes and flags. Phase 9 adds the profile switch with the time it was
-switched on, who follows whom (each follow kept with an end time and a reason after it ends, until
+switched on (since 2026-12-01, quick 261201-jle, every live account is public and the flag only
+marks a live account), who follows whom (each follow kept with an end time and a reason after it ends, until
 the account goes), the Notify me choice with the time it was switched on, blocks, mutes, and the
 star ratings an account gave (the person rated, the stars, the time, and for a removed rating the
 moderator who removed it and when). A rating its rater clears with Remove my rating stays stored,

@@ -21,7 +21,7 @@ func TestProfileUniformNotFound(t *testing.T) {
 	now := time.Now()
 
 	viewer := testutil.SeedPerson(t, pool, "unf-viewer@example.com", "unf.viewer", false)
-	testutil.SeedPerson(t, pool, "unf-priv@example.com", "unf.private", false)
+	seedFlagOffPerson(t, pool, "unf-priv@example.com", "unf.private")
 	pending := testutil.SeedPublicReporter(t, pool, "unf-pend@example.com", "unf.pending", "unf-pend-sess", now)
 	testutil.SeedUsername(t, pool, pending, "unf.pending", "pending")
 	deleted := testutil.SeedPublicReporter(t, pool, "unf-del@example.com", "unf.deleted", "unf-del-sess", now)
@@ -114,9 +114,11 @@ func TestProfileEvaluateOnTouch(t *testing.T) {
 	if !exists || !ended || reason != "tag_lost" {
 		t.Errorf("the follow row: exists %v ended %v reason %q, want a row ended with tag_lost", exists, ended, reason)
 	}
-	// The page stays: the profile is still on and opens for others.
-	if !got.ProfilePublic {
-		t.Error("evaluate on touch switched the profile off")
+	// The page stays: the profile is still public and opens for others.
+	// Amended 2026-12-01 (owner, quick 261201-jle): the profile view has no flag
+	// field any more, so the column is read directly.
+	if !isPublic(t, pool, owner) {
+		t.Error("evaluate on touch made the profile not public")
 	}
 }
 
@@ -131,7 +133,7 @@ func TestProfileOwnPageStates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Profile (on, Reliable): %v", err)
 	}
-	if !got.IsSelf || !got.ProfilePublic || !got.Reliable || got.CanFollow || got.StateLine != "" { // Quick 261113-t4y: a public profile has no state line.
+	if !got.IsSelf || !got.Reliable || got.CanFollow { // Amended 2026-12-01 (owner, quick 261201-jle): no state line or profile flag any more.
 		t.Errorf("on and Reliable: %+v", got)
 	}
 
@@ -141,22 +143,22 @@ func TestProfileOwnPageStates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Profile (on, not Reliable): %v", err)
 	}
-	if !got.IsSelf || got.Reliable || got.StateLine != "" {
+	if !got.IsSelf || got.Reliable {
 		t.Errorf("on, not Reliable: %+v", got)
 	}
 
-	// Off: your own page still opens, with the full header.
+	// Amended 2026-12-01 (owner, quick 261201-jle): there is no off profile any
+	// more. An account that never opted in opens for itself and for someone else.
 	off := testutil.SeedPerson(t, pool, "own-off@example.com", "own.off", false)
 	got, err = svc.Profile(ctx, off, "own.off")
 	if err != nil {
-		t.Fatalf("Profile (off): %v", err)
+		t.Fatalf("Profile (never opted in): %v", err)
 	}
-	if !got.IsSelf || got.ProfilePublic || got.Username != "own.off" || got.StateLine != "Only you can see this page." { // Amended 2026-11-09 (quick 261109-n25): the short private line.
-		t.Errorf("off: %+v", got)
+	if !got.IsSelf || got.Username != "own.off" {
+		t.Errorf("never opted in: %+v", got)
 	}
-	// Someone else still gets not found for the same page.
-	if _, err := svc.Profile(ctx, plain, "own.off"); err != service.ErrPersonNotFound {
-		t.Errorf("another person reading an off page = %v, want ErrPersonNotFound", err)
+	if _, err := svc.Profile(ctx, plain, "own.off"); err != nil {
+		t.Errorf("another person reading it = %v, want it found", err)
 	}
 
 	// A pending username does not close your own page either.
@@ -213,10 +215,9 @@ func TestProfileHeaderFields(t *testing.T) {
 		FollowersCount: 2,
 		FollowingCount: 2,
 
-		ProfilePublic: true,
-		Reliable:      true,
-		CanFollow:     true,
-		FollowsYou:    true,
+		Reliable:   true,
+		CanFollow:  true,
+		FollowsYou: true,
 	}
 	// accountID is unexported; compare field by field through the copy.
 	got2 := got
@@ -226,8 +227,8 @@ func TestProfileHeaderFields(t *testing.T) {
 		got2.MemberSince != want.MemberSince || got2.FollowersWord != want.FollowersWord || got2.FollowingWord != want.FollowingWord ||
 		got2.FollowersText != want.FollowersText || got2.FollowingText != want.FollowingText ||
 		got2.FollowersCount != want.FollowersCount || got2.FollowingCount != want.FollowingCount ||
-		got2.ProfilePublic != want.ProfilePublic || got2.Reliable != want.Reliable || got2.CanFollow != want.CanFollow ||
-		got2.FollowsYou != want.FollowsYou || got2.IsSelf || got2.Following || got2.BlockedByYou || got2.StateLine != "" {
+		got2.Reliable != want.Reliable || got2.CanFollow != want.CanFollow ||
+		got2.FollowsYou != want.FollowsYou || got2.IsSelf || got2.Following || got2.BlockedByYou {
 		t.Errorf("header = %+v, want %+v", got, want)
 	}
 	if got.TagWord != "Reliable reporter" || got.TagSentence == "" {

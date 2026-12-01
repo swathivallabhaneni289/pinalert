@@ -19,6 +19,8 @@ func TestProfileNotFoundIsUniformOnTheActionRoutes(t *testing.T) {
 	viewer, viewerID := p907Person(t, srv, mailer, pool, "in-e07-viewer@example.com", "in_e07_viewer", false)
 
 	testutil.SeedPerson(t, pool, "in-e07-private@example.com", "in_e07_private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "in_e07_private")
 	pendingID := testutil.SeedPerson(t, pool, "in-e07-pending@example.com", "in_e07_pending", true)
 	testutil.SeedUsername(t, pool, pendingID, "in_e07_pending", "pending")
 	deletedID := testutil.SeedPerson(t, pool, "in-e07-deleted@example.com", "in_e07_deleted", true)

@@ -31,10 +31,10 @@ type PeopleSearchResponse struct {
 // SearchPeople produces the handler of GET /people.
 //
 // @Summary Find people by name or username
-// @Description Returns at most 5 people with a public profile whose username starts with q or whose
+// @Description Returns at most 5 people whose username starts with q or whose
 // @Description name has a word that starts with q: an exact username first, then a username prefix,
-// @Description then a name word. A leading @ is ignored and the match ignores case. People with a
-// @Description private profile, a deleted account, a username still being checked, or a block either
+// @Description then a name word. A leading @ is ignored and the match ignores case. A moderator
+// @Description account, a deleted account, a username still being checked, or a block either
 // @Description way with the caller never appear. Each person has only the username, the name and the
 // @Description reliable flag. Requires a session verified by email; an unverified caller receives 401.
 // @Tags people

@@ -54,7 +54,7 @@ type AuthQuerier interface {
 	// written time of the page's reports, in one batched read (R-01).
 	ReportExtrasForReports(ctx context.Context, arg sqlcgen.ReportExtrasForReportsParams) ([]sqlcgen.ReportExtrasForReportsRow, error)
 	// PublicProfilePathsForViewer gives the voted rows of the Activity page the
-	// profile path of an opted in reporter who has not blocked this account
+	// profile path of a reporter who has not blocked this account
 	// (plan 09-09, D-04). One batched read, skipped when no voted report has a
 	// reporter. A consumer defined interface naming the generated method
 	// ReportQuerier names.
@@ -173,7 +173,7 @@ type ActivityReport struct {
 	WrittenAt *time.Time
 	// ReporterProfilePath is the "/u/username" path of the reporter of a voted
 	// report, set only while the report is live (Active or Disputed) and only
-	// for an opted in reporter with a clear username who has not blocked this
+	// for a reporter with a clear username who has not blocked this
 	// account (D-04, D-12, D-20). Empty on own posts and on every finished row.
 	// It sits beside Trust, never inside it.
 	ReporterProfilePath string

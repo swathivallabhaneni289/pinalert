@@ -491,7 +491,8 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 		{"/me/muted-people", "get", []string{"200", "401", "429"}},
 		// Plan 09-23 (D-08): the Notify me bell of one followed person.
 		{"/people/{username}/notify", "post", []string{"200", "400", "401", "404", "409", "429"}},
-		{"/me/visibility", "patch", []string{"200", "400", "401", "422", "429"}},
+		// Amended 2026-12-01 (owner, quick 261201-jle): /me/visibility is gone with
+		// the profile switch.
 	} {
 		ops, ok := spec.Paths[rt.path]
 		if !ok {

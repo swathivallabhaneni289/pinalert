@@ -105,7 +105,7 @@ func (s *FollowSweep) sweepAndLog(ctx context.Context) {
 
 // SweepOnce pages through every person who has an active follower, in batches
 // of MaxReporterAccountsPerRead, and ends the follows of each one who is not
-// followable (reason profile_off: private, a pending username or deleted) or
+// followable (reason unavailable: a pending username or deleted) or
 // whose computed tag is not Reliable reporter (reason tag_lost). It returns the
 // number of follow rows ended. A failure on one page is logged with the page
 // bounds and the sweep moves on to the next page; only a failure to read the
@@ -208,7 +208,7 @@ func (s *FollowSweep) sweepPage(ctx context.Context, ids []int64) (int64, error)
 		reason := FollowEndReason("")
 		switch {
 		case !followable[id]:
-			reason = FollowEndProfileOff
+			reason = FollowEndUnavailable
 		case signals[id].Tag != ReporterReliable:
 			reason = FollowEndTagLost
 		default:

@@ -33,16 +33,17 @@
 //	              two finished reports, one live report
 //	anita.r       public, Reliable reporter, two raters (stars show from five), one live report
 //	new.reporter  public, New reporter, one live report
-//	private.one   profile switched off, one live report
+//	private.one   public, New reporter, one live report (the username is older
+//	              than quick 261201-jle and kept, so a re-run on an old seed works)
 //	follows between them, and people who only vote or rate (voter.a, voter.b,
 //	rater.one to rater.six)
 //
 // It writes accounts, sessions, reports and votes directly, because there is
 // no other way to place reports in the past. Everything else goes through the
-// real services: the profile switch (SetProfilePublic), the ratings
-// (RatingService.Rate), the follows (PeopleService.Follow) and the stars that
-// come out of the real arithmetic. At the end it reads the four profiles back
-// through PeopleService.Profile and fails unless they read as described.
+// real services: the ratings (RatingService.Rate), the follows
+// (PeopleService.Follow) and the stars that come out of the real arithmetic. At
+// the end it reads the four profiles back through PeopleService.Profile and
+// fails unless they read as described.
 //
 // Exit codes: 0 done, 1 refused or failed, 2 bad usage.
 package main
@@ -260,25 +261,24 @@ func checkMigrated(ctx context.Context, pool *pgxpool.Pool) error {
 type person struct {
 	username string
 	name     string
-	optIn    bool // turned on through SetProfilePublic
 }
 
 func (p person) email() string { return p.username + exampleSuffix }
 
 var (
-	raviK       = person{"ravi.k", "Ravi Kumar", true}
-	anitaR      = person{"anita.r", "Anita Rao", true}
-	newReporter = person{"new.reporter", "Kiran Babu", true}
-	privateOne  = person{"private.one", "Priya Nair", false}
-	voterA      = person{"voter.a", "Voter A", false}
-	voterB      = person{"voter.b", "Voter B", false}
+	raviK       = person{"ravi.k", "Ravi Kumar"}
+	anitaR      = person{"anita.r", "Anita Rao"}
+	newReporter = person{"new.reporter", "Kiran Babu"}
+	privateOne  = person{"private.one", "Priya Nair"}
+	voterA      = person{"voter.a", "Voter A"}
+	voterB      = person{"voter.b", "Voter B"}
 	raters      = []person{
-		{"rater.one", "Rater One", false},
-		{"rater.two", "Rater Two", false},
-		{"rater.three", "Rater Three", false},
-		{"rater.four", "Rater Four", false},
-		{"rater.five", "Rater Five", false},
-		{"rater.six", "Rater Six", false},
+		{"rater.one", "Rater One"},
+		{"rater.two", "Rater Two"},
+		{"rater.three", "Rater Three"},
+		{"rater.four", "Rater Four"},
+		{"rater.five", "Rater Five"},
+		{"rater.six", "Rater Six"},
 	}
 	// raviStars are the six ratings of ravi.k, one per rater above. They average
 	// 4.0, a little under the stars the reports alone give, so both parts of the
@@ -309,7 +309,7 @@ type historyReport struct {
 }
 
 // seed writes the base data once, then (always, and safely to repeat) the
-// profile switches, ratings and follows through the real services, then the
+// ratings and follows through the real services, then the
 // viewer's part, then reads the profiles back. out gets usernames and paths
 // only.
 func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Writer) error {
@@ -338,14 +338,6 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 	ids, err := idsOf(ctx, q, allPeople())
 	if err != nil {
 		return err
-	}
-
-	// The profile switches go through the real service, which applies the
-	// username and Name checks. A name it refuses stops the seed here.
-	for _, p := range []person{raviK, anitaR, newReporter} {
-		if err := people.SetProfilePublic(ctx, ids[p.username], true); err != nil {
-			return fmt.Errorf("switching the profile of %s on: %w", p.username, err)
-		}
 	}
 
 	// Ratings through RatingService.Rate: the real eligibility rule (a vote on
@@ -681,14 +673,16 @@ func verify(ctx context.Context, people *service.PeopleService, ids map[string]i
 		return fmt.Errorf("%s should be a New reporter with no stars (%q)", newReporter.username, fresh.TagWord)
 	}
 
-	if _, err := people.Profile(ctx, viewer, privateOne.username); !errors.Is(err, service.ErrPersonNotFound) {
-		return fmt.Errorf("%s should not be found by others (err %v)", privateOne.username, err)
+	// Every profile is public (owner 2026-12-01, quick 261201-jle), so
+	// private.one, once the private seed person, is found by others.
+	if _, err := people.Profile(ctx, viewer, privateOne.username); err != nil {
+		return fmt.Errorf("reading back %s: %w", privateOne.username, err)
 	}
 
 	fmt.Fprintf(out, "/u/%s   %s, %s stars, ratings by 6 people\n", raviK.username, ravi.TagWord, ravi.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, %s stars, fewer than five raters\n", anitaR.username, anita.TagWord, anita.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, no stars\n", newReporter.username, fresh.TagWord)
-	fmt.Fprintf(out, "/u/%s  profile off (others get Profile not found)\n", privateOne.username)
+	fmt.Fprintf(out, "/u/%s  public profile, one live report\n", privateOne.username)
 	fmt.Fprintf(out, "Every seeded person signs in with the shared password %q (the address pattern is in -h).\n", seedPassword)
 	fmt.Fprintln(out, "The live reports end 3 to 5 hours after the first seed run; for a later viewing, seed a fresh database.")
 	return nil

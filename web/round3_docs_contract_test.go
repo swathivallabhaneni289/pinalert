@@ -30,21 +30,21 @@ func TestTrustModelSaysARefusedCursorStartsTheListAgain(t *testing.T) {
 	}
 }
 
-// TestModerationDocSaysWhatTheVisibilityBucketCharges pins SK-I02: the doc says
-// the bucket charges every request that asks for on, as the code does, and no
-// longer says it charges only a real off to on turn.
-func TestModerationDocSaysWhatTheVisibilityBucketCharges(t *testing.T) {
+// TestModerationDocHasNoVisibilityBucket replaces
+// TestModerationDocSaysWhatTheVisibilityBucketCharges (SK-I02). Amended
+// 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// Visibility bucket and its route are gone, and the doc must not describe what
+// the bucket charged.
+func TestModerationDocHasNoVisibilityBucket(t *testing.T) {
 	doc := round2Doc(t, "MODERATION.md")
-	for _, want := range []string{
-		"takes a token for every request that asks for on, including a request that finds the profile already on",
-		"it still spends a token",
+	for _, gone := range []string{
+		"takes a token for every request that asks for on",
+		"takes a token only when the profile goes from off to on",
+		"The Visibility row",
 	} {
-		if !strings.Contains(doc, want) {
-			t.Errorf("docs/MODERATION.md lacks %q", want)
+		if strings.Contains(doc, gone) {
+			t.Errorf("docs/MODERATION.md still holds %q", gone)
 		}
-	}
-	if strings.Contains(doc, "takes a token only when the profile goes from off to on") {
-		t.Error("docs/MODERATION.md still says the Visibility bucket charges only a real off to on turn")
 	}
 }
 

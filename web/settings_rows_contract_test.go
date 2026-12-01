@@ -54,12 +54,16 @@ func settingsSectionRegion(t *testing.T, page, titleID string) string {
 // people). The switch is named Public profile and carries the one line
 // "Anyone can see your profile and follow you."; that is the only second line in
 // the section.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// Public profile row is gone. The line reads "Reports and people you muted or
+// blocked." and no row carries a second line.
 func TestPeopleAndReportsSection(t *testing.T) {
 	page := p421ReadTemplate(t, "settings.html.tmpl")
 	region := settingsSectionRegion(t, page, "settings-people-title")
 	for _, want := range []string{
 		`id="settings-people-title">People and reports</h2>`,
-		`<p class="place-section__line">Your public profile and the lists that go with it.</p>`,
+		`<p class="place-section__line">Reports and people you muted or blocked.</p>`,
 		`<button type="button" class="place-row" id="settings-muted-row" aria-haspopup="dialog">`,
 		`<span class="place-row__label">Muted reports</span>`,
 		`<span class="place-row__value" id="settings-muted-value">{{.MutedCount}}</span>`,
@@ -77,8 +81,8 @@ func TestPeopleAndReportsSection(t *testing.T) {
 	// the switch carries two lines now, the second saying that your reports
 	// from the last 30 days show on your profile, which the owner asked for
 	// when finished reports started to open there.
-	if got := strings.Count(region, "place-row__sub"); got != 2 {
-		t.Errorf("the People and reports section carries %d second lines, want 2 (the two Public profile lines)", got)
+	if got := strings.Count(region, "place-row__sub"); got != 0 {
+		t.Errorf("the People and reports section carries %d second lines, want 0", got)
 	}
 }
 
@@ -103,14 +107,14 @@ func TestPeopleAndReportsSection(t *testing.T) {
 // so three chevrons are drawn. The switch row keeps its native checkbox and has
 // one line under its label, "Anyone can see your profile and follow you.", in
 // the Notifications row's sub line pattern, and still no chevron.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// Public profile row is gone and the order is Muted reports, Muted people,
+// Blocked people.
 func TestPeopleAndReportsRowOrder(t *testing.T) {
 	page := p421ReadTemplate(t, "settings.html.tmpl")
 	region := settingsSectionRegion(t, page, "settings-people-title")
 	p421InOrder(t, "the People and reports rows", region,
-		`id="settings-profile-row" for="settings-profile-switch"`,
-		`<span class="place-row__label">Public profile</span>`,
-		`<span class="place-row__sub">Anyone can see your profile and follow you.</span>`,
-		`id="settings-profile-switch"`,
 		`id="settings-muted-row"`,
 		`<span class="place-row__label">Muted reports</span>`,
 		`id="settings-muted-value">{{.MutedCount}}</span>`,
@@ -122,27 +126,6 @@ func TestPeopleAndReportsRowOrder(t *testing.T) {
 		`id="settings-blocked-value">{{.BlockedCount}}</span>`,
 		`id="settings-people-error" role="alert" hidden`,
 	)
-	switchStart := strings.Index(region, `<label class="place-row place-row--switch" id="settings-profile-row"`)
-	switchEnd := strings.Index(region, `id="settings-muted-row"`)
-	if switchStart == -1 || switchEnd == -1 || switchEnd < switchStart {
-		t.Fatalf("the Public profile row or the Muted reports row is missing")
-	}
-	switchRow := region[switchStart:switchEnd]
-	for _, want := range []string{`type="checkbox"`, `role="switch"`, `name="profile_public"`, `{{if .ProfilePublic}} checked{{end}}`} {
-		if !strings.Contains(switchRow, want) {
-			t.Errorf("the Public profile row lacks %q", want)
-		}
-	}
-	// Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1): the switch
-	// row carries a second line, in the same muted sub line style, right after
-	// the first: "Your reports from the last 30 days show on your profile."
-	if got := strings.Count(switchRow, "place-row__sub"); got != 2 || strings.Contains(switchRow, "app-icon--chevron-right") {
-		t.Errorf("the Public profile row carries %d second lines (want 2) or a chevron", got)
-	}
-	p421InOrder(t, "the Public profile lines", switchRow,
-		`<span class="place-row__sub">Anyone can see your profile and follow you.</span>`,
-		`<span class="place-row__sub" id="settings-profile-reports-line">Your reports from the last 30 days show on your profile.</span>`,
-		`id="settings-profile-switch"`)
 	for _, id := range []string{"settings-muted-people-row", "settings-blocked-row"} {
 		row := regexp.MustCompile(`<button type="button" class="place-row" id="` + id + `" aria-haspopup="dialog"[^>]*>`).FindString(region)
 		if row == "" {
@@ -1101,5 +1084,34 @@ func TestSettingsHomeAreaCannotBeRemoved(t *testing.T) {
 	// distance row's button is the one left.
 	if got := strings.Count(page, "Add a home area first"); got != 1 {
 		t.Errorf("Add a home area first appears %d times, want 1", got)
+	}
+}
+
+// TestSettingsHasNoProfileSwitch pins quick 261201-jle (owner 2026-12-01, "lets
+// make it public only and remove any setting which has the public/private
+// option"): Settings draws no Public profile switch and no box that turns it
+// off, the People and reports box starts with Muted reports, and the script
+// sends no profile_public.
+func TestSettingsHasNoProfileSwitch(t *testing.T) {
+	page := p421ReadTemplate(t, "settings.html.tmpl")
+	for _, gone := range []string{
+		"settings-profile-switch", "settings-profile-row", `name="profile_public"`,
+		"settings-profile-off", "data-followers", ".ProfilePublic", ".FollowersCount",
+		"Public profile", "Turn off your public profile",
+	} {
+		if strings.Contains(page, gone) {
+			t.Errorf("settings.html.tmpl still holds %q", gone)
+		}
+	}
+	region := settingsSectionRegion(t, page, "settings-people-title")
+	box := region[strings.Index(region, `id="settings-people-box"`):]
+	if first := strings.Index(box, `class="place-row"`); first == -1 || !strings.HasPrefix(box[first:], `class="place-row" id="settings-muted-row"`) {
+		t.Errorf("the People and reports box does not start with Muted reports")
+	}
+	script := p421ReadStatic(t, "js/settings-people.js")
+	for _, gone := range []string{"profile_public", "/api/me/visibility", "settings-profile-switch", "settings-profile-off", "data-followers"} {
+		if strings.Contains(script, gone) {
+			t.Errorf("settings-people.js still holds %q", gone)
+		}
 	}
 }

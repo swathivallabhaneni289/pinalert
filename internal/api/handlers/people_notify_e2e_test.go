@@ -32,6 +32,8 @@ func TestNotifyRoutes(t *testing.T) {
 	_, _ = p907Reporter(t, srv, mailer, pool, "p923-ava@example.com", "bell_ava")
 	_, _ = p907Reporter(t, srv, mailer, pool, "p923-bob@example.com", "bell_bob")
 	_, _ = p907Person(t, srv, mailer, pool, "p923-closed@example.com", "bell_closed", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "bell_closed")
 
 	notifyFlag := func(username string) any {
 		t.Helper()

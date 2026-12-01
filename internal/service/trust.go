@@ -412,7 +412,7 @@ type RatePrompt struct {
 // resolve just cast already counts as the caller's qualifying vote (a witness at
 // the scene qualifies). Any error is logged with the ids and leaves the prompt
 // empty: a failed read must never fail the vote (T-09-64). The username read
-// goes through PublicProfilePathsForViewer only, so a private, pending, deleted
+// goes through PublicProfilePathsForViewer only, so a moderator, pending, deleted
 // or blocking reporter is never named (T-09-62).
 func (s *VotingService) ratePromptFor(ctx context.Context, raterID int64, reporterID *int64, reportID int64) *RatePrompt {
 	if s.ratePrompts == nil || reporterID == nil || *reporterID == raterID || raterID == 0 {

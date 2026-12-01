@@ -39,13 +39,13 @@
     {{else if .NotFound}}
     <section id="person-not-found" class="person-state" aria-labelledby="person-not-found-title">
       <h2 class="person-state__title" id="person-not-found-title" tabindex="-1">Profile not found</h2>
-      <p class="person-state__line">There is no public profile with this username. It may have been made private, or the username may have changed.</p>
+      <p class="person-state__line">There is no profile with this username. The username may have changed.</p>
       <a class="btn" href="/">Go to Nearby</a>
     </section>
     {{else}}
     {{if not .BlockedByYou}}
     <header id="person-header" class="person-header">
-      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the private line on your own page, the action row, Your rating on someone else's, and the action error line. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. */}}
+      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the action row, Your rating on someone else's, and the action error line. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. */}}
       <span id="person-disc" class="person-disc" aria-hidden="true">{{.Profile.Initial}}</span>
       <h1 id="person-username" class="person-username">{{.Profile.Username}}</h1>
       {{/* Review fix IN-T02: under 900px the top bar title is the page's h1, so the username there is this plain line; person.css shows one of the two at each size. */}}
@@ -95,9 +95,6 @@
       </div>
       {{/* The details line: Member since and the home area joined by a dot, no icons. On your own page the home area and its dot are always drawn and hidden while there is no home area, so a home area saved from the edit window fills them at once. */}}
       <p id="person-facts" class="person-facts"><span id="person-member-since" class="person-meta">{{.Profile.MemberSince}}</span>{{if or .Profile.HomeAreaName .Profile.IsSelf}}<span id="person-facts-dot" class="person-facts__dot" aria-hidden="true"{{if not .Profile.HomeAreaName}} hidden{{end}}> · </span><span id="person-home-area" class="person-meta person-meta--area"{{if not .Profile.HomeAreaName}} hidden{{end}}>{{.Profile.HomeAreaName}}</span>{{end}}</p>
-      {{if and .Profile.IsSelf .Profile.StateLine}}
-      <p id="person-state-line" class="person-state-line" role="status">{{.Profile.StateLine}}</p>
-      {{end}}
       {{if .Profile.IsSelf}}
       <div id="person-actions" class="person-actions">
         <button type="button" id="person-edit" class="btn" aria-expanded="false" aria-controls="person-edit-panel">Edit profile</button>

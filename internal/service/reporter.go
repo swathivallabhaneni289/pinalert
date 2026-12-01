@@ -161,9 +161,10 @@ type signalConfig struct {
 // tally, and the tag is cut from those points by reporterTagForScore, the one
 // place the Reliable line lives. A New reporter has no score, so ratings never
 // rate a reporter who has too few judged reports (Phase 3 D-13). While the
-// reporter's profile is off the ratings can only lower the points: the points
-// are the smaller of the outcome score and the combined points, so switching
-// the profile off never raises the tag (D-22).
+// reporter's profile_public is false the ratings can only lower the points: the
+// points are the smaller of the outcome score and the combined points (D-22).
+// Since 2026-12-01 every live account is public (quick 261201-jle), so this
+// applies only to a deleted account.
 func WithRatings(t map[int64]RatingTally) SignalOption {
 	return func(c *signalConfig) {
 		c.ratings = t

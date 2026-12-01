@@ -199,21 +199,23 @@ WHERE f.followee_id = $1::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($2::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $2::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $2::bigint))
+      WHERE (b.blocker_id = $3::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $3::bigint))
 `
 
 type CountNamedFollowersParams struct {
-	AccountID int64
-	ViewerID  int64
+	AccountID       int64
+	ModeratorEmails []string
+	ViewerID        int64
 }
 
 // How many followers FollowersPage can name for this viewer (D-03); the service
 // shows "and N others" as the total minus this count.
 func (q *Queries) CountNamedFollowers(ctx context.Context, arg CountNamedFollowersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countNamedFollowers, arg.AccountID, arg.ViewerID)
+	row := q.db.QueryRow(ctx, countNamedFollowers, arg.AccountID, arg.ModeratorEmails, arg.ViewerID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -229,20 +231,22 @@ WHERE f.follower_id = $1::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($2::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $2::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $2::bigint))
+      WHERE (b.blocker_id = $3::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $3::bigint))
 `
 
 type CountNamedFollowingParams struct {
-	AccountID int64
-	ViewerID  int64
+	AccountID       int64
+	ModeratorEmails []string
+	ViewerID        int64
 }
 
 // How many followed people FollowingPage can name for this viewer (D-03).
 func (q *Queries) CountNamedFollowing(ctx context.Context, arg CountNamedFollowingParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countNamedFollowing, arg.AccountID, arg.ViewerID)
+	row := q.db.QueryRow(ctx, countNamedFollowing, arg.AccountID, arg.ModeratorEmails, arg.ViewerID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -390,7 +394,8 @@ type FollowAccountParams struct {
 }
 
 // Follow a person (D-01, D-12, D-21). One statement checks every precondition:
-// the followee is opted in, not deleted, has a username whose screen is clear,
+// the followee is a live account (profile_public, true for every live account
+// since 2026-12-01), not deleted, has a username whose screen is clear,
 // and no block exists between the two in either direction. A new pair inserts a
 // row; an ended pair is reactivated with a fresh created_at and no end. Zero
 // rows means already following or refused; the service tells them apart with
@@ -475,9 +480,9 @@ type FolloweeStandingRow struct {
 	Followable bool
 }
 
-// Whether each account is still followable: opted in, a clear username and not
-// deleted (D-01). The sweep ends the follows of anyone who is not (reason
-// profile_off).
+// Whether each account is still followable: a live account with a clear
+// username, not deleted (D-01; every live account is public since 2026-12-01).
+// The sweep ends the follows of anyone who is not (reason unavailable).
 func (q *Queries) FolloweeStanding(ctx context.Context, accountIds []int64) ([]FolloweeStandingRow, error) {
 	rows, err := q.db.Query(ctx, followeeStanding, accountIds)
 	if err != nil {
@@ -509,24 +514,26 @@ WHERE f.followee_id = $2::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($3::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
          OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
-  AND ($3::text IS NULL OR starts_with(a.username, $3::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $3::text) > 0)
-  AND ($4::timestamptz IS NULL
-       OR (f.created_at, a.username) < ($4::timestamptz, $5::text))
+  AND ($4::text IS NULL OR starts_with(a.username, $4::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $4::text) > 0)
+  AND ($5::timestamptz IS NULL
+       OR (f.created_at, a.username) < ($5::timestamptz, $6::text))
 ORDER BY f.created_at DESC, a.username DESC
-LIMIT $6::int
+LIMIT $7::int
 `
 
 type FollowersPageParams struct {
-	ViewerID      int64
-	AccountID     int64
-	Term          *string
-	AfterAt       pgtype.Timestamptz
-	AfterUsername *string
-	RowLimit      int32
+	ViewerID        int64
+	AccountID       int64
+	ModeratorEmails []string
+	Term            *string
+	AfterAt         pgtype.Timestamptz
+	AfterUsername   *string
+	RowLimit        int32
 }
 
 type FollowersPageRow struct {
@@ -538,8 +545,9 @@ type FollowersPageRow struct {
 }
 
 // The named followers of a person, newest first (D-03). Only active follows of
-// people who are opted in, not deleted, with a clear username and no block in
-// either direction with the viewer are named; everyone else is only counted.
+// live accounts (every live account is public since 2026-12-01), not deleted,
+// with a clear username, not a listed moderator and no block in either
+// direction with the viewer are named; everyone else is only counted.
 // Keyset on (created_at, username), both descending; usernames are unique, so
 // the order is total.
 // Quick 261201-jma (owner 2026-12-01, the list as its own page): the row also carries the id (for the tag read, never sent), the name, whether the viewer follows the person, and an optional term filter by username or a word of the name.
@@ -547,6 +555,7 @@ func (q *Queries) FollowersPage(ctx context.Context, arg FollowersPageParams) ([
 	rows, err := q.db.Query(ctx, followersPage,
 		arg.ViewerID,
 		arg.AccountID,
+		arg.ModeratorEmails,
 		arg.Term,
 		arg.AfterAt,
 		arg.AfterUsername,
@@ -587,24 +596,26 @@ WHERE f.follower_id = $2::bigint
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($3::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
          OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
-  AND ($3::text IS NULL OR starts_with(a.username, $3::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $3::text) > 0)
-  AND ($4::timestamptz IS NULL
-       OR (f.created_at, a.username) < ($4::timestamptz, $5::text))
+  AND ($4::text IS NULL OR starts_with(a.username, $4::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $4::text) > 0)
+  AND ($5::timestamptz IS NULL
+       OR (f.created_at, a.username) < ($5::timestamptz, $6::text))
 ORDER BY f.created_at DESC, a.username DESC
-LIMIT $6::int
+LIMIT $7::int
 `
 
 type FollowingPageParams struct {
-	ViewerID      int64
-	AccountID     int64
-	Term          *string
-	AfterAt       pgtype.Timestamptz
-	AfterUsername *string
-	RowLimit      int32
+	ViewerID        int64
+	AccountID       int64
+	ModeratorEmails []string
+	Term            *string
+	AfterAt         pgtype.Timestamptz
+	AfterUsername   *string
+	RowLimit        int32
 }
 
 type FollowingPageRow struct {
@@ -622,6 +633,7 @@ func (q *Queries) FollowingPage(ctx context.Context, arg FollowingPageParams) ([
 	rows, err := q.db.Query(ctx, followingPage,
 		arg.ViewerID,
 		arg.AccountID,
+		arg.ModeratorEmails,
 		arg.Term,
 		arg.AfterAt,
 		arg.AfterUsername,
@@ -690,7 +702,13 @@ SELECT id, username, username_screen, display_name, home_area_name, created_at, 
 FROM accounts
 WHERE username = $1::text
   AND deleted_at IS NULL
+  AND (password_hash IS NOT NULL AND email = ANY($2::text[])) IS NOT TRUE
 `
+
+type GetPersonByUsernameParams struct {
+	Username        string
+	ModeratorEmails []string
+}
 
 type GetPersonByUsernameRow struct {
 	ID             int64
@@ -708,10 +726,14 @@ type GetPersonByUsernameRow struct {
 // naming that column. The only exception is the hard delete with an account.
 // A person by the canonical (lowercase) username, for the profile page. The
 // service normalises the typed name first. A deleted account returns no row.
-// Callers show a name only when username_screen is clear (07.1 D-16), and show
-// the profile only when profile_public is true (D-01).
-func (q *Queries) GetPersonByUsername(ctx context.Context, username string) (GetPersonByUsernameRow, error) {
-	row := q.db.QueryRow(ctx, getPersonByUsername, username)
+// Callers show a name only when username_screen is clear (07.1 D-16). Every
+// live account is public (owner 2026-12-01, quick 261201-jle); profile_public
+// is false only after the delete scrub. A listed moderator (an email in
+// MODERATOR_EMAILS and a password set, the service.IsModerator rule) returns no
+// row, so a moderator has no public face. The check is written with IS NOT TRUE
+// so a NULL or empty list hides nobody.
+func (q *Queries) GetPersonByUsername(ctx context.Context, arg GetPersonByUsernameParams) (GetPersonByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getPersonByUsername, arg.Username, arg.ModeratorEmails)
 	var i GetPersonByUsernameRow
 	err := row.Scan(
 		&i.ID,
@@ -884,14 +906,16 @@ WHERE a.id = ANY($1::bigint[])
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($2::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE b.blocker_id = a.id AND b.blocked_id = $2::bigint)
+      WHERE b.blocker_id = a.id AND b.blocked_id = $3::bigint)
 `
 
 type PublicProfilePathsForViewerParams struct {
-	AccountIds []int64
-	ViewerID   int64
+	AccountIds      []int64
+	ModeratorEmails []string
+	ViewerID        int64
 }
 
 type PublicProfilePathsForViewerRow struct {
@@ -899,11 +923,12 @@ type PublicProfilePathsForViewerRow struct {
 	Username string
 }
 
-// Which of these accounts have a public profile the viewer may open (D-01,
-// D-12): opted in, not deleted, a clear username, and not blocking the viewer.
+// Which of these accounts have a public profile the viewer may open (D-12): a
+// live account (every live account is public since 2026-12-01), not deleted, a
+// clear username, not a listed moderator, and not blocking the viewer.
 // A batch read for pages that link a name to its profile.
 func (q *Queries) PublicProfilePathsForViewer(ctx context.Context, arg PublicProfilePathsForViewerParams) ([]PublicProfilePathsForViewerRow, error) {
-	rows, err := q.db.Query(ctx, publicProfilePathsForViewer, arg.AccountIds, arg.ViewerID)
+	rows, err := q.db.Query(ctx, publicProfilePathsForViewer, arg.AccountIds, arg.ModeratorEmails, arg.ViewerID)
 	if err != nil {
 		return nil, err
 	}
@@ -929,25 +954,27 @@ WHERE a.profile_public
   AND a.deleted_at IS NULL
   AND a.username IS NOT NULL
   AND a.username_screen = 'clear'
+  AND (a.password_hash IS NOT NULL AND a.email = ANY($1::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
-  AND (starts_with(a.username, $2::text)
-       OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $2::text) > 0)
+      WHERE (b.blocker_id = $2::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $2::bigint))
+  AND (starts_with(a.username, $3::text)
+       OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $3::text) > 0)
 ORDER BY CASE
-             WHEN a.username = $2::text THEN 0
-             WHEN starts_with(a.username, $2::text) THEN 1
+             WHEN a.username = $3::text THEN 0
+             WHEN starts_with(a.username, $3::text) THEN 1
              ELSE 2
          END,
          a.username
-LIMIT $3
+LIMIT $4
 `
 
 type SearchPublicPeopleParams struct {
-	ViewerID int64
-	Term     string
-	RowLimit int32
+	ModeratorEmails []string
+	ViewerID        int64
+	Term            string
+	RowLimit        int32
 }
 
 type SearchPublicPeopleRow struct {
@@ -958,13 +985,19 @@ type SearchPublicPeopleRow struct {
 
 // Quick 261130-w8x (owner 2026-11-30, "use that search bar on the mainpage to
 // find users also"): the people a viewer may find by name or username, the
-// same face as the profile page. Profile switched on, username screened clear,
-// not deleted, and no block either way between the two people. The term
+// same face as the profile page. A live account (every live account is public
+// since 2026-12-01), username screened clear, not deleted, not a listed
+// moderator, and no block either way between the two people. The term
 // arrives trimmed and lowercased; starts_with and strpos treat _ and % as plain
 // characters. Exact username first, then a username prefix, then a word of the
 // name, each by username.
 func (q *Queries) SearchPublicPeople(ctx context.Context, arg SearchPublicPeopleParams) ([]SearchPublicPeopleRow, error) {
-	rows, err := q.db.Query(ctx, searchPublicPeople, arg.ViewerID, arg.Term, arg.RowLimit)
+	rows, err := q.db.Query(ctx, searchPublicPeople,
+		arg.ModeratorEmails,
+		arg.ViewerID,
+		arg.Term,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1014,67 +1047,6 @@ func (q *Queries) SetFollowNotify(ctx context.Context, arg SetFollowNotifyParams
 		arg.FollowerID,
 		arg.FolloweeID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const setProfilePublic = `-- name: SetProfilePublic :execrows
-UPDATE accounts
-SET profile_public = $1::boolean,
-    profile_public_at = CASE
-        WHEN $1::boolean AND NOT profile_public THEN $2::timestamptz
-        ELSE profile_public_at
-    END
-WHERE id = $3::bigint
-  AND deleted_at IS NULL
-`
-
-type SetProfilePublicParams struct {
-	IsPublic bool
-	Now      time.Time
-	ID       int64
-}
-
-// "Let others follow me" (D-01). profile_public_at is the time the profile was
-// last switched on: it moves only on a real off to on change, and a switch off
-// leaves it (the accounts_profile_public_at_set check needs it set only while
-// the profile is public). 0 rows means the account is deleted.
-func (q *Queries) SetProfilePublic(ctx context.Context, arg SetProfilePublicParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setProfilePublic, arg.IsPublic, arg.Now, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const setProfilePublicOn = `-- name: SetProfilePublicOn :execrows
-UPDATE accounts
-SET profile_public = true,
-    profile_public_at = CASE
-        WHEN NOT profile_public THEN $1::timestamptz
-        ELSE profile_public_at
-    END
-WHERE id = $2::bigint
-  AND deleted_at IS NULL
-  AND display_name = $3::text
-`
-
-type SetProfilePublicOnParams struct {
-	Now          time.Time
-	ID           int64
-	ScreenedName string
-}
-
-// Switches the profile on only while the stored Name is still the Name that was
-// screened (WR-S04, review 2026-10-30). The Name screen is a slow network call;
-// a Name edit that commits while it runs would otherwise go public unscreened.
-// 0 rows means the account is deleted or the Name changed since the screen.
-// profile_public_at moves only on a real off to on change, as in
-// SetProfilePublic.
-func (q *Queries) SetProfilePublicOn(ctx context.Context, arg SetProfilePublicOnParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setProfilePublicOn, arg.Now, arg.ID, arg.ScreenedName)
 	if err != nil {
 		return 0, err
 	}

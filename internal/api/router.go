@@ -421,10 +421,6 @@ var RateLimitsDefault = RateLimits{
 	// Rate (Phase 9 plan 14, D-02, T-09-54): a burst of 10 then one every 30
 	// seconds, per account. The once a day change rule sits on top of it.
 	Rate: BucketLimit{Every: 30 * time.Second, Burst: 10},
-	// Visibility (review WR-E02, 2026-10-30): turning the profile switch on may
-	// call the shared text screener, so a burst of 6 then one every 20 seconds,
-	// the Comment numbers, per account.
-	Visibility: BucketLimit{Every: 20 * time.Second, Burst: 6},
 }
 
 // resolveRateLimits replaces every field equal to BucketLimit{} with the
@@ -454,7 +450,6 @@ func resolveRateLimits(l RateLimits) RateLimits {
 	fill(&l.PeopleRead, RateLimitsDefault.PeopleRead)
 	fill(&l.PeopleAction, RateLimitsDefault.PeopleAction)
 	fill(&l.Rate, RateLimitsDefault.Rate)
-	fill(&l.Visibility, RateLimitsDefault.Visibility)
 	return l
 }
 
@@ -778,10 +773,14 @@ func NewRouter(deps Deps) *chi.Mux {
 	if deps.AreaNamer != nil && deps.Sessions != nil {
 		updatesOpts = append(updatesOpts, service.WithUpdatesAreaLookup(deps.Sessions, deps.AreaNamer))
 	}
-	updates := service.NewUpdatesService(deps.Sessions, nearbyReader, updatesOpts...)
+	// Quick 261201-jle (owner 2026-12-01): every profile is public, and a listed
+	// moderator has no public face. faces fills the moderator list into the
+	// queries that name a person to others; the updates and people services
+	// read through it.
+	faces := service.HideModerators(deps.Sessions, deps.ModeratorEmails)
+	updates := service.NewUpdatesService(faces, nearbyReader, updatesOpts...)
 	mutes := service.NewMuteService(deps.Sessions)
-	// Phase 9 plan 07: the people service (opt in switch, follow, block, lists,
-	// profile). It screens a Name and a pending username through the same
+	// Phase 9 plan 07: the people service (follow, block, lists, profile). It screens a Name and a pending username through the same
 	// screener the account service uses; without a report service nothing is
 	// screened here, as for a flag note.
 	var peopleOpts []service.PeopleOption
@@ -800,7 +799,7 @@ func NewRouter(deps Deps) *chi.Mux {
 	// Quick 261030-u78 (WR-E04): the comment service tells the people service
 	// who wrote a comment, for the Block button beside Flag.
 	peopleOpts = append(peopleOpts, service.WithPeopleCommentAuthors(comments))
-	people := service.NewPeopleService(deps.Sessions, peopleOpts...)
+	people := service.NewPeopleService(faces, peopleOpts...)
 	// Quick 261124-f3c (owner 2026-11-24): a finished report's comments stay
 	// readable for as long as its reporter's profile lists it, by the profile
 	// reports rule itself. Set here because the people service needs comments.
@@ -1109,7 +1108,6 @@ func NewRouter(deps Deps) *chi.Mux {
 		r.With(rateGate.PeopleReadMiddleware()).Get("/api/me/muted-people", handlers.MutedPeopleList(people))
 		// Plan 09-23 (D-08): the Notify me bell of one followed person.
 		r.With(rateGate.PeopleActionMiddleware()).Post("/api/people/{username}/notify", handlers.NotifyPerson(people))
-		r.With(rateGate.PeopleActionMiddleware()).Patch("/api/me/visibility", handlers.UpdateVisibility(people, rateGate))
 		// GET /api/geocode (plan 07-03). Registered as a flat literal path,
 		// not under an r.Route mount — see this router's own doc comments
 		// above for why every /api/* path here is flat, gated or not.

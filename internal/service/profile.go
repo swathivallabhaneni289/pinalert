@@ -56,7 +56,10 @@ import (
 // the key on or off changes the text, so move this version and the Policy
 // date together on that day (README step 7,
 // TestTextCheckSwitchNeedsTheTermsVersionMoved).
-const CurrentTermsVersion = "2026-11-23"
+//
+// Moved 2026-12-01 (owner, quick 261201-jle): every profile is public, so every
+// account agrees once more.
+const CurrentTermsVersion = "2026-12-01"
 
 // HomeAreaCellPrecision is the geohash precision of the stored home area cell.
 // Five characters is a cell of about 5 km, the same grid the project uses for
@@ -110,11 +113,10 @@ type HomeAreaChange struct {
 // ProfileUpdate is one edit of the profile rows. A nil DisplayName leaves the
 // name alone; an empty one after trimming is refused (NameEmptyMessage).
 //
-// A name is screened against the reserved words and the abuse screen only
-// while the account's public profile is on (Phase 9 plan 09-04, research gap
-// G1): until a profile is public the name is shown to its owner only, and
-// html/template escapes it. SetProfilePublic screens the name when the profile
-// turns on, and UpdateProfile screens every later edit of it while it is on.
+// A name is screened against the reserved words and the abuse screen while
+// the account's profile_public is true (Phase 9 plan 09-04, research gap G1).
+// Since 2026-12-01 every live account is public (quick 261201-jle), so
+// UpdateProfile screens every edit of the name.
 //
 // Amended 2026-10-29 by Phase 7.1 plan 06 (D-07): Username is the public,
 // unique name. A nil Username leaves it alone; there is no way to clear one.
@@ -525,24 +527,37 @@ func (s *AccountService) MarkFirstRunDoneAs(ctx context.Context, accountID int64
 
 // UpdateProfile validates the update and then writes the rows it names. The
 // whole update is validated before any write, so a refusal by the validation
-// changes nothing (a Name that loses the race with the profile switch is the
-// one exception, see the G1 note below). The name and the home area are written by one statement, so a database
+// changes nothing (a Name that loses the race with a change of profile_public is
+// the one exception, see the G1 note below). The name and the home area are written by one statement, so a database
 // failure changes neither. The answer is the profile as stored afterwards.
 func (s *AccountService) UpdateProfile(ctx context.Context, accountID int64, u ProfileUpdate) (AccountProfile, error) {
+	return s.UpdateProfileAs(ctx, accountID, u, false)
+}
+
+// UpdateProfileAs is UpdateProfile for an account the caller knows to be a
+// listed moderator or not. The handler reads moderator from the gate's own
+// account (account.Account.ListedModerator), never from the request, as
+// MarkFirstRunDoneAs does.
+//
+// Review fix 2026-12-01 (quick 261201-jle): a listed moderator has no public
+// face, so their Name is not put through the public Name screen (G1). It is
+// written as screened, because profile_public is true for every live account
+// and an unscreened write would never land.
+func (s *AccountService) UpdateProfileAs(ctx context.Context, accountID int64, u ProfileUpdate, moderator bool) (AccountProfile, error) {
 	v, err := ValidateProfileUpdate(u)
 	if err != nil {
 		return AccountProfile{}, err
 	}
-	// G1: a Name that changes while the public profile is on is checked before
+	// G1: a Name that changes while profile_public is true is checked before
 	// anything is written (the username write below included), so a refusal by
-	// the screen changes nothing. A Name that loses the race with the switch is
+	// the screen changes nothing. A Name that loses the race with profile_public is
 	// the exception (WR-S04, skeptic SK-I01): it is not saved and the person is
 	// told to try again, but the username written first and the home area of the
 	// same statement have already landed.
-	// nameScreened is false only when the profile was off at the read, so the
-	// write below may land only while it is still off (WR-S04).
+	// nameScreened is false only when profile_public was false at the read, so
+	// the write below may land only while it is still false (WR-S04).
 	nameScreened := true
-	if v.SetName && v.Name != nil {
+	if v.SetName && v.Name != nil && !moderator {
 		screened, err := s.screenNameEdit(ctx, accountID, *v.Name)
 		if err != nil {
 			return AccountProfile{}, err
@@ -595,14 +610,14 @@ func (s *AccountService) UpdateProfile(ctx context.Context, accountID int64, u P
 }
 
 // screenNameEdit applies G1 to one Name edit: with no reader configured, a
-// deleted account, a Name that did not change or a profile that is off, nothing
-// is screened. While the profile is on the new Name goes through
+// deleted account, a Name that did not change or profile_public false, nothing is
+// screened. While it is true the new Name goes through
 // ScreenPublicName and a failure becomes a ValidationError on display_name. A
 // read error fails the edit (fail closed), it never skips the screen.
 //
 // The bool says whether the Name counts as screened for the write: false only
-// when the profile was off at the read, which makes the write itself check that
-// the profile is still off (WR-S04, UpdateAccountProfile name_screened).
+// when profile_public was false at the read, which makes the write itself check
+// that it is still false (WR-S04, UpdateAccountProfile name_screened).
 func (s *AccountService) screenNameEdit(ctx context.Context, accountID int64, name string) (bool, error) {
 	if s.public == nil {
 		return true, nil
@@ -612,7 +627,7 @@ func (s *AccountService) screenNameEdit(ctx context.Context, accountID int64, na
 		if errors.Is(err, pgx.ErrNoRows) {
 			return true, nil
 		}
-		return false, fmt.Errorf("service: reading the profile switch: %w", err)
+		return false, fmt.Errorf("service: reading the profile flag: %w", err)
 	}
 	if !row.ProfilePublic {
 		return false, nil
@@ -629,11 +644,11 @@ func (s *AccountService) screenNameEdit(ctx context.Context, accountID int64, na
 	return true, nil
 }
 
-// nameLandedOrRefuse runs after a Name write that was not screened because the
-// profile was off at the read. The write itself refuses to land on a profile
-// that turned public meanwhile; this reads the profile again and, when it is
-// public and does not hold the new Name, tells the person to try again
-// (WR-S04). A profile that is still off, or holds the Name, is fine.
+// nameLandedOrRefuse runs after a Name write that was not screened because
+// profile_public was false at the read. The write itself refuses to land on a
+// profile that turned public meanwhile; this reads the profile again and, when
+// it is public and does not hold the new Name, tells the person to try again
+// (WR-S04). A profile still not public, or holding the Name, is fine.
 func (s *AccountService) nameLandedOrRefuse(ctx context.Context, accountID int64, name string) error {
 	if s.public == nil {
 		return nil
@@ -643,7 +658,7 @@ func (s *AccountService) nameLandedOrRefuse(ctx context.Context, accountID int64
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		return fmt.Errorf("service: reading the profile switch after the save: %w", err)
+		return fmt.Errorf("service: reading the profile flag after the save: %w", err)
 	}
 	if row.ProfilePublic && (row.DisplayName == nil || *row.DisplayName != name) {
 		return ValidationError{Field: "display_name", Message: PublicNameUnfinishedMessage}

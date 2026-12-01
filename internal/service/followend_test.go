@@ -60,13 +60,15 @@ func TestFollowEndHelpers(t *testing.T) {
 		t.Errorf("an ended follow's reason changed to %q, want it kept", reason)
 	}
 
-	n, err = endFollowsOf(ctx, q, target, FollowEndProfileOff, now.Add(3*time.Hour))
+	// Amended 2026-12-01 (owner, quick 261201-jle): the switch is gone, so the
+	// reason of a followee who can no longer be followed is unavailable.
+	n, err = endFollowsOf(ctx, q, target, FollowEndUnavailable, now.Add(3*time.Hour))
 	if err != nil || n != 2 {
 		t.Fatalf("endFollowsOf = %d (%v), want the 2 still active", n, err)
 	}
 	for _, f := range []int64{f2, f3} {
-		if ended, reason := state(f, target); !ended || reason != "profile_off" {
-			t.Errorf("follow %d -> target: ended %v reason %q, want ended with profile_off", f, ended, reason)
+		if ended, reason := state(f, target); !ended || reason != "unavailable" {
+			t.Errorf("follow %d -> target: ended %v reason %q, want ended with unavailable", f, ended, reason)
 		}
 	}
 	if ended, _ := state(f1, other); ended {
@@ -120,7 +122,9 @@ func TestFollowEndHelpersDeleteQueuedNotes(t *testing.T) {
 		t.Errorf("bell rows of follower 1 = %d, want 1 (the bell row stays)", got)
 	}
 
-	if _, err := endFollowsOf(ctx, r.q, s.person, FollowEndProfileOff, r.cur); err != nil {
+	// Amended 2026-12-01 (owner, quick 261201-jle): unavailable replaces the
+	// removed profile_off reason; the clean up is the same for every reason.
+	if _, err := endFollowsOf(ctx, r.q, s.person, FollowEndUnavailable, r.cur); err != nil {
 		t.Fatalf("endFollowsOf: %v", err)
 	}
 	if got := r.followRowsIn(s.followers[1], "queued"); got != 0 {

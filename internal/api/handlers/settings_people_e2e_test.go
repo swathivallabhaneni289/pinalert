@@ -1,7 +1,7 @@
 // settings_people_e2e_test.go proves the Phase 9 plan 12 people rows of /settings
 // end to end over the real router and a real Postgres (D-04, D-12, UI-SPEC
-// Surface 7): the four rows in the owner's order with the right counts, the
-// switch state, and the switch saving through PATCH /api/me/visibility. It reuses
+// Surface 7): the rows in the owner's order with the right counts. Amended
+// 2026-12-01 (owner, quick 261201-jle): the switch and its route are gone. It reuses
 // the 09-07 helpers (p907Server, p907Person, p907Do) by name. Every package level
 // identifier added here carries the p912 prefix.
 package handlers_test
@@ -55,6 +55,10 @@ func p912Value(t *testing.T, body, id string) string {
 // Followers count stays on the wrapper as data-followers, which the switch
 // reads before it is turned off. The seeded follows are kept so that count is
 // still proven.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// page renders for an account with no switch, no turn off box and no
+// data-followers; the rows are Muted reports, Muted people and Blocked people.
 func TestSettingsPeopleRows(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	me, meID := p907Person(t, srv, mailer, pool, "p912-rows@example.com", "rows_me", false)
@@ -77,9 +81,8 @@ func TestSettingsPeopleRows(t *testing.T) {
 		t.Fatalf("GET /settings status = %d, want 200: %s", resp.StatusCode, body)
 	}
 
-	// The order of the four rows.
+	// The order of the three rows.
 	order := []string{
-		`id="settings-profile-switch"`,
 		`id="settings-muted-row"`,
 		`id="settings-muted-people-row"`,
 		`id="settings-blocked-row"`,
@@ -91,12 +94,9 @@ func TestSettingsPeopleRows(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Your public profile and the lists that go with it.",
-		`<span class="place-row__label">Public profile</span>`,
-		`<span class="place-row__sub">Anyone can see your profile and follow you.</span>`,
+		"Reports and people you muted or blocked.",
 		"Muted reports", "Muted people", "Blocked people",
-		`data-username="rows_me" data-followers="1"`,
-		`id="settings-profile-off-confirm"`, "Turn off your public profile?",
+		`data-username="rows_me">`,
 		`id="people-list-window"`,
 		`/static/js/settings-people.js`, `/static/js/people-list.js`, `/static/css/person.css`,
 	} {
@@ -117,13 +117,11 @@ func TestSettingsPeopleRows(t *testing.T) {
 		}
 	}
 
-	// The switch is a native checkbox with role switch and is off by default.
-	sw := regexp.MustCompile(`<input[^>]*id="settings-profile-switch"[^>]*>`).FindString(body)
-	if !strings.Contains(sw, `type="checkbox"`) || !strings.Contains(sw, `role="switch"`) {
-		t.Errorf("the switch is %q, want a checkbox with role switch", sw)
-	}
-	if strings.Contains(sw, "checked") {
-		t.Errorf("the switch is checked for an account that never turned it on: %q", sw)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the page carries no switch.
+	for _, gone := range []string{"settings-profile-switch", `name="profile_public"`, "settings-profile-off", "data-followers", "Turn off your public profile"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("/settings still holds %q", gone)
+		}
 	}
 
 	// The three rows that left Settings are gone, and there is no follow posts
@@ -155,74 +153,6 @@ func TestSettingsPeopleRows(t *testing.T) {
 	}
 }
 
-// TestSettingsProfileSwitchSaves proves the switch end to end: a refused Name is a
-// 422 and the page still shows the switch off; PATCH true then GET /settings shows
-// it checked; PATCH false with a follower ends the follow and the page shows 0
-// Followers. It also proves that the person's own profile read, which the Settings
-// script uses to redraw the counts, answers 200 with the counts while the profile
-// is switched off.
-//
-// Amended 2026-11-17 (quick 261117-lq0): the Followers row left Settings, so the
-// follower count is read from the wrapper's data-followers, the count the
-// switch reads before it is turned off. Every step is unchanged.
-func TestSettingsProfileSwitchSaves(t *testing.T) {
-	srv, mailer, pool := p907Server(t)
-	me, meID := p907Person(t, srv, mailer, pool, "p912-switch@example.com", "switch_me", false)
-	checked := regexp.MustCompile(`<input[^>]*id="settings-profile-switch"[^>]*checked`)
-
-	// A Name that cannot be public is refused and the switch stays off.
-	if _, err := pool.Exec(t.Context(), "UPDATE accounts SET display_name = 'NDMA Control Room' WHERE id = $1", meID); err != nil {
-		t.Fatalf("setting the name: %v", err)
-	}
-	status, body, _ := p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":true}`)
-	if status != http.StatusUnprocessableEntity {
-		t.Fatalf("a refused Name: status = %d, want 422, body %s", status, body)
-	}
-	if _, page := getPlacePage(t, me, srv.URL, "/settings"); checked.MatchString(page) {
-		t.Fatalf("the switch is checked after a refusal")
-	}
-
-	// An ordinary Name turns it on, and Settings draws it checked.
-	if _, err := pool.Exec(t.Context(), "UPDATE accounts SET display_name = 'Asha Rao' WHERE id = $1", meID); err != nil {
-		t.Fatalf("setting the name: %v", err)
-	}
-	status, body, _ = p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":true}`)
-	if status != http.StatusOK || !strings.Contains(body, `"profile_public":true`) {
-		t.Fatalf("switching on: status = %d, body %s", status, body)
-	}
-	_, page := getPlacePage(t, me, srv.URL, "/settings")
-	if !checked.MatchString(page) {
-		t.Fatalf("the switch is not checked after it was turned on")
-	}
-
-	// One person follows; Settings counts one follower.
-	fan := testutil.SeedPerson(t, pool, "p912-switch-fan@example.com", "switch_fan", true)
-	testutil.SeedFollow(t, pool, fan, meID, time.Now().UTC().Add(-time.Hour))
-	_, page = getPlacePage(t, me, srv.URL, "/settings")
-	if !strings.Contains(page, `data-followers="1"`) {
-		t.Fatalf("Followers before switching off is not 1 (no data-followers=\"1\")")
-	}
-
-	// Off ends the follow; Settings shows the switch off and 0 Followers.
-	status, body, _ = p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":false}`)
-	if status != http.StatusOK || !strings.Contains(body, `"profile_public":false`) {
-		t.Fatalf("switching off: status = %d, body %s", status, body)
-	}
-	if got := p907ActiveFollows(t, pool, meID); got != 0 {
-		t.Fatalf("active follows after switching off = %d, want 0", got)
-	}
-	_, page = getPlacePage(t, me, srv.URL, "/settings")
-	if checked.MatchString(page) {
-		t.Errorf("the switch is checked after it was turned off")
-	}
-	if !strings.Contains(page, `data-followers="0"`) {
-		t.Errorf("Followers after switching off is not 0 (no data-followers=\"0\")")
-	}
-
-	// The own profile read the script uses to redraw counts works while the
-	// profile is off.
-	_, own := p907Get(t, me, srv, "/api/people/switch_me", http.StatusOK)
-	if own["is_self"] != true || own["followers_count"] != float64(0) {
-		t.Errorf("own profile while off = %v, want is_self true and 0 followers", own)
-	}
-}
+// TestSettingsProfileSwitchSaves is replaced by TestVisibilityRouteIsGone
+// (all_public_e2e_test.go). Amended 2026-12-01 (owner, quick 261201-jle): every
+// profile is public and the switch route is gone, so there is nothing to save.

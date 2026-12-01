@@ -131,7 +131,9 @@ func TestSeedBuildsViewingData(t *testing.T) {
 	if err := seed(ctx, pool, "", &out); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/private.one"} {
+	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+	// private.one is listed as a public profile.
+	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/private.one  public profile"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the output does not list %s: %q", want, out.String())
 		}
@@ -179,8 +181,11 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("new.reporter should be New with no stars: tag %q stars %q", fresh.TagWord, fresh.StarsNumber)
 	}
 
-	if _, err := people.Profile(ctx, viewerID, "private.one"); err != service.ErrPersonNotFound {
-		t.Errorf("Profile private.one = %v, want ErrPersonNotFound", err)
+	privateOne, err := people.Profile(ctx, viewerID, "private.one")
+	if err != nil {
+		t.Errorf("Profile private.one = %v, want it found", err)
+	} else if privateOne.Name != "Priya Nair" {
+		t.Errorf("private.one name = %q, want Priya Nair", privateOne.Name)
 	}
 
 	// The raters really sit in six different places.

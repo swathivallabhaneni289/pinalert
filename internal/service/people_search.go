@@ -1,8 +1,9 @@
 // people_search.go finds people by name or username for the Nearby search box
 // (quick 261130-w8x, owner 2026-11-30: "i think we should let people also use
 // that search bar on the mainpage to find users also"). It shows only the
-// people whose profile /u/{username} would open for the searcher: profile
-// switched on, username screened clear, not deleted, no block either way
+// people whose profile /u/{username} would open for the searcher: every live
+// account (all are public since quick 261201-jle) with a username screened
+// clear, not deleted, not a listed moderator, no block either way
 // (SearchPublicPeople). A match carries the username, the name and the
 // Reliable reporter flag and nothing else. Search only reads: it never runs the
 // evaluate on touch of Profile, so a search never ends anyone's follows.
