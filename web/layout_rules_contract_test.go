@@ -401,6 +401,9 @@ var touchControls = []string{
 	// or more through --touch-target-min or a 56px row in person.css. Show more
 	// and Remove all followers are .btn, listed above. No other entry changed.
 	".people-row__link", ".people-row__action", ".person-report__body",
+	// Amended 2026-12-01 (owner, quick 261201-jma): the row link and the search
+	// clear button of the Followers and Following page. No other entry changed.
+	".people-page__link", ".people-page__clear",
 	// Amended 2026-10-29 by Phase 9 plan 20 (D-12, UI-SPEC 1e, 4b and 7a): the
 	// Muted people Settings row is a .place-row (52px), the Unmute button of a
 	// Muted people row is the .people-row__action entry above, and the Mute or
@@ -563,6 +566,10 @@ var phaseScripts = []string{
 	// Phase 9 plan 11: the list window script and the distance script join the
 	// scripts held to the plain punctuation rule. No other entry changed.
 	"people-list.js", "person-reports.js",
+	// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
+	// page script joins the scripts held to the plain punctuation rule. No other
+	// entry changed.
+	"people-list-page.js",
 	// Phase 9 plan 12: the Settings people rows script joins the scripts held to
 	// the plain punctuation rule. No other entry changed.
 	"settings-people.js",
@@ -700,7 +707,10 @@ var sizeOnlyNamed = map[string]string{
 	// username once at each size. Under 900px the top bar title is the page's h1
 	// and the username is a plain line; from 900px the top bar title is not drawn
 	// and the username is the h1. The same words, the same place, one heading.
-	"h1.person-username":      "laptop profile: the username is the page's h1 from 900px; under 900px the top bar title is the h1 and the username is the plain line below (review fix IN-T02).",
+	"h1.person-username": "laptop profile: the username is the page's h1 from 900px; under 900px the top bar title is the h1 and the username is the plain line below (review fix IN-T02).",
+	// Amended 2026-12-01 (owner, quick 261201-jma): one Back at each size on the
+	// Followers and Following page.
+	".people-page__back":      "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
 	".person-username--phone": "phone profile: the username as a plain line under the top bar title, which is the phone's h1; the laptop shows the same words as the h1 (review fix IN-T02).",
 	".leaflet-container .leaflet-detail-pane .leaflet-popup-tip-container":                          "phone detail sheet: a sheet has no pointer tip; the laptop popup keeps it (kept as built, UI-SPEC Not designed here).",
 	".leaflet-container .leaflet-detail-pane .popup-card__pills > .icon-badge":                      "phone detail sheet: the badge repeats the heading's glyph; kept as built (UI-SPEC Not designed here).",

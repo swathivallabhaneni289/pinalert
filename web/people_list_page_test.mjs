@@ -325,3 +325,243 @@ test('the script uses no markup sink', () => {
     assert.equal(source.includes(sink), false, 'people-list-page.js uses ' + sink);
   }
 });
+
+// ---- Search, Show more, follow, Remove all followers and Back ------------------
+
+const page = (names, next = '') => ({
+  entries: names.map((n) => ({ username: n, name: '', reliable: true, following: false, can_follow: true, is_you: false })),
+  others_count: 1,
+  others_text: 'and 1 other',
+  next
+});
+
+test('search waits 300ms, sends q, drops a stale answer and shows No one matches', async () => {
+  const pending = {};
+  const h = load({
+    route: (method, address) => {
+      if (!address.includes('q=')) { return { status: 200, body: page(['ravi_a', 'zed_b']) }; }
+      return new Promise((resolve) => { pending[address] = resolve; });
+    }
+  });
+  await flush();
+  const box = h.els['people-page-search'];
+  assert.equal(h.els['people-page-search-clear'].hidden, true);
+  box.value = 'ra';
+  box.fire('input');
+  assert.equal(h.els['people-page-search-clear'].hidden, false, 'the clear button shows once the box holds text');
+  assert.equal(h.calls.length, 1, 'nothing is sent at once');
+  h.tick(300);
+  assert.equal(h.calls[1].address, '/api/people/asha_k/followers?limit=30&q=ra');
+  box.value = 'zz';
+  box.fire('input');
+  h.tick(300);
+  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30&q=zz');
+  pending['/api/people/asha_k/followers?limit=30&q=zz']({ status: 200, body: { entries: [], others_count: 0, others_text: '', next: '' } });
+  await flush();
+  pending['/api/people/asha_k/followers?limit=30&q=ra']({ status: 200, body: page(['ravi_a']) });
+  await flush();
+  assert.equal(rowsOf(h).length, 0, 'the older answer is dropped');
+  assert.equal(h.els['people-page-none'].hidden, false);
+  assert.equal(h.live.textContent, 'No one matches');
+  assert.equal(h.els['people-page-others'].hidden, true);
+  assert.equal(h.els['people-page-more'].hidden, true);
+  assert.equal(h.els['people-page-empty'].hidden, true);
+  assert.deepEqual(h.historyCalls, [], 'search never touches history');
+});
+
+test('Enter searches at once and the clear button empties the box and reads the whole list', async () => {
+  const h = load({ route: (m, a) => ({ status: 200, body: a.includes('q=') ? page(['ravi_a']) : page(['ravi_a', 'zed_b']) }) });
+  await flush();
+  const box = h.els['people-page-search'];
+  box.value = 'ra';
+  box.fire('input');
+  const evt = box.fire('keydown', { key: 'Enter' });
+  assert.equal(evt.prevented, true);
+  assert.equal(h.calls[1].address, '/api/people/asha_k/followers?limit=30&q=ra');
+  h.tick(300);
+  assert.equal(h.calls.length, 2, 'the pause sends nothing more for the same text');
+  await flush();
+  assert.equal(rowsOf(h).length, 1);
+  assert.equal(h.els['people-page-others'].hidden, true, 'no others line while searching');
+  h.els['people-page-search-clear'].fire('click');
+  assert.equal(box.value, '');
+  assert.equal(h.els['people-page-search-clear'].hidden, true);
+  assert.equal(h.state.active, box, 'focus goes to the box');
+  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30');
+  await flush();
+  assert.equal(rowsOf(h).length, 2);
+  assert.equal(h.els['people-page-others'].hidden, false);
+});
+
+test('a 429 shows the server sentence and offline shows the offline line', async () => {
+  let mode = 'ok';
+  const h = load({
+    route: () => {
+      if (mode === 'limit') { return { status: 429, body: { error: { field: 'rate_people_read', message: 'Too many reads. Wait a minute.' } } }; }
+      if (mode === 'offline') { return Promise.reject(new Error('offline')); }
+      return { status: 200, body: page(['ravi_a']) };
+    }
+  });
+  await flush();
+  mode = 'limit';
+  h.els['people-page-search'].value = 'ra';
+  h.els['people-page-search'].fire('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(h.els['people-page-error'].hidden, false);
+  assert.equal(h.els['people-page-error'].textContent, 'Too many reads. Wait a minute.');
+  mode = 'offline';
+  h.navigator.onLine = false;
+  h.els['people-page-search'].value = 'rav';
+  h.els['people-page-search'].fire('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(h.els['people-page-error'].textContent, 'You\'re offline, so this wasn\'t saved. Try again when you have a signal.');
+});
+
+test('Show more sends the cursor with q, appends and moves focus to the first new row', async () => {
+  const h = load({
+    route: (m, a) => {
+      if (a.includes('after=')) { return { status: 200, body: page(['p3', 'p4']) }; }
+      return { status: 200, body: page(['p1', 'p2'], 'c 1') };
+    }
+  });
+  await flush();
+  const more = h.els['people-page-more'];
+  assert.equal(more.hidden, false);
+  more.fire('click');
+  assert.equal(more.disabled, true);
+  assert.equal(more.getAttribute('aria-busy'), 'true');
+  assert.equal(h.calls[1].address, '/api/people/asha_k/followers?limit=30&after=c%201');
+  await flush();
+  assert.equal(rowsOf(h).length, 4);
+  assert.equal(more.disabled, false);
+  assert.equal(more.hidden, true);
+  assert.equal(h.state.active, partsOf(rowsOf(h)[2]).link, 'focus is on the first new row');
+
+  const h2 = load({ route: (m, a) => ({ status: 200, body: a.includes('after=') ? page(['r2']) : page(['r1'], 'n') }) });
+  await flush();
+  h2.els['people-page-search'].value = 'r';
+  h2.els['people-page-search'].fire('keydown', { key: 'Enter' });
+  await flush();
+  h2.els['people-page-more'].fire('click');
+  assert.equal(h2.calls[2].address, '/api/people/asha_k/followers?limit=30&after=n&q=r');
+});
+
+test('a refused cursor starts again from the top and says the server sentence once', async () => {
+  const h = load({
+    route: (m, a) => (a.includes('after=')
+      ? { status: 400, body: { error: { field: 'after', message: 'That page could not be read.' } } }
+      : { status: 200, body: page(['p1'], 'old') })
+  });
+  await flush();
+  h.els['people-page-more'].fire('click');
+  await flush();
+  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30');
+  assert.equal(rowsOf(h).length, 1);
+  assert.equal(h.els['people-page-error'].textContent, 'That page could not be read.');
+});
+
+test('Follow flips the same button to Following and says it; unfollow mirrors it', async () => {
+  const h = load({ route: (m) => (m === 'POST' ? { status: 204 } : { status: 200, body: ROWS }) });
+  await flush();
+  const button = partsOf(rowsOf(h)[1]).button;
+  button.fire('click');
+  assert.equal(button.disabled, true);
+  await flush();
+  assert.equal(h.calls[1].method + ' ' + h.calls[1].address, 'POST /api/people/rani_b/follow');
+  assert.equal(h.calls.length, 2, 'one POST, and no count read on someone else\'s page');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.className, 'btn people-page__action');
+  assert.equal(button.querySelector('.people-page__word').textContent, 'Following');
+  assert.equal(h.state.active, button);
+  assert.equal(h.live.textContent, 'You followed rani_b.');
+  button.fire('click');
+  await flush();
+  assert.equal(h.calls[2].address, '/api/people/rani_b/unfollow');
+  assert.equal(button.querySelector('.people-page__word').textContent, 'Follow');
+  assert.equal(button.getAttribute('aria-pressed'), null);
+  assert.equal(h.live.textContent, 'You unfollowed rani_b.');
+});
+
+test('unfollowing a person who is not Reliable removes the button and focuses the row link', async () => {
+  const body = { entries: [{ username: 'old_r', name: '', reliable: false, following: true, can_follow: false, is_you: false }], others_count: 0, others_text: '', next: '' };
+  const h = load({ route: (m) => (m === 'POST' ? { status: 204 } : { status: 200, body }) });
+  await flush();
+  const row = rowsOf(h)[0];
+  partsOf(row).button.fire('click');
+  await flush();
+  assert.equal(row.children.length, 1);
+  assert.equal(h.state.active, row.children[0]);
+});
+
+test('on your own page a follow change redraws the count from the server, and a 409 keeps the button', async () => {
+  let refuse = false;
+  const h = load({
+    self: true,
+    kind: 'following',
+    route: (m, a) => {
+      if (m === 'POST') { return refuse ? { status: 409, body: { error: { field: 'follow', message: 'You can follow up to 200 people.' } } } : { status: 204 }; }
+      if (a === '/api/people/asha_k') { return { status: 200, body: { followers_count: 4, following_count: 7 } }; }
+      return { status: 200, body: ROWS };
+    }
+  });
+  await flush();
+  const button = partsOf(rowsOf(h)[1]).button;
+  button.fire('click');
+  await flush();
+  assert.equal(h.calls[2].address, '/api/people/asha_k');
+  assert.equal(h.els['people-page-count'].textContent, '7');
+  refuse = true;
+  const other = partsOf(rowsOf(h)[0]).button;
+  other.fire('click');
+  await flush();
+  assert.equal(h.els['people-page-error'].textContent, 'You can follow up to 200 people.');
+  assert.equal(other.querySelector('.people-page__word').textContent, 'Following', 'the button is left as it was');
+});
+
+test('Remove all followers asks first, then clears the list, the count and says it', async () => {
+  let fail = false;
+  const h = load({
+    self: true,
+    route: (m) => (m === 'POST' ? (fail ? { status: 429, body: { error: { message: 'Wait a minute.' } } } : { status: 204 }) : { status: 200, body: ROWS })
+  });
+  await flush();
+  const removeAll = h.els['people-page-remove-all'];
+  assert.equal(removeAll.hidden, false);
+  removeAll.fire('click');
+  assert.equal(h.confirm.open, true);
+  assert.equal(h.state.active, h.els['people-page-confirm-title']);
+  assert.equal(h.calls.length, 1, 'nothing is sent until Remove all is pressed');
+  fail = true;
+  h.els['people-page-confirm-go'].fire('click');
+  await flush();
+  assert.equal(h.els['people-page-confirm-error'].textContent, 'Wait a minute.');
+  assert.equal(h.confirm.open, true);
+  fail = false;
+  h.els['people-page-confirm-go'].fire('click');
+  const esc = h.confirm.fire('cancel');
+  assert.equal(esc.prevented, true, 'Escape does nothing while sending');
+  await flush();
+  assert.equal(h.calls[h.calls.length - 1].address, '/api/me/followers/remove-all');
+  assert.equal(h.confirm.open, false);
+  assert.equal(rowsOf(h).length, 0);
+  assert.equal(h.els['people-page-empty'].hidden, false);
+  assert.equal(h.state.active, h.els['people-page-empty-title']);
+  assert.equal(h.els['people-page-count'].textContent, '0');
+  assert.equal(h.live.textContent, 'No one follows you now.');
+});
+
+test('Back goes back in history only for an unmodified click from this profile', async () => {
+  const h = load({ route: okRoute(ROWS), referrer: 'https://pinalert.test/u/asha_k' });
+  await flush();
+  const back = h.els['people-page-back'];
+  assert.equal(back.fire('click', { button: 0 }).prevented, true);
+  assert.deepEqual(h.historyCalls, ['back']);
+  assert.equal(back.fire('click', { button: 0, metaKey: true }).prevented, false);
+  const other = load({ route: okRoute(ROWS), referrer: 'https://elsewhere.test/u/asha_k' });
+  await flush();
+  assert.equal(other.els['people-page-back'].fire('click', { button: 0 }).prevented, false);
+  assert.deepEqual(other.historyCalls, []);
+  const fresh = load({ route: okRoute(ROWS), referrer: '' });
+  await flush();
+  assert.equal(fresh.els['people-page-back'].fire('click', { button: 0 }).prevented, false);
+});

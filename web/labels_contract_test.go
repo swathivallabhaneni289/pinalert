@@ -446,6 +446,12 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/person.css" && r.Head == ".people-row__disc" {
 			continue
 		}
+		// Amended 2026-12-01 (owner, quick 261201-jma): the same 40px letter disc
+		// on the rows of the Followers and Following page, aria-hidden, named by
+		// the name beside it. people-list-page.css is exempted for exactly this head.
+		if r.File == "static/css/people-list-page.css" && r.Head == ".people-page__disc" {
+			continue
+		}
 		// Amended 2026-10-29 by Phase 8 plan 04 (UI-SPEC Surface 6b, Radii: 50
 		// percent is for discs): the 8px severity dot beside the severity word on
 		// the public status page is a drawing, not a control. It is aria-hidden,
