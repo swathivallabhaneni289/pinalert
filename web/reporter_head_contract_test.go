@@ -16,7 +16,7 @@ func TestReporterHeadContract(t *testing.T) {
 	for prop, want := range map[string]string{
 		"min-height":      "var(--touch-target-min)",
 		"text-decoration": "none",
-		"margin":          "0",
+		"margin":          "0 var(--space-2xl) 0 0",
 		"display":         "flex",
 		"box-sizing":      "border-box",
 	} {
