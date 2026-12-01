@@ -86,6 +86,13 @@ func TestCardPillStyles(t *testing.T) {
 	// The phone sheet never drew the badge, so it keeps no floor there.
 	p17MustRule(t, "trust.css", trust, ".popup-card__pills:not([hidden])", map[string]string{"min-height": "32px"})
 
+	// The icon pill is exactly as wide as the dot pill was (4px pad, 16px
+	// icon, 4px gap against 8px pad, 8px dot, 8px gap), so the phone reporter
+	// line does not wrap sooner under 390px and Confirm does not drop.
+	p17MustRule(t, "trust.css", trust, ".severity-label.severity-label--icon:not([hidden])", map[string]string{
+		"gap": "var(--space-xs)", "padding-left": "var(--space-xs)",
+	})
+
 	phone := p17ReadStatic(t, "static/css/phone.css")
 	if !strings.Contains(phone, ".leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {\n    min-height: 0;\n    padding-right: 0;") {
 		t.Errorf("phone.css: the detail sheet pills row must keep no 32px floor")

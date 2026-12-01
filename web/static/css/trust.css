@@ -1284,6 +1284,14 @@
   content: none;
 }
 
+/* The icon pill takes exactly the width the dot pill took: 4px pad, the 16px
+   icon and a 4px gap match 8px pad, the 8px dot and an 8px gap. A wider pill
+   pushed the phone reporter line to wrap under 390px and lowered Confirm. */
+.severity-label.severity-label--icon:not([hidden]) {
+  gap: var(--space-xs);
+  padding-left: var(--space-xs);
+}
+
 .popup-card__sev-icon {
   flex: none;
   width: 16px;
