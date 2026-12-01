@@ -63,17 +63,25 @@ func TestKcdItemOrder(t *testing.T) {
 	// buildMapButton; a comment item draws the report it is on and its button
 	// (appendCommentReport) right after its facts, before Keep and Remove. The
 	// link and its 'href' are made only in buildMapButton.
+	// Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
+	// the map to somewhere up?"): every item draws the map button with
+	// appendMapButton, in the lead right under its words and before who; the
+	// comment's report block (appendCommentReport) has no button any more.
 	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
-		"'mod-row__lead'", "'mod-row__text'", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
-		"buildMapButton(", "'mod-row__actions'")
+		"'mod-row__lead'", "'mod-row__text'", "appendMapButton(", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
+		"'mod-row__actions'")
 	comment := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426InOrder(t, "buildCommentRow", comment,
-		"'mod-row__lead'", "'mod-row__text mod-row__text--comment'", "'mod-row__who'", "'mod-row__evidence'",
-		"buildFacts(", "appendCommentReport(", "'mod-row__actions'")
+		"commentHref(", "'mod-row__lead'", "'mod-row__text mod-row__text--comment'", "appendMapButton(", "'mod-row__who'",
+		"'mod-row__evidence'", "buildFacts(", "appendCommentReport(", "'mod-row__actions'")
 	p426WantNone(t, "buildCommentRow", comment, "'href'")
-	p426InOrder(t, "appendCommentReport", jsFunctionBody(t, js, "appendCommentReport(row, report, href)"),
+	report := jsFunctionBody(t, js, "appendCommentReport(row, report)")
+	p426InOrder(t, "appendCommentReport", report,
 		"ON_REPORT_WORD", "report.description", "Pinalert.categoryLabel(report.category)", "severityWord(report.severity)",
-		"REPORT_REMOVED_LINE", "REPORT_HIDDEN_LINE", "buildMapButton(href, report)")
+		"REPORT_REMOVED_LINE", "REPORT_HIDDEN_LINE")
+	p426WantNone(t, "appendCommentReport", report, "buildMapButton(", "href")
+	p426InOrder(t, "buildHistoryCommentRow", jsFunctionBody(t, js, "buildHistoryCommentRow(d, report)"),
+		"appendMapButton(shell.lead, ", "appendCommentReport(row, report)", "buildHistoryDecision(d)")
 	facts := jsFunctionBody(t, js, "buildFacts(words, state, keepNote)")
 	p426InOrder(t, "buildFacts", facts, "'mod-row__facts'", "'mod-row__meta'", "'visually-hidden'",
 		"'mod-row__state'", "KEEP_NOTE")

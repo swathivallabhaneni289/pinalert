@@ -798,7 +798,8 @@
   // activity, Ended). An ended report reads See the ended report with the
   // history icon; any other reads View on the map with the pin. The icon and
   // the words are two spans: setting text on the link itself would erase the
-  // icon.
+  // icon. Amended 2026-12-01 (quick 261201-mbu): it is put in by
+  // appendMapButton, under the item's words.
   function buildMapButton(href, report) {
     var ended = ENDED_VIEWS.indexOf(report.view) !== -1;
     var link = makeEl('a', 'mod-row__link');
@@ -831,13 +832,22 @@
     return href;
   }
 
+  // appendMapButton puts the map button in an item's lead group, right under
+  // its words and before who (quick 261201-mbu, owner 2026-12-01: "can we
+  // move that view on the map to somewhere up?"). No address, no button.
+  function appendMapButton(lead, href, report) {
+    if (href !== '') {
+      lead.appendChild(buildMapButton(href, report));
+    }
+  }
+
   // appendCommentReport draws, under a comment item's facts line, the report
   // the comment is on (quick 261130-vb9, owner 2026-11-30: "but these
   // complaints doesnt let me see the main report"): On the report:, its words
-  // (cut to two lines by the stylesheet), its type and severity, then the
-  // button, or for a removed or hidden report its line and no button. Every
-  // word goes in as text.
-  function appendCommentReport(row, report, href) {
+  // (cut to two lines by the stylesheet), its type and severity, and for a
+  // removed or hidden report its line. Every word goes in as text. Amended
+  // 2026-12-01 (quick 261201-mbu): its button moved up, under the comment.
+  function appendCommentReport(row, report) {
     if (!report || typeof report !== 'object') {
       return;
     }
@@ -863,9 +873,6 @@
       block.appendChild(stateLine);
     }
     row.appendChild(block);
-    if (href !== '') {
-      row.appendChild(buildMapButton(href, report));
-    }
   }
 
   function clearChildren(el) {
@@ -1345,7 +1352,8 @@
   // Amended 2026-11-30 (owner, quick 261130-klk: "can you make the view the
   // map option more significant like a real option so i can look at it
   // easily"): the facts line, then the map button for a report the public can
-  // see, then the message field and the buttons.
+  // see, then the message field and the buttons. Amended 2026-12-01 (owner,
+  // quick 261201-mbu): the map button moved up, under the words.
   // Amended 2026-11-27 (owner, quick 261127-kn7): with opts.history (a
   // History decision) the row is drawn as a found report under the slug
   // history, with the decision after the facts and one button that follows the
@@ -1392,10 +1400,16 @@
     var hasKeep = decides && history === null && (!isFind || entry.lists.length > 0);
     entry.history = history;
 
+    // Quick 261126-vx7: the open part, so the check list sends check, not its
+    // slug auto, and a Find result sends find. Amended 2026-12-01 (owner,
+    // quick 261201-mbu: "can we move that view on the map to somewhere up?"):
+    // the map button sits right under the words, before who.
+    var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
     var lead = makeEl('div', 'mod-row__lead');
     var text = makeEl('p', 'mod-row__text');
     Pinalert.setText(text, report.description);
     lead.appendChild(text);
+    appendMapButton(lead, href, report);
     var who = makeEl('div', 'mod-row__who');
     appendPeopleLines(who, report.posted_by, report.flagged_by, (report.flags || {}).total);
     // Quick 261124-v8n (owner 2026-11-24, more than one moderator): a past
@@ -1427,17 +1441,6 @@
     }
 
     row.appendChild(buildFacts(reportFacts(report), stateWord(report), hasKeep && report.moderation === 'review'));
-
-    // Quick 261126-vx7: the open part, so the check list sends check, not its
-    // slug auto, and a Find result sends find.
-    // Amended 2026-11-30 (owner, quick 261130-klk): right under the facts line,
-    // before the message field and the buttons. Amended 2026-11-30 (owner,
-    // quick 261130-vb9): drawn by buildMapButton, which names an ended
-    // report's button See the ended report.
-    var href = mainPageHref(report, history ? 'history' : (list ? list.part : 'find'));
-    if (href !== '') {
-      row.appendChild(buildMapButton(href, report));
-    }
 
     if (history) {
       row.appendChild(buildHistoryDecision(history));
@@ -2559,10 +2562,15 @@
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
+    // Quick 261201-mbu (owner 2026-12-01): the button to the report sits right
+    // under the comment's words, before who.
+    var hasReport = !!item.report && typeof item.report === 'object';
+    var href = hasReport ? commentHref(item.report, 'comments', id, item.thread_id) : '';
     var lead = makeEl('div', 'mod-row__lead');
     var text = makeEl('p', 'mod-row__text mod-row__text--comment');
     Pinalert.setText(text, typeof item.words === 'string' ? item.words : '');
     lead.appendChild(text);
+    appendMapButton(lead, href, item.report);
     var who = makeEl('div', 'mod-row__who');
     appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags);
     if (who.firstChild) {
@@ -2585,9 +2593,9 @@
 
     row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
     // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
-    // see the main report"): the report it is on, and its button.
-    if (item.report && typeof item.report === 'object') {
-      appendCommentReport(row, item.report, commentHref(item.report, 'comments', id, item.thread_id));
+    // see the main report"): the report it is on.
+    if (hasReport) {
+      appendCommentReport(row, item.report);
     }
 
     // Amended 2026-11-30 (owner, quick 261130-vb9): no message field on the
@@ -3308,7 +3316,8 @@
     return block;
   }
 
-  // historyRowShell is the group and name every History item starts with.
+  // historyRowShell is the group and name every History item starts with,
+  // and its lead group (quick 261201-mbu: a comment's map button goes in it).
   function historyRowShell(d, names) {
     var row = document.createElement('div');
     row.className = 'mod-row';
@@ -3320,7 +3329,7 @@
     Pinalert.setText(text, historyWords(d));
     lead.appendChild(text);
     row.appendChild(lead);
-    return { row: row, name: buildName(nameId, names) };
+    return { row: row, lead: lead, name: buildName(nameId, names) };
   }
 
   // buildHistoryRow is a report History item whose report Find no longer
@@ -3357,7 +3366,8 @@
     var chip = d.state === 'removed' ? REMOVED_WORD : '';
     row.appendChild(buildFacts(commentReportWords(d) + REASON_JOINER + Pinalert.relativeTime(d.item_at), chip, false));
     if (report && typeof report === 'object') {
-      appendCommentReport(row, report, commentHref(report, 'history', id, null));
+      appendMapButton(shell.lead, commentHref(report, 'history', id, null), report);
+      appendCommentReport(row, report);
     }
     row.appendChild(buildHistoryDecision(d));
     if (d.state !== 'removed' && d.state !== 'deleted') {

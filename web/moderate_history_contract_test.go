@@ -43,7 +43,7 @@ func TestKn7HistoryMarkup(t *testing.T) {
 	// Amended 2026-11-30 (owner, quick 261130-vb9): buildHistoryCommentRow
 	// takes the Find answer of the comment's report.
 	for _, f := range []string{"buildHistoryCard(d)", "buildHistoryDecision(d)", "buildHistoryRow(d)", "buildHistoryCommentRow(d, report)",
-		"appendCommentReport(row, report, href)", "buildMapButton(href, report)",
+		"appendCommentReport(row, report)", "buildMapButton(href, report)", "appendMapButton(lead, href, report)",
 		"renderHistoryCards()", "applyHistory(body)", "historyFailed(words)", "setHistoryDayControls()", "historyRowShell(d, names)"} {
 		body := jsFunctionBody(t, js, f)
 		p426WantNone(t, f, body, "innerHTML", "textContent", "insertAdjacentHTML", "outerHTML")
