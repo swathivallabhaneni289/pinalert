@@ -42,6 +42,7 @@ class FakeNode {
   setAttribute(name, value) { this.attrs[name] = String(value); }
   getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; }
   removeAttribute(name) { delete this.attrs[name]; }
+  hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name); }
   appendChild(node) { node.parentNode = this; this.children.push(node); return node; }
   get classList() {
     const self = this;
@@ -92,7 +93,12 @@ function load(demo) {
       updateTrustCard() {},
       setReporterHead() {}
     },
-    PinalertVisibility: { createVisibilityTag: tagNode, updateVisibilityTag() {} },
+    // The stub shows the state pill unless the report says live, as
+    // visibility.js hides the tag of a live report with the hidden attribute.
+    PinalertVisibility: {
+      createVisibilityTag: tagNode,
+      updateVisibilityTag(tag, report) { if (report.live) { tag.setAttribute('hidden', ''); } else { tag.removeAttribute('hidden'); } }
+    },
     PinalertVotes: {
       createVoteBlock() { return { controls: new FakeNode('div'), note: new FakeNode('p'), error: new FakeNode('p') }; },
       updateVoteBlock() {}
@@ -153,4 +159,19 @@ test('a refresh rewrites the badge glyph on the same node', () => {
   assert.equal(glyph.className, 'icon-glyph icon-glyph--power_outage');
   assert.equal(card.severity.className, 'severity-label severity-label--critical');
   assert.equal(card.metaLine.textContent, 'Power outage · 5 hours ago');
+});
+
+// Review fix: in the full report the reporter keeps its whole width when the
+// state pill shows, so the pills wrap under it rather than clip its @username.
+// The header says so with a class every refresh writes.
+test('the header carries the state class while the state pill shows, and a refresh takes it away', () => {
+  const ctx = load(false);
+  const card = ctx.buildPopupCard(report);
+  assert.equal(card.tag.hasAttribute('hidden'), false);
+  assert.match(card.header.className, /(^| )popup-card__header--state( |$)/);
+  ctx.updatePopupCard(card, Object.assign({}, report, { live: true }));
+  assert.equal(card.tag.hasAttribute('hidden'), true);
+  assert.equal(card.header.className, 'popup-card__header');
+  ctx.updatePopupCard(card, report);
+  assert.equal(card.header.className, 'popup-card__header popup-card__header--state');
 });

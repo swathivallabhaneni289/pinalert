@@ -39,7 +39,8 @@ func TestBflBadgeStartsTheMetaLine(t *testing.T) {
 	p13MustContain(t, "map.js buildPopupCard", build, "glyph: glyph")
 
 	update := jsFunctionBody(t, mapJS, "updatePopupCard(card, report)")
-	p13MustContain(t, "map.js updatePopupCard", update, "card.glyph.className = Pinalert.iconClass(report.category)")
+	p13MustContain(t, "map.js updatePopupCard", update, "card.glyph.className = Pinalert.iconClass(report.category)",
+		"card.header.classList.toggle('popup-card__header--state', !card.tag.hasAttribute('hidden'))")
 	p13MustNotContain(t, "map.js updatePopupCard", update, "metaGlyph")
 	if strings.Contains(mapJS, "popup-card__stateline") {
 		t.Errorf("map.js still names popup-card__stateline; the state pill sits in the pills row")
@@ -58,6 +59,15 @@ func TestBflBadgeCSS(t *testing.T) {
 
 	header, _ := p13Rule(t, rules, "", ".popup-card__header:not([hidden])")
 	decl(header, "margin-bottom", "var(--space-sm)")
+
+	// Review fix: in the full report the reporter keeps its whole width while
+	// the state pill shows, so the pills wrap under it instead of clipping the
+	// @username; with no state pill it keeps its no-width basis.
+	state, _ := p13Rule(t, rules, "", ".leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden])")
+	decl(state, "flex-basis", "auto")
+	if len(state.Decls) != 1 {
+		t.Errorf("%q declares %v, want flex-basis alone", state.Head, state.Decls)
+	}
 
 	badge, _ := p13Rule(t, rules, "", ".popup-card__meta > .icon-badge")
 	decl(badge, "flex", "none")
