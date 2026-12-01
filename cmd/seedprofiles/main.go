@@ -39,9 +39,8 @@
 //
 // It writes accounts, sessions, reports and votes directly, because there is
 // no other way to place reports in the past. Everything else goes through the
-// real services: the profile switch (SetProfilePublic), the ratings
-// (RatingService.Rate), the follows (PeopleService.Follow) and the stars that
-// come out of the real arithmetic. At the end it reads the four profiles back
+// real services: the ratings (RatingService.Rate), the follows
+// (PeopleService.Follow) and the stars that come out of the real arithmetic. At the end it reads the four profiles back
 // through PeopleService.Profile and fails unless they read as described.
 //
 // Exit codes: 0 done, 1 refused or failed, 2 bad usage.
@@ -260,25 +259,24 @@ func checkMigrated(ctx context.Context, pool *pgxpool.Pool) error {
 type person struct {
 	username string
 	name     string
-	optIn    bool // turned on through SetProfilePublic
 }
 
 func (p person) email() string { return p.username + exampleSuffix }
 
 var (
-	raviK       = person{"ravi.k", "Ravi Kumar", true}
-	anitaR      = person{"anita.r", "Anita Rao", true}
-	newReporter = person{"new.reporter", "Kiran Babu", true}
-	privateOne  = person{"private.one", "Priya Nair", false}
-	voterA      = person{"voter.a", "Voter A", false}
-	voterB      = person{"voter.b", "Voter B", false}
+	raviK       = person{"ravi.k", "Ravi Kumar"}
+	anitaR      = person{"anita.r", "Anita Rao"}
+	newReporter = person{"new.reporter", "Kiran Babu"}
+	privateOne  = person{"private.one", "Priya Nair"}
+	voterA      = person{"voter.a", "Voter A"}
+	voterB      = person{"voter.b", "Voter B"}
 	raters      = []person{
-		{"rater.one", "Rater One", false},
-		{"rater.two", "Rater Two", false},
-		{"rater.three", "Rater Three", false},
-		{"rater.four", "Rater Four", false},
-		{"rater.five", "Rater Five", false},
-		{"rater.six", "Rater Six", false},
+		{"rater.one", "Rater One"},
+		{"rater.two", "Rater Two"},
+		{"rater.three", "Rater Three"},
+		{"rater.four", "Rater Four"},
+		{"rater.five", "Rater Five"},
+		{"rater.six", "Rater Six"},
 	}
 	// raviStars are the six ratings of ravi.k, one per rater above. They average
 	// 4.0, a little under the stars the reports alone give, so both parts of the
@@ -338,14 +336,6 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 	ids, err := idsOf(ctx, q, allPeople())
 	if err != nil {
 		return err
-	}
-
-	// The profile switches go through the real service, which applies the
-	// username and Name checks. A name it refuses stops the seed here.
-	for _, p := range []person{raviK, anitaR, newReporter} {
-		if err := people.SetProfilePublic(ctx, ids[p.username], true); err != nil {
-			return fmt.Errorf("switching the profile of %s on: %w", p.username, err)
-		}
 	}
 
 	// Ratings through RatingService.Rate: the real eligibility rule (a vote on

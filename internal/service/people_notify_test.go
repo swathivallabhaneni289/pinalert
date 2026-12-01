@@ -222,7 +222,7 @@ func TestSetNotifyRules(t *testing.T) {
 	})
 
 	t.Run("a person you may not see is the uniform not found", func(t *testing.T) {
-		closed := testutil.SeedPerson(t, rig.pool, "closed.notify@example.com", "closed.notify", false)
+		closed := seedFlagOffPerson(t, rig.pool, "closed.notify@example.com", "closed.notify")
 		pending := seedNamedAccount(t, rig.pool, "pending.notify@example.com", "pend.notify", "pending", nil)
 		testutil.MustExec(t, rig.pool, "UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1", pending)
 		blocker := testutil.SeedPerson(t, rig.pool, "blocker.notify@example.com", "blocker.notify", true)
@@ -435,9 +435,17 @@ func TestBellEndsWithEveryFollowEnd(t *testing.T) {
 				t.Fatalf("RemoveAllFollowers: %v", err)
 			}
 		}},
-		{"the followee switches the profile off", func(t *testing.T, rig *notifyRig, follower, followee int64, fn, en string) {
-			if err := rig.svc.SetProfilePublic(ctx, followee, false); err != nil {
-				t.Fatalf("SetProfilePublic off: %v", err)
+		// Amended 2026-12-01 (owner, quick 261201-jle): the switch off path is gone;
+		// a username back to pending ends the follow through the sweep instead.
+		{"the followee's username goes back to pending", func(t *testing.T, rig *notifyRig, follower, followee int64, fn, en string) {
+			testutil.MustExec(t, rig.pool, "UPDATE accounts SET username_screen = 'pending' WHERE id = $1", followee)
+			sweep := service.NewFollowSweep(rig.q, service.WithFollowSweepClock(func() time.Time { return rig.t0 }))
+			ended, err := sweep.SweepOnce(ctx)
+			if err != nil {
+				t.Fatalf("SweepOnce: %v", err)
+			}
+			if ended != 1 {
+				t.Fatalf("the sweep ended %d follows, want 1", ended)
 			}
 		}},
 		{"the sweep ends a tag_lost follow", func(t *testing.T, rig *notifyRig, follower, followee int64, fn, en string) {

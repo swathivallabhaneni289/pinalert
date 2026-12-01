@@ -29,7 +29,7 @@ const MutedPeopleListCap = 500
 
 // Mute mutes the person with this username (D-12). The person must be one the
 // caller can see (as Profile decides), so a mute cannot be used to probe who
-// has a private profile; muting yourself is ErrPersonNotFound. A repeat keeps
+// can be seen; muting yourself is ErrPersonNotFound. A repeat keeps
 // one row. The follow, if any, stays and no report is hidden, but the Notify me
 // bell for this person turns off in the same call (D-12, UI-SPEC 1e): muting
 // stops person level notes, and the bell stays off after Unmute until the
@@ -39,7 +39,7 @@ func (s *PeopleService) Mute(ctx context.Context, muterID int64, username string
 	if !ok {
 		return ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPersonNotFound
@@ -73,7 +73,7 @@ func (s *PeopleService) Mute(ctx context.Context, muterID int64, username string
 }
 
 // Unmute takes a mute back by username. It works for any live account, also one
-// that went private since, and succeeds for a well formed username that matches
+// that was hidden since, and succeeds for a well formed username that matches
 // nobody; only a malformed username is ErrPersonNotFound (the same rule as
 // Unfollow and Unblock, review W7).
 func (s *PeopleService) Unmute(ctx context.Context, muterID int64, username string) error {
@@ -98,7 +98,7 @@ func (s *PeopleService) UnmuteChanged(ctx context.Context, muterID int64, userna
 }
 
 // MutedPeople lists the people the account muted, newest first, at most
-// MutedPeopleListCap. Only the list owner sees it, so a person who went private since
+// MutedPeopleListCap. Only the list owner sees it, so a person who was hidden since
 // still appears and can be unmuted. A name appears only while its screen is
 // clear (07.1 D-16): a muted person whose new username is still pending is left
 // out until it clears.

@@ -1720,82 +1720,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/me/visibility": {
-            "patch": {
-                "description": "Saves whether the signed in account has a public profile that others can follow. Turning\nit on needs a clear username and a name that can be shown in public; a username or name\nthat is refused, or that could not be checked just now, answers 422 with the field\nprofile_public and the reason, and the switch stays off. Turning it off ends every\nfollower, and turning it on later starts with none. The answer is the saved state.\nRequires a session verified by email; an unverified caller receives 401.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "people"
-                ],
-                "summary": "Turn Let others follow me on or off",
-                "parameters": [
-                    {
-                        "description": "The switch",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/handlers.VisibilityRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.VisibilityResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "Blocked by a limit, see Retry-After",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.RateLimitResponse"
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "type": "integer",
-                                "description": "Whole seconds to wait before trying again"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/official/alerts": {
             "get": {
                 "description": "Returns the official alerts (NDMA SACHET) that cover the reader and whether that answer can be trusted right now.\nThe optional lat and lon (both or neither) are the position Nearby is using. The server turns them into a\ndistrict at once and keeps no reader location: it is neither stored nor logged. The home area saved on the\naccount is read in the same way and is never returned.\nThe server authors every fact in the answer: state (fresh within 30 minutes of the last good check, stale up to\n6 hours, unavailable after that or never), age_seconds from the server clock, the group labels, the row count,\nthe districts line, each row's level, authority badge, issuer and times, and the banner pick. The page recomputes none of it.\nGroups come in this order: where the reader is, the home area when it is another district, state level alerts\nfor the state, and alerts that could not be placed. Within a group the order is Extreme, Severe, Moderate, Minor,\nUnknown, newest first. Near identical alerts are one row with grouped_count.\nGDACS events that GDACS no longer marks current come last, in one group of kind ended, latest end first, and are not counted.\nWhen the state is stale, rows still inside their own expiry are sent as the last known ones and banner is null.\nWhen it is unavailable no rows are sent. Only a fresh answer with area_known true and no rows may be read as\n\"no official alerts in force\".\nA read also starts a background refresh of the feed when the last attempt is over 10 minutes old; it never delays the answer.",
@@ -1882,7 +1806,7 @@ const docTemplate = `{
         },
         "/people": {
             "get": {
-                "description": "Returns at most 5 people with a public profile whose username starts with q or whose\nname has a word that starts with q: an exact username first, then a username prefix,\nthen a name word. A leading @ is ignored and the match ignores case. People with a\nprivate profile, a deleted account, a username still being checked, or a block either\nway with the caller never appear. Each person has only the username, the name and the\nreliable flag. Requires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns at most 5 people whose username starts with q or whose\nname has a word that starts with q: an exact username first, then a username prefix,\nthen a name word. A leading @ is ignored and the match ignores case. A moderator\naccount, a deleted account, a username still being checked, or a block either\nway with the caller never appear. Each person has only the username, the name and the\nreliable flag. Requires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1941,7 +1865,7 @@ const docTemplate = `{
         },
         "/people/{username}": {
             "get": {
-                "description": "Returns the profile header of the person with this username: name, home area, stars,\nthe reporter tag, the member since line and the two counts, every string written by the\nserver. A person who has not turned on a public profile, one whose username is still\nbeing checked, one who has deleted the account and one who blocked the caller all get\nthe same 404 as a username that does not exist, so nobody can tell who opted in. A person\nthe caller blocked returns only the username with blocked_by_you true. Your own profile\nalways opens. The counts include people who are shown only as a number.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns the profile header of the person with this username: name, home area, stars,\nthe reporter tag, the member since line and the two counts, every string written by the\nserver. Every profile is public. A moderator account, one whose username is still\nbeing checked, one who has deleted the account and one who blocked the caller all get\nthe same 404 as a username that does not exist, so nobody can tell which. A person\nthe caller blocked returns only the username with blocked_by_you true. Your own profile\nalways opens. The counts include people who are shown only as a number.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -2142,7 +2066,7 @@ const docTemplate = `{
         },
         "/people/{username}/followers": {
             "get": {
-                "description": "Returns the named people who follow this person, newest first, 50 per page. People who\nare not named (private, pending, deleted or blocked) are counted in others_count with\nthe sentence others_text. Pass the next value as after to read the next page. The same\n404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns the named people who follow this person, newest first, 50 per page. People who\nare not named (moderator, pending, deleted or blocked) are counted in others_count with\nthe sentence others_text. Pass the next value as after to read the next page. The same\n404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -2861,7 +2785,7 @@ const docTemplate = `{
         },
         "/people/{username}/unmute": {
             "post": {
-                "description": "Undoes a mute. Send no body or an empty object. It works for any username in the\ncaller's own list, also one whose profile went private since. A well formed username that\nmatches nobody, or someone the caller did not mute, answers 204 and changes nothing. A\nmalformed username answers the same 404 as the profile. The answer carries the header\nPinalert-Changed, 1 when a mute of yours was taken back and 0 when nothing changed; it is 0\nalike for a name nobody holds, so it reveals nothing about other people.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Undoes a mute. Send no body or an empty object. It works for any username in the\ncaller's own list, also one that was hidden since. A well formed username that\nmatches nobody, or someone the caller did not mute, answers 204 and changes nothing. A\nmalformed username answers the same 404 as the profile. The answer carries the header\nPinalert-Changed, 1 when a mute of yours was taken back and 0 when nothing changed; it is 0\nalike for a name nobody holds, so it reveals nothing about other people.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4786,7 +4710,7 @@ const docTemplate = `{
                     "example": 80.2707
                 },
                 "reporter_profile_path": {
-                    "description": "ReporterProfilePath is the path of the reporter's public profile. It is\npresent only for an opted in reporter who has not blocked you, never for\nyour own report, and only while the report is active or disputed. It sits\non the row beside is_own_report and never inside trust, so the feed and the\nvote response still build equal trust objects. Omitted when absent.",
+                    "description": "ReporterProfilePath is the path of the reporter's public profile. It is\npresent only for a reporter who has not blocked you, never for\nyour own report, and only while the report is active or disputed. It sits\non the row beside is_own_report and never inside trust, so the feed and the\nvote response still build equal trust objects. Omitted when absent.",
                     "type": "string",
                     "example": "/u/ravi.k"
                 },
@@ -5720,10 +5644,6 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
-                "profile_public": {
-                    "type": "boolean",
-                    "example": true
-                },
                 "reliable": {
                     "type": "boolean",
                     "example": true
@@ -5744,11 +5664,6 @@ const docTemplate = `{
                 "stars_number": {
                     "type": "string",
                     "example": "3.6"
-                },
-                "state_line": {
-                    "description": "StateLine is the line under the buttons on your own page and empty on\nanyone else's.",
-                    "type": "string",
-                    "example": ""
                 },
                 "tag_sentence": {
                     "type": "string",
@@ -6761,24 +6676,6 @@ const docTemplate = `{
                         "wait"
                     ],
                     "example": "available"
-                }
-            }
-        },
-        "handlers.VisibilityRequest": {
-            "type": "object",
-            "properties": {
-                "profile_public": {
-                    "type": "boolean",
-                    "example": true
-                }
-            }
-        },
-        "handlers.VisibilityResponse": {
-            "type": "object",
-            "properties": {
-                "profile_public": {
-                    "type": "boolean",
-                    "example": true
                 }
             }
         },

@@ -66,7 +66,7 @@ type RatingQuerier interface {
 	RemovedRatingsByRater(ctx context.Context, raterID int64) ([]sqlcgen.RemovedRatingsByRaterRow, error)
 	MarkRaterRemoved(ctx context.Context, arg sqlcgen.MarkRaterRemovedParams) (int64, error)
 	RestoreTagLostFollows(ctx context.Context, arg sqlcgen.RestoreTagLostFollowsParams) (int64, error)
-	GetPersonByUsername(ctx context.Context, username string) (sqlcgen.GetPersonByUsernameRow, error)
+	GetPersonByUsername(ctx context.Context, arg sqlcgen.GetPersonByUsernameParams) (sqlcgen.GetPersonByUsernameRow, error)
 	GetPersonByID(ctx context.Context, id int64) (sqlcgen.GetPersonByIDRow, error)
 	GetAccountIDByUsername(ctx context.Context, username string) (int64, error)
 	PersonRelation(ctx context.Context, arg sqlcgen.PersonRelationParams) (sqlcgen.PersonRelationRow, error)
@@ -131,7 +131,7 @@ func (s *RatingService) SignalOptions(ctx context.Context, accountIDs []int64, n
 }
 
 // MayRate says whether the rater may rate the reporter now (D-23): not yourself;
-// the reporter is opted in with a clear username and not deleted; no block in
+// the reporter is a live account with a clear username and not deleted; no block in
 // either direction; the rater was not removed by a moderator; and the rater cast
 // a confirm, dispute, resolve or reopen vote on one of the reporter's reports,
 // from any cell (a witness at the scene qualifies). An unresolve alone does not.
@@ -180,7 +180,7 @@ func (s *RatingService) YourRating(ctx context.Context, raterID, reporterID int6
 // Rate writes the rater's rating of the person with this username (D-02).
 //
 // Order of the answers: stars outside 1 to 5 is a ValidationError on stars with
-// RatingStarsMessage; a malformed, unknown, private, pending or deleted person,
+// RatingStarsMessage; a malformed, unknown, moderator, pending or deleted person,
 // or one who blocked the rater, is ErrPersonNotFound (the same answer as
 // Profile); yourself, a person you blocked, a rater who has not voted on one of
 // their reports, a rater a moderator removed, or a rating a moderator removed is
@@ -197,7 +197,7 @@ func (s *RatingService) Rate(ctx context.Context, raterID int64, username string
 	if !ok {
 		return ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPersonNotFound
@@ -250,7 +250,7 @@ func (s *RatingService) Rate(ctx context.Context, raterID int64, username string
 }
 
 // Clear removes the rater's own rating of the person with this username (Remove
-// my rating). It works whatever the person's profile switch says, so a rater can
+// my rating). It works whether or not the person can be seen, so a rater can
 // always take a rating back; a well formed username that matches nobody, a
 // rating that does not exist, one already cleared and one a moderator removed
 // all succeed and change nothing, and only a malformed username is

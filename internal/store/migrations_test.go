@@ -2475,8 +2475,10 @@ func TestMigration00020(t *testing.T) {
 	if err := db.QueryRow(`SELECT profile_public, profile_public_at FROM accounts WHERE id = $1`, a).Scan(&public, &publicAt); err != nil {
 		t.Fatalf("reading profile flag: %v", err)
 	}
-	if public || publicAt.Valid {
-		t.Errorf("defaults = profile_public %v profile_public_at %v, want false and NULL", public, publicAt.Valid)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the test runs at the latest
+	// version, where 00031 makes every new account public with its time set.
+	if !public || !publicAt.Valid {
+		t.Errorf("defaults = profile_public %v profile_public_at %v, want true and set", public, publicAt.Valid)
 	}
 
 	wantCode := func(label, code, query string, args ...any) {
@@ -2488,7 +2490,7 @@ func TestMigration00020(t *testing.T) {
 		}
 	}
 	wantCode("a public profile with no time", "23514",
-		`UPDATE accounts SET profile_public = true WHERE id = $1`, a)
+		`UPDATE accounts SET profile_public = true, profile_public_at = NULL WHERE id = $1`, a)
 	wantCode("a self follow", "23514",
 		`INSERT INTO account_follows (follower_id, followee_id) VALUES ($1, $1)`, a)
 	wantCode("ended_at without end_reason", "23514",
@@ -4168,5 +4170,152 @@ func TestMigration00030(t *testing.T) {
 	}
 	if c, k := columns(), constraints(); c != 2 || k != 3 {
 		t.Errorf("after Up again: %d of 2 columns, %d of 3 constraints", c, k)
+	}
+}
+
+// TestMigration00031 covers quick 261201-jle (owner 2026-12-01: every profile is
+// public, with no switch). On a database it checks that Up makes every live
+// account public with its time set and leaves a deleted one alone, that a new
+// account with only an email is public, that a follow can end with the new
+// reason unavailable while an old profile_off row stays valid, and that Down
+// turns unavailable back into profile_off, restores the old defaults and the
+// old reason list.
+func TestMigration00031(t *testing.T) {
+	const file = "migrations/00031_every_profile_is_public.sql"
+	contents, err := MigrationsFS.ReadFile(file)
+	if err != nil {
+		t.Fatalf("reading embedded %s: %v", file, err)
+	}
+	text := string(contents)
+	up := strings.Index(text, "+goose Up")
+	down := strings.Index(text, "+goose Down")
+	if up < 0 || down < 0 || down < up {
+		t.Fatalf("%s must carry +goose Up then +goose Down", file)
+	}
+	var code []string
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			code = append(code, line)
+		}
+	}
+	if strings.Contains(strings.ToUpper(strings.Join(code, "\n")), "CONCURRENTLY") {
+		t.Error("migration 00031 must not use CONCURRENTLY: goose runs it inside a transaction")
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping the database part of the 00031 migration test")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening database: %v", err)
+	}
+	goose.SetBaseFS(MigrationsFS)
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	version, err := goose.NumericComponent("00031_every_profile_is_public.sql")
+	if err != nil {
+		t.Fatalf("parsing version: %v", err)
+	}
+
+	var live, gone, fresh, other int64
+	t.Cleanup(func() {
+		_ = goose.Up(db, "migrations")
+		_, _ = db.Exec("DELETE FROM account_follows WHERE follower_id IN ($1, $2, $3, $4) OR followee_id IN ($1, $2, $3, $4)", live, gone, fresh, other)
+		_, _ = db.Exec("DELETE FROM accounts WHERE id IN ($1, $2, $3, $4)", live, gone, fresh, other)
+		_ = db.Close()
+	})
+	type defaults struct{ public, publicAt sql.NullString }
+	readDefaults := func() defaults {
+		t.Helper()
+		var d defaults
+		if err := db.QueryRow(`SELECT
+			(SELECT column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'profile_public'),
+			(SELECT column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'profile_public_at')`,
+		).Scan(&d.public, &d.publicAt); err != nil {
+			t.Fatalf("reading column defaults: %v", err)
+		}
+		return d
+	}
+	readFlag := func(id int64) (bool, bool) {
+		t.Helper()
+		var public bool
+		var at sql.NullTime
+		if err := db.QueryRow(`SELECT profile_public, profile_public_at FROM accounts WHERE id = $1`, id).Scan(&public, &at); err != nil {
+			t.Fatalf("reading the profile flag of %d: %v", id, err)
+		}
+		return public, at.Valid
+	}
+
+	// The schema as 00030 left it: private by default.
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d: %v", version-1, err)
+	}
+	if d := readDefaults(); d.public.String != "false" || d.publicAt.Valid {
+		t.Fatalf("after Down: defaults = %q and %v, want false and none", d.public.String, d.publicAt.Valid)
+	}
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00031-live@example.com') RETURNING id`).Scan(&live); err != nil {
+		t.Fatalf("inserting a private live account: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO accounts (email, deleted_at) VALUES ('migration-00031-gone@example.com', now()) RETURNING id`).Scan(&gone); err != nil {
+		t.Fatalf("inserting a private deleted account: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00031-other@example.com') RETURNING id`).Scan(&other); err != nil {
+		t.Fatalf("inserting a second live account: %v", err)
+	}
+	if p, _ := readFlag(live); p {
+		t.Fatal("before Up: a new account is already public")
+	}
+	if _, err := db.Exec(`INSERT INTO account_follows (follower_id, followee_id, ended_at, end_reason) VALUES ($1, $2, now(), 'profile_off')`, other, live); err != nil {
+		t.Fatalf("inserting an old profile_off follow: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO account_follows (follower_id, followee_id, ended_at, end_reason) VALUES ($1, $2, now(), 'unavailable')`, live, other); err == nil {
+		t.Error("before Up: the end reason unavailable was accepted")
+	}
+
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	if p, at := readFlag(live); !p || !at {
+		t.Errorf("after Up: the live account is public %v with time %v, want both", p, at)
+	}
+	if p, _ := readFlag(gone); p {
+		t.Error("after Up: the deleted account became public")
+	}
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00031-fresh@example.com') RETURNING id`).Scan(&fresh); err != nil {
+		t.Fatalf("after Up: an insert with only an email failed: %v", err)
+	}
+	if p, at := readFlag(fresh); !p || !at {
+		t.Errorf("after Up: a new account is public %v with time %v, want both", p, at)
+	}
+	if _, err := db.Exec(`INSERT INTO account_follows (follower_id, followee_id, ended_at, end_reason) VALUES ($1, $2, now(), 'unavailable')`, live, other); err != nil {
+		t.Errorf("after Up: a follow ended with unavailable was refused: %v", err)
+	}
+	var reason string
+	if err := db.QueryRow(`SELECT end_reason FROM account_follows WHERE follower_id = $1 AND followee_id = $2`, other, live).Scan(&reason); err != nil || reason != "profile_off" {
+		t.Errorf("after Up: the old row reads %q (%v), want profile_off", reason, err)
+	}
+
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d again: %v", version-1, err)
+	}
+	if d := readDefaults(); d.public.String != "false" || d.publicAt.Valid {
+		t.Errorf("after Down: defaults = %q and %v, want false and none", d.public.String, d.publicAt.Valid)
+	}
+	if err := db.QueryRow(`SELECT end_reason FROM account_follows WHERE follower_id = $1 AND followee_id = $2`, live, other).Scan(&reason); err != nil || reason != "profile_off" {
+		t.Errorf("after Down: the unavailable row reads %q (%v), want profile_off", reason, err)
+	}
+	if p, at := readFlag(live); !p || !at {
+		t.Errorf("after Down: the live account is public %v with time %v, want it left public", p, at)
+	}
+	if _, err := db.Exec(`UPDATE account_follows SET end_reason = 'unavailable' WHERE follower_id = $1 AND followee_id = $2`, live, other); err == nil {
+		t.Error("after Down: the end reason unavailable was accepted")
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up again: %v", err)
 	}
 }

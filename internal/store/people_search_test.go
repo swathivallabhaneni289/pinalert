@@ -22,6 +22,9 @@ func searchNames(t *testing.T, q *sqlcgen.Queries, viewer int64, term string, li
 	t.Helper()
 	rows, err := q.SearchPublicPeople(context.Background(), sqlcgen.SearchPublicPeopleParams{
 		ViewerID: viewer, Term: term, RowLimit: limit,
+		// Amended 2026-12-01 (owner, quick 261201-jle): s-ravi-p is a listed
+		// moderator, the one account that is never found.
+		ModeratorEmails: []string{"s-ravi-p@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("SearchPublicPeople(%q): %v", term, err)
@@ -49,6 +52,9 @@ func TestSearchPublicPeople(t *testing.T) {
 	t.Run("visibility", func(t *testing.T) {
 		found := testutil.SeedPerson(t, pool, "s-ravi-k@example.com", "ravi_k", true)
 		nameAccount(t, pool, found, "Ravi Kumar")
+		// Amended 2026-12-01 (owner, quick 261201-jle): ravi_p was a private
+		// profile; every profile is public now, so it is a listed moderator
+		// (searchNames passes its email), which is never found.
 		testutil.SeedPerson(t, pool, "s-ravi-p@example.com", "ravi_p", false)
 		deleted := testutil.SeedPerson(t, pool, "s-ravi-d@example.com", "ravi_d", true)
 		markDeleted(t, pool, deleted)

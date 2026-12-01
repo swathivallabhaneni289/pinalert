@@ -121,6 +121,8 @@ func TestPersonMuteRoutes(t *testing.T) {
 	// A person the caller may not see, yourself and a nobody all answer the one
 	// uniform 404 body, byte for byte, and mute nothing.
 	testutil.SeedPerson(t, pool, "p919-private@example.com", "mute_private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "mute_private")
 	pendingID := testutil.SeedPerson(t, pool, "p919-pending@example.com", "mute_pending", true)
 	testutil.SeedUsername(t, pool, pendingID, "mute_pending", "pending")
 	_, wantBody, _ := p907Do(t, muter, http.MethodGet, srv.URL+"/api/people/mute_nobody", "")

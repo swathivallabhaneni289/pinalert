@@ -30,7 +30,7 @@ import (
 )
 
 // ErrPersonNotFound is the one answer for a person who cannot be seen: unknown,
-// private, pending, deleted, blocking the caller, or a malformed username
+// a listed moderator, pending, deleted, blocking the caller, or a malformed username
 // (research Pitfall 9). It never says which.
 var ErrPersonNotFound = errors.New("service: person not found")
 
@@ -74,10 +74,8 @@ const (
 // people queries of plan 09-02, the username lookup and the two reads a tag
 // read needs, and nothing else.
 type PeopleQuerier interface {
-	GetPersonByUsername(ctx context.Context, username string) (sqlcgen.GetPersonByUsernameRow, error)
+	GetPersonByUsername(ctx context.Context, arg sqlcgen.GetPersonByUsernameParams) (sqlcgen.GetPersonByUsernameRow, error)
 	GetPersonByID(ctx context.Context, id int64) (sqlcgen.GetPersonByIDRow, error)
-	SetProfilePublic(ctx context.Context, arg sqlcgen.SetProfilePublicParams) (int64, error)
-	SetProfilePublicOn(ctx context.Context, arg sqlcgen.SetProfilePublicOnParams) (int64, error)
 	MarkUsernameScreenClear(ctx context.Context, arg sqlcgen.MarkUsernameScreenClearParams) (int64, error)
 	FollowAccount(ctx context.Context, arg sqlcgen.FollowAccountParams) (int64, error)
 	EndFollowPair(ctx context.Context, arg sqlcgen.EndFollowPairParams) (int64, error)
@@ -142,7 +140,7 @@ func WithPeopleClock(now func() time.Time) PeopleOption {
 	}
 }
 
-// WithPeopleScreener sets the text screener the opt in checks use. Without one
+// WithPeopleScreener sets the text screener the username check uses. Without one
 // a Name and a pending username pass the abuse screen (the reserved word check
 // still runs), as every other caller built without a screener does.
 func WithPeopleScreener(sc TextScreener) PeopleOption {
@@ -199,120 +197,28 @@ func canonicalUsername(raw string) (string, bool) {
 	return name, class == UsernameUsable
 }
 
-// publicFace says whether a person row is one anyone may see: opted in, a
+// publicFace says whether a person row is one anyone may see: a live
+// account (every live account is public since 2026-12-01, quick 261201-jle), a
 // username whose screen is clear (07.1 D-16), and not blocking the viewer.
 func publicFace(username, screen *string, public bool, blockedViewer bool) bool {
 	return public && !blockedViewer && username != nil && screen != nil && *screen == UsernameScreenClear
 }
 
-// SetProfilePublic switches "Let others follow me" for the account (D-01).
-//
-// On: the account needs a username (a missing one is refused with
-// PublicUsernameRefusedMessage); a pending one is screened again with
-// ScreenAbuse over UsernameScreenText (07.1 D-16) and marked clear on a clear
-// answer; the Name goes through ScreenPublicName. A refusal never turns the
-// switch on, and a check that cannot finish refuses with
-// PublicNameUnfinishedMessage (fail closed). A profile already on is left as it
-// is, so a repeat call makes no provider call.
-//
-// Off: the switch turns off first, so FollowAccount refuses the account from
-// then on, and then every active follower is ended with reason profile_off. The
-// rows remain; turning it on later starts with no followers (D-12, D-21, SC5).
-// The account's own Following rows stay active.
-func (s *PeopleService) SetProfilePublic(ctx context.Context, accountID int64, on bool) error {
-	now := s.now().UTC()
-	if !on {
-		rows, err := s.q.SetProfilePublic(ctx, sqlcgen.SetProfilePublicParams{IsPublic: false, Now: now, ID: accountID})
-		if err != nil {
-			return fmt.Errorf("service: SetProfilePublic: switching off account %d: %w", accountID, err)
-		}
-		if rows == 0 {
-			return ErrPersonNotFound
-		}
-		if _, err := endFollowsOf(ctx, s.q, accountID, FollowEndProfileOff, now); err != nil {
-			return fmt.Errorf("service: SetProfilePublic: ending the follows of account %d: %w", accountID, err)
-		}
-		return nil
-	}
-
-	row, err := s.q.GetPersonByID(ctx, accountID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrPersonNotFound
-		}
-		return fmt.Errorf("service: SetProfilePublic: reading account %d: %w", accountID, err)
-	}
-	if row.ProfilePublic {
-		return nil
-	}
-	if row.Username == nil {
-		return ValidationError{Field: "profile_public", Message: PublicUsernameRefusedMessage}
-	}
-
-	if row.UsernameScreen == nil || *row.UsernameScreen != UsernameScreenClear {
-		switch ScreenAbuse(ctx, s.screener, UsernameScreenText(*row.Username)).Outcome {
-		case TextClear:
-			if _, err := s.q.MarkUsernameScreenClear(ctx, sqlcgen.MarkUsernameScreenClearParams{ID: accountID, Username: *row.Username}); err != nil {
-				return fmt.Errorf("service: SetProfilePublic: marking the username clear for account %d: %w", accountID, err)
-			}
-		case TextUnfinished:
-			return ValidationError{Field: "profile_public", Message: PublicNameUnfinishedMessage}
-		default:
-			return ValidationError{Field: "profile_public", Message: PublicUsernameRefusedMessage}
-		}
-		// The write is race safe (it needs the same name still pending). Read
-		// the row again so a rename between the screen and the write cannot
-		// leave a public profile with an unscreened name.
-		again, err := s.q.GetPersonByID(ctx, accountID)
-		if err != nil {
-			return fmt.Errorf("service: SetProfilePublic: re-reading account %d: %w", accountID, err)
-		}
-		if again.Username == nil || again.UsernameScreen == nil || *again.UsernameScreen != UsernameScreenClear {
-			return ValidationError{Field: "profile_public", Message: PublicUsernameRefusedMessage}
-		}
-	}
-
-	if row.DisplayName == nil || strings.TrimSpace(*row.DisplayName) == "" {
-		return ValidationError{Field: "profile_public", Message: PublicNameRefusedMessage}
-	}
-	switch ScreenPublicName(ctx, s.screener, *row.DisplayName) {
-	case PublicNameRefused:
-		return ValidationError{Field: "profile_public", Message: PublicNameRefusedMessage}
-	case PublicNameUnfinished:
-		return ValidationError{Field: "profile_public", Message: PublicNameUnfinishedMessage}
-	}
-
-	// The switch turns on only while the stored Name is still the one just
-	// screened (WR-S04): a Name edit that committed during the screen call
-	// leaves 0 rows, and the person tries again.
-	rows, err := s.q.SetProfilePublicOn(ctx, sqlcgen.SetProfilePublicOnParams{Now: now, ID: accountID, ScreenedName: *row.DisplayName})
-	if err != nil {
-		return fmt.Errorf("service: SetProfilePublic: switching on account %d: %w", accountID, err)
-	}
-	if rows == 0 {
-		if _, err := s.q.GetPersonByID(ctx, accountID); errors.Is(err, pgx.ErrNoRows) {
-			return ErrPersonNotFound
-		}
-		return ValidationError{Field: "profile_public", Message: PublicNameUnfinishedMessage}
-	}
-	return nil
-}
-
 // Follow makes followerID follow the person with this username (D-01, D-12).
 //
-// Order of the answers: a malformed, unknown, private, pending, deleted or
+// Order of the answers: a malformed, unknown, moderator, pending, deleted or
 // blocking person is ErrPersonNotFound; yourself, a person you blocked, or a
 // person who does not hold the Reliable reporter tag now is ErrCannotFollow;
 // following someone you already follow is nil and changes nothing (so a repeat
 // at the cap is not an error); at FollowingCap it is ErrFollowingCap. The tag is
-// read now through LoadReporterSignals, and FollowAccount re-checks opt in, the
+// read now through LoadReporterSignals, and FollowAccount re-checks the live account, the
 // clear username and both block directions in its own statement.
 func (s *PeopleService) Follow(ctx context.Context, followerID int64, username string) error {
 	name, ok := canonicalUsername(username)
 	if !ok {
 		return ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPersonNotFound
@@ -378,9 +284,9 @@ func (s *PeopleService) Follow(ctx context.Context, followerID int64, username s
 // SetNotify switches Notify me for the person with this username (D-08, D-12).
 //
 // The bell exists only while the caller follows the person and has not muted
-// them. Order of the answers: a malformed, unknown, private, pending, deleted or
+// them. Order of the answers: a malformed, unknown, moderator, pending, deleted or
 // blocking person is ErrPersonNotFound (the uniform answer of every people
-// route, so the call never probes who opted in); a person the caller does not
+// route, so the call never probes who can be seen); a person the caller does not
 // follow, has muted or has blocked, and yourself, is ErrNotifyUnavailable;
 // turning a bell on when NotifyFollowsCap are already on is ErrNotifyCap, but a
 // repeat "on" for a bell that is already on changes nothing and is never
@@ -398,7 +304,7 @@ func (s *PeopleService) SetNotify(ctx context.Context, followerID int64, usernam
 	if !ok {
 		return ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPersonNotFound
@@ -480,8 +386,8 @@ func (s *PeopleService) SetNotify(ctx context.Context, followerID int64, usernam
 // idByUsername resolves a well formed username to a live account id for the
 // undo actions. ok is false, with no error, when nobody holds the name, so
 // Unfollow, Unblock and Remove follower reveal nothing. A malformed username is
-// ErrPersonNotFound. It does not look at the profile switch, so a list owner can
-// always undo, also after the other person went private.
+// ErrPersonNotFound. It does not look at whether the person can be seen, so a list
+// owner can always undo, also after the other person was hidden since.
 func (s *PeopleService) idByUsername(ctx context.Context, username string) (id int64, ok bool, err error) {
 	name, good := canonicalUsername(username)
 	if !good {
@@ -536,7 +442,7 @@ func (s *PeopleService) RemoveAllFollowers(ctx context.Context, accountID int64)
 
 // Block blocks the person with this username (D-12). The person must be one the
 // caller can see (as Profile decides), so a block cannot be used to probe who
-// has a private profile; blocking yourself is ErrPersonNotFound. The block row
+// can be seen; blocking yourself is ErrPersonNotFound. The block row
 // is written first, then the follows in both directions end with reason blocked
 // through endFollowPair; FollowAccount refuses once the block row exists, so
 // nothing can slip in between. The tail (blockPair) is shared with
@@ -546,7 +452,7 @@ func (s *PeopleService) Block(ctx context.Context, blockerID int64, username str
 	if !ok {
 		return ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPersonNotFound
@@ -586,7 +492,7 @@ func (s *PeopleService) blockPair(ctx context.Context, op string, blockerID, blo
 }
 
 // Unblock takes a block back by username. It works for any live account, also
-// one that went private since, and succeeds for a well formed username that
+// one that was hidden since, and succeeds for a well formed username that
 // matches nobody. Follows that the block ended stay ended.
 func (s *PeopleService) Unblock(ctx context.Context, blockerID int64, username string) error {
 	_, err := s.UnblockChanged(ctx, blockerID, username)
@@ -611,7 +517,7 @@ func (s *PeopleService) UnblockChanged(ctx context.Context, blockerID int64, use
 }
 
 // BlockedPeople lists the people the account blocked, newest first, at most
-// BlockedListCap. Only the list owner sees it, so a person who went private
+// BlockedListCap. Only the list owner sees it, so a person who was hidden
 // since still appears and can be unblocked. A name appears only while its
 // screen is clear (07.1 D-16): a blocked person whose new username is still
 // pending is left out until it clears.
@@ -652,7 +558,7 @@ func (s *PeopleService) listOwner(ctx context.Context, viewerID int64, username 
 	if !ok {
 		return 0, ErrPersonNotFound
 	}
-	person, err := s.q.GetPersonByUsername(ctx, name)
+	person, err := s.q.GetPersonByUsername(ctx, sqlcgen.GetPersonByUsernameParams{Username: name})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, ErrPersonNotFound
@@ -674,7 +580,7 @@ func (s *PeopleService) listOwner(ctx context.Context, viewerID int64, username 
 
 // Followers lists the named people who follow the person, newest first, 50 per
 // page, after the opaque cursor (empty for the first page). The people who are
-// not named (private, pending, deleted or blocked either way with the viewer)
+// not named (a moderator, pending, deleted or blocked either way with the viewer)
 // are counted in OthersCount (D-03).
 func (s *PeopleService) Followers(ctx context.Context, viewerID int64, username, after string) (PeopleList, error) {
 	return s.list(ctx, viewerID, username, after, true)

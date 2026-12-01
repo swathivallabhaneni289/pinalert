@@ -1,6 +1,6 @@
 // publicname.go checks a Name or a username before it becomes public (Phase 9,
 // plan 09-04, research gap G1, 07.1 D-16). A Name used to be shown to its owner
-// only; the moment "Let others follow me" is on, other people read it, so it
+// only; since 2026-12-01 every profile is public (quick 261201-jle), so it
 // goes through the reserved word check (a Name must not look like an agency)
 // and the abuse screen. Both fail closed: an abuse check that cannot finish
 // refuses with a try again line and never lets the Name through.
@@ -12,18 +12,12 @@ import (
 	"strings"
 )
 
-// The four sentences of the public name checks, word for word from the UI-SPEC
+// The two sentences of the public name checks, word for word from the UI-SPEC
 // (P9-C18) and the plan.
 const (
-	// PublicNameRefusedMessage refuses "Let others follow me" for a Name that
-	// failed the reserved word check or the abuse screen.
-	PublicNameRefusedMessage = "Your name can't be shown on a public profile. Change it with Edit profile."
-	// PublicUsernameRefusedMessage refuses it for a missing, borderline or
-	// rejected username.
-	PublicUsernameRefusedMessage = "Your username can't be shown on a public profile. Change it with Edit profile."
 	// PublicNameUnfinishedMessage answers a check that could not finish.
 	PublicNameUnfinishedMessage = "Couldn't check your name just now. Try again."
-	// PublicNameEditRefusedMessage refuses a Name edit while the profile is on.
+	// PublicNameEditRefusedMessage refuses a Name edit that cannot be shown on a profile.
 	PublicNameEditRefusedMessage = "That name can't be shown on your public profile. Try another."
 )
 

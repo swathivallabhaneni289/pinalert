@@ -117,65 +117,38 @@ func p907ActiveFollows(t *testing.T, pool *pgxpool.Pool, followeeID int64) int {
 	return n
 }
 
-// TestProfileOptIn is V8 (D-01, G1): a Name that cannot be public is refused
-// with 422 and the sentence, the switch stays off, an ordinary Name turns it
-// on and makes the profile readable, and turning it off ends the followers.
-func TestProfileOptIn(t *testing.T) {
+// TestProfileOpensWithoutOptIn was TestProfileOptIn (V8, D-01, G1).
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public and the
+// switch route is gone (TestVisibilityRouteIsGone). An account that never opted
+// in is readable by another account, and a Name edit that cannot be shown is
+// refused with 400 and not saved, because every Name is screened now.
+func TestProfileOpensWithoutOptIn(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	me, meID := p907Person(t, srv, mailer, pool, "p907-optin@example.com", "optin_one", false)
 	other, _ := p907Person(t, srv, mailer, pool, "p907-optin-reader@example.com", "optin_reader", false)
-	if _, err := pool.Exec(context.Background(), "UPDATE accounts SET display_name = 'NDMA Control Room' WHERE id = $1", meID); err != nil {
-		t.Fatalf("setting the name: %v", err)
+
+	_, profile := p907Get(t, other, srv, "/api/people/optin_one", http.StatusOK)
+	if profile["username"] != "optin_one" || profile["name"] != "Person optin_one" {
+		t.Fatalf("the profile of an account that never opted in: %v", profile)
 	}
 
-	// A body without the key, and one with an unknown key, are 400.
-	for _, bad := range []string{`{}`, `{"profile_public":true,"extra":1}`, `not json`} {
-		status, body, _ := p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", bad)
-		if status != http.StatusBadRequest {
-			t.Fatalf("PATCH /api/me/visibility %q: status = %d, want 400, body %s", bad, status, body)
-		}
+	resp := meSend(t, me, http.MethodPatch, srv.URL+"/api/me/profile", `{"display_name":"NDMA Control Room"}`)
+	raw, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
 	}
-
-	// A refused Name is a 422 with the UI-SPEC sentence, and the switch stays off.
-	status, body, _ := p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":true}`)
-	if status != http.StatusUnprocessableEntity {
-		t.Fatalf("a refused Name: status = %d, want 422, body %s", status, body)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a refused Name: status = %d, want 400, body %s", resp.StatusCode, raw)
 	}
-	field, message := p907ErrorOf(t, body)
-	if field != "profile_public" || message != "Your name can't be shown on a public profile. Change it with Edit profile." {
+	if field, message := p907ErrorOf(t, string(raw)); field != "display_name" || message != service.PublicNameEditRefusedMessage {
 		t.Fatalf("a refused Name: field %q message %q", field, message)
 	}
-	var public bool
-	if err := pool.QueryRow(context.Background(), "SELECT profile_public FROM accounts WHERE id = $1", meID).Scan(&public); err != nil || public {
-		t.Fatalf("the switch must stay off after a refusal: %v, %v", public, err)
+	var name string
+	if err := pool.QueryRow(context.Background(), "SELECT display_name FROM accounts WHERE id = $1", meID).Scan(&name); err != nil || name != "Person optin_one" {
+		t.Fatalf("the stored Name = %q (%v), want it unchanged", name, err)
 	}
-	p907Get(t, other, srv, "/api/people/optin_one", http.StatusNotFound)
-
-	// An ordinary Name turns it on.
-	meWant(t, "name change", meSend(t, me, http.MethodPatch, srv.URL+"/api/me/profile", `{"display_name":"Asha Rao"}`), http.StatusOK)
-	status, body, _ = p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":true}`)
-	if status != http.StatusOK || !strings.Contains(body, `"profile_public":true`) {
-		t.Fatalf("switching on: status = %d, body %s", status, body)
-	}
-	_, profile := p907Get(t, other, srv, "/api/people/optin_one", http.StatusOK)
-	if profile["username"] != "optin_one" || profile["name"] != "Asha Rao" {
-		t.Fatalf("the public profile: %v", profile)
-	}
-
-	// Turning it off ends the follower and hides the profile again.
-	followerID := testutil.SeedPerson(t, pool, "p907-optin-follower@example.com", "optin_fan", true)
-	testutil.SeedFollow(t, pool, followerID, meID, time.Now().UTC().Add(-time.Hour))
-	if got := p907ActiveFollows(t, pool, meID); got != 1 {
-		t.Fatalf("active follows before switching off = %d, want 1", got)
-	}
-	status, body, _ = p907Do(t, me, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":false}`)
-	if status != http.StatusOK || !strings.Contains(body, `"profile_public":false`) {
-		t.Fatalf("switching off: status = %d, body %s", status, body)
-	}
-	if got := p907ActiveFollows(t, pool, meID); got != 0 {
-		t.Fatalf("active follows after switching off = %d, want 0", got)
-	}
-	p907Get(t, other, srv, "/api/people/optin_one", http.StatusNotFound)
 }
 
 // TestProfileNotFoundIsUniform is V9 (T-09-23): an unknown username, a private
@@ -186,6 +159,8 @@ func TestProfileNotFoundIsUniform(t *testing.T) {
 	viewer, viewerID := p907Person(t, srv, mailer, pool, "p907-uni-viewer@example.com", "uni_viewer", false)
 
 	testutil.SeedPerson(t, pool, "p907-uni-private@example.com", "uni_private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "uni_private")
 	pendingID := testutil.SeedPerson(t, pool, "p907-uni-pending@example.com", "uni_pending", true)
 	testutil.SeedUsername(t, pool, pendingID, "uni_pending", "pending")
 	deletedID := testutil.SeedPerson(t, pool, "p907-uni-deleted@example.com", "uni_deleted", true)
@@ -230,6 +205,8 @@ func TestPeopleLists(t *testing.T) {
 	reporter := testutil.SeedPublicReporter(t, pool, "p907-list-rep@example.com", "list_rep", "sess-list-rep", now)
 	pub := testutil.SeedPerson(t, pool, "p907-list-pub@example.com", "list_pub", true)
 	priv := testutil.SeedPerson(t, pool, "p907-list-priv@example.com", "list_priv", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "list_priv")
 	blocked := testutil.SeedPerson(t, pool, "p907-list-blocked@example.com", "list_blocked", true)
 	testutil.SeedBlock(t, pool, viewerID, blocked)
 	for i, id := range []int64{pub, priv, blocked} {

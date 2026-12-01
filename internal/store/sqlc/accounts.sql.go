@@ -310,8 +310,9 @@ type ScrubDeletedAccountParams struct {
 // touches votes, reports or sessions.account_id (Option A, owner confirmed
 // 2026-10-18). Phase 7.1: the password hash is cleared and the username is freed
 // at once, so another account can take it; Phase 8 renders a deleted account's
-// comments without a name. Phase 9 plan 02 (research G6): the profile is
-// switched off too, so a scrubbed account can never be public or followable.
+// comments without a name. Phase 9 plan 02 (research G6): profile_public is
+// set false too, so a scrubbed account can never be public or followable. This
+// is the only write that sets it false (quick 261201-jle).
 func (q *Queries) ScrubDeletedAccount(ctx context.Context, arg ScrubDeletedAccountParams) (int64, error) {
 	result, err := q.db.Exec(ctx, scrubDeletedAccount, arg.ScrubbedEmail, arg.Now, arg.ID)
 	if err != nil {
@@ -462,10 +463,9 @@ type UpdateAccountProfileParams struct {
 // 5 cell are written together (accounts_home_area_pair); both NULL clears it.
 // The raw point is never an argument here.
 // name_screened says the caller screened the new Name for a public profile. A
-// Name that was not screened is written only while the profile is off, judged
-// inside this statement, so an edit that read the switch as off cannot put an
-// unscreened Name on a profile that turned public meanwhile (WR-S04, review
-// 2026-10-30). A Name write that loses this race leaves the Name as it was, but
+// Name that was not screened is written only while profile_public is false,
+// judged inside this statement (WR-S04, review 2026-10-30). Since 2026-12-01
+// every live account is public (quick 261201-jle), so every Name is screened. A Name write that loses this race leaves the Name as it was, but
 // the home area of the same statement is still written (and a username the
 // caller wrote just before is already saved); the service then tells the person
 // to try again.

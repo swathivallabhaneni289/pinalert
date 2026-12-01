@@ -55,6 +55,10 @@ func TestFollowAccountGuards(t *testing.T) {
 
 	me := testutil.SeedPerson(t, pool, "guard-me@example.com", "guard.me", false)
 	private := testutil.SeedPerson(t, pool, "guard-private@example.com", "guard.private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public by
+	// default now; only the delete scrub sets the flag false, and FollowAccount
+	// still honours it.
+	testutil.MustExec(t, pool, `UPDATE accounts SET profile_public = false WHERE id = $1`, private)
 	pending := testutil.SeedPerson(t, pool, "guard-pending@example.com", "guard.pending", true)
 	testutil.SeedUsername(t, pool, pending, "guard.pending", "pending")
 	deleted := testutil.SeedPerson(t, pool, "guard-deleted@example.com", "guard.deleted", true)
@@ -402,7 +406,11 @@ func TestFollowersPageSplit(t *testing.T) {
 	viewer := testutil.SeedPerson(t, pool, "split-viewer@example.com", "split.viewer", false)
 
 	named := testutil.SeedPerson(t, pool, "split-named@example.com", "split.named", true)
+	// Amended 2026-12-01 (owner, quick 261201-jle): split.private was a private
+	// profile; every profile is public now, so it is a listed moderator, the one
+	// live account a list never names.
 	private := testutil.SeedPerson(t, pool, "split-private@example.com", "split.private", false)
+	splitMods := []string{"split-private@example.com"}
 	pending := testutil.SeedPerson(t, pool, "split-pending@example.com", "split.pending", true)
 	testutil.SeedUsername(t, pool, pending, "split.pending", "pending")
 	blockedByViewer := testutil.SeedPerson(t, pool, "split-bbv@example.com", "split.bbv", true)
@@ -418,14 +426,14 @@ func TestFollowersPageSplit(t *testing.T) {
 	if err != nil || counts.Followers != 5 {
 		t.Fatalf("FollowCounts = %+v (%v), want 5 followers", counts, err)
 	}
-	page, err := q.FollowersPage(ctx, sqlcgen.FollowersPageParams{AccountID: target, ViewerID: viewer, RowLimit: 50})
+	page, err := q.FollowersPage(ctx, sqlcgen.FollowersPageParams{AccountID: target, ViewerID: viewer, RowLimit: 50, ModeratorEmails: splitMods})
 	if err != nil {
 		t.Fatalf("FollowersPage: %v", err)
 	}
 	if len(page) != 1 || page[0].Username != "split.named" {
 		t.Fatalf("named followers = %+v, want only split.named", page)
 	}
-	n, err := q.CountNamedFollowers(ctx, sqlcgen.CountNamedFollowersParams{AccountID: target, ViewerID: viewer})
+	n, err := q.CountNamedFollowers(ctx, sqlcgen.CountNamedFollowersParams{AccountID: target, ViewerID: viewer, ModeratorEmails: splitMods})
 	if err != nil || n != 1 {
 		t.Errorf("CountNamedFollowers = %d (%v), want 1", n, err)
 	}
@@ -434,14 +442,14 @@ func TestFollowersPageSplit(t *testing.T) {
 	for i, id := range []int64{named, private, pending, blockedByViewer, blocksViewer} {
 		testutil.SeedFollow(t, pool, target, id, peopleNow.Add(time.Duration(i)*time.Minute))
 	}
-	gp, err := q.FollowingPage(ctx, sqlcgen.FollowingPageParams{AccountID: target, ViewerID: viewer, RowLimit: 50})
+	gp, err := q.FollowingPage(ctx, sqlcgen.FollowingPageParams{AccountID: target, ViewerID: viewer, RowLimit: 50, ModeratorEmails: splitMods})
 	if err != nil {
 		t.Fatalf("FollowingPage: %v", err)
 	}
 	if len(gp) != 1 || gp[0].Username != "split.named" {
 		t.Errorf("named following = %+v, want only split.named", gp)
 	}
-	if n, err := q.CountNamedFollowing(ctx, sqlcgen.CountNamedFollowingParams{AccountID: target, ViewerID: viewer}); err != nil || n != 1 {
+	if n, err := q.CountNamedFollowing(ctx, sqlcgen.CountNamedFollowingParams{AccountID: target, ViewerID: viewer, ModeratorEmails: splitMods}); err != nil || n != 1 {
 		t.Errorf("CountNamedFollowing = %d (%v), want 1", n, err)
 	}
 }
@@ -503,6 +511,9 @@ func TestPublicProfilePathsForViewer(t *testing.T) {
 	ok := testutil.SeedPerson(t, pool, "paths-ok@example.com", "paths.ok", true)
 	viewerBlocked := testutil.SeedPerson(t, pool, "paths-vb@example.com", "paths.vb", true)
 	testutil.SeedBlock(t, pool, viewer, viewerBlocked)
+	// Amended 2026-12-01 (owner, quick 261201-jle): paths.private was a private
+	// profile; every profile is public now, so it is a listed moderator, which
+	// never gets a path.
 	private := testutil.SeedPerson(t, pool, "paths-private@example.com", "paths.private", false)
 	pending := testutil.SeedPerson(t, pool, "paths-pending@example.com", "paths.pending", true)
 	testutil.SeedUsername(t, pool, pending, "paths.pending", "pending")
@@ -513,6 +524,7 @@ func TestPublicProfilePathsForViewer(t *testing.T) {
 
 	rows, err := q.PublicProfilePathsForViewer(context.Background(), sqlcgen.PublicProfilePathsForViewerParams{
 		AccountIds: []int64{ok, viewerBlocked, private, pending, deleted, blocking}, ViewerID: viewer,
+		ModeratorEmails: []string{"paths-private@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("PublicProfilePathsForViewer: %v", err)
@@ -533,6 +545,10 @@ func TestFolloweeStanding(t *testing.T) {
 	q := sqlcgen.New(pool)
 	good := testutil.SeedPerson(t, pool, "stand-good@example.com", "stand.good", true)
 	private := testutil.SeedPerson(t, pool, "stand-private@example.com", "stand.private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public by
+	// default now; only the delete scrub sets the flag false, and the standing
+	// read still honours it.
+	testutil.MustExec(t, pool, `UPDATE accounts SET profile_public = false WHERE id = $1`, private)
 	pending := testutil.SeedPerson(t, pool, "stand-pending@example.com", "stand.pending", true)
 	testutil.SeedUsername(t, pool, pending, "stand.pending", "pending")
 	deleted := testutil.SeedPerson(t, pool, "stand-deleted@example.com", "stand.deleted", true)

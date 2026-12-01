@@ -102,11 +102,14 @@ func (s *cleanupScene) peopleWithComments(at time.Time) *PeopleService {
 		WithPeopleSignals(NewRatingService(s.r.q)), WithPeopleCommentAuthors(comments))
 }
 
-// TestFollowEndsOnSwitchOff (V13): the person switches the profile off. The
-// follows end with profile_off, the queued follow notes of every follower are
-// gone, and the worker sends nothing, although the notes were really queued by
-// the dispatcher with devices behind them.
-func TestFollowEndsOnSwitchOff(t *testing.T) {
+// TestFollowEndsOnUnavailable (V13) was TestFollowEndsOnSwitchOff.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): the switch is gone, so the
+// person's username goes back to pending instead and the follow sweep ends the
+// follows with unavailable. The queued follow notes of every follower are gone,
+// and the worker sends nothing, although the notes were really queued by the
+// dispatcher with devices behind them.
+func TestFollowEndsOnUnavailable(t *testing.T) {
 	r := newFollowPushRig(t)
 	ctx := context.Background()
 	person, session := r.person("w26.switchoff")
@@ -121,15 +124,16 @@ func TestFollowEndsOnSwitchOff(t *testing.T) {
 		}
 	}
 
-	svc := NewPeopleService(r.q, WithPeopleClock(func() time.Time { return r.cur }), WithPeopleSignals(NewRatingService(r.q)))
-	if err := svc.SetProfilePublic(ctx, person, false); err != nil {
-		t.Fatalf("SetProfilePublic off: %v", err)
+	testutil.MustExec(t, r.pool, "UPDATE accounts SET username_screen = 'pending' WHERE id = $1", person)
+	sweep := NewFollowSweep(r.q, WithFollowSweepClock(func() time.Time { return r.cur }), WithFollowSweepSignals(NewRatingService(r.q)))
+	if _, err := sweep.SweepOnce(ctx); err != nil {
+		t.Fatalf("follow sweep: %v", err)
 	}
-	if n := r.count(`SELECT COUNT(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NOT NULL AND end_reason = 'profile_off'`, person); n != 2 {
-		t.Errorf("follows ended with profile_off = %d, want 2", n)
+	if n := r.count(`SELECT COUNT(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NOT NULL AND end_reason = 'unavailable'`, person); n != 2 {
+		t.Errorf("follows ended with unavailable = %d, want 2", n)
 	}
 	if rows := r.outbox(report); len(rows) != 0 {
-		t.Errorf("outbox after the switch off = %v, want no queued follow notes", rows)
+		t.Errorf("outbox after the follows ended = %v, want no queued follow notes", rows)
 	}
 
 	sender := &pwSender{answers: map[string]pwAnswer{}}
@@ -137,7 +141,7 @@ func TestFollowEndsOnSwitchOff(t *testing.T) {
 		t.Fatalf("sweep: %v", err)
 	}
 	if got := len(sender.messages()); got != 0 {
-		t.Errorf("messages after the switch off = %d, want 0", got)
+		t.Errorf("messages after the follows ended = %d, want 0", got)
 	}
 	// The bell rows stay as history.
 	for _, f := range followers {
@@ -176,8 +180,12 @@ func TestFollowCleanupOnEveryEndPath(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"switching the profile off", everyone, func(t *testing.T, s *cleanupScene) {
-			if err := s.people(s.r.cur).SetProfilePublic(ctx, s.person, false); err != nil {
+		// Amended 2026-12-01 (owner, quick 261201-jle): the switch off path is
+		// gone; a username that goes back to pending ends the follows instead.
+		{"a username back to pending", everyone, func(t *testing.T, s *cleanupScene) {
+			testutil.MustExec(t, s.r.pool, "UPDATE accounts SET username_screen = 'pending' WHERE id = $1", s.person)
+			sweep := NewFollowSweep(s.r.q, WithFollowSweepClock(func() time.Time { return s.r.cur }), WithFollowSweepSignals(NewRatingService(s.r.q)))
+			if _, err := sweep.SweepOnce(ctx); err != nil {
 				t.Fatal(err)
 			}
 		}},

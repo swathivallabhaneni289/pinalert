@@ -17,7 +17,7 @@ import (
 const CannotFollowMessage = "You can't follow this person right now."
 
 // ProfileNotFoundMessage is the one line of the not found answer for an
-// unknown, private, deleted, pending or blocking profile.
+// unknown, moderator, deleted, pending or blocking profile.
 const ProfileNotFoundMessage = "Profile not found."
 
 // FollowingCapMessage is the caller's own cap refusal, built from FollowingCap
@@ -120,19 +120,3 @@ func StarsGroupLabelParts(points int, fromReports, fromRatings string) string {
 // result.") stays as it is on the report popups, My activity and everywhere
 // else.
 const ProfileNewSentence = "Not rated yet."
-
-// ProfilePrivateStateLine is the line on your own page while the profile is
-// off (quick 261109-n25, owner decision 2026-11-09: fewer words).
-const ProfilePrivateStateLine = "Only you can see this page."
-
-// OwnStateLine is the line on your own page (UI-SPEC 1g). Quick 261113-t4y
-// (owner decision 2026-11-13, the compact profile): a public profile has no
-// line, so both follow sentences are gone and the template draws nothing; only
-// a profile that is off keeps ProfilePrivateStateLine. reliable is no longer
-// read and stays so the callers keep one shape.
-func OwnStateLine(public, reliable bool) string {
-	if !public {
-		return ProfilePrivateStateLine
-	}
-	return ""
-}

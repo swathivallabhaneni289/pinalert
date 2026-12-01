@@ -1,6 +1,6 @@
 // followsweep_test.go proves the follow sweep (plan 09-06, SC5): follows of a
 // person who loses the tag by time alone end with tag_lost, follows of a person
-// who stops being followable end with profile_off, a Reliable person keeps
+// who stops being followable end with unavailable, a Reliable person keeps
 // every follower, followees are read in pages of 200 with one tag read per page,
 // and Run stops when its context is cancelled. The database tests skip in the
 // quick run; the paging and cancel tests use a fake querier and always run.
@@ -22,19 +22,29 @@ import (
 
 // sweepFollowCounts returns how many active follows and how many follows ended
 // with each reason a followee has.
-func sweepFollowCounts(t *testing.T, pool *pgxpool.Pool, followeeID int64) (active, tagLost, profileOff int) {
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): the not followable case now
+// ends follows with unavailable, so that is the third count; profile_off is
+// counted apart so a test can prove nothing writes it.
+func sweepFollowCounts(t *testing.T, pool *pgxpool.Pool, followeeID int64) (active, tagLost, unavailable int) {
 	t.Helper()
 
 	err := pool.QueryRow(context.Background(),
 		`SELECT count(*) FILTER (WHERE ended_at IS NULL),
 		        count(*) FILTER (WHERE end_reason = 'tag_lost'),
-		        count(*) FILTER (WHERE end_reason = 'profile_off')
+		        count(*) FILTER (WHERE end_reason = 'unavailable')
 		 FROM account_follows WHERE followee_id = $1`, followeeID,
-	).Scan(&active, &tagLost, &profileOff)
+	).Scan(&active, &tagLost, &unavailable)
 	if err != nil {
 		t.Fatalf("counting follows of %d: %v", followeeID, err)
 	}
-	return active, tagLost, profileOff
+	var profileOff int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND end_reason = 'profile_off'`, followeeID,
+	).Scan(&profileOff); err != nil || profileOff != 0 {
+		t.Errorf("follows of %d ended with profile_off = %d (%v), want 0: nothing writes it any more", followeeID, profileOff, err)
+	}
+	return active, tagLost, unavailable
 }
 
 // sweepRig seeds a public reporter with two followers at a clock two hours
@@ -81,9 +91,9 @@ func TestFollowSweepEndsOnDecay(t *testing.T) {
 	if ended != 2 {
 		t.Errorf("ended = %d, want 2", ended)
 	}
-	active, tagLost, profileOff := sweepFollowCounts(t, pool, followee)
-	if active != 0 || tagLost != 2 || profileOff != 0 {
-		t.Errorf("active=%d tag_lost=%d profile_off=%d, want 0, 2, 0", active, tagLost, profileOff)
+	active, tagLost, unavailable := sweepFollowCounts(t, pool, followee)
+	if active != 0 || tagLost != 2 || unavailable != 0 {
+		t.Errorf("active=%d tag_lost=%d unavailable=%d, want 0, 2, 0", active, tagLost, unavailable)
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
@@ -98,12 +108,18 @@ func TestFollowSweepEndsOnDecay(t *testing.T) {
 	}
 }
 
-func TestFollowSweepEndsOnPrivate(t *testing.T) {
+// TestSweepWritesUnavailable was TestFollowSweepEndsOnPrivate.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): a followee who is no longer
+// followable loses its followers with end_reason unavailable, never profile_off.
+// profile_public is false only after the delete scrub now; the case stays so the
+// sweep still honours the column.
+func TestSweepWritesUnavailable(t *testing.T) {
 	cases := []struct {
 		name   string
 		change string
 	}{
-		{"private", "UPDATE accounts SET profile_public = false WHERE id = $1"},
+		{"profile flag false", "UPDATE accounts SET profile_public = false WHERE id = $1"},
 		{"pending username", "UPDATE accounts SET username_screen = 'pending' WHERE id = $1"},
 		{"deleted", "UPDATE accounts SET deleted_at = now() WHERE id = $1"},
 	}
@@ -123,9 +139,9 @@ func TestFollowSweepEndsOnPrivate(t *testing.T) {
 			if ended != 2 {
 				t.Errorf("ended = %d, want 2", ended)
 			}
-			active, tagLost, profileOff := sweepFollowCounts(t, pool, followee)
-			if active != 0 || tagLost != 0 || profileOff != 2 {
-				t.Errorf("active=%d tag_lost=%d profile_off=%d, want 0, 0, 2", active, tagLost, profileOff)
+			active, tagLost, unavailable := sweepFollowCounts(t, pool, followee)
+			if active != 0 || tagLost != 0 || unavailable != 2 {
+				t.Errorf("active=%d tag_lost=%d unavailable=%d, want 0, 0, 2", active, tagLost, unavailable)
 			}
 		})
 	}

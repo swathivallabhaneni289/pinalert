@@ -143,17 +143,17 @@ func TestPersonPage(t *testing.T) {
 // TestPersonPageEditProfile pins quick 261113-t4y (owner decision 2026-11-13, the
 // compact profile) on the server side: Edit profile, its panel and the three
 // windows are drawn on your own page only, with the rename wait written into the
-// Username window; a profile that is off keeps the one private line and a public
-// one draws none; someone else's page draws no part of the editing.
+// Username window; your own page draws no private line; someone else's page draws no part of the editing.
 func TestPersonPageEditProfile(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
-	// p907Person seeds a private profile (public false) with a name.
+	// p907Person seeds an account with a name; every account is public now.
 	owner, _ := p907Person(t, srv, mailer, pool, "t4y-owner@example.com", "t4y_owner", false)
 
 	_, own, _ := p907Do(t, owner, http.MethodGet, srv.URL+"/u/t4y_owner", "")
-	// A profile that is off keeps the one private line, as a status line.
-	if !strings.Contains(own, `<p id="person-state-line" class="person-state-line" role="status">Only you can see this page.</p>`) {
-		t.Errorf("a private own page lacks the private line")
+	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+	// your own page never shows a private line.
+	if strings.Contains(own, "person-state-line") || strings.Contains(own, "Only you can see this page.") {
+		t.Errorf("your own page shows a private line")
 	}
 	// The name and the home area line are drawn for you and hidden while empty.
 	for _, want := range []string{
@@ -188,6 +188,8 @@ func TestPersonPageNotFoundIsUniform(t *testing.T) {
 	viewer, viewerID := p907Person(t, srv, mailer, pool, "p908-uni-viewer@example.com", "p8_viewer", false)
 
 	testutil.SeedPerson(t, pool, "p908-uni-private@example.com", "p8_private", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "p8_private")
 	pendingID := testutil.SeedPerson(t, pool, "p908-uni-pending@example.com", "p8_pending", true)
 	testutil.SeedUsername(t, pool, pendingID, "p8_pending", "pending")
 	deletedID := testutil.SeedPerson(t, pool, "p908-uni-deleted@example.com", "p8_deleted", true)
@@ -430,8 +432,7 @@ func TestPersonPageRecentReports(t *testing.T) {
 }
 
 // TestPersonPageFewerWords pins quick 261109-n25 (owner decision 2026-11-09,
-// fewer words) on the page and the JSON route: your own private page reads
-// "Only you can see this page." alone, a New reporter reads "Not rated yet."
+// fewer words) on the page and the JSON route: a New reporter reads "Not rated yet."
 // alone (the shared trust sentence is untouched), the empty state keeps its
 // heading and nothing else, and the line under Recent reports is gone.
 func TestPersonPageFewerWords(t *testing.T) {
@@ -444,21 +445,22 @@ func TestPersonPageFewerWords(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("GET own /u/n25_own: status = %d, body %s", status, page)
 	}
+	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+	// the private line is gone from your own page and from the JSON route.
 	for _, want := range []string{
-		`<p id="person-state-line" class="person-state-line" role="status">Only you can see this page.</p>`,
 		`<p id="person-tag-sentence" class="person-tag-sentence">Not rated yet.</p>`,
 		`<h3>No reports in the last 30 days</h3>`,
 	} {
 		if !strings.Contains(page, want) {
-			t.Errorf("your own private page lacks %q", want)
+			t.Errorf("your own page lacks %q", want)
 		}
 	}
 	for _, banned := range []string{
-		"Turn on Let others follow me", "It needs", "Reports you post will show here.",
+		"Only you can see this page.", "person-state-line", "Turn on Let others follow me", "It needs", "Reports you post will show here.",
 		"Reports from the last 30 days", "person-reports__line", "person-stars-from",
 	} {
 		if strings.Contains(page, banned) {
-			t.Errorf("your own private page still holds %q", banned)
+			t.Errorf("your own page still holds %q", banned)
 		}
 	}
 	empty := page[strings.Index(page, `id="person-reports-empty"`):]
@@ -476,10 +478,10 @@ func TestPersonPageFewerWords(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &wire); err != nil {
 		t.Fatalf("decoding the profile: %v: %s", err, raw)
 	}
-	if wire["state_line"] != "Only you can see this page." || wire["tag_sentence"] != "Not rated yet." {
-		t.Errorf("JSON state_line %q and tag_sentence %q, want the short lines", wire["state_line"], wire["tag_sentence"])
+	if _, ok := wire["state_line"]; ok || wire["tag_sentence"] != "Not rated yet." {
+		t.Errorf("JSON state_line %v and tag_sentence %q, want no state_line and the short tag line", wire["state_line"], wire["tag_sentence"])
 	}
-	for _, key := range []string{"stars_from_reports", "stars_from_ratings", "tag_sentence", "state_line", "stars_label"} {
+	for _, key := range []string{"stars_from_reports", "stars_from_ratings", "tag_sentence", "stars_label"} {
 		if _, ok := wire[key]; !ok {
 			t.Errorf("the JSON route lost the field %q", key)
 		}
@@ -565,7 +567,7 @@ func TestPersonPageFinishedRowsAreCoarse(t *testing.T) {
 // page's server error state can be proved without breaking the database.
 type p908FailingPeople struct{ service.PeopleQuerier }
 
-func (p908FailingPeople) GetPersonByUsername(context.Context, string) (sqlcgen.GetPersonByUsernameRow, error) {
+func (p908FailingPeople) GetPersonByUsername(context.Context, sqlcgen.GetPersonByUsernameParams) (sqlcgen.GetPersonByUsernameRow, error) {
 	return sqlcgen.GetPersonByUsernameRow{}, errors.New("p908: the read failed")
 }
 

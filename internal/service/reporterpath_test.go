@@ -97,7 +97,11 @@ func TestReporterProfilePath(t *testing.T) {
 	viewer := testutil.SeedReporterAccount(t, r.pool, "rpp-viewer@example.com", "rpp-viewer-s")
 
 	pub := r.person(t, "rpp-pub@example.com", "rpp-pub-s", "ravi.k", "clear", true)
-	r.person(t, "rpp-private@example.com", "rpp-private-s", "quiet.one", "clear", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public by
+	// default now; only the delete scrub sets the flag false, and the path read
+	// still honours it.
+	quiet := r.person(t, "rpp-private@example.com", "rpp-private-s", "quiet.one", "clear", false)
+	testutil.MustExec(t, r.pool, "UPDATE accounts SET profile_public = false WHERE id = $1", quiet)
 	r.person(t, "rpp-pending@example.com", "rpp-pending-s", "waiting.name", "pending", true)
 	blocker := r.person(t, "rpp-blocker@example.com", "rpp-blocker-s", "blocks.me", "clear", true)
 	testutil.SeedBlock(t, r.pool, blocker, viewer)
@@ -230,5 +234,29 @@ func TestFinishedViewsCarryNoProfilePath(t *testing.T) {
 		if p := byID[id].ReporterProfilePath; p != "" {
 			t.Errorf("Activity %s row: path = %q, want empty (D-20)", name, p)
 		}
+	}
+}
+
+// TestModeratorHasNoProfileLink pins quick 261201-jle (owner 2026-12-01): a
+// listed moderator (an email in the list and a password set) never gets a /u/
+// link on a report, through the same queries every other service reads. A
+// moderator account is view only, so this covers a report it filed before it
+// was listed. The plain queries, with no list, still give the link.
+func TestModeratorHasNoProfileLink(t *testing.T) {
+	r := newRppRig(t)
+	viewer := testutil.SeedReporterAccount(t, r.pool, "rpp-mod-viewer@example.com", "rpp-mod-viewer-s")
+	r.person(t, "rpp-mod@example.com", "rpp-mod-s", "mod.listed", "clear", true)
+	rep := r.live(t, "rpp-mod-s")
+
+	if p := r.nearby(t, viewer)[rep].ReporterProfilePath; p != "/u/mod.listed" {
+		t.Fatalf("plain queries: path = %q, want /u/mod.listed", p)
+	}
+	listed := map[string]struct{}{"rpp-mod@example.com": {}}
+	r.svc = service.NewReportService(service.HideModerators(sqlcgen.New(r.pool), listed), service.WithReportClock(func() time.Time { return r.now }))
+	if p := r.nearby(t, viewer)[rep].ReporterProfilePath; p != "" {
+		t.Errorf("listed moderator: Nearby path = %q, want empty", p)
+	}
+	if p := r.focus(t, rep, viewer).ReporterProfilePath; p != "" {
+		t.Errorf("listed moderator: Focus path = %q, want empty", p)
 	}
 }

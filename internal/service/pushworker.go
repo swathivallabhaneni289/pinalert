@@ -729,7 +729,7 @@ func (w *PushWorker) stillHolds(run *pushRowRun) bool {
 // first, and answers false at the first one that no longer holds (plan 09-26,
 // D-24, research 5.2 item 3): the report has a reporter who is not the reader;
 // an active follow with the Notify me bell on still exists; the reporter is
-// still followable (opted in, a clear username, not deleted); no block stands
+// still followable (a live account, a clear username, not deleted); no block stands
 // between the two in either direction; the reader has not muted the reporter;
 // and the reporter still reads Reliable reporter now, through the one tag loader
 // with the worker's ratings source, the same read the feed and the dispatcher

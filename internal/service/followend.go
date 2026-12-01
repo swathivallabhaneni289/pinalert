@@ -18,9 +18,11 @@ const (
 	FollowEndRemoved FollowEndReason = "removed"
 	// FollowEndBlocked: one of the two blocked the other.
 	FollowEndBlocked FollowEndReason = "blocked"
-	// FollowEndProfileOff: the followee switched the profile off, went pending or
-	// was found not followable.
-	FollowEndProfileOff FollowEndReason = "profile_off"
+	// FollowEndUnavailable: the followee's username is waiting for its check, or
+	// the account can no longer be followed (quick 261201-jle). Old rows may still
+	// carry profile_off, from when a profile could be switched off; nothing
+	// writes it since 2026-12-01.
+	FollowEndUnavailable FollowEndReason = "unavailable"
 	// FollowEndTagLost: the computed tag fell below Reliable reporter. These are
 	// the only follows ever restored, after a moderator removes ratings.
 	FollowEndTagLost FollowEndReason = "tag_lost"

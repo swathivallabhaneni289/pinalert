@@ -165,7 +165,7 @@ func DeletedEmailFor(accountID int64) string {
 // Amended 2026-10-29 by Phase 9 plan 02 (research G6): after the Phase 5 and 8
 // steps and just before the sessions are revoked, the person's follows (both
 // directions, active and ended) and blocks (both directions) are hard deleted,
-// and the scrub switches the profile off. A deleted person has no public
+// and the scrub sets profile_public false. A deleted person has no public
 // profile, so a row naming them in someone else's lists or block list would
 // point at nobody. This is the one place deleting an account changes another
 // person's lists: a follower's following list and a followee's follower list

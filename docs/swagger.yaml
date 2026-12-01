@@ -435,7 +435,7 @@ definitions:
       reporter_profile_path:
         description: |-
           ReporterProfilePath is the path of the reporter's public profile. It is
-          present only for an opted in reporter who has not blocked you, never for
+          present only for a reporter who has not blocked you, never for
           your own report, and only while the report is active or disputed. It sits
           on the row beside is_own_report and never inside trust, so the feed and the
           vote response still build equal trust objects. Omitted when absent.
@@ -1256,9 +1256,6 @@ definitions:
           only while the caller follows the person and has not muted them.
         example: false
         type: boolean
-      profile_public:
-        example: true
-        type: boolean
       reliable:
         example: true
         type: boolean
@@ -1276,12 +1273,6 @@ definitions:
         type: string
       stars_number:
         example: "3.6"
-        type: string
-      state_line:
-        description: |-
-          StateLine is the line under the buttons on your own page and empty on
-          anyone else's.
-        example: ""
         type: string
       tag_sentence:
         example: 7 of their last 9 reports were confirmed.
@@ -2145,18 +2136,6 @@ definitions:
         - wait
         example: available
         type: string
-    type: object
-  handlers.VisibilityRequest:
-    properties:
-      profile_public:
-        example: true
-        type: boolean
-    type: object
-  handlers.VisibilityResponse:
-    properties:
-      profile_public:
-        example: true
-        type: boolean
     type: object
   handlers.emptyBody:
     type: object
@@ -3492,62 +3471,6 @@ paths:
       summary: Remove this device from phone alerts
       tags:
       - me
-  /me/visibility:
-    patch:
-      consumes:
-      - application/json
-      description: |-
-        Saves whether the signed in account has a public profile that others can follow. Turning
-        it on needs a clear username and a name that can be shown in public; a username or name
-        that is refused, or that could not be checked just now, answers 422 with the field
-        profile_public and the reason, and the switch stays off. Turning it off ends every
-        follower, and turning it on later starts with none. The answer is the saved state.
-        Requires a session verified by email; an unverified caller receives 401.
-      parameters:
-      - description: The switch
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.VisibilityRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/handlers.VisibilityResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "429":
-          description: Blocked by a limit, see Retry-After
-          headers:
-            Retry-After:
-              description: Whole seconds to wait before trying again
-              type: integer
-          schema:
-            $ref: '#/definitions/handlers.RateLimitResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Turn Let others follow me on or off
-      tags:
-      - people
   /official/alerts:
     get:
       description: |-
@@ -3627,10 +3550,10 @@ paths:
   /people:
     get:
       description: |-
-        Returns at most 5 people with a public profile whose username starts with q or whose
+        Returns at most 5 people whose username starts with q or whose
         name has a word that starts with q: an exact username first, then a username prefix,
-        then a name word. A leading @ is ignored and the match ignores case. People with a
-        private profile, a deleted account, a username still being checked, or a block either
+        then a name word. A leading @ is ignored and the match ignores case. A moderator
+        account, a deleted account, a username still being checked, or a block either
         way with the caller never appear. Each person has only the username, the name and the
         reliable flag. Requires a session verified by email; an unverified caller receives 401.
       parameters:
@@ -3674,9 +3597,9 @@ paths:
       description: |-
         Returns the profile header of the person with this username: name, home area, stars,
         the reporter tag, the member since line and the two counts, every string written by the
-        server. A person who has not turned on a public profile, one whose username is still
+        server. Every profile is public. A moderator account, one whose username is still
         being checked, one who has deleted the account and one who blocked the caller all get
-        the same 404 as a username that does not exist, so nobody can tell who opted in. A person
+        the same 404 as a username that does not exist, so nobody can tell which. A person
         the caller blocked returns only the username with blocked_by_you true. Your own profile
         always opens. The counts include people who are shown only as a number.
         Requires a session verified by email; an unverified caller receives 401.
@@ -3824,7 +3747,7 @@ paths:
     get:
       description: |-
         Returns the named people who follow this person, newest first, 50 per page. People who
-        are not named (private, pending, deleted or blocked) are counted in others_count with
+        are not named (moderator, pending, deleted or blocked) are counted in others_count with
         the sentence others_text. Pass the next value as after to read the next page. The same
         404 as the profile is returned for a person the caller may not see.
         Requires a session verified by email; an unverified caller receives 401.
@@ -4363,7 +4286,7 @@ paths:
       - application/json
       description: |-
         Undoes a mute. Send no body or an empty object. It works for any username in the
-        caller's own list, also one whose profile went private since. A well formed username that
+        caller's own list, also one that was hidden since. A well formed username that
         matches nobody, or someone the caller did not mute, answers 204 and changes nothing. A
         malformed username answers the same 404 as the profile. The answer carries the header
         Pinalert-Changed, 1 when a mute of yours was taken back and 0 when nothing changed; it is 0

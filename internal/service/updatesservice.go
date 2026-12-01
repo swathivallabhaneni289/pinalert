@@ -745,12 +745,12 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 
 // followNoteNames reads, for the follow notes of one page, which reporters the
 // reader may still see named and which of them the reader still follows. The
-// first map is account id to username (public, opted in, clear username, not
-// blocking the reader; PublicProfilePathsForViewer is the one place that rule
+// first map is account id to username (a live account, clear username, not a
+// listed moderator, not blocking the reader; PublicProfilePathsForViewer is the one place that rule
 // lives), the second is the set of people with an active follow from the reader.
 // Both are nil when the page has no follow note, and neither read is made then.
 // Reading a map for an account that is not in it gives the empty answer, so a
-// person who went private, was deleted, blocked the reader or is no longer
+// person who was hidden, was deleted, blocked the reader or is no longer
 // followed reads as gone.
 func (s *UpdatesService) followNoteNames(ctx context.Context, accountID int64, rows []sqlcgen.UpdatesForAccountRow, reporterByReport map[int64]*int64) (map[int64]string, map[int64]bool, error) {
 	var people []int64

@@ -141,11 +141,6 @@ const (
 	// more every 30 seconds is generous and still bounds rating spam. Keyed per
 	// account and never per network address, because many phones share one carrier
 	// address.
-	// Visibility (review WR-E02, 2026-10-30): turning the profile switch on may
-	// call the shared text screener, so the off to on change gets the Comment
-	// numbers, per account. Turning it off is never limited by this bucket.
-	visibilityBurst    = 6
-	visibilityEvery    = 20 * time.Second
 	rateBurst          = 10
 	rateEvery          = 30 * time.Second
 	submitAttemptBurst = 20
@@ -454,6 +449,11 @@ func main() {
 	geocodeClient := geocode.NewClient(nominatimContactEmail)
 
 	queries := sqlcgen.New(pool)
+	// Quick 261201-jle (owner 2026-12-01): every profile is public, and a listed
+	// moderator has no public face. faces fills the moderator list into the
+	// queries that name a person to others; every service that shows people
+	// reads through it.
+	faces := service.HideModerators(queries, moderatorEmails)
 
 	// The code and password service. The code and throttle keys are derived from
 	// SESSION_SECRET with separate labels, so a code row and a throttle row survive
@@ -484,7 +484,7 @@ func main() {
 	// same tag on the feed, the vote answer, Past and Focus, Activity, the phone
 	// alert check, the profile and the follow sweep. TestRatingsSourceWiredEverywhere
 	// fails if one of them is left without it.
-	ratingService := service.NewRatingService(queries)
+	ratingService := service.NewRatingService(faces)
 	reportOpts := []service.ReportOption{service.WithScreener(screener), service.WithReportSignals(ratingService)}
 	voteOpts := []service.VotingOption{service.WithVotingSignals(ratingService), service.WithVotingRatePrompts(ratingService)}
 	commentOpts := []service.CommentOption{service.WithCommentScreener(screener)}
@@ -501,14 +501,14 @@ func main() {
 		voteOpts = append(voteOpts, service.WithVoteChangeNotifier(pushDispatcher))
 		commentOpts = append(commentOpts, service.WithCommentChangeNotifier(pushDispatcher))
 	}
-	reportService := service.NewReportService(queries, reportOpts...)
-	voteService := service.NewVotingService(queries, voteOpts...)
+	reportService := service.NewReportService(faces, reportOpts...)
+	voteService := service.NewVotingService(faces, voteOpts...)
 	// One comment service, shared by the router and the comment worker (plan 08-14),
 	// so a comment the worker releases tells its recipient through the same
 	// notifier as one posted clear.
 	commentService := service.NewCommentService(queries, commentOpts...)
 	if pushOn {
-		pushUpdates.set(service.NewUpdatesService(queries, reportService))
+		pushUpdates.set(service.NewUpdatesService(faces, reportService))
 	}
 
 	// The official alerts service (plan 05-08): reads the stored NDMA SACHET
@@ -543,7 +543,7 @@ func main() {
 		Reports:     reportService,
 		Votes:       voteService,
 		Ratings:     ratingService,
-		AuthService: service.NewAuthService(queries, mail, baseURL, service.WithAuthSignals(ratingService)),
+		AuthService: service.NewAuthService(faces, mail, baseURL, service.WithAuthSignals(ratingService)),
 		// The configured public address that roots every share link and og:url
 		// (Phase 8 plan 03), and the share service. The one geocode client is
 		// also the share area namer, the dispatcher's precedent (T-07-01).
@@ -643,7 +643,6 @@ func main() {
 			PeopleRead:        api.BucketLimit{Every: peopleReadEvery, Burst: peopleReadBurst},
 			PeopleAction:      api.BucketLimit{Every: peopleActionEvery, Burst: peopleActionBurst},
 			Rate:              api.BucketLimit{Every: rateEvery, Burst: rateBurst},
-			Visibility:        api.BucketLimit{Every: visibilityEvery, Burst: visibilityBurst},
 		},
 	}
 	router := api.NewRouter(deps)

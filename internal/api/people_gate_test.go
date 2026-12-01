@@ -42,7 +42,8 @@ func TestAccessGateBlocksPeopleRoutes(t *testing.T) {
 		{http.MethodGet, "/api/me/muted-people"},
 		// Plan 09-23 (D-08): the Notify me route is gated too.
 		{http.MethodPost, "/api/people/asha_k/notify"},
-		{http.MethodPatch, "/api/me/visibility"},
+		// Amended 2026-12-01 (owner, quick 261201-jle): PATCH /api/me/visibility is
+		// gone with the profile switch (TestVisibilityRouteIsGone).
 		// Quick 261030-u78 (WR-E04): Block beside Flag on a comment is gated too.
 		{http.MethodPost, "/api/comments/1/block-author"},
 	}

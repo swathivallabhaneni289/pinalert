@@ -161,7 +161,7 @@ type FeedReportResponse struct {
 	// boolean, never an account id or an email (T-01-02).
 	IsOwnReport bool `json:"is_own_report" example:"false"`
 	// ReporterProfilePath is the path of the reporter's public profile. It is
-	// present only for an opted in reporter who has not blocked you, never for
+	// present only for a reporter who has not blocked you, never for
 	// your own report, and only while the report is active or disputed. It sits
 	// on the row beside is_own_report and never inside trust, so the feed and the
 	// vote response still build equal trust objects. Omitted when absent.

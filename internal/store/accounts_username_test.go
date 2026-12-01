@@ -247,7 +247,9 @@ func TestAccountPresenceFields(t *testing.T) {
 	}
 
 	name := "Presence"
-	if err := q.UpdateAccountProfile(ctx, sqlcgen.UpdateAccountProfileParams{ID: id, SetName: true, DisplayName: &name}); err != nil {
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public now,
+	// so a Name write lands only when the caller screened it.
+	if err := q.UpdateAccountProfile(ctx, sqlcgen.UpdateAccountProfileParams{ID: id, SetName: true, DisplayName: &name, NameScreened: true}); err != nil {
 		t.Fatalf("UpdateAccountProfile name: %v", err)
 	}
 	if r := read(); !r.HasName || r.HasHomeArea {

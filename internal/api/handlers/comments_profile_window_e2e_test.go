@@ -28,8 +28,11 @@ func TestProfileWindowCommentsOverTheRouter(t *testing.T) {
 	}
 	testutil.SeedComment(t, e.pool, testutil.CommentSeed{ReportID: e.report, AccountID: ann, Body: "still readable"})
 
-	// A private profile: the 7 day rule, as before.
-	p20Status(t, "list on a private profile", p812Send(t, e.ben, http.MethodGet, e.commentsURL(e.report), ""), http.StatusNotFound)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public by
+	// default now; only the delete scrub sets the flag false. With the flag false
+	// the 7 day rule holds, as before.
+	testutil.MustExec(t, e.pool, `UPDATE accounts SET profile_public = false WHERE id = $1`, reporter)
+	p20Status(t, "list on a profile that is not public", p812Send(t, e.ben, http.MethodGet, e.commentsURL(e.report), ""), http.StatusNotFound)
 
 	if _, err := e.pool.Exec(ctx,
 		`UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1`, reporter); err != nil {

@@ -513,7 +513,10 @@ func TestCommentClosedRoutes(t *testing.T) {
 		e.age(t, rep, service.HistoryWindow+2*time.Hour)
 
 		const gone = "This report is no longer available."
-		p20WantError(t, "list", p812Send(t, e.ben, http.MethodGet, e.commentsURL(rep), ""), http.StatusNotFound, "report", gone)
+		// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+		// the reporter's profile lists this report and its comments stay readable
+		// (the profile reports rule of quick 261124-f3c). Writes are still gone.
+		p20Status(t, "list", p812Send(t, e.ben, http.MethodGet, e.commentsURL(rep), ""), http.StatusOK)
 		p20WantError(t, "post", e.post(t, e.ben, rep, "hello", 0), http.StatusNotFound, "report", gone)
 		p20WantError(t, "like", e.act(t, e.ben, c.ID, "like"), http.StatusNotFound, "report", gone)
 		p20WantError(t, "flag", e.flag(t, e.ben, c.ID, `{"reasons":["spam"]}`), http.StatusNotFound, "report", gone)

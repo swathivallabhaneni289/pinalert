@@ -238,9 +238,11 @@ func TestPublicNameEditWhilePublic(t *testing.T) {
 }
 
 // The refusal sentences carry no dash and no promise of a sound.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): the two sentences that refused
+// the profile switch are gone with the switch.
 func TestPublicNameSentencesAreClean(t *testing.T) {
 	for _, s := range []string{
-		service.PublicNameRefusedMessage, service.PublicUsernameRefusedMessage,
 		service.PublicNameUnfinishedMessage, service.PublicNameEditRefusedMessage,
 	} {
 		if strings.ContainsAny(s, string([]rune{0x2013, 0x2014})) {

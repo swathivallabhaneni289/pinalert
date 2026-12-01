@@ -334,7 +334,10 @@ func TestV8nFinishSubmitForBothKinds(t *testing.T) {
 		t.Fatalf("a refused moderator profile write saved something")
 	}
 	// The name alone is saved and finishes the flow.
-	meWant(t, "moderator name", meSend(t, mod, http.MethodPatch, base+"/api/me/profile", `{"display_name":"Asha Mod"}`), http.StatusOK)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public now,
+	// so every Name is checked, a moderator's too, and the reserved word mod
+	// refuses "Asha Mod". The name is a plain one.
+	meWant(t, "moderator name", meSend(t, mod, http.MethodPatch, base+"/api/me/profile", `{"display_name":"Asha Rao"}`), http.StatusOK)
 	meWant(t, "moderator first run done", meSend(t, mod, http.MethodPost, base+"/api/me/first-run-done", ""), http.StatusNoContent)
 	if status, _ := v8nDo(t, mod, base, http.MethodGet, "/", ""); status != http.StatusOK {
 		t.Fatalf("GET / after the moderator finished: %d, want 200", status)
@@ -370,8 +373,9 @@ func TestV8nEveryPageRendersForANoUsernameModerator(t *testing.T) {
 		{"/profile?part=updates", http.StatusOK},
 		{"/me", http.StatusSeeOther},
 		{"/u/" + v8nAuthorHandle, http.StatusOK},
-		// The reader keeps a private profile: the same plain not found as anyone gets.
-		{"/u/" + v8nReaderHandle, http.StatusNotFound},
+		// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+		// the reader's page opens like any other.
+		{"/u/" + v8nReaderHandle, http.StatusOK},
 		{"/u/nobody_here", http.StatusNotFound},
 		{handlers.ModeratePath, http.StatusOK},
 		{"/welcome", http.StatusSeeOther},
@@ -529,8 +533,10 @@ func (e *v8nEnv) v8nPath(pattern string) string {
 func TestV8nEveryGatedWriteRefusedForAModerator(t *testing.T) {
 	e := v8nSetup(t)
 	writes := v8nWrites(t, e.srv)
-	if len(writes) < 40 {
-		t.Fatalf("the walk found %d write routes in the gated group, want at least 40: %v", len(writes), writes)
+	// Amended 2026-12-01 (owner, quick 261201-jle): PATCH /api/me/visibility is
+	// gone, so the floor is 39.
+	if len(writes) < 39 {
+		t.Fatalf("the walk found %d write routes in the gated group, want at least 39: %v", len(writes), writes)
 	}
 	got := map[string]bool{}
 	for _, w := range writes {
@@ -545,7 +551,9 @@ func TestV8nEveryGatedWriteRefusedForAModerator(t *testing.T) {
 		"POST /api/comments/{id}/delete", "POST /api/comments/{id}/flag", "POST /api/comments/{id}/block-author",
 		"POST /api/people/{username}/follow", "POST /api/people/{username}/unfollow", "POST /api/people/{username}/block",
 		"POST /api/people/{username}/mute", "POST /api/people/{username}/notify", "POST /api/people/{username}/rating",
-		"PATCH /api/me/visibility", "PATCH /api/me/profile", "PATCH /api/me/alerts", "POST /api/me/push/subscription",
+		// Amended 2026-12-01 (owner, quick 261201-jle): PATCH /api/me/visibility is
+		// gone with the profile switch.
+		"PATCH /api/me/profile", "PATCH /api/me/alerts", "POST /api/me/push/subscription",
 		"POST /api/reports/{id}/mute", "POST /api/reports/{id}/unmute",
 	} {
 		if !got[must] {

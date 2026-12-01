@@ -199,7 +199,7 @@ func reporterFact(r ReporterSignal) (TrustFact, bool) {
 	}
 	// When tapped ratings are part of the tag, the row says so (review W6,
 	// P9-C29). TappedHalves is set only when the ratings applied, which
-	// includes a private profile whose ratings only lowered the points (D-22),
+	// includes a deleted account whose ratings only lowered the points (D-22),
 	// and it is nil below MinRatersForStars counted raters, for a New
 	// reporter and when the ratings did not apply, so those rows read exactly
 	// as before. The line is written here on the server and is part of the

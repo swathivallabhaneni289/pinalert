@@ -61,6 +61,8 @@ func TestPeopleSearchAnswersPublicOnly(t *testing.T) {
 	viewer, viewerID := p907Person(t, srv, mailer, pool, "w8x-viewer@example.com", "viewer_x", false)
 	p907Person(t, srv, mailer, pool, "w8x-ravi-k@example.com", "ravi_k", true)
 	p907Person(t, srv, mailer, pool, "w8x-ravi-p@example.com", "ravi_p", false)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the flag is set false by hand, see jleFlagOff.
+	jleFlagOff(t, pool, "ravi_p")
 	_, deleted := p907Person(t, srv, mailer, pool, "w8x-ravi-d@example.com", "ravi_d", true)
 	testutil.MustExec(t, pool, `UPDATE accounts SET deleted_at = now() WHERE id = $1`, deleted)
 	_, pending := p907Person(t, srv, mailer, pool, "w8x-ravi-q@example.com", "ravi_q", true)

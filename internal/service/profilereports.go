@@ -16,8 +16,9 @@
 // D-20 protection for profile rows: with the id, Focus (/?report=ID, which does
 // not blur a non Rescue report) gives the exact point and the times, and the
 // words may name the place. The coarse area and the date only rule now hold on
-// the profile surface only. The owner accepted this because profiles are opt
-// in, and the Public profile switch in Settings says so in one line. A
+// the profile surface only. The owner accepted this when profiles were opt
+// in; since 2026-12-01 every profile is public and the Policy says so (quick
+// 261201-jle). A
 // finished Rescue report keeps the 03.1 D-23 rule: no id and no words, so it
 // does not open. Every row, live and finished, carries its confirmed and
 // disputed counts in View.Trust.
@@ -322,7 +323,7 @@ func finishedProfileRow(in viewInput, areaName string) ProfileReportRow {
 
 // ReportsOnProfile is the profile reports rule after the profile gate (quick
 // 261124-f3c): profile is what PeopleService.Profile answered this viewer,
-// which already refuses an unknown, private, pending or deleted person and one
+// which already refuses an unknown, moderator, pending or deleted person and one
 // who blocked the viewer. A person the viewer blocked lists nothing and is
 // ErrPersonNotFound; anyone else gets ProfileReports of the profile's own
 // account, whatever q.AccountID holds. GET /api/people/{username}/reports, the

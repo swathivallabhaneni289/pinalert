@@ -38,7 +38,7 @@ func TestMuteRules(t *testing.T) {
 
 	me := testutil.SeedPerson(t, pool, "mute-me@example.com", "mute.me", false)
 	open := testutil.SeedPerson(t, pool, "mute-open@example.com", "open.person", true)
-	closed := testutil.SeedPerson(t, pool, "mute-closed@example.com", "closed.person", false)
+	closed := seedFlagOffPerson(t, pool, "mute-closed@example.com", "closed.person")
 	pending := seedNamedAccount(t, pool, "mute-pending@example.com", "pend.ing", "pending", nil)
 	testutil.MustExec(t, pool, "UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1", pending)
 	blocker := testutil.SeedPerson(t, pool, "mute-blocker@example.com", "has.blocked", true)
@@ -301,7 +301,7 @@ func TestProfileShowsMuted(t *testing.T) {
 
 	target := testutil.SeedPublicReporter(t, pool, "pm-target@example.com", "muted.target", "pm-target-sess", now)
 	muter := testutil.SeedPerson(t, pool, "pm-muter@example.com", "the.muter", false)
-	bystander := testutil.SeedPerson(t, pool, "pm-bystander@example.com", "by.stander", false)
+	bystander := seedFlagOffPerson(t, pool, "pm-bystander@example.com", "by.stander")
 	testutil.SeedMute(t, pool, muter, target)
 
 	profile := func(viewer int64, username string) service.PersonProfile {

@@ -26,7 +26,6 @@ func TestPhase9BodiesRefuseTrailingData(t *testing.T) {
 		{"notify with a second value", http.MethodPost, "/api/people/in_e04_a/notify", `{"on":true}{"x":1}`, "on"},
 		{"notify with trailing text", http.MethodPost, "/api/people/in_e04_a/notify", `{"on":true} garbage`, "on"},
 		{"rating with trailing text", http.MethodPost, "/api/people/in_e04_a/rating", `{"stars":4} garbage`, "stars"},
-		{"visibility with a second value", http.MethodPatch, "/api/me/visibility", `{"profile_public":false}{}`, "profile_public"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -39,8 +38,10 @@ func TestPhase9BodiesRefuseTrailingData(t *testing.T) {
 			}
 		})
 	}
-	// A clean single value still passes.
-	if status, body, _ := p907Do(t, a, http.MethodPatch, srv.URL+"/api/me/visibility", `{"profile_public":false}`); status != http.StatusOK {
-		t.Errorf("a single value: status = %d, want 200, body %s", status, body)
+	// Amended 2026-12-01 (owner, quick 261201-jle): the visibility case and its
+	// clean single value check are gone with the route. A clean single value on the
+	// notify route gets past the body check (no 400), whatever the rule answers.
+	if status, body, _ := p907Do(t, a, http.MethodPost, srv.URL+"/api/people/in_e04_a/notify", `{"on":false}`); status == http.StatusBadRequest {
+		t.Errorf("a single value: status = %d, body %s", status, body)
 	}
 }

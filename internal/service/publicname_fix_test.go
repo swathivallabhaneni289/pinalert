@@ -1,8 +1,8 @@
 package service_test
 
 // publicname_fix_test.go pins WR-S04 of the Phase 9 code review (2026-10-30):
-// the profile switch and a Name edit racing each other can never leave a public
-// profile showing a Name that was not screened. The tests skip without
+// a profile turning public and a Name edit racing each other can never leave a
+// public profile showing a Name that was not screened. The tests skip without
 // DATABASE_URL.
 
 import (
@@ -10,7 +10,6 @@ import (
 	"errors"
 	"testing"
 
-	"pinalert/internal/moderation"
 	"pinalert/internal/service"
 	sqlcgen "pinalert/internal/store/sqlc"
 	"pinalert/internal/testutil"
@@ -25,29 +24,27 @@ func storedName(t *testing.T, id int64, q *sqlcgen.Queries) string {
 	return *row.DisplayName
 }
 
-// A Name edit that lands while the switch's screen call runs must stop the
-// switch: the screened Name is no longer the stored one.
-func TestSwitchOnRefusesWhenTheNameChangedDuringTheScreen(t *testing.T) {
+// TestEveryNameEditIsScreened was
+// TestSwitchOnRefusesWhenTheNameChangedDuringTheScreen.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): the switch and its race are
+// gone. Every live account is public now, so a Name edit of an account that
+// never opted in is screened, and a refused Name is not saved.
+func TestEveryNameEditIsScreened(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.NewTestDB(t)
 	q := sqlcgen.New(pool)
 	id := seedNamedAccount(t, pool, "race.switch@example.com", "race.switch", "clear", ptr("Old Name"))
 
-	screen := screenFn(func(text string) (moderation.Result, error) {
-		if text == "Old Name" {
-			// The concurrent edit commits while this call is in flight.
-			testutil.MustExec(t, pool, `UPDATE accounts SET display_name = 'NDMA Control Room' WHERE id = $1`, id)
-		}
-		return moderation.Result{Model: moderation.DefaultModel, Scores: map[string]float64{}}, nil
-	})
-	svc := service.NewPeopleService(q, service.WithPeopleScreener(screen))
-	err := svc.SetProfilePublic(ctx, id, true)
+	svc := service.NewAccountService(q, service.WithAccountScreener(screenAllClear), service.WithPublicProfileReader(q))
+	name := "NDMA Control Room"
+	_, err := svc.UpdateProfile(ctx, id, service.ProfileUpdate{DisplayName: &name})
 	var ve service.ValidationError
-	if !errors.As(err, &ve) || ve.Field != "profile_public" || ve.Message != service.PublicNameUnfinishedMessage {
-		t.Fatalf("SetProfilePublic = %v, want a profile_public ValidationError with the unfinished message", err)
+	if !errors.As(err, &ve) || ve.Field != "display_name" || ve.Message != service.PublicNameEditRefusedMessage {
+		t.Fatalf("UpdateProfile = %v, want a display_name ValidationError with the refused message", err)
 	}
-	if isPublic(t, pool, id) {
-		t.Fatal("the profile went public with a Name that was not screened")
+	if got := storedName(t, id, q); got != "Old Name" {
+		t.Fatalf("the stored Name = %q, want it unchanged", got)
 	}
 }
 
