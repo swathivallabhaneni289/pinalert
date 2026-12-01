@@ -137,9 +137,13 @@ window.PinalertStars = (function () {
       return v > STAR_COUNT ? STAR_COUNT : Math.floor(v);
     }
 
-    function tell(fn, line) {
+    // tell hands a line to a callback. A saved rating also hands its count
+    // (amended 2026-12-01, owner: "instead of text it should just show the
+    // stars"; the star box under Undo draws the count, the profile keeps the
+    // words).
+    function tell(fn, line, count) {
       if (!destroyed && typeof fn === 'function') {
-        fn(line);
+        fn(line, count);
       }
     }
 
@@ -274,7 +278,7 @@ window.PinalertStars = (function () {
         body: JSON.stringify({ stars: n })
       }, SAVE_FAILED, function () {
         value = n;
-        tell(opts.onStatus, ratedLine(username, n));
+        tell(opts.onStatus, ratedLine(username, n), n);
       }, button);
     }
 

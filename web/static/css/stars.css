@@ -150,6 +150,22 @@
   font-weight: var(--font-weight-regular);
 }
 
+/* Amended 2026-12-01 (owner, "instead of text it should just show the
+   stars"): a saved rating shows the five stars, the rating filled, and the
+   sentence stays as visually hidden words (votes.js writeRatedStatus). The
+   glyphs reuse the control's look, its forced colours rule included. */
+.rate-box__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  vertical-align: middle;
+}
+
+.rate-box__star[data-filled="true"] {
+  -webkit-mask-image: url("/static/icons/star-filled.svg");
+  mask-image: url("/static/icons/star-filled.svg");
+}
+
 .rate-box__status:empty {
   position: absolute;
   width: 1px;

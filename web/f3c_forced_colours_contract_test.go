@@ -126,9 +126,13 @@ var f3cMaskCovers = map[string]f3cCover{
 	"report-page.css|.popup-card__actions .report-page__comments-toggle:not([hidden])::before":                                                           {"report-page.css", ".popup-card__actions .report-page__comments-toggle:not([hidden])::before"},
 	"report-panel.css|html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
 	// The link glyph of Copy link carries .app-icon too.
-	"share.css|.share-window__glyph--link":                                                  f3cAppIcon,
-	"stars.css|.stars-control__glyph":                                                       {"stars.css", ".stars-control__glyph"},
-	`stars.css|.stars-control__star[data-filled="true"] .stars-control__glyph`:              {"stars.css", ".stars-control__glyph"},
+	"share.css|.share-window__glyph--link":                                     f3cAppIcon,
+	"stars.css|.stars-control__glyph":                                          {"stars.css", ".stars-control__glyph"},
+	`stars.css|.stars-control__star[data-filled="true"] .stars-control__glyph`: {"stars.css", ".stars-control__glyph"},
+	// Amended 2026-12-01 (owner, "instead of text it should just show the
+	// stars"): the star box's rated line reuses .stars-control__glyph, so the
+	// control's forced colours rule covers its filled stars.
+	`stars.css|.rate-box__star[data-filled="true"]`:                                         {"stars.css", ".stars-control__glyph"},
 	"trust.css|.vote-btn__icon--check":                                                      {"trust.css", ".vote-btn__icon"},
 	"trust.css|.vote-btn__icon--ban":                                                        {"trust.css", ".vote-btn__icon"},
 	"trust.css|.vote-btn__icon--shield-check":                                               {"trust.css", ".vote-btn__icon"},

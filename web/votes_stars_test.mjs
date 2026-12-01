@@ -377,6 +377,14 @@ test(NAME + 'a tap saves through the shared control and collapses the box to one
   assert.equal(box.querySelector('.rate-box__skip'), null, 'Skip is gone');
   const status = box.querySelector('.rate-box__status');
   assert.equal(status.textContent, 'You rated asha_k 4 stars.');
+  // Amended 2026-12-01 (owner, "instead of text it should just show the
+  // stars"): the line shows five stars with four filled; the sentence is
+  // visually hidden words.
+  const ratedStars = Array.from(status.querySelectorAll(".rate-box__star"));
+  assert.equal(ratedStars.length, 5);
+  assert.equal(ratedStars.filter((s) => s.getAttribute('data-filled') === 'true').length, 4);
+  assert.equal(status.querySelector('.rate-box__stars').getAttribute('aria-hidden'), 'true');
+  assert.equal(status.querySelector('.visually-hidden').textContent, 'You rated asha_k 4 stars.');
   assert.equal(status.getAttribute('role'), 'status');
   assert.equal(m.doc.activeElement, status, 'focus that sat on a star moves to the line');
   assert.equal(boxesIn(m.doc.body).length, 1, 'the box stays until the report view closes');

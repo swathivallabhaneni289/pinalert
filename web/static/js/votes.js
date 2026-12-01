@@ -2128,6 +2128,38 @@
   var RATE_HOST_ID = 'rate-host';
   // In the page host a rated box shows its one line for this long, then leaves.
   var RATE_HOST_LINE_MS = 6000;
+  var RATE_STAR_COUNT = 5;
+
+  // writeRatedStatus fills the box's one line (amended 2026-12-01, owner:
+  // "i think instead of text it should just show the stars"). A saved rating
+  // shows five stars with the rating filled, hidden from a screen reader,
+  // and the sentence ("You rated asha_k 4 stars.") stays as visually hidden
+  // words, so the line reads the same and its text is the sentence. Any other
+  // line (no count) is plain words as before.
+  function writeRatedStatus(status, line, count) {
+    status.textContent = '';
+    var n = typeof count === 'number' && isFinite(count) ? Math.floor(count) : 0;
+    if (n < 1 || n > RATE_STAR_COUNT) {
+      status.textContent = line;
+      return;
+    }
+    var row = document.createElement('span');
+    row.className = 'rate-box__stars';
+    row.setAttribute('aria-hidden', 'true');
+    for (var i = 1; i <= RATE_STAR_COUNT; i++) {
+      var glyph = document.createElement('span');
+      glyph.className = 'stars-control__glyph rate-box__star';
+      if (i <= n) {
+        glyph.setAttribute('data-filled', 'true');
+      }
+      row.appendChild(glyph);
+    }
+    var words = document.createElement('span');
+    words.className = 'visually-hidden';
+    words.textContent = line;
+    status.appendChild(row);
+    status.appendChild(words);
+  }
   // A box in the page host also has an end of its own (skeptic SK-W01): the card
   // it belonged to is gone, so it does not wait for ever. A reader who has focus
   // in it is given the time again once, so a tap in progress is not cut off.
@@ -2182,11 +2214,11 @@
         errorLine.textContent = line;
         errorLine.hidden = line === '';
       },
-      onStatus: function (line) {
+      onStatus: function (line, count) {
         // The box collapses in place to the one line. Focus that sat on a star
         // moves to the line, so it never falls to the page body.
         var hadFocus = box.contains(document.activeElement);
-        status.textContent = line;
+        writeRatedStatus(status, line, count);
         control.destroy();
         if (errorLine.parentNode === box) {
           box.removeChild(errorLine);
