@@ -120,7 +120,9 @@ The owner wants profiles public only, with no public or private option anywhere.
 - `PeopleService.SetProfilePublic`.
 - The route `PATCH /api/me/visibility`, with `UpdateVisibility`, `VisibilityRequest` and `VisibilityResponse`, and their swagger entries.
 - The Visibility rate bucket and `AdmitVisibilityOn`.
-- `OwnProfileState.ProfilePublic`, the Settings `ProfilePublic` and `FollowersCount` view fields, and the private line `ProfilePrivateStateLine` with the private branch of `OwnStateLine`.
+- `OwnProfileState.ProfilePublic`, and the Settings `ProfilePublic` and `FollowersCount` view fields.
+- The private line `ProfilePrivateStateLine` with `OwnStateLine`. Its only non empty answer was the private line.
+- The `StateLine` field of `PersonProfile`, the `state_line` and `profile_public` fields of the person JSON (handlers/people.go), and the `{{if and .Profile.IsSelf .Profile.StateLine}}` block in person.html.tmpl. No script reads either JSON field; grep person.js and people-list.js to confirm.
 - From the screens:
   - the Settings row and the turn off box;
   - the switch half of `settings-people.js`;
@@ -134,7 +136,11 @@ The owner wants profiles public only, with no public or private option anywhere.
 - The private min rule (D-22) in `reporter.go` and `ratings.sql` is left as it is. It is now reachable only for a deleted account. `TestPrivateProfileRatingsOnlyLower` and `TestSwitchingOffNeverRaisesTag` stay. If they used the removed service method, they set the column with SQL and add a one line note that only the delete scrub sets it now.
 - Block, delete, the Reliable reporter tag gate on follows, `tag_lost` and its restore, mutes, the bell and no email or home area cell shown: all unchanged.
 
-**Moderators (owner item 3).** `service.IsModerator` needs the MODERATOR_EMAILS set from the environment, plus the email and a password set, so it cannot live in a migration. It can be known cheaply in SQL with the set passed in as an argument. Add one predicate, `NOT (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[]))`. It mirrors `IsModerator` exactly: listed email and has a password. It goes on every query that names a person to others:
+**Moderators (owner item 3).** `service.IsModerator` needs the MODERATOR_EMAILS set from the environment, plus the email and a password set, so it cannot live in a migration. It can be known cheaply in SQL with the set passed in as an argument. Add one predicate, `(a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE`. It mirrors `IsModerator` exactly: listed email and has a password.
+
+It must be written with `IS NOT TRUE`, not `NOT (...)`. pgx sends a nil `[]string` as SQL NULL, and `email = ANY(NULL)` is NULL. With `NOT (...)`, a service built without the moderators option would silently hide every account that has a password. With `IS NOT TRUE`, a NULL or empty array hides nobody.
+
+It goes on every query that names a person to others:
 - `GetPersonByUsername` (the profile page, follow, rate, mute, block, the bell);
 - `SearchPublicPeople`;
 - `FollowersPage` and `FollowingPage`;
@@ -194,7 +200,7 @@ See `files_modified` above. Each task touches more than 5 files. That is accepte
 
 <task type="auto" tdd="true">
   <name>Task 1: Database, queries, services and API: every live account is public, the switch route is gone, moderators have no public face</name>
-  <files>internal/store/migrations/00031_every_profile_is_public.sql, internal/store/migrations_test.go, internal/store/queries/people.sql, internal/store/sqlc/*, internal/store/people_test.go, internal/service/people.go, internal/service/people_search.go, internal/service/people_mute.go, internal/service/personprofile.go, internal/service/ratings.go, internal/service/followend.go, internal/service/followsweep.go, internal/service/*_test.go pins, internal/demo/memquerier.go, internal/api/router.go, internal/api/handlers/people.go, internal/api/handlers/people_search.go, internal/api/handlers/ratelimit_gate.go, internal/api/handlers/*_e2e_test.go pins, internal/api/people_gate_test.go, internal/api/ratelimits_visibility_test.go, internal/testutil/people.go, cmd/server/main.go, docs/docs.go, docs/swagger.json, docs/swagger.yaml</files>
+  <files>internal/store/migrations/00031_every_profile_is_public.sql, internal/store/migrations_test.go, internal/store/queries/people.sql, internal/store/sqlc/*, internal/store/people_test.go, internal/service/people.go, internal/service/people_search.go, internal/service/people_mute.go, internal/service/personprofile.go, internal/service/ratings.go, internal/service/followend.go, internal/service/followsweep.go, internal/service/profile.go (comment only), internal/service/profilecopy.go, internal/service/*_test.go pins, internal/demo/memquerier.go, internal/api/router.go, internal/api/handlers/people.go, internal/api/handlers/people_search.go, internal/api/handlers/ratelimit_gate.go, internal/api/handlers/*_e2e_test.go pins (including settings_people_e2e_test.go), internal/api/people_gate_test.go, internal/api/ratelimits_visibility_test.go, internal/testutil/people.go, web/templates/person.html.tmpl (the own state line block only), cmd/seedprofiles/main.go (the switch call and optIn field only), cmd/server/main.go, docs/docs.go, docs/swagger.json, docs/swagger.yaml</files>
   <behavior>
     - TestMigration00031 (internal/store/migrations_test.go), on a fresh `p9_jle_t1`:
       - Down to 30, then insert a private live account, a private deleted account and a follow ended with profile_off.
@@ -208,7 +214,8 @@ See `files_modified` above. Each task touches more than 5 files. That is accepte
       - It is absent from GET /api/people?q= (its username prefix).
       - It is absent from a Followers list where an old follow row names it.
       - Control: the same setup with no password, or with an address that is not listed, is found.
-      - No response body contains its email.
+      - Control: a PeopleService built without the moderators option (a nil set) still finds an ordinary account that has a password. This proves the predicate is NULL safe.
+      - No response body contains its email, and the person JSON has no `profile_public` or `state_line` key.
     - TestVisibilityRouteIsGone (replaces TestVisibilityBucketWiredEverywhere and the two visibility_*_e2e files): PATCH /api/me/visibility with a valid body, as a verified account, answers 404.
   </behavior>
   <action>
@@ -222,7 +229,7 @@ Write the behaviour tests first. Run them and see them fail: the migration file 
 
 2. Queries, in `internal/store/queries/people.sql`:
    - Remove the two switch queries.
-   - Add the moderator predicate, `NOT (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[]))`, to GetPersonByUsername, SearchPublicPeople, FollowersPage, FollowingPage, CountNamedFollowers, CountNamedFollowing and PublicProfilePathsForViewer. Use the right table alias in each query.
+   - Add the NULL safe moderator predicate, `(a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE`, to GetPersonByUsername, SearchPublicPeople, FollowersPage, FollowingPage, CountNamedFollowers, CountNamedFollowing and PublicProfilePathsForViewer. Use the right table alias in each query.
    - Update the header comments of those queries and of FolloweeStanding: they say opted in or D-01 opt in, and should now say every live account is public (owner 2026-12-01).
    - Leave the `a.profile_public` filters where they are. They now mean a live account.
    - In `internal/store/queries/accounts.sql`, only fix the comments that describe the switch. The scrub keeps setting the column false.
@@ -230,18 +237,22 @@ Write the behaviour tests first. Run them and see them fail: the migration file 
 
 3. Services:
    - Remove the switch method from PeopleService, and the two switch methods from the PeopleQuerier interface and from `internal/demo/memquerier.go` if it has them.
-   - Add the option `WithPeopleModerators(map[string]struct{})`. It stores a sorted `[]string` that every call of the queries in step 2 passes as ModeratorEmails. A nil set passes an empty slice, so the predicate is a no op.
+   - Add the option `WithPeopleModerators(map[string]struct{})`. It stores a sorted `[]string` that every call of the queries in step 2 passes as ModeratorEmails. The SQL is NULL safe, so a service built without the option hides nobody.
    - RatingsService calls GetPersonByUsername too (ratings.go), so give it the same kind of option.
    - In `followend.go`, add the reason `FollowEndUnavailable = "unavailable"`. The comment says: the followee's username is waiting for its check, or the account can no longer be followed.
    - Keep the old profile_off constant only if something still reads it, with the comment "old rows only; nothing writes it since 2026-12-01". Otherwise remove it.
    - In `followsweep.go`, the not followable case ends follows with unavailable. Fix its doc comment: private is no longer a cause.
    - Following still needs the Reliable reporter tag. Do not touch the tag gate, tag_lost or RestoreTagLostFollows.
-   - Leave `screenNameEdit`, `nameLandedOrRefuse`, `publicFace`, `reporter.go` and `ratings.sql` logic as they are. Only fix comments that say a profile can be off.
+   - Leave `screenNameEdit`, `nameLandedOrRefuse`, `publicFace`, `reporter.go` and `ratings.sql` logic as they are. Only fix comments that say a profile can be off. That includes the comment at `internal/service/profile.go` line 116, which names the removed switch method.
+   - In `profilecopy.go`, remove `ProfilePrivateStateLine` and `OwnStateLine`.
+   - In `personprofile.go`, remove the `StateLine` and `ProfilePublic` fields of `PersonProfile` and the lines that fill them. Keep the logic at line 187 as it is: it reads the person row, not the profile view.
+   - In `web/templates/person.html.tmpl`, remove the own state line block (the `{{if and .Profile.IsSelf .Profile.StateLine}}` paragraph). Leave any CSS for `#person-state-line` to Task 2.
+   - In `cmd/seedprofiles/main.go`, remove only the switch call and the `optIn` field, so the build stays green. The rename and the read back change belong to Task 2.
 
 4. API:
    - In `router.go`, remove the `/api/me/visibility` route and the Visibility bucket: the field, its default, the fill line and any env parsing of it.
    - In `ratelimit_gate.go`, remove its admit function.
-   - In `handlers/people.go`, remove the handler and its two request and response types.
+   - In `handlers/people.go`, remove the handler and its two request and response types. Also remove the `state_line` and `profile_public` fields from the person response type, and their mapping.
    - Pass `deps.ModeratorEmails` into PeopleService (router.go peopleOpts) and into RatingsService, wherever it is built (router.go or cmd/server/main.go; read both).
    - In `handlers/people_search.go`, the swagger description drops "with a public profile".
    - Run `swag init -g internal/api/router.go -o docs` (the Makefile swag target).
@@ -251,6 +262,8 @@ Write the behaviour tests first. Run them and see them fail: the migration file 
    - Every test that fails because it pinned the opt in or the switch is amended per the rules above. Known ones include:
      - TestProfileOptIn and TestProfileOptInRules;
      - the visibility_*_e2e files and ratelimits_visibility_test;
+     - TestSettingsProfileSwitchSaves (settings_people_e2e_test.go). It fails here as soon as the route is gone, so it is replaced in this task by TestVisibilityRouteIsGone. Task 2 adds the Settings render check;
+     - any test that pins the private state line or the profile_public JSON key;
      - people_gate_test's route list;
      - the switch calls in people_test, people_notify_test, publicname_fix_test and followpush_cleanup_test;
      - followsweep_test's profile_off expectation, which becomes unavailable;
@@ -265,6 +278,9 @@ Write the behaviour tests first. Run them and see them fail: the migration file 
       grep -rn 'FollowEndProfileOff' --include='*.go' internal cmd | grep -v _test.go | grep -v followend.go | wc -l  [HEAD=2 EXPECT==0]
       grep -rn 'AdmitVisibilityOn\|l.Visibility\|Visibility: BucketLimit' --include='*.go' internal/api | grep -v _test.go | wc -l  [HEAD=11 EXPECT==0]
       grep -c 'moderator_emails' internal/store/queries/people.sql  [HEAD=0 EXPECT>=7]
+      grep -c 'IS NOT TRUE' internal/store/queries/people.sql  [HEAD=0 EXPECT>=7]
+      grep -rn 'ProfilePrivateStateLine' --include='*.go' internal | grep -v _test.go | wc -l  [HEAD=4 EXPECT==0]
+      grep -c 'json:"profile_public"' internal/api/handlers/people.go  [HEAD=3 EXPECT==0]
       ls internal/store/migrations/00031_every_profile_is_public.sql  [HEAD=missing EXPECT=exists]</automated>
   </verify>
   <done>The four new tests and TestMigration00031 pass. Every amended pin carries the Amended line. The build, vet and sqlc diff are clean. Swagger no longer lists the visibility route. All gates are at their EXPECT values. The task is committed path limited with subject "feat(quick-261201-jle): every live account is public, the switch route is gone, moderators stay hidden".</done>
@@ -272,7 +288,7 @@ Write the behaviour tests first. Run them and see them fail: the migration file 
 
 <task type="auto" tdd="true">
   <name>Task 2: Screens and seed: no public or private option anywhere, and the seed's former private person is public</name>
-  <files>web/templates/settings.html.tmpl, web/static/js/settings-people.js, internal/api/handlers/settings.go, internal/service/personprofile.go, internal/service/profilecopy.go, web/templates/welcome.html.tmpl, web/templates/person.html.tmpl, web/templates/place_search.html.tmpl, web/static/js/person.js, web/static/js/people-list.js, web/static/js/map-tools.js, web/static/css/person.css, web/settings_rows_contract_test.go, web/welcome_contract_test.go, web/person_contract_test.go, internal/api/handlers/settings_people_e2e_test.go, internal/api/handlers/person_page_e2e_test.go, cmd/seedprofiles/main.go, cmd/seedprofiles/main_test.go</files>
+  <files>web/templates/settings.html.tmpl, web/static/js/settings-people.js, internal/api/handlers/settings.go, internal/service/personprofile.go, web/templates/welcome.html.tmpl, web/templates/person.html.tmpl, web/templates/place_search.html.tmpl, web/static/js/person.js, web/static/js/people-list.js, web/static/js/map-tools.js, web/static/css/person.css, web/settings_rows_contract_test.go, web/welcome_contract_test.go, web/person_contract_test.go, internal/api/handlers/settings_people_e2e_test.go, internal/api/handlers/person_page_e2e_test.go, cmd/seedprofiles/main.go, cmd/seedprofiles/main_test.go</files>
   <behavior>
     - TestSettingsHasNoProfileSwitch, in web/settings_rows_contract_test.go:
       - settings.html.tmpl has no `settings-profile-switch`, no `name="profile_public"`, no `settings-profile-off` dialog and no `data-followers`;
@@ -294,8 +310,8 @@ Amend the contract and e2e pins first so they fail against the current screens. 
    - In `settings-people.js`, remove the switch half: the constants for the off message and the off question, the PATCH call, the confirm box wiring and the header comment lines about it. The Muted people and Blocked people list window code stays as it is.
    - Remove any CSS that only the removed row or box used. Check with grep before removing a selector. Shared `.place-switch` and `.logout-confirm` styles stay.
    - In `internal/api/handlers/settings.go`, remove the ProfilePublic and FollowersCount view fields and their reads, unless FollowersCount is read elsewhere on the page (grep the template).
-   - In `personprofile.go`, remove `OwnProfileState.ProfilePublic`.
-   - In `profilecopy.go`, remove the private line and the private branch of `OwnStateLine`. If OwnStateLine then always returns empty, remove it and its call (personprofile.go StateLine) and the template's own private line block. Keep the StateLine field only if another line uses it.
+   - In `personprofile.go`, remove `OwnProfileState.ProfilePublic` together with the settings.go read of it. The private state line itself was removed in Task 1.
+   - Remove any `#person-state-line` or `.person-state-line` CSS in person.css that nothing uses any more (grep first).
 
 2. Sign up step 4: in `welcome.html.tmpl`, the Name help becomes "Shown on your profile." Check that no first time step or profile edit step asks public or private (grep welcome.html.tmpl, person.html.tmpl and person.js for profile_public and Public profile). Remove any that does.
 
@@ -304,7 +320,7 @@ Amend the contract and e2e pins first so they fail against the current screens. 
    - Fix the comments in `person.js` (the not found redraw), `people-list.js` (a muted person who went private), `place_search.html.tmpl`, `map-tools.js` and `person.css` that describe a private profile or a private line. Comments only, in plain words.
 
 4. Seed, in `cmd/seedprofiles/main.go`:
-   - Remove the optIn field and the switch call. Every seeded account is public by default.
+   - The optIn field and the switch call were already removed in Task 1. Every seeded account is public by default.
    - Rename the seeded username `private.one` to `priya.nair` (Name Priya Nair). Update every reference to it: grep `private.one` in cmd, internal and docs; the known one outside the seed is internal/service/people_comment_block_test.go.
    - The read back now expects `people.Profile` for another viewer to succeed. The printed line says "/u/priya.nair  public profile, one live report".
    - Update the header comment list.
@@ -318,8 +334,7 @@ Amend the contract and e2e pins first so they fail against the current screens. 
       grep -c 'profile_public' web/static/js/settings-people.js  [HEAD=2 EXPECT==0]
       grep -c 'Shown only if your profile is public' web/templates/welcome.html.tmpl  [HEAD=1 EXPECT==0]
       grep -c 'made private' web/templates/person.html.tmpl  [HEAD=1 EXPECT==0]
-      grep -rn 'ProfilePrivateStateLine' --include='*.go' internal | grep -v _test.go | wc -l  [HEAD=4 EXPECT==0]
-      grep -rn 'private\.one' --include='*.go' cmd internal | wc -l  [EXPECT==0]</automated>
+      grep -rn 'private\.one' --include='*.go' cmd internal | wc -l  [HEAD=7 EXPECT==0]</automated>
   </verify>
   <done>Settings shows Muted reports, Muted people and Blocked people only, and its script sends no profile switch. Sign up and the person page never mention a private profile. The seed runs on a fresh database and its read back passes. The pins are amended. The task is committed path limited with subject "feat(quick-261201-jle): settings and sign up have no public or private option, the seed person is public".</done>
 </task>
@@ -386,7 +401,7 @@ Amend the contract and e2e pins first so they fail against the current screens. 
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation Plan |
 |-----------|----------|-----------|----------|-------------|-----------------|
-| T-jle-01 | Information disclosure | moderator username on profile, search, lists, report paths | high | mitigate | one predicate mirroring service.IsModerator on the seven queries; TestModeratorHasNoPublicProfile with a not listed and a no password control |
+| T-jle-01 | Information disclosure | moderator username on profile, search, lists, report paths | high | mitigate | one NULL safe predicate (IS NOT TRUE) mirroring service.IsModerator on the seven queries; TestModeratorHasNoPublicProfile with a not listed, a no password and a nil option control |
 | T-jle-02 | Information disclosure | Names typed while a profile was off were never screened, and the 00031 backfill makes them public | medium | accept (owner call) | SQL cannot run the word check. Every new or edited Name is screened from now on, because the column is true. Before deploy day only local made up accounts exist. If a live database with real accounts exists before this ships, the orchestrator raises it with the owner first. |
 | T-jle-03 | Elevation | an old client sends PATCH /api/me/visibility to go private | low | mitigate | route removed; TestVisibilityRouteIsGone answers 404 |
 | T-jle-04 | Information disclosure | email leaking through the moderator filter | medium | mitigate | the email is only a query argument, never selected; the e2e test asserts no body carries it |
