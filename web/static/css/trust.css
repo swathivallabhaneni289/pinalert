@@ -1756,14 +1756,16 @@
   text-decoration: none;
 }
 
+/* Amended 2026-12-01 (owner, gsd-fast, "yes make it a flag there too"): the
+   bubble's Flag this report row uses the flag glyph, like the full report. */
 .leaflet-container .popup-card__actions .flag-control:not([hidden])::before {
   content: "";
   flex: none;
   width: 20px;
   height: 20px;
   background-color: currentColor;
-  -webkit-mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
-  mask: url("/static/icons/circle-alert.svg") center / contain no-repeat;
+  -webkit-mask: url("/static/icons/flag.svg") center / contain no-repeat;
+  mask: url("/static/icons/flag.svg") center / contain no-repeat;
 }
 
 /* The soft fill on hover and press, on both sizes, as on the Low data row. */
