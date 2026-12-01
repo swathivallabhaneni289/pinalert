@@ -205,6 +205,7 @@ func (q *Queries) FinishCheckAndSetState(ctx context.Context, arg FinishCheckAnd
 const flagQueue = `-- name: FlagQueue :many
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        (r.flag_check_at IS NOT NULL AND r.review_kept_at IS NULL)::bool AS being_checked,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
@@ -239,6 +240,8 @@ type FlagQueueRow struct {
 	ExpiresAt       time.Time
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
+	Latitude        float64
+	Longitude       float64
 	BeingChecked    bool
 	CheckStatus     *string
 	Verdict         *string
@@ -274,6 +277,8 @@ func (q *Queries) FlagQueue(ctx context.Context) ([]FlagQueueRow, error) {
 			&i.ExpiresAt,
 			&i.ClientWrittenAt,
 			&i.ModerationState,
+			&i.Latitude,
+			&i.Longitude,
 			&i.BeingChecked,
 			&i.CheckStatus,
 			&i.Verdict,
@@ -904,6 +909,7 @@ func (q *Queries) ModeratorMessagesForReports(ctx context.Context, reportIds []i
 const pendingQueue = `-- name: PendingQueue :many
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -935,6 +941,8 @@ type PendingQueueRow struct {
 	ExpiresAt       time.Time
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
+	Latitude        float64
+	Longitude       float64
 	CheckStatus     string
 	Verdict         *string
 	Scores          []byte
@@ -966,6 +974,8 @@ func (q *Queries) PendingQueue(ctx context.Context) ([]PendingQueueRow, error) {
 			&i.ExpiresAt,
 			&i.ClientWrittenAt,
 			&i.ModerationState,
+			&i.Latitude,
+			&i.Longitude,
 			&i.CheckStatus,
 			&i.Verdict,
 			&i.Scores,
@@ -1025,6 +1035,7 @@ func (q *Queries) RemoveReport(ctx context.Context, arg RemoveReportParams) erro
 const removedQueue = `-- name: RemovedQueue :many
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -1047,6 +1058,8 @@ type RemovedQueueRow struct {
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
 	RemovedReason   *string
+	Latitude        float64
+	Longitude       float64
 	CheckStatus     *string
 	Verdict         *string
 	Scores          []byte
@@ -1077,6 +1090,8 @@ func (q *Queries) RemovedQueue(ctx context.Context) ([]RemovedQueueRow, error) {
 			&i.ClientWrittenAt,
 			&i.ModerationState,
 			&i.RemovedReason,
+			&i.Latitude,
+			&i.Longitude,
 			&i.CheckStatus,
 			&i.Verdict,
 			&i.Scores,
@@ -1151,6 +1166,7 @@ func (q *Queries) RestoreReport(ctx context.Context, reportID int64) (int64, err
 const reviewAskQueue = `-- name: ReviewAskQueue :many
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -1174,6 +1190,8 @@ type ReviewAskQueueRow struct {
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
 	RemovedReason   *string
+	Latitude        float64
+	Longitude       float64
 	CheckStatus     *string
 	Verdict         *string
 	Scores          []byte
@@ -1209,6 +1227,8 @@ func (q *Queries) ReviewAskQueue(ctx context.Context) ([]ReviewAskQueueRow, erro
 			&i.ClientWrittenAt,
 			&i.ModerationState,
 			&i.RemovedReason,
+			&i.Latitude,
+			&i.Longitude,
 			&i.CheckStatus,
 			&i.Verdict,
 			&i.Scores,
@@ -1230,6 +1250,7 @@ func (q *Queries) ReviewAskQueue(ctx context.Context) ([]ReviewAskQueueRow, erro
 const reviewQueue = `-- name: ReviewQueue :many
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -1261,6 +1282,8 @@ type ReviewQueueRow struct {
 	ExpiresAt       time.Time
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
+	Latitude        float64
+	Longitude       float64
 	CheckStatus     string
 	Verdict         *string
 	Scores          []byte
@@ -1292,6 +1315,8 @@ func (q *Queries) ReviewQueue(ctx context.Context) ([]ReviewQueueRow, error) {
 			&i.ExpiresAt,
 			&i.ClientWrittenAt,
 			&i.ModerationState,
+			&i.Latitude,
+			&i.Longitude,
 			&i.CheckStatus,
 			&i.Verdict,
 			&i.Scores,

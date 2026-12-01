@@ -152,6 +152,26 @@ type modRowJSON struct {
 	// the count (quick 261126-w3y).
 	PostedBy  string   `json:"posted_by,omitempty"`
 	FlaggedBy []string `json:"flagged_by"`
+	modPlaceJSON
+}
+
+// modPlaceJSON is a report's place on the moderator map (quick 261201-mmp,
+// owner 2026-12-01: "if you click the symbol all the flagged reports will be
+// shown there"), on the moderator routes only: lat and lon in degrees, and
+// approximate true when the point is the blurred centre of about 1 km that a
+// Rescue report takes once it is not live (ModerationRow.Latitude). It is the
+// place the moderator's View on the map already shows, never more precise.
+// The keys are absent, never 0, on an answer that has no place.
+type modPlaceJSON struct {
+	Lat         *float64 `json:"lat,omitempty"`
+	Lon         *float64 `json:"lon,omitempty"`
+	Approximate bool     `json:"approximate,omitempty"`
+}
+
+// modPlaceOf copies a row's place.
+func modPlaceOf(r service.ModerationRow) modPlaceJSON {
+	lat, lon := r.Latitude, r.Longitude
+	return modPlaceJSON{Lat: &lat, Lon: &lon, Approximate: r.Approximate}
 }
 
 // modCountsJSON holds the heading counts, which come from the store's uncapped
@@ -227,6 +247,7 @@ func modRowToJSON(r service.ModerationRow) modRowJSON {
 		DecidedBy:      r.DecidedBy,
 		PostedBy:       r.PostedBy,
 		FlaggedBy:      nonNilStrings(r.FlaggedBy),
+		modPlaceJSON:   modPlaceOf(r),
 	}
 }
 
@@ -593,6 +614,9 @@ type modCommentReportJSON struct {
 	Moderation     string `json:"moderation"`
 	View           string `json:"view"`
 	VisibilityWord string `json:"visibility_word,omitempty"`
+	// The report's place under the same rule as a report row (quick
+	// 261201-mmp), so the Flagged comments map has one pin per report.
+	modPlaceJSON
 }
 
 // modCommentsJSON is the answer of GET /api/moderation/comments.
@@ -648,6 +672,7 @@ func ModerationComments(svc *service.CommentModerationService, reports *service.
 					Moderation:     string(row.Moderation),
 					View:           row.View,
 					VisibilityWord: row.VisibilityWord,
+					modPlaceJSON:   modPlaceOf(row),
 				}
 			}
 			out.Comments = append(out.Comments, modCommentJSON{

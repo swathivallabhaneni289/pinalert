@@ -151,6 +151,7 @@ WHERE report_id = sqlc.arg(report_id)
 -- is not this list's length.
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -181,6 +182,7 @@ LIMIT 100;
 -- reports).
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        (r.flag_check_at IS NOT NULL AND r.review_kept_at IS NULL)::bool AS being_checked,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
@@ -211,6 +213,7 @@ LIMIT 100;
 -- are included (D-08).
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -462,6 +465,7 @@ DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at 
 -- query itself still names nobody.
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f
@@ -480,6 +484,7 @@ LIMIT 100;
 -- reason of the removal.
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
        (SELECT count(*) FROM report_flags f

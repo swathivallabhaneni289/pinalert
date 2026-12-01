@@ -385,6 +385,16 @@ type ModerationRow struct {
 	// count is FlagTotal (quick 261126-w3y). Moderators only.
 	PostedBy  string
 	FlaggedBy []string
+	// Latitude and Longitude are the report's place on the moderator map
+	// (quick 261201-mmp, owner 2026-12-01: "if you click the symbol all the
+	// flagged reports will be shown there"). They are the place the
+	// moderator's View on the map already shows: the stored point, except a
+	// Rescue report that is not live (finished, or withheld from every view),
+	// which takes CoarsenFinishedRescue's cell centre, about 1 km, and sets
+	// Approximate. Moderators only.
+	Latitude    float64
+	Longitude   float64
+	Approximate bool
 }
 
 // ModerationQueues is the answer of Queues: the lists in their SQL order and
@@ -593,6 +603,10 @@ type moderationRecord struct {
 	// BeingChecked is the Being checked mark (quick 261118-saj), set by
 	// recordFromFlag and recordFromDetail only.
 	BeingChecked bool
+	// Latitude and Longitude are the stored point (quick 261201-mmp); buildRows
+	// applies the place rule before a row leaves the service.
+	Latitude  float64
+	Longitude float64
 }
 
 func derefString(p *string) string {
@@ -604,23 +618,23 @@ func derefString(p *string) string {
 
 func recordFromReview(r sqlcgen.ReviewQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false}
+		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false, r.Latitude, r.Longitude}
 }
 
 func recordFromFlag(r sqlcgen.FlagQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", r.BeingChecked}
+		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", r.BeingChecked, r.Latitude, r.Longitude}
 }
 
 func recordFromPending(r sqlcgen.PendingQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false}
+		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false, r.Latitude, r.Longitude}
 }
 
 func recordFromDetail(r sqlcgen.ReportForModerationRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes,
-		derefString(r.RemovedReason), "", r.BeingChecked}
+		derefString(r.RemovedReason), "", r.BeingChecked, r.Latitude, r.Longitude}
 }
 
 // recordFromAsk and recordFromRemoved serve the two lists of quick
@@ -629,13 +643,13 @@ func recordFromDetail(r sqlcgen.ReportForModerationRow) moderationRecord {
 func recordFromAsk(r sqlcgen.ReviewAskQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, nil, nil,
-		derefString(r.RemovedReason), derefString(r.AskNote), false}
+		derefString(r.RemovedReason), derefString(r.AskNote), false, r.Latitude, r.Longitude}
 }
 
 func recordFromRemoved(r sqlcgen.RemovedQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, nil, nil,
-		derefString(r.RemovedReason), "", false}
+		derefString(r.RemovedReason), "", false, r.Latitude, r.Longitude}
 }
 
 // recordFromCommentReport serves the report of a flagged comment (quick
@@ -643,7 +657,8 @@ func recordFromRemoved(r sqlcgen.RemovedQueueRow) moderationRecord {
 // no check, no flags, so those fields stay zero.
 func recordFromCommentReport(r sqlcgen.CommentReportsForModerationRow) moderationRecord {
 	return moderationRecord{ID: r.ID, Category: r.Category, Severity: r.Severity, Description: r.Description,
-		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, ClientWrittenAt: r.ClientWrittenAt, ModerationState: r.ModerationState}
+		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, ClientWrittenAt: r.ClientWrittenAt, ModerationState: r.ModerationState,
+		Latitude: r.Latitude, Longitude: r.Longitude}
 }
 
 // CommentReports reads the reports the given ids name, once, and builds each
@@ -682,6 +697,20 @@ func (s *ModerationService) CommentReports(ctx context.Context, ids []int64) (ma
 		out[row.ID] = row
 	}
 	return out, nil
+}
+
+// moderationPlace is the place a moderator row carries for the moderator map
+// (quick 261201-mmp): the place the moderator's View on the map already
+// shows. A live report (view active or disputed) opens on the main map at its
+// stored point. An ended one opens in the past view, where buildFinishedView
+// blurs a Rescue report through CoarsenFinishedRescue and leaves every other
+// category exact. A withheld report has no View on the map, so a Rescue one
+// takes the same blur and never an exact point. The blur is the one shared
+// CoarsenFinishedRescue, never a copy of it; approximate says it was applied.
+func moderationPlace(category Category, lat, lon float64, view string) (float64, float64, bool) {
+	live := view == ModViewActive || view == ModViewDisputed
+	r, blurred := CoarsenFinishedRescue(Report{Category: category, Latitude: lat, Longitude: lon}, !live, nil)
+	return r.Latitude, r.Longitude, blurred
 }
 
 // buildRows turns records into ModerationRows. An empty slice reads nothing.
@@ -790,6 +819,7 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 		} else {
 			row.View, row.VisibilityWord = ModerationViewOf(vis, rec.ExpiresAt, now)
 		}
+		row.Latitude, row.Longitude, row.Approximate = moderationPlace(meta.Category, rec.Latitude, rec.Longitude, row.View)
 
 		if rec.CheckStatus == "done" && rec.NeedsReview {
 			row.Model = rec.Model

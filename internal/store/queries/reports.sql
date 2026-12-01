@@ -198,6 +198,7 @@ WHERE r.id = ANY(sqlc.arg(report_ids)::bigint[]);
 -- Quick 261118-saj: being_checked is the Being checked mark (migration 00028).
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        (r.flag_check_at IS NOT NULL AND r.review_kept_at IS NULL)::bool AS being_checked,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
