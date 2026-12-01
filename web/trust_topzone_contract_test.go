@@ -104,12 +104,15 @@ func TestTrustStateLineMarkup(t *testing.T) {
 	p13MustNotContain(t, "feed.js createRow", createRow, "body.appendChild(tag)")
 	p13MustNotContain(t, "feed.js updateRow", jsFunctionBody(t, feed, "updateRow(row, report)"), "createStateLine(")
 
+	// Amended 2026-12-01 (owner, quick 261201-ltv): the round category badge
+	// is gone from the badge row, the severity pill carries the category icon
+	// (category_pill_contract_test.go). The old literal was
+	// pills.appendChild(badge), before pills.appendChild(severity).
 	mapJS := p23CodeOf(t, "static/js/map.js")
 	popup := jsFunctionBody(t, mapJS, "buildPopupCard(report)")
 	p13Ordered(t, popup, "map.js buildPopupCard",
 		"header.className = 'popup-card__header'",
 		"pills.className = 'popup-card__pills'",
-		"pills.appendChild(badge)",
 		"pills.appendChild(severity)",
 		"header.appendChild(pills)",
 		"PinalertTrust.createTrustCard()",
