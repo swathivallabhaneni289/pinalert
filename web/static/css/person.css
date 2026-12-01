@@ -196,6 +196,9 @@ h1.person-username {
   color: var(--color-text);
   font-family: var(--font-family);
   cursor: pointer;
+  /* Quick 261201-jma: the cells are links to the list pages now, and look
+     exactly as the buttons did: no underline, the text colour. */
+  text-decoration: none;
 }
 
 .person-count:hover {

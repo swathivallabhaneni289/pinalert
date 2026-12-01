@@ -634,6 +634,27 @@ definitions:
         example: ok
         type: string
     type: object
+  handlers.FollowListEntryResponse:
+    properties:
+      can_follow:
+        example: true
+        type: boolean
+      following:
+        example: false
+        type: boolean
+      is_you:
+        example: false
+        type: boolean
+      name:
+        example: Ravi M
+        type: string
+      reliable:
+        example: true
+        type: boolean
+      username:
+        example: ravi_m
+        type: string
+    type: object
   handlers.GeocodeResponse:
     properties:
       matched_query:
@@ -1154,7 +1175,7 @@ definitions:
     properties:
       entries:
         items:
-          $ref: '#/definitions/handlers.PersonEntryResponse'
+          $ref: '#/definitions/handlers.FollowListEntryResponse'
         type: array
       next:
         example: ""
@@ -3823,9 +3844,13 @@ paths:
   /people/{username}/followers:
     get:
       description: |-
-        Returns the named people who follow this person, newest first, 50 per page. People who
-        are not named (private, pending, deleted or blocked) are counted in others_count with
-        the sentence others_text. Pass the next value as after to read the next page. The same
+        Returns the named people who follow this person, newest first, in pages of up to 50. Each
+        named person carries the username, the name, reliable (reads Reliable reporter now), and
+        the caller's own state: following, can_follow and is_you. People who are not named
+        (private, pending, deleted or blocked) are counted in others_count with the sentence
+        others_text. Pass the next value as after to read the next page. limit sets the page size
+        (1 to 50, default 50). q filters by a username or a word of the name that starts with it
+        (up to 40 characters, a leading @ is dropped); while q is set, others_count is 0. The same
         404 as the profile is returned for a person the caller may not see.
         Requires a session verified by email; an unverified caller receives 401.
       parameters:
@@ -3837,6 +3862,14 @@ paths:
       - description: Cursor from the previous page
         in: query
         name: after
+        type: string
+      - description: 1 to 50, default 50
+        in: query
+        name: limit
+        type: integer
+      - description: Filter by name or username, up to 40 characters
+        in: query
+        name: q
         type: string
       produces:
       - application/json
@@ -3875,8 +3908,9 @@ paths:
   /people/{username}/following:
     get:
       description: |-
-        Returns the named people this person follows, newest first, 50 per page, with the same
-        rules as the Followers list.
+        Returns the named people this person follows, newest first, in pages of up to 50, each
+        with the username, the name, reliable, following, can_follow and is_you, with the same
+        rules, limit and q as the Followers list.
         Requires a session verified by email; an unverified caller receives 401.
       parameters:
       - description: Username
@@ -3887,6 +3921,14 @@ paths:
       - description: Cursor from the previous page
         in: query
         name: after
+        type: string
+      - description: 1 to 50, default 50
+        in: query
+        name: limit
+        type: integer
+      - description: Filter by name or username, up to 40 characters
+        in: query
+        name: q
         type: string
       produces:
       - application/json

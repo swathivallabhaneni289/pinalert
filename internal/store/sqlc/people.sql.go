@@ -499,10 +499,11 @@ func (q *Queries) FolloweeStanding(ctx context.Context, accountIds []int64) ([]F
 }
 
 const followersPage = `-- name: FollowersPage :many
-SELECT a.username::text AS username, f.created_at
+SELECT a.username::text AS username, f.created_at, a.id, a.display_name,
+       EXISTS (SELECT 1 FROM account_follows v WHERE v.follower_id = $1::bigint AND v.followee_id = a.id AND v.ended_at IS NULL) AS viewer_follows
 FROM account_follows f
 JOIN accounts a ON a.id = f.follower_id
-WHERE f.followee_id = $1::bigint
+WHERE f.followee_id = $2::bigint
   AND f.ended_at IS NULL
   AND a.profile_public
   AND a.deleted_at IS NULL
@@ -510,25 +511,30 @@ WHERE f.followee_id = $1::bigint
   AND a.username_screen = 'clear'
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $2::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $2::bigint))
-  AND ($3::timestamptz IS NULL
-       OR (f.created_at, a.username) < ($3::timestamptz, $4::text))
+      WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
+  AND ($3::text IS NULL OR starts_with(a.username, $3::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $3::text) > 0)
+  AND ($4::timestamptz IS NULL
+       OR (f.created_at, a.username) < ($4::timestamptz, $5::text))
 ORDER BY f.created_at DESC, a.username DESC
-LIMIT $5::int
+LIMIT $6::int
 `
 
 type FollowersPageParams struct {
-	AccountID     int64
 	ViewerID      int64
+	AccountID     int64
+	Term          *string
 	AfterAt       pgtype.Timestamptz
 	AfterUsername *string
 	RowLimit      int32
 }
 
 type FollowersPageRow struct {
-	Username  string
-	CreatedAt time.Time
+	Username      string
+	CreatedAt     time.Time
+	ID            int64
+	DisplayName   *string
+	ViewerFollows bool
 }
 
 // The named followers of a person, newest first (D-03). Only active follows of
@@ -536,10 +542,12 @@ type FollowersPageRow struct {
 // either direction with the viewer are named; everyone else is only counted.
 // Keyset on (created_at, username), both descending; usernames are unique, so
 // the order is total.
+// Quick 261201-jma (owner 2026-12-01, the list as its own page): the row also carries the id (for the tag read, never sent), the name, whether the viewer follows the person, and an optional term filter by username or a word of the name.
 func (q *Queries) FollowersPage(ctx context.Context, arg FollowersPageParams) ([]FollowersPageRow, error) {
 	rows, err := q.db.Query(ctx, followersPage,
-		arg.AccountID,
 		arg.ViewerID,
+		arg.AccountID,
+		arg.Term,
 		arg.AfterAt,
 		arg.AfterUsername,
 		arg.RowLimit,
@@ -551,7 +559,13 @@ func (q *Queries) FollowersPage(ctx context.Context, arg FollowersPageParams) ([
 	var items []FollowersPageRow
 	for rows.Next() {
 		var i FollowersPageRow
-		if err := rows.Scan(&i.Username, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Username,
+			&i.CreatedAt,
+			&i.ID,
+			&i.DisplayName,
+			&i.ViewerFollows,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -563,10 +577,11 @@ func (q *Queries) FollowersPage(ctx context.Context, arg FollowersPageParams) ([
 }
 
 const followingPage = `-- name: FollowingPage :many
-SELECT a.username::text AS username, f.created_at
+SELECT a.username::text AS username, f.created_at, a.id, a.display_name,
+       EXISTS (SELECT 1 FROM account_follows v WHERE v.follower_id = $1::bigint AND v.followee_id = a.id AND v.ended_at IS NULL) AS viewer_follows
 FROM account_follows f
 JOIN accounts a ON a.id = f.followee_id
-WHERE f.follower_id = $1::bigint
+WHERE f.follower_id = $2::bigint
   AND f.ended_at IS NULL
   AND a.profile_public
   AND a.deleted_at IS NULL
@@ -574,33 +589,40 @@ WHERE f.follower_id = $1::bigint
   AND a.username_screen = 'clear'
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $2::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $2::bigint))
-  AND ($3::timestamptz IS NULL
-       OR (f.created_at, a.username) < ($3::timestamptz, $4::text))
+      WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
+         OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
+  AND ($3::text IS NULL OR starts_with(a.username, $3::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || $3::text) > 0)
+  AND ($4::timestamptz IS NULL
+       OR (f.created_at, a.username) < ($4::timestamptz, $5::text))
 ORDER BY f.created_at DESC, a.username DESC
-LIMIT $5::int
+LIMIT $6::int
 `
 
 type FollowingPageParams struct {
-	AccountID     int64
 	ViewerID      int64
+	AccountID     int64
+	Term          *string
 	AfterAt       pgtype.Timestamptz
 	AfterUsername *string
 	RowLimit      int32
 }
 
 type FollowingPageRow struct {
-	Username  string
-	CreatedAt time.Time
+	Username      string
+	CreatedAt     time.Time
+	ID            int64
+	DisplayName   *string
+	ViewerFollows bool
 }
 
 // The named people a person follows, newest first (D-03). The same rules and
 // keyset as FollowersPage, with the other side being the followee.
+// Quick 261201-jma: the same added columns and term filter as FollowersPage.
 func (q *Queries) FollowingPage(ctx context.Context, arg FollowingPageParams) ([]FollowingPageRow, error) {
 	rows, err := q.db.Query(ctx, followingPage,
-		arg.AccountID,
 		arg.ViewerID,
+		arg.AccountID,
+		arg.Term,
 		arg.AfterAt,
 		arg.AfterUsername,
 		arg.RowLimit,
@@ -612,7 +634,13 @@ func (q *Queries) FollowingPage(ctx context.Context, arg FollowingPageParams) ([
 	var items []FollowingPageRow
 	for rows.Next() {
 		var i FollowingPageRow
-		if err := rows.Scan(&i.Username, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Username,
+			&i.CreatedAt,
+			&i.ID,
+			&i.DisplayName,
+			&i.ViewerFollows,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

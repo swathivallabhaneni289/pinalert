@@ -84,8 +84,9 @@
           {{/* Quick 261109-n25 (owner decision 2026-11-09, fewer words): the page draws the stars total alone. The two parts stay in the JSON route and in the group's accessible name (StarsLabel). */}}
         </div>
         {{end}}
-        <button type="button" id="person-followers-button" class="person-count" aria-haspopup="dialog" aria-label="{{.Profile.FollowersText}}"><span id="person-followers-count" class="person-count__number">{{.Profile.FollowersCount}}</span> <span id="person-followers-word" class="person-count__word">{{.Profile.FollowersWord}}</span></button>
-        <button type="button" id="person-following-button" class="person-count" aria-haspopup="dialog" aria-label="{{.Profile.FollowingText}}"><span id="person-following-count" class="person-count__number">{{.Profile.FollowingCount}}</span> <span id="person-following-word" class="person-count__word">{{.Profile.FollowingWord}}</span></button>
+        {{/* Quick 261201-jma (owner 2026-12-01: "that opens like a small pop-up. What if I have like 100 people that I'm following?"): the two counts are links to the list pages, /u/{username}/followers and /u/{username}/following, with the same ids, spans and accessible names. person.js rewrites both addresses after a rename. */}}
+        <a id="person-followers-button" class="person-count" href="/u/{{.Profile.Username}}/followers" aria-label="{{.Profile.FollowersText}}"><span id="person-followers-count" class="person-count__number">{{.Profile.FollowersCount}}</span> <span id="person-followers-word" class="person-count__word">{{.Profile.FollowersWord}}</span></a>
+        <a id="person-following-button" class="person-count" href="/u/{{.Profile.Username}}/following" aria-label="{{.Profile.FollowingText}}"><span id="person-following-count" class="person-count__number">{{.Profile.FollowingCount}}</span> <span id="person-following-word" class="person-count__word">{{.Profile.FollowingWord}}</span></a>
       </div>
       {{/* The reporter tag line: the chip, then its sentence. On the phone the sentence wraps under the chip. */}}
       <div id="person-tag-line" class="person-tag-line">
@@ -207,11 +208,6 @@
   </dialog>
   {{end}}
 
-  {{if and (not .NotFound) (not .LoadFailed) (not .BlockedByYou)}}
-  {{/* The Followers and Following list window (plan 09-11, UI-SPEC Surface 4), opened by the two count buttons. */}}
-  {{template "people_list_window" .}}
-  {{end}}
-
   {{if and (not .NotFound) (not .LoadFailed) (not .BlockedByYou) .Reports}}
   {{/* Quick 261123-p5w (owner, Phase 9 check 1: "the comments section should beside the report like how instagram shows"): the report window, opened by a row of Recent reports. It is the app's one window (window.css) widened by --app-window-width: on a laptop the report on the left and its comments on the right, divided by a hairline; on a phone full screen, the report on top and the comments under it with the box pinned at the bottom. The X is the one way to close it besides Escape, as the windows that hold a typed field. person-reports.js fills the report half with textContent from the row that opened it, and mounts comments.js into #report-window-comments. That mount sits inside the two host classes comments.css scopes every rule to (.leaflet-container .report-page), so the comments look the same here as on the report page; no Leaflet is loaded on this page. */}}
   <div class="app-window report-window" id="report-window" hidden>
@@ -266,7 +262,6 @@
   <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/position.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/person-reports.js?v={{.AssetVersion}}" defer></script>
-  <script src="/static/js/people-list.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/stars.js?v={{.AssetVersion}}" defer></script>
   {{if and (not .NotFound) (not .LoadFailed) .Profile.IsSelf}}
   <script src="/static/js/username-check.js?v={{.AssetVersion}}" defer></script>

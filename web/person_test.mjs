@@ -155,8 +155,10 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   add('person-blocked-title', { tabindex: '-1' });
   add('person-blocked-error', { hidden: true });
   add('person-unblock');
-  add('person-followers-button');
-  add('person-following-button');
+  // Amended 2026-12-01 (owner, quick 261201-jma): the two counts are links to
+  // the list pages, so the harness builds them with their addresses.
+  add('person-followers-button', { tag: 'a', attrs: { href: '/u/asha_k/followers' } });
+  add('person-following-button', { tag: 'a', attrs: { href: '/u/asha_k/following' } });
   add('person-followers-count', { textContent: '12' });
   add('person-followers-word', { textContent: 'Followers' });
   add('person-following-count', { textContent: '3' });
@@ -266,6 +268,25 @@ test('a username changed from the edit window changes the address the calls go t
   m.click('person-unfollow');
   await flush();
   assert.equal(m.calls[2].address, '/api/people/asha.new/unfollow');
+});
+
+// Quick 261201-jma (owner 2026-12-01: "What if I have like 100 people that I'm
+// following?"): the counts are links to the list pages, and a username saved
+// from the edit window rewrites both addresses. A click on a count opens no
+// window: the browser follows the link.
+test('a username change rewrites the two count links to the list pages', async () => {
+  const m = load({ route: FOLLOW_ROUTE(PROFILE_FOLLOWING) });
+  assert.equal(m.els['person-followers-button'].listeners.filter((l) => l.type === 'click').length, 0, 'no click handler on the Followers link');
+  assert.equal(m.els['person-following-button'].listeners.filter((l) => l.type === 'click').length, 0, 'no click handler on the Following link');
+  assert.equal(m.api.openList, undefined, 'the list window opener is gone');
+  const listener = m.docListeners.find((l) => l.type === 'pinalert:username-changed');
+  listener.fn({ detail: { username: 'asha_new' } });
+  assert.equal(m.els['person-followers-button'].getAttribute('href'), '/u/asha_new/followers');
+  assert.equal(m.els['person-following-button'].getAttribute('href'), '/u/asha_new/following');
+  // An event with no name changes nothing.
+  listener.fn({ detail: {} });
+  assert.equal(m.els['person-followers-button'].getAttribute('href'), '/u/asha_new/followers');
+  assert.deepEqual(m.sinks, []);
 });
 
 test('the button is disabled with aria-busy while the call is out and its label stays', async () => {

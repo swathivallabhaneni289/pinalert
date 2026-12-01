@@ -1175,6 +1175,13 @@ func NewRouter(deps Deps) *chi.Mux {
 		// A refusal is a 429 page, never JSON. Its actions pass through the
 		// people buckets of the JSON routes above.
 		r.With(rateGate.PeopleReadPageMiddleware(page.AssetVersion)).Get("/u/{username}", handlers.PersonPage(deps.Template, people, deps.Reports, accounts, page))
+		// Quick 261201-jma (owner 2026-12-01: "I just checked my following list,
+		// and that opens like a small pop-up. What if I have like 100 people that
+		// I'm following?"): each list is its own page. Both take a token from the
+		// same per account people read bucket as the profile page (WR-E01 above),
+		// because they read the same profile head.
+		r.With(rateGate.PeopleReadPageMiddleware(page.AssetVersion)).Get("/u/{username}/followers", handlers.PeopleListPage(deps.Template, people, page, true))
+		r.With(rateGate.PeopleReadPageMiddleware(page.AssetVersion)).Get("/u/{username}/following", handlers.PeopleListPage(deps.Template, people, page, false))
 		r.Get("/me", handlers.MyProfilePage(people))
 		// Phase 3.4 (D-27, plan 10): the first-time flow. It sits in this gated
 		// group because it belongs to the signed in account, and the onboarding

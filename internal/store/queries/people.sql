@@ -229,7 +229,9 @@ SELECT
 -- either direction with the viewer are named; everyone else is only counted.
 -- Keyset on (created_at, username), both descending; usernames are unique, so
 -- the order is total.
-SELECT a.username::text AS username, f.created_at
+-- Quick 261201-jma (owner 2026-12-01, the list as its own page): the row also carries the id (for the tag read, never sent), the name, whether the viewer follows the person, and an optional term filter by username or a word of the name.
+SELECT a.username::text AS username, f.created_at, a.id, a.display_name,
+       EXISTS (SELECT 1 FROM account_follows v WHERE v.follower_id = sqlc.arg(viewer_id)::bigint AND v.followee_id = a.id AND v.ended_at IS NULL) AS viewer_follows
 FROM account_follows f
 JOIN accounts a ON a.id = f.follower_id
 WHERE f.followee_id = sqlc.arg(account_id)::bigint
@@ -242,6 +244,7 @@ WHERE f.followee_id = sqlc.arg(account_id)::bigint
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
          OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint))
+  AND (sqlc.narg(term)::text IS NULL OR starts_with(a.username, sqlc.narg(term)::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || sqlc.narg(term)::text) > 0)
   AND (sqlc.narg(after_at)::timestamptz IS NULL
        OR (f.created_at, a.username) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_username)::text))
 ORDER BY f.created_at DESC, a.username DESC
@@ -250,7 +253,9 @@ LIMIT sqlc.arg(row_limit)::int;
 -- name: FollowingPage :many
 -- The named people a person follows, newest first (D-03). The same rules and
 -- keyset as FollowersPage, with the other side being the followee.
-SELECT a.username::text AS username, f.created_at
+-- Quick 261201-jma: the same added columns and term filter as FollowersPage.
+SELECT a.username::text AS username, f.created_at, a.id, a.display_name,
+       EXISTS (SELECT 1 FROM account_follows v WHERE v.follower_id = sqlc.arg(viewer_id)::bigint AND v.followee_id = a.id AND v.ended_at IS NULL) AS viewer_follows
 FROM account_follows f
 JOIN accounts a ON a.id = f.followee_id
 WHERE f.follower_id = sqlc.arg(account_id)::bigint
@@ -263,6 +268,7 @@ WHERE f.follower_id = sqlc.arg(account_id)::bigint
       SELECT 1 FROM person_blocks b
       WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
          OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint))
+  AND (sqlc.narg(term)::text IS NULL OR starts_with(a.username, sqlc.narg(term)::text) OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || sqlc.narg(term)::text) > 0)
   AND (sqlc.narg(after_at)::timestamptz IS NULL
        OR (f.created_at, a.username) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_username)::text))
 ORDER BY f.created_at DESC, a.username DESC

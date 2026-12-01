@@ -22,6 +22,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -80,15 +81,30 @@ type PersonEntryResponse struct {
 	Username string `json:"username" example:"ravi_m"`
 }
 
+// FollowListEntryResponse is one named person of a Followers or Following page
+// (quick 261201-jma): the username, the name, whether the person reads Reliable
+// reporter now, and the caller's own follow state. can_follow is reliable and
+// not followed and not the caller; is_you marks the caller's own row. It holds
+// no account id.
+type FollowListEntryResponse struct {
+	Username  string `json:"username" example:"ravi_m"`
+	Name      string `json:"name" example:"Ravi M"`
+	Reliable  bool   `json:"reliable" example:"true"`
+	Following bool   `json:"following" example:"false"`
+	CanFollow bool   `json:"can_follow" example:"true"`
+	IsYou     bool   `json:"is_you" example:"false"`
+}
+
 // PeopleListResponse is one page of a Followers or Following list. People who
 // are not named (private, pending, deleted or blocked) are counted in
 // others_count and others_text. next is the opaque cursor for the next page and
-// an empty string on the last page.
+// an empty string on the last page. While q is set, others_count is 0 and
+// others_text is empty (quick 261201-jma).
 type PeopleListResponse struct {
-	Entries     []PersonEntryResponse `json:"entries"`
-	OthersCount int                   `json:"others_count" example:"2"`
-	OthersText  string                `json:"others_text" example:"and 2 others"`
-	Next        string                `json:"next" example:""`
+	Entries     []FollowListEntryResponse `json:"entries"`
+	OthersCount int                       `json:"others_count" example:"2"`
+	OthersText  string                    `json:"others_text" example:"and 2 others"`
+	Next        string                    `json:"next" example:""`
 }
 
 // BlockedPeopleResponse is the caller's own blocked list.
@@ -269,15 +285,22 @@ func PersonProfile(people *service.PeopleService) http.HandlerFunc {
 }
 
 // listResponse copies a service list onto the wire shape.
-func listResponse(l service.PeopleList) PeopleListResponse {
+func listResponse(l service.FollowList) PeopleListResponse {
 	out := PeopleListResponse{
-		Entries:     make([]PersonEntryResponse, 0, len(l.Entries)),
+		Entries:     make([]FollowListEntryResponse, 0, len(l.Entries)),
 		OthersCount: l.OthersCount,
 		OthersText:  l.OthersText,
 		Next:        l.Next,
 	}
 	for _, e := range l.Entries {
-		out.Entries = append(out.Entries, PersonEntryResponse{Username: e.Username})
+		out.Entries = append(out.Entries, FollowListEntryResponse{
+			Username:  e.Username,
+			Name:      e.Name,
+			Reliable:  e.Reliable,
+			Following: e.Following,
+			CanFollow: e.CanFollow,
+			IsYou:     e.IsYou,
+		})
 	}
 	return out
 }
@@ -285,15 +308,21 @@ func listResponse(l service.PeopleList) PeopleListResponse {
 // PersonFollowers produces the handler of GET /people/{username}/followers.
 //
 // @Summary List the people who follow a person
-// @Description Returns the named people who follow this person, newest first, 50 per page. People who
-// @Description are not named (private, pending, deleted or blocked) are counted in others_count with
-// @Description the sentence others_text. Pass the next value as after to read the next page. The same
+// @Description Returns the named people who follow this person, newest first, in pages of up to 50. Each
+// @Description named person carries the username, the name, reliable (reads Reliable reporter now), and
+// @Description the caller's own state: following, can_follow and is_you. People who are not named
+// @Description (private, pending, deleted or blocked) are counted in others_count with the sentence
+// @Description others_text. Pass the next value as after to read the next page. limit sets the page size
+// @Description (1 to 50, default 50). q filters by a username or a word of the name that starts with it
+// @Description (up to 40 characters, a leading @ is dropped); while q is set, others_count is 0. The same
 // @Description 404 as the profile is returned for a person the caller may not see.
 // @Description Requires a session verified by email; an unverified caller receives 401.
 // @Tags people
 // @Produce json
 // @Param username path string true "Username"
 // @Param after query string false "Cursor from the previous page"
+// @Param limit query int false "1 to 50, default 50"
+// @Param q query string false "Filter by name or username, up to 40 characters"
 // @Success 200 {object} PeopleListResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
@@ -303,19 +332,22 @@ func listResponse(l service.PeopleList) PeopleListResponse {
 // @Failure 500 {object} ErrorResponse
 // @Router /people/{username}/followers [get]
 func PersonFollowers(people *service.PeopleService) http.HandlerFunc {
-	return peopleList("PersonFollowers", people.Followers)
+	return peopleList("PersonFollowers", people.ListFollowers)
 }
 
 // PersonFollowing produces the handler of GET /people/{username}/following.
 //
 // @Summary List the people a person follows
-// @Description Returns the named people this person follows, newest first, 50 per page, with the same
-// @Description rules as the Followers list.
+// @Description Returns the named people this person follows, newest first, in pages of up to 50, each
+// @Description with the username, the name, reliable, following, can_follow and is_you, with the same
+// @Description rules, limit and q as the Followers list.
 // @Description Requires a session verified by email; an unverified caller receives 401.
 // @Tags people
 // @Produce json
 // @Param username path string true "Username"
 // @Param after query string false "Cursor from the previous page"
+// @Param limit query int false "1 to 50, default 50"
+// @Param q query string false "Filter by name or username, up to 40 characters"
 // @Success 200 {object} PeopleListResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
@@ -325,18 +357,43 @@ func PersonFollowers(people *service.PeopleService) http.HandlerFunc {
 // @Failure 500 {object} ErrorResponse
 // @Router /people/{username}/following [get]
 func PersonFollowing(people *service.PeopleService) http.HandlerFunc {
-	return peopleList("PersonFollowing", people.Following)
+	return peopleList("PersonFollowing", people.ListFollowing)
+}
+
+// peopleListLimit reads the limit parameter (quick 261201-jma): absent or empty
+// is 0, the service's default; a whole number from 1 to the cap is itself;
+// anything else, 0 included, is the one 400 on field limit. A value is refused,
+// never clamped.
+func peopleListLimit(raw string) (int, bool) {
+	if raw == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > service.PeopleListMaxLimit {
+		return 0, false
+	}
+	return n, true
 }
 
 // peopleList is the one body of the two list handlers.
-func peopleList(name string, read func(ctx context.Context, viewerID int64, username, after string) (service.PeopleList, error)) http.HandlerFunc {
+func peopleList(name string, read func(ctx context.Context, viewerID int64, username string, query service.PeopleListQuery) (service.FollowList, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := account.FromContext(r.Context())
 		if !ok {
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
-		l, err := read(r.Context(), acc.ID, chi.URLParam(r, "username"), r.URL.Query().Get("after"))
+		values := r.URL.Query()
+		limit, ok := peopleListLimit(values.Get("limit"))
+		if !ok {
+			writeFieldError(w, http.StatusBadRequest, "limit", service.PeopleListLimitMessage)
+			return
+		}
+		l, err := read(r.Context(), acc.ID, chi.URLParam(r, "username"), service.PeopleListQuery{
+			After: values.Get("after"),
+			Limit: limit,
+			Q:     values.Get("q"),
+		})
 		if err != nil {
 			peopleFailure(w, name, err)
 			return

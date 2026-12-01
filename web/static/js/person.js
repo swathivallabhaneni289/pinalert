@@ -946,23 +946,14 @@ window.PinalertPerson = (function () {
     });
   }
 
-  // ---- The Followers and Following windows (plan 09-11) -----------------------
+  // ---- The Followers and Following links (quick 261201-jma) -------------------
 
-  // openList opens the shared list window for this profile. onChange redraws the
-  // header counts from the server after the list changed something (Remove all
-  // followers), so the button and the window never disagree.
-  function openList(kind, opener) {
-    var lists = typeof window !== 'undefined' ? window.PinalertPeopleList : null;
-    if (!lists || typeof lists.open !== 'function') {
-      return;
-    }
-    lists.open({
-      kind: kind,
-      username: username,
-      own: !!page && page.getAttribute('data-self') === 'true',
-      opener: opener,
-      onChange: function () { refresh(); }
-    });
+  // Quick 261201-jma (owner 2026-12-01: "that opens like a small pop-up. What if
+  // I have like 100 people that I'm following?"): the two counts are links to the
+  // list pages, so there is no window to open here. listHref is the address of
+  // one list page for the current username.
+  function listHref(kind) {
+    return '/u/' + encodeURIComponent(username) + '/' + kind;
   }
 
   // ---- Wiring -----------------------------------------------------------------
@@ -1015,6 +1006,13 @@ window.PinalertPerson = (function () {
         var next = evt && evt.detail && evt.detail.username;
         if (typeof next === 'string' && next !== '') {
           username = next;
+          // Quick 261201-jma: the two count links follow the new name too.
+          if (els.followersButton) {
+            els.followersButton.setAttribute('href', listHref('followers'));
+          }
+          if (els.followingButton) {
+            els.followingButton.setAttribute('href', listHref('following'));
+          }
         }
       });
     }
@@ -1035,8 +1033,6 @@ window.PinalertPerson = (function () {
     on(els.removeFollower, 'click', function () { choose(els.removeFollower); });
     on(els.block, 'click', function () { choose(els.block); });
     on(els.unblock, 'click', function () { unblock(); });
-    on(els.followersButton, 'click', function () { openList('followers', els.followersButton); });
-    on(els.followingButton, 'click', function () { openList('following', els.followingButton); });
     on(els.confirmGo, 'click', function () { runConfirmed(); });
     on(els.confirmCancel, 'click', function () {
       if (!busy) {
@@ -1076,7 +1072,6 @@ window.PinalertPerson = (function () {
     closeMenu: closeMenu,
     ask: ask,
     unblock: unblock,
-    refresh: refresh,
-    openList: openList
+    refresh: refresh
   };
 }());
