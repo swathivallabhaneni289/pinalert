@@ -436,7 +436,9 @@ func TestPopupCardSurfaceAndGeometry(t *testing.T) {
 	top(".leaflet-container .popup-card__actions .vote-controls:not([hidden])", map[string]string{"margin-top": "0"})
 	top(".leaflet-container .popup-card .vote-note", map[string]string{"margin-top": "var(--space-sm)"})
 	top(".leaflet-container .popup-card .vote-error:not([hidden])", map[string]string{"margin-top": "var(--space-xs)"})
-	top(".leaflet-container .popup-card:focus-visible", map[string]string{"outline-offset": "-2px"})
+	// Amended 2026-12-01 (owner, gsd-fast): the script-focused card draws no
+	// ring; its inset ring cut through the reporter circle and the Flag button.
+	top(".leaflet-container .popup-card:focus-visible", map[string]string{"outline": "none"})
 
 	// Every popup rule that declares display keeps the hidden guard, none
 	// borrows another owner's heads, and every Leaflet head carries the

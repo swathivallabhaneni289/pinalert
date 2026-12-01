@@ -1938,9 +1938,13 @@
   }
 }
 
-/* An inset ring, because the wrapper clips an outset one (A62). */
+/* The card takes focus only from script (tabindex -1, never a Tab stop), so it
+   draws no ring. Amended 2026-12-01 (owner, gsd-fast): the inset ring of A62
+   ran through the reporter circle, the Flag button and the right edges of
+   Confirm, Dispute and Comments ("the flag button and voter circle is getting
+   cut off"). Every control inside keeps its own ring. */
 .leaflet-container .popup-card:focus-visible {
-  outline-offset: -2px;
+  outline: none;
 }
 
 /* Close button (A20). The anchor is Leaflet's own, moved to the front of the
