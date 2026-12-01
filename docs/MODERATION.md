@@ -303,7 +303,8 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   accounts can only view.", the same on every route, before any rate limit runs. That covers
   posting a report, Mark resolved and its undo, confirm and dispute, Flag, Share, asking for review,
   comments, replies, likes, comment flags and blocks, follow and every other people action, ratings,
-  the profile switch, the alert distance, push subscribe and mutes. Still open: every moderator
+  the alert distance, push subscribe and mutes (the profile switch is gone since 2026-12-01,
+  quick 261201-jle). Still open: every moderator
   route, every read, consent, the name, first run done, marking the bell read, the device status and
   unsubscribe, Log out, Log out of all devices and Delete account. Low data and the look are choices
   kept in the browser. A route added later is refused by default until it is listed as open.
@@ -786,12 +787,15 @@ Tests: `TestUsernameSaveScreening`, `TestUsernameSaveRules`, `TestCheckUsernameS
 
 ## Names on a public profile
 
-Phase 9 shows a person's Name on their profile once Public profile is on (named Let others follow
-me before quick 261117-lq0, amended 2026-11-17). The Name is screened when the switch goes on and on every later edit of the Name while it is on. The reserved words come
+Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so a Name is screened at
+sign up and on every edit. Before that, Phase 9 showed a person's Name on their profile once Public
+profile was on, and screened it when the switch went on and on every later edit while it was on.
+A Name typed while a profile was off was never screened, and the 00031 migration made those
+profiles public. The reserved words come
 first, with no provider call, and then `ScreenAbuse`, the abuse screen again and not the gibberish
 rule. It fails closed: a borderline, rejected or unfinished check refuses the Name, because a Name
-is shown to strangers and nothing is held for later. A pending username is screened again when the
-switch goes on. The reserved list is ASCII, so a Name in another script is screened for abuse and is
+is shown to strangers and nothing is held for later. A pending username is shown again only after a rename clears its
+check. The reserved list is ASCII, so a Name in another script is screened for abuse and is
 not compared with the reserved words. Only the Name goes to the provider, never an account, an
 address or a location.
 
@@ -932,7 +936,8 @@ finishes, see Text check), and moderator actions without the report text. Phase 
 (the words, with the screen verdict and scores), the likes an account gave, comment flags with
 their notes, and comment moderator actions without the comment text. Deleting an account blanks
 its comments and removes its likes and flags. Phase 9 adds the profile switch with the time it was
-switched on, who follows whom (each follow kept with an end time and a reason after it ends, until
+switched on (since 2026-12-01, quick 261201-jle, every live account is public and the flag only
+marks a live account), who follows whom (each follow kept with an end time and a reason after it ends, until
 the account goes), the Notify me choice with the time it was switched on, blocks, mutes, and the
 star ratings an account gave (the person rated, the stars, the time, and for a removed rating the
 moderator who removed it and when). A rating its rater clears with Remove my rating stays stored,

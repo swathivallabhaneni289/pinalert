@@ -56,7 +56,10 @@ import (
 // the key on or off changes the text, so move this version and the Policy
 // date together on that day (README step 7,
 // TestTextCheckSwitchNeedsTheTermsVersionMoved).
-const CurrentTermsVersion = "2026-11-23"
+//
+// Moved 2026-12-01 (owner, quick 261201-jle): every profile is public, so every
+// account agrees once more.
+const CurrentTermsVersion = "2026-12-01"
 
 // HomeAreaCellPrecision is the geohash precision of the stored home area cell.
 // Five characters is a cell of about 5 km, the same grid the project uses for

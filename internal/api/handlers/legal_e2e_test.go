@@ -746,6 +746,10 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 // the two sentences that name OpenAI show only when OPENAI_API_KEY is set, so
 // this test renders with the OpenAI check on. The word check wording is pinned
 // in TestPolicyNamesTheTextCheckThatRuns.
+//
+// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
+// sentences that named the Public profile switch say that, in few words, and the
+// Policy date and the terms version moved together to 2026-12-01.
 func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 	rec := legalRender(t, handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: true}}, handlers.LegalPolicyPage, nil)
 	text := legalText(t, rec.Body.String())
@@ -755,14 +759,10 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 	}
 	for _, phrase := range []string{
 		"Profiles, following and ratings",
-		"Your profile is off by default. It appears only after you switch on Public profile in Settings.",
-		"your username, your name, your home area, your stars, the month and year you joined, your reports from the last 30 days, and your Followers and Following lists",
-		// Amended 2026-11-30 (owner, quick 261130-w8x): the Nearby search box finds
-		// public profiles by name or username.
-		"While it is on, anyone signed in can find you by your name or username in search.",
+		"Every profile is public. It shows your name, username, home area, stars, the month and year you joined, finished reports, followers and following, and anyone signed in can find you in search. Your reports from the last 30 days show on your profile.",
 		// Amended 2026-11-23 (owner, Phase 9 check 1): finished reports open on a profile.
 		"A report that has ended shows its words, a rough area and the date it ended, and opens with its comments.",
-		"appear only as a number, never by name",
+		"moderators and people whose username is still being checked appear only as a number, never by name",
 		"You can turn on Notify me for someone you follow",
 		"give you one to five stars",
 		"Moderators can see who gave which rating, by username, and remove abusive ratings.",
@@ -770,22 +770,27 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		"your follows, blocks, mutes, Notify me choices and the ratings you gave and received are removed",
 		"The ratings you give, each with the person rated, the stars and the time.",
 		// Review fix WR-T03, 2026-10-30: the Name goes to OpenAI too.
-		"When you switch on Public profile, and whenever you change your name while it is on, your name is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location. A name the check refuses, or cannot finish checking, is not shown.",
+		"When you set or change your name, it is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location. A name the check refuses, or cannot finish checking, is not shown.",
 		"Report, comment, username and name checks: OpenAI, as described above.",
 		// Review fix WR-T04, 2026-10-30: every item Phase 9 stores.
-		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, profile switched off, or tag lost) until you delete your account.",
-		"Blocks, mutes and ended follows are private.",
-		"Whether your profile is switched on, and when you switched it on.",
+		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, or tag lost) until you delete your account.",
+		"Follows are public. Blocks, mutes and ended follows are private.",
+		"When your profile became public.",
 		"When you remove your own rating it stops counting, but the rating stays stored and a moderator can still see it.",
 		"If a moderator removes every rating you gave, your account can no longer rate, for good, and that is kept with the moderator and the time.",
-		"The name of the area, never the square, is also shown on your profile while Public profile is on.",
+		"The name of the area, never the square, is also shown on your profile.",
 		// Amended 2026-11-17 (quick 261117-lq0 review): the name is shown while
 		// the profile is public, and following needs the Reliable reporter tag
 		// too, so this item no longer ties the name to following.
-		"Your name, which is shown to other people only if your profile is public.",
+		"Your name, which is shown on your profile.",
 	} {
 		if n := strings.Count(policy, phrase); n != 1 {
 			t.Errorf("the Policy holds %q %d times, want exactly once", phrase, n)
+		}
+	}
+	for _, gone := range []string{"Public profile", "profile is off", "switched on", "While it is on", "While your profile is off", "only if your profile is public"} {
+		if strings.Contains(policy, gone) {
+			t.Errorf("the Policy still holds %q", gone)
 		}
 	}
 }
@@ -802,7 +807,7 @@ func TestPolicyNamesTheTextCheckThatRuns(t *testing.T) {
 		"Every report's description is checked automatically by Pinalert itself, against lists of abusive words. Nothing is sent to another service for this check.",
 		"Comments are checked the same way before others see them. Clearly hateful, harassing or sexual text is refused, and a comment whose check can't finish waits, seen only by you, until it does. A flag on a comment never hides it by itself.",
 		"Usernames are checked the same way when you choose or change one. A username the check calls clearly hateful, harassing or sexual is refused.",
-		"When you switch on Public profile, and whenever you change your name while it is on, your name is checked the same way. A name the check refuses, or cannot finish checking, is not shown.",
+		"When you set or change your name, it is checked the same way. A name the check refuses, or cannot finish checking, is not shown.",
 		"A comment is checked the same way as a report. When the check finishes on a comment, its result, its scores and which check gave them are kept with the comment.",
 		"the check's result, its scores and which check gave them, without the report text.",
 		"Report, comment, username and name checks: no other service. Pinalert checks the text itself, as described above.",
@@ -811,7 +816,9 @@ func TestPolicyNamesTheTextCheckThatRuns(t *testing.T) {
 		"Every report's description is checked automatically by OpenAI's moderation service. Only the description is sent, never your account, your sign in, your network address or your location. OpenAI documents no retention and no training use for moderation requests.",
 		"Comments are checked by the same service before others see them. Only the comment is sent, never your account, your sign in, your network address or your location.",
 		"Usernames are checked by the same service when you choose or change one. Only the username is sent, never your account, your sign in, your network address or your location.",
-		"your name is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location.",
+		// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
+		// the sentence starts from setting or changing the name.
+		"When you set or change your name, it is checked by the same service. Only the name is sent, never your account, your sign in, your network address or your location.",
 		"A comment is checked by the same service as a report. When the check finishes on a comment, its result, its scores and which model gave them are kept with the comment.",
 		"the check's result, its scores and which model gave them, without the report text.",
 		"Report, comment, username and name checks: OpenAI, as described above.",
