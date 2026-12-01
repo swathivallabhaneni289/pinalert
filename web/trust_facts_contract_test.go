@@ -190,8 +190,10 @@ func TestPopupBuildsTheCardAndTheFadeLine(t *testing.T) {
 
 	build := jsFunctionBody(t, mapJS, "buildPopupCard(report)")
 	p13Ordered(t, build, "map.js buildPopupCard",
+		// Amended 2026-12-01 (owner, quick 261201-bfl): the state pill sits in
+		// the pills row, before the trust card is made; no state line.
+		"pills.appendChild(tag)",
 		"PinalertTrust.createTrustCard()",
-		"header.appendChild(PinalertTrust.createStateLine('popup-card__stateline', tag, trust))",
 		"fade.className = 'popup-card__fade'",
 		"body.appendChild(trust.el)",
 		"body.appendChild(fade)",

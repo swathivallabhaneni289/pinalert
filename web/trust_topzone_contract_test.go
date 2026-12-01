@@ -106,18 +106,22 @@ func TestTrustStateLineMarkup(t *testing.T) {
 
 	mapJS := p23CodeOf(t, "static/js/map.js")
 	popup := jsFunctionBody(t, mapJS, "buildPopupCard(report)")
+	// Amended 2026-12-01 (owner, quick 261201-bfl): the round badge starts the
+	// meta line and the state pill sits in the pills row right after the
+	// severity pill, so the popup builds no state line.
 	p13Ordered(t, popup, "map.js buildPopupCard",
 		"header.className = 'popup-card__header'",
 		"pills.className = 'popup-card__pills'",
-		"pills.appendChild(badge)",
 		"pills.appendChild(severity)",
+		"pills.appendChild(tag)",
 		"header.appendChild(pills)",
+		"meta.appendChild(badge)",
 		"PinalertTrust.createTrustCard()",
-		"header.appendChild(PinalertTrust.createStateLine('popup-card__stateline', tag, trust))",
 		"PinalertVotes.createVoteBlock(",
 	)
 	p13MustNotContain(t, "map.js buildPopupCard", popup,
-		"header.appendChild(badge)", "header.appendChild(severity)", "header.appendChild(tag)")
+		"header.appendChild(badge)", "header.appendChild(severity)", "header.appendChild(tag)",
+		"pills.appendChild(badge)", "createStateLine(")
 	p13MustNotContain(t, "map.js updatePopupCard", jsFunctionBody(t, mapJS, "updatePopupCard(card, report)"), "createStateLine(")
 
 	activity := p23CodeOf(t, "static/js/activity.js")
@@ -134,10 +138,15 @@ func TestTrustStateLineMarkup(t *testing.T) {
 	p13MustNotContain(t, "activity.js", activity, "body.appendChild(tag)", "createReopenControl", "onReopenClick")
 
 	// T-03-23-01: one call per consumer, and the first argument is a quoted
-	// literal that ends in __stateline.
+	// literal that ends in __stateline. Amended 2026-12-01 (owner, quick
+	// 261201-bfl): map.js is no longer a consumer, its state pill sits in the
+	// pills row.
 	call := regexp.MustCompile(`PinalertTrust\.createStateLine\(([^,)]*),`)
 	literal := regexp.MustCompile(`^'[a-z][a-z-]*__stateline'$`)
-	for label, text := range map[string]string{"feed.js": feed, "map.js": mapJS, "activity.js": activity} {
+	if n := len(call.FindAllString(mapJS, -1)); n != 0 {
+		t.Errorf("map.js has %d createStateLine calls, want 0 (quick 261201-bfl)", n)
+	}
+	for label, text := range map[string]string{"feed.js": feed, "activity.js": activity} {
 		matches := call.FindAllStringSubmatch(text, -1)
 		if len(matches) != 1 {
 			t.Errorf("%s has %d createStateLine calls, want exactly 1", label, len(matches))
@@ -199,19 +208,22 @@ func TestTrustStateLineStyle(t *testing.T) {
 		"column-gap": "var(--space-sm)", "row-gap": "var(--space-xs)",
 	}
 	const rowHead = ".report-row__stateline:not([hidden])"
-	const popupHead = ".popup-card__stateline:not([hidden])"
 	rowLine, rowIdx := p13Rule(t, rules, "", rowHead)
 	want(rowHead, rowLine, lineWant)
-	popupLine, popupIdx := p13Rule(t, rules, "", popupHead)
-	want(popupHead, popupLine, lineWant)
-	want(popupHead, popupLine, map[string]string{"flex": "1 1 100%", "min-width": "0"})
+	// Amended 2026-12-01 (owner, quick 261201-bfl): the popup's state line and
+	// its empty line rule are gone; the state pill sits in the pills row.
+	for _, r := range rules {
+		if strings.Contains(r.Head, ".popup-card__stateline") {
+			t.Errorf("trust.css keeps %q; the popup builds no state line (quick 261201-bfl)", r.Head)
+		}
+	}
 
 	narrow, _ := p13Rule(t, rules, "max-width: 340px", rowHead)
 	want("max-width 340px "+rowHead, narrow, map[string]string{"margin-right": "calc(-1 * var(--space-md))"})
 
 	// A83: one rule per line class, display none and nothing else, after the
 	// base line rule.
-	empty := map[string]int{rowHead: rowIdx, popupHead: popupIdx}
+	empty := map[string]int{rowHead: rowIdx}
 	for head, baseIdx := range empty {
 		emptyHead := head + ":not(:has(> :not([hidden])))"
 		r, idx := p13Rule(t, rules, "", emptyHead)
@@ -231,9 +243,10 @@ func TestTrustStateLineStyle(t *testing.T) {
 	}
 	// Amended 2026-11-28 (owner, "theres a gap between flag this report and the
 	// line"): a third :has( head drops the Open report row's top gap when Flag
-	// ends the laptop bubble's buttons.
-	if hasHeads != 3 {
-		t.Errorf("trust.css has %d rule heads with :has(, want exactly 3 (A83, amended 2026-11-28)", hasHeads)
+	// ends the laptop bubble's buttons. Amended 2026-12-01 (owner, quick
+	// 261201-bfl): the popup state line's empty line head left with the line.
+	if hasHeads != 2 {
+		t.Errorf("trust.css has %d rule heads with :has(, want exactly 2 (A83, amended 2026-11-28 and 2026-12-01)", hasHeads)
 	}
 
 	stripped := stripCSSComments(raw)
