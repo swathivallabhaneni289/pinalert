@@ -81,7 +81,15 @@ func TestCardPillStyles(t *testing.T) {
 		"forced-color-adjust": "none", "background-color": "CanvasText",
 	})
 
+	// The badge gave the row its 32px; the row keeps that floor itself on the
+	// laptop, so the state line stays clear of the close X and nothing moves.
+	// The phone sheet never drew the badge, so it keeps no floor there.
+	p17MustRule(t, "trust.css", trust, ".popup-card__pills:not([hidden])", map[string]string{"min-height": "32px"})
+
 	phone := p17ReadStatic(t, "static/css/phone.css")
+	if !strings.Contains(phone, ".leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {\n    min-height: 0;\n    padding-right: 0;") {
+		t.Errorf("phone.css: the detail sheet pills row must keep no 32px floor")
+	}
 	for _, gone := range []string{
 		".popup-card__pills > .icon-badge",
 		".leaflet-container .leaflet-detail-pane .severity-label.severity-label--critical::before",

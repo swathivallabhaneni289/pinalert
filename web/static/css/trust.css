@@ -1597,12 +1597,16 @@
   flex: 0 1 auto;
 }
 
+/* Amended 2026-12-01 (owner, quick 261201-ltv): the 32px round category
+   badge is gone, so the row keeps its 32px floor itself. Without it the row
+   drops to the 24px pill and pulls the state line up under the close X. */
 .popup-card__pills:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   min-width: 0;
+  min-height: 32px;
   flex: 1 1 100%;
   padding-right: var(--space-2xl);
 }

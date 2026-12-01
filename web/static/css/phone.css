@@ -1071,7 +1071,11 @@
     display: none;
   }
 
+  /* Amended 2026-12-01 (owner, quick 261201-ltv): the phone sheet never drew
+     the round badge, so the row keeps no 32px floor here (trust.css sets one
+     for the laptop, where the badge used to give it). */
   .leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
+    min-height: 0;
     padding-right: 0;
   }
 
