@@ -334,10 +334,10 @@ func TestV8nFinishSubmitForBothKinds(t *testing.T) {
 		t.Fatalf("a refused moderator profile write saved something")
 	}
 	// The name alone is saved and finishes the flow.
-	// Amended 2026-12-01 (owner, quick 261201-jle): every account is public now,
-	// so every Name is checked, a moderator's too, and the reserved word mod
-	// refuses "Asha Mod". The name is a plain one.
-	meWant(t, "moderator name", meSend(t, mod, http.MethodPatch, base+"/api/me/profile", `{"display_name":"Asha Rao"}`), http.StatusOK)
+	// Amended 2026-12-01 (owner, quick 261201-jle): every other account is public
+	// now and its Name is checked, but a listed moderator has no public face, so
+	// "Asha Mod" (the reserved word mod) still saves.
+	meWant(t, "moderator name", meSend(t, mod, http.MethodPatch, base+"/api/me/profile", `{"display_name":"Asha Mod"}`), http.StatusOK)
 	meWant(t, "moderator first run done", meSend(t, mod, http.MethodPost, base+"/api/me/first-run-done", ""), http.StatusNoContent)
 	if status, _ := v8nDo(t, mod, base, http.MethodGet, "/", ""); status != http.StatusOK {
 		t.Fatalf("GET / after the moderator finished: %d, want 200", status)

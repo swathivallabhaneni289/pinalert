@@ -212,7 +212,7 @@ func UpdateProfile(svc *service.AccountService, gate *AuthGate) http.HandlerFunc
 			}
 		}
 
-		profile, err := svc.UpdateProfile(r.Context(), acc.ID, update)
+		profile, err := svc.UpdateProfileAs(r.Context(), acc.ID, update, acc.ListedModerator)
 		if err != nil {
 			// The screening refusal is the only 422. It is a sentinel, not a
 			// ValidationError, so it is matched first and can never fall into

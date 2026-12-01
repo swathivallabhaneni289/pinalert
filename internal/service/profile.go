@@ -531,6 +531,19 @@ func (s *AccountService) MarkFirstRunDoneAs(ctx context.Context, accountID int64
 // the one exception, see the G1 note below). The name and the home area are written by one statement, so a database
 // failure changes neither. The answer is the profile as stored afterwards.
 func (s *AccountService) UpdateProfile(ctx context.Context, accountID int64, u ProfileUpdate) (AccountProfile, error) {
+	return s.UpdateProfileAs(ctx, accountID, u, false)
+}
+
+// UpdateProfileAs is UpdateProfile for an account the caller knows to be a
+// listed moderator or not. The handler reads moderator from the gate's own
+// account (account.Account.ListedModerator), never from the request, as
+// MarkFirstRunDoneAs does.
+//
+// Review fix 2026-12-01 (quick 261201-jle): a listed moderator has no public
+// face, so their Name is not put through the public Name screen (G1). It is
+// written as screened, because profile_public is true for every live account
+// and an unscreened write would never land.
+func (s *AccountService) UpdateProfileAs(ctx context.Context, accountID int64, u ProfileUpdate, moderator bool) (AccountProfile, error) {
 	v, err := ValidateProfileUpdate(u)
 	if err != nil {
 		return AccountProfile{}, err
@@ -544,7 +557,7 @@ func (s *AccountService) UpdateProfile(ctx context.Context, accountID int64, u P
 	// nameScreened is false only when profile_public was false at the read, so
 	// the write below may land only while it is still false (WR-S04).
 	nameScreened := true
-	if v.SetName && v.Name != nil {
+	if v.SetName && v.Name != nil && !moderator {
 		screened, err := s.screenNameEdit(ctx, accountID, *v.Name)
 		if err != nil {
 			return AccountProfile{}, err

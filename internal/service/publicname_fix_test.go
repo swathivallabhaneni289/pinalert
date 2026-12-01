@@ -98,3 +98,30 @@ func (r *switchReader) GetPersonByID(ctx context.Context, id int64) (sqlcgen.Get
 	}
 	return r.real.GetPersonByID(ctx, id)
 }
+
+// Review fix 2026-12-01 (quick 261201-jle): a listed moderator has no public
+// face, so their Name is not screened. A Name with a reserved word saves for a
+// moderator and is still refused for anyone else.
+func TestModeratorNameIsNotScreened(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.NewTestDB(t)
+	q := sqlcgen.New(pool)
+	id := seedNamedAccount(t, pool, "mod.name@example.com", "mod.name", "clear", ptr("Old Name"))
+	svc := service.NewAccountService(q, service.WithAccountScreener(screenAllClear), service.WithPublicProfileReader(q))
+
+	name := "Asha Mod"
+	_, err := svc.UpdateProfileAs(ctx, id, service.ProfileUpdate{DisplayName: &name}, false)
+	var ve service.ValidationError
+	if !errors.As(err, &ve) || ve.Field != "display_name" || ve.Message != service.PublicNameEditRefusedMessage {
+		t.Fatalf("UpdateProfileAs(not a moderator) = %v, want the refused message", err)
+	}
+	if got := storedName(t, id, q); got != "Old Name" {
+		t.Fatalf("the stored Name = %q, want it unchanged", got)
+	}
+	if _, err := svc.UpdateProfileAs(ctx, id, service.ProfileUpdate{DisplayName: &name}, true); err != nil {
+		t.Fatalf("UpdateProfileAs(moderator) = %v, want the Name saved", err)
+	}
+	if got := storedName(t, id, q); got != "Asha Mod" {
+		t.Fatalf("the stored Name = %q, want Asha Mod", got)
+	}
+}
