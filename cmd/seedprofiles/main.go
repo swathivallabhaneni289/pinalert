@@ -33,7 +33,8 @@
 //	              two finished reports, one live report
 //	anita.r       public, Reliable reporter, two raters (stars show from five), one live report
 //	new.reporter  public, New reporter, one live report
-//	priya.nair    public, New reporter, one live report
+//	private.one   public, New reporter, one live report (the username is older
+//	              than quick 261201-jle and kept, so a re-run on an old seed works)
 //	follows between them, and people who only vote or rate (voter.a, voter.b,
 //	rater.one to rater.six)
 //
@@ -268,7 +269,7 @@ var (
 	raviK       = person{"ravi.k", "Ravi Kumar"}
 	anitaR      = person{"anita.r", "Anita Rao"}
 	newReporter = person{"new.reporter", "Kiran Babu"}
-	priyaN      = person{"priya.nair", "Priya Nair"}
+	privateOne  = person{"private.one", "Priya Nair"}
 	voterA      = person{"voter.a", "Voter A"}
 	voterB      = person{"voter.b", "Voter B"}
 	raters      = []person{
@@ -290,7 +291,7 @@ var (
 
 // allPeople is every made up account, in the order they are made.
 func allPeople() []person {
-	return append([]person{raviK, anitaR, newReporter, priyaN, voterA, voterB}, raters...)
+	return append([]person{raviK, anitaR, newReporter, privateOne, voterA, voterB}, raters...)
 }
 
 // spot is a point near Benz Circle, as offsets in degrees.
@@ -357,7 +358,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 		{anitaR, raviK},
 		{newReporter, raviK},
 		{newReporter, anitaR},
-		{priyaN, raviK},
+		{privateOne, raviK},
 		{raviK, anitaR},
 	} {
 		if err := people.Follow(ctx, ids[f[0].username], f[1].username); err != nil {
@@ -461,7 +462,7 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := s.live(newReporter, "traffic", "low", "Slow traffic towards the railway station", spot{0.0004, 0.0021}, 15*time.Minute, 3*time.Hour); err != nil {
 		return err
 	}
-	if _, err := s.live(priyaN, "power_outage", "low", "Power cut in the lane behind the circle", spot{-0.0019, -0.0012}, 20*time.Minute, 3*time.Hour); err != nil {
+	if _, err := s.live(privateOne, "power_outage", "low", "Power cut in the lane behind the circle", spot{-0.0019, -0.0012}, 20*time.Minute, 3*time.Hour); err != nil {
 		return err
 	}
 
@@ -672,16 +673,16 @@ func verify(ctx context.Context, people *service.PeopleService, ids map[string]i
 		return fmt.Errorf("%s should be a New reporter with no stars (%q)", newReporter.username, fresh.TagWord)
 	}
 
-	// Every profile is public (owner 2026-12-01, quick 261201-jle), so the person
-	// who used to be the private seed person is found by others.
-	if _, err := people.Profile(ctx, viewer, priyaN.username); err != nil {
-		return fmt.Errorf("reading back %s: %w", priyaN.username, err)
+	// Every profile is public (owner 2026-12-01, quick 261201-jle), so
+	// private.one, once the private seed person, is found by others.
+	if _, err := people.Profile(ctx, viewer, privateOne.username); err != nil {
+		return fmt.Errorf("reading back %s: %w", privateOne.username, err)
 	}
 
 	fmt.Fprintf(out, "/u/%s   %s, %s stars, ratings by 6 people\n", raviK.username, ravi.TagWord, ravi.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, %s stars, fewer than five raters\n", anitaR.username, anita.TagWord, anita.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, no stars\n", newReporter.username, fresh.TagWord)
-	fmt.Fprintf(out, "/u/%s  public profile, one live report\n", priyaN.username)
+	fmt.Fprintf(out, "/u/%s  public profile, one live report\n", privateOne.username)
 	fmt.Fprintf(out, "Every seeded person signs in with the shared password %q (the address pattern is in -h).\n", seedPassword)
 	fmt.Fprintln(out, "The live reports end 3 to 5 hours after the first seed run; for a later viewing, seed a fresh database.")
 	return nil

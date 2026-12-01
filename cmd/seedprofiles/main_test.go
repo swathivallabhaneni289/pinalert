@@ -132,8 +132,8 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
-	// the seed person who used to be private is priya.nair and is found.
-	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/priya.nair"} {
+	// private.one is listed as a public profile.
+	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/private.one  public profile"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the output does not list %s: %q", want, out.String())
 		}
