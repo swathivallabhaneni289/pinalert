@@ -730,7 +730,9 @@ window.PinalertPeopleListPage = (function () {
         if (rows[i].getAttribute('data-username') === place.opened) {
           var link = rows[i].querySelector('a');
           if (link) {
-            link.focus({ preventScroll: true });
+            // Plain focus: it scrolls only when the row is out of view, so it
+            // also brings the row in wherever the page scrolls.
+            link.focus();
           }
           break;
         }
