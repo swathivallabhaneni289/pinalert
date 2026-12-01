@@ -62,6 +62,10 @@ var noiseCheckedFiles = []string{
 	"templates/people_list_window.html.tmpl",
 	"static/js/people-list.js",
 	"static/js/person-reports.js",
+	// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
+	// page and its script are scanned too.
+	"templates/people_list_page.html.tmpl",
+	"static/js/people-list-page.js",
 	// Phase 9 plan 12: the Settings people rows script is scanned too.
 	"static/js/settings-people.js",
 	// Phase 9 plan 16: the shared star control script is scanned too.

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"{{if .Chrome.ViewOnly}} data-read-only{{end}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  {{template "app_head" .AssetVersion}}
+  <title>{{.PageTitle}}</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/people-list-page.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  {{/* Quick 261201-jma (owner 2026-12-01: "What if I have like 100 people that I'm following? ... I think we should make sure it does something which will be easy to see"): a Followers or Following list as its own page. On the laptop a centred column under the app bar with its own Back button; on the phone the whole screen, the top bar arrow is the Back. The server writes only the head; people-list-page.js reads the rows from the list API, 30 at a time, and fills them with textContent. Every value below goes through html/template escaping. */}}
+  <main id="people-page" class="people-page" data-kind="{{.Kind}}" data-username="{{.Username}}" data-self="{{if .IsSelf}}true{{else}}false{{end}}">
+    <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
+    <h1 id="people-page-title" class="people-page__title" tabindex="-1"><span id="people-page-word">{{.Word}}</span> <span id="people-page-count">{{.Count}}</span></h1>
+    {{if not .IsSelf}}<p class="people-page__whose">@{{.Username}}</p>{{end}}
+    <div class="people-page__search" role="search">
+      <label for="people-page-search" class="visually-hidden">Search this list</label>
+      <input type="search" id="people-page-search" class="people-page__input" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search this list">
+      <button type="button" id="people-page-search-clear" class="people-page__clear" aria-label="Clear search" hidden><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+    </div>
+    <p class="inline-error" id="people-page-error" role="alert" hidden></p>
+    <div id="people-page-loading" class="people-page__loading" aria-hidden="true">
+      <div class="skeleton-row"></div>
+      <div class="skeleton-row"></div>
+      <div class="skeleton-row"></div>
+      <div class="skeleton-row"></div>
+    </div>
+    <ul id="people-page-rows" class="people-page__list" hidden></ul>
+    <p id="people-page-none" class="people-page__none" hidden>No one matches</p>
+    <p id="people-page-others" class="people-page__others" hidden></p>
+    <div class="people-page__actions">
+      <button type="button" class="btn" id="people-page-more" hidden>Show more</button>
+      {{if and .IsSelf (eq .Kind "followers")}}
+      <button type="button" class="btn" id="people-page-remove-all" hidden>Remove all followers</button>
+      {{end}}
+    </div>
+    <div id="people-page-empty" hidden>
+      <div class="empty-state">
+        <h2 id="people-page-empty-title" tabindex="-1"></h2>
+        <p id="people-page-empty-line"></p>
+      </div>
+    </div>
+    <div id="people-page-load-error" hidden>
+      <div class="error-state">
+        <h2>Couldn't load this list</h2>
+        <p>Check your connection and try again.</p>
+        <button type="button" class="btn" id="people-page-retry">Try again</button>
+      </div>
+    </div>
+  </main>
+  </div>
+
+  {{if and .IsSelf (eq .Kind "followers")}}
+  {{/* Remove all followers asks first in the Log out box pattern: a native dialog, a direct child of the body, focus on its question, only its buttons close it. */}}
+  <dialog id="people-page-confirm" class="logout-confirm" aria-labelledby="people-page-confirm-title" aria-describedby="people-page-confirm-text">
+    <div class="logout-confirm__body">
+      <h2 class="logout-confirm__title" id="people-page-confirm-title" tabindex="-1">Remove all followers?</h2>
+      <div class="logout-confirm__text" id="people-page-confirm-text">
+        <p>Everyone who follows you stops following. Your profile stays on.</p>
+      </div>
+      <p class="inline-error" id="people-page-confirm-error" role="alert" hidden></p>
+      <div class="logout-confirm__actions">
+        <button type="button" class="btn" id="people-page-confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn--destructive" id="people-page-confirm-go">Remove all</button>
+      </div>
+    </div>
+  </dialog>
+  {{end}}
+
+  {{template "review_ask_box.html.tmpl" .}}
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/people-list-page.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

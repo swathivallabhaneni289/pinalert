@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -66,6 +67,9 @@ const NotifyUnavailableMessage = "Couldn't change this. Try again."
 const (
 	// PeopleListPageSize is how many named people one list page holds.
 	PeopleListPageSize = 50
+	// PeopleListMaxLimit is the largest page a caller may ask for (quick
+	// 261201-jma); the list page asks for 30.
+	PeopleListMaxLimit = 50
 	// BlockedListCap is how many blocked people the Blocked people list shows.
 	BlockedListCap = 500
 )
@@ -183,6 +187,48 @@ type PeopleList struct {
 	OthersText  string
 	Next        string
 }
+
+// PeopleListQuery is what one read of a Followers or Following page asks for
+// (quick 261201-jma, owner 2026-12-01: "What if I have like 100 people that I'm
+// following?"). After is the opaque cursor ("" for the first page). Limit is the
+// page size, 0 for PeopleListPageSize, otherwise 1 to PeopleListMaxLimit. Q is
+// the raw search text; it is normalised like the people search, and empty means
+// no filter.
+type PeopleListQuery struct {
+	After string
+	Limit int
+	Q     string
+}
+
+// FollowEntry is one named person of a Followers or Following page, with what
+// the list page draws: the name, the Reliable reporter tag, and the reader's
+// own follow state. CanFollow is Reliable and not followed and not the reader.
+// It never holds an account id.
+type FollowEntry struct {
+	Username  string
+	Name      string
+	Reliable  bool
+	Following bool
+	CanFollow bool
+	IsYou     bool
+}
+
+// FollowList is one page of a Followers or Following list with FollowEntry
+// rows. While a search text is set, OthersCount is 0 and OthersText is empty,
+// because the others line belongs to the whole list.
+type FollowList struct {
+	Entries     []FollowEntry
+	OthersCount int
+	OthersText  string
+	Next        string
+}
+
+// PeopleListLimitMessage refuses a page size outside 1 to PeopleListMaxLimit.
+var PeopleListLimitMessage = "Limit must be a whole number from 1 to " + strconv.Itoa(PeopleListMaxLimit) + "."
+
+// PeopleListSearchTextMessage refuses a list search text over
+// PeopleSearchMaxRunes characters.
+var PeopleListSearchTextMessage = "Search text must be " + strconv.Itoa(PeopleSearchMaxRunes) + " characters or fewer."
 
 // PeopleCounts are the three totals Settings shows.
 type PeopleCounts struct {
@@ -675,84 +721,165 @@ func (s *PeopleService) listOwner(ctx context.Context, viewerID int64, username 
 // Followers lists the named people who follow the person, newest first, 50 per
 // page, after the opaque cursor (empty for the first page). The people who are
 // not named (private, pending, deleted or blocked either way with the viewer)
-// are counted in OthersCount (D-03).
+// are counted in OthersCount (D-03). Quick 261201-jma keeps it as a thin
+// wrapper over ListFollowers, with the username only.
 func (s *PeopleService) Followers(ctx context.Context, viewerID int64, username, after string) (PeopleList, error) {
-	return s.list(ctx, viewerID, username, after, true)
+	l, err := s.ListFollowers(ctx, viewerID, username, PeopleListQuery{After: after})
+	return plainPeopleList(l), err
 }
 
 // Following lists the named people the person follows, the same rules as
 // Followers.
 func (s *PeopleService) Following(ctx context.Context, viewerID int64, username, after string) (PeopleList, error) {
-	return s.list(ctx, viewerID, username, after, false)
+	l, err := s.ListFollowing(ctx, viewerID, username, PeopleListQuery{After: after})
+	return plainPeopleList(l), err
+}
+
+// ListFollowers is Followers with a page size, a search text and the rows the
+// list page draws (quick 261201-jma, owner 2026-12-01: "I think we should make
+// sure it does something which will be easy to see").
+func (s *PeopleService) ListFollowers(ctx context.Context, viewerID int64, username string, query PeopleListQuery) (FollowList, error) {
+	return s.list(ctx, viewerID, username, query, true)
+}
+
+// ListFollowing is ListFollowers for the people the person follows.
+func (s *PeopleService) ListFollowing(ctx context.Context, viewerID int64, username string, query PeopleListQuery) (FollowList, error) {
+	return s.list(ctx, viewerID, username, query, false)
+}
+
+// plainPeopleList keeps only the usernames of a FollowList.
+func plainPeopleList(l FollowList) PeopleList {
+	out := PeopleList{Entries: make([]PersonEntry, 0, len(l.Entries)), OthersCount: l.OthersCount, OthersText: l.OthersText, Next: l.Next}
+	for _, e := range l.Entries {
+		out.Entries = append(out.Entries, PersonEntry{Username: e.Username})
+	}
+	return out
 }
 
 // peopleCursorMessage is the refusal of a cursor that does not decode.
 const peopleCursorMessage = "That page could not be read."
 
-func (s *PeopleService) list(ctx context.Context, viewerID int64, username, after string, followers bool) (PeopleList, error) {
+// listQueryChecked validates a list query before anything is read: the page
+// size and the normalised search text. It returns the size and the term (nil
+// for no filter).
+func listQueryChecked(query PeopleListQuery) (int, *string, error) {
+	limit := query.Limit
+	if limit == 0 {
+		limit = PeopleListPageSize
+	}
+	if limit < 1 || limit > PeopleListMaxLimit {
+		return 0, nil, ValidationError{Field: "limit", Message: PeopleListLimitMessage}
+	}
+	term := normalisePeopleSearch(query.Q)
+	if utf8.RuneCountInString(term) > PeopleSearchMaxRunes {
+		return 0, nil, ValidationError{Field: "q", Message: PeopleListSearchTextMessage}
+	}
+	if term == "" {
+		return limit, nil, nil
+	}
+	return limit, &term, nil
+}
+
+func (s *PeopleService) list(ctx context.Context, viewerID int64, username string, query PeopleListQuery, followers bool) (FollowList, error) {
+	limit, term, err := listQueryChecked(query)
+	if err != nil {
+		return FollowList{}, err
+	}
 	ownerID, err := s.listOwner(ctx, viewerID, username)
 	if err != nil {
-		return PeopleList{}, err
+		return FollowList{}, err
 	}
-	afterAt, afterName, err := decodePeopleCursor(after, ownerID, followers)
+	afterAt, afterName, err := decodePeopleCursor(query.After, ownerID, followers)
 	if err != nil {
-		return PeopleList{}, err
+		return FollowList{}, err
 	}
 
 	// One row more than a page says whether a next page exists.
-	limit := int32(PeopleListPageSize + 1)
+	rowLimit := int32(limit + 1)
 	type entry struct {
-		username string
-		at       time.Time
+		username  string
+		at        time.Time
+		id        int64
+		name      *string
+		following bool
 	}
 	var rows []entry
-	var named int64
 	if followers {
 		got, err := s.q.FollowersPage(ctx, sqlcgen.FollowersPageParams{
-			AccountID: ownerID, ViewerID: viewerID, AfterAt: afterAt, AfterUsername: afterName, RowLimit: limit,
+			AccountID: ownerID, ViewerID: viewerID, Term: term, AfterAt: afterAt, AfterUsername: afterName, RowLimit: rowLimit,
 		})
 		if err != nil {
-			return PeopleList{}, fmt.Errorf("service: Followers: listing: %w", err)
+			return FollowList{}, fmt.Errorf("service: Followers: listing: %w", err)
 		}
 		for _, r := range got {
-			rows = append(rows, entry{r.Username, r.CreatedAt})
-		}
-		named, err = s.q.CountNamedFollowers(ctx, sqlcgen.CountNamedFollowersParams{AccountID: ownerID, ViewerID: viewerID})
-		if err != nil {
-			return PeopleList{}, fmt.Errorf("service: Followers: counting named: %w", err)
+			rows = append(rows, entry{r.Username, r.CreatedAt, r.ID, r.DisplayName, r.ViewerFollows})
 		}
 	} else {
 		got, err := s.q.FollowingPage(ctx, sqlcgen.FollowingPageParams{
-			AccountID: ownerID, ViewerID: viewerID, AfterAt: afterAt, AfterUsername: afterName, RowLimit: limit,
+			AccountID: ownerID, ViewerID: viewerID, Term: term, AfterAt: afterAt, AfterUsername: afterName, RowLimit: rowLimit,
 		})
 		if err != nil {
-			return PeopleList{}, fmt.Errorf("service: Following: listing: %w", err)
+			return FollowList{}, fmt.Errorf("service: Following: listing: %w", err)
 		}
 		for _, r := range got {
-			rows = append(rows, entry{r.Username, r.CreatedAt})
+			rows = append(rows, entry{r.Username, r.CreatedAt, r.ID, r.DisplayName, r.ViewerFollows})
 		}
+	}
+
+	out := FollowList{Entries: []FollowEntry{}}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		out.Next = encodePeopleCursor(ownerID, followers, last.at, last.username)
+	}
+	// One batched tag read per page; an empty page reads nothing.
+	if len(rows) > 0 {
+		ids := make([]int64, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.id)
+		}
+		signals, err := LoadReporterSignals(ctx, s.q, s.signals, ids, s.now().UTC())
+		if err != nil {
+			return FollowList{}, fmt.Errorf("service: people list: reading the tags: %w", err)
+		}
+		for _, r := range rows {
+			e := FollowEntry{
+				Username:  r.username,
+				Reliable:  signals[r.id].Tag == ReporterReliable,
+				IsYou:     r.id == viewerID,
+				Following: r.following && r.id != viewerID,
+			}
+			if r.name != nil {
+				e.Name = *r.name
+			}
+			e.CanFollow = e.Reliable && !e.Following && !e.IsYou
+			out.Entries = append(out.Entries, e)
+		}
+	}
+
+	// The others line belongs to the whole list, so a search leaves it out.
+	if term != nil {
+		return out, nil
+	}
+	var named int64
+	if followers {
+		named, err = s.q.CountNamedFollowers(ctx, sqlcgen.CountNamedFollowersParams{AccountID: ownerID, ViewerID: viewerID})
+		if err != nil {
+			return FollowList{}, fmt.Errorf("service: Followers: counting named: %w", err)
+		}
+	} else {
 		named, err = s.q.CountNamedFollowing(ctx, sqlcgen.CountNamedFollowingParams{AccountID: ownerID, ViewerID: viewerID})
 		if err != nil {
-			return PeopleList{}, fmt.Errorf("service: Following: counting named: %w", err)
+			return FollowList{}, fmt.Errorf("service: Following: counting named: %w", err)
 		}
 	}
 	totals, err := s.q.FollowCounts(ctx, ownerID)
 	if err != nil {
-		return PeopleList{}, fmt.Errorf("service: people list: counting: %w", err)
+		return FollowList{}, fmt.Errorf("service: people list: counting: %w", err)
 	}
 	total := totals.Following
 	if followers {
 		total = totals.Followers
-	}
-
-	out := PeopleList{Entries: []PersonEntry{}}
-	if len(rows) > PeopleListPageSize {
-		rows = rows[:PeopleListPageSize]
-		last := rows[len(rows)-1]
-		out.Next = encodePeopleCursor(ownerID, followers, last.at, last.username)
-	}
-	for _, r := range rows {
-		out.Entries = append(out.Entries, PersonEntry{Username: r.username})
 	}
 	others := int(total - named)
 	if others < 0 {

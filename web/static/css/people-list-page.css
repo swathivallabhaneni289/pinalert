@@ -1,0 +1,322 @@
+/* people-list-page.css - the Followers and Following page (quick 261201-jma).
+   The owner, 2026-12-01: "What if I have like 100 people that I'm following?
+   ... I think we should make sure it does something which will be easy to
+   see." On the phone the list is the whole screen under the top bar, whose
+   arrow is the Back; on the laptop it is one centred column of about 640px
+   under the app bar, with its own Back button. The rows are links to the
+   profiles, 56px tall, with the reader's Follow or Following button beside the
+   link. Every colour is an app token, so light and dark follow the app; forced
+   colours use system colours. Nothing moves, so there is no motion rule. */
+
+.people-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-md);
+}
+
+/* The page Back: laptop only, the phone top bar arrow is the Back there. */
+.people-page__back {
+  display: none;
+}
+
+.people-page__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.people-page__whose {
+  margin: calc(var(--space-sm) * -1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* Search this list: full width, the clear button inside its end. */
+.people-page__search {
+  position: relative;
+}
+
+.people-page__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-sm) calc(var(--touch-target-min) + var(--space-xs)) var(--space-sm) var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* Safari draws its own clear button inside a search box. The page has its own
+   44px one, so Safari's is hidden and the box shows one clear button. */
+.people-page__input::-webkit-search-cancel-button,
+.people-page__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.people-page__input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.people-page__clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  min-height: var(--touch-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.people-page__clear[hidden] {
+  display: none;
+}
+
+.people-page__clear .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.people-page__clear:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.people-page__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-page__list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.people-page__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-height: 56px;
+}
+
+.people-page__link {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  padding: var(--space-sm);
+  border-radius: 8px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.people-page__link:hover {
+  background: var(--color-surface);
+}
+
+.people-page__link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.people-page__disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.people-page__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.people-page__name,
+.people-page__handle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-page__name {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.people-page__handle {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.people-page__tag {
+  flex: none;
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.people-page__action {
+  flex: none;
+  min-height: var(--touch-target-min);
+}
+
+.people-page__none,
+.people-page__others {
+  margin: 0;
+  padding: var(--space-12) var(--space-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.people-page__others:not([hidden]) {
+  border-top: 1px solid var(--color-border);
+}
+
+.people-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.people-page__actions:empty {
+  display: none;
+}
+
+/* Under 900px the Reliable reporter tag goes under the name and @username, so
+   the name keeps the row width less the letter and the button. Beside them,
+   the tag and the button left the name 0px wide at 320px (quick 261201-jma
+   review: on your own Following page every row has both). */
+@media not all and (min-width: 900px) {
+  .people-page__link {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: var(--space-12);
+    align-items: center;
+  }
+
+  .people-page__disc {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .people-page__text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .people-page__tag {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-top: var(--space-xs);
+    white-space: normal;
+  }
+}
+
+@media (min-width: 900px) {
+  .people-page {
+    max-width: 640px;
+    margin-inline: auto;
+    padding: var(--space-lg);
+  }
+
+  .people-page__back {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: var(--touch-target-min);
+    text-decoration: none;
+  }
+
+  .people-page__back .app-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* The search box sits on the surface colour in dark. It follows the theme
+   chosen on the laptop toggle as well as the device setting, the three part
+   pattern of person.css (quick 261201-jma review). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .people-page__input {
+    background: var(--color-surface);
+  }
+}
+
+:root[data-theme="dark"] .people-page__input {
+  background: var(--color-surface);
+}
+
+@media (forced-colors: active) {
+  .people-page__input,
+  .people-page__disc,
+  .people-page__tag {
+    border-color: CanvasText;
+  }
+
+  .people-page__list > li + li,
+  .people-page__others:not([hidden]) {
+    border-color: CanvasText;
+  }
+
+  .people-page__link:focus-visible,
+  .people-page__clear:focus-visible,
+  .people-page__input:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .people-page__clear .app-icon,
+  .people-page__back .app-icon {
+    background-color: ButtonText;
+  }
+}

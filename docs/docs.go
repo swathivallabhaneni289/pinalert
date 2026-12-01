@@ -2142,7 +2142,7 @@ const docTemplate = `{
         },
         "/people/{username}/followers": {
             "get": {
-                "description": "Returns the named people who follow this person, newest first, 50 per page. People who\nare not named (private, pending, deleted or blocked) are counted in others_count with\nthe sentence others_text. Pass the next value as after to read the next page. The same\n404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns the named people who follow this person, newest first, in pages of up to 50. Each\nnamed person carries the username, the name, reliable (reads Reliable reporter now), and\nthe caller's own state: following, can_follow and is_you. People who are not named\n(private, pending, deleted or blocked) are counted in others_count with the sentence\nothers_text. Pass the next value as after to read the next page. limit sets the page size\n(1 to 50, default 50). q filters by a username or a word of the name that starts with it\n(up to 40 characters, a leading @ is dropped); while q is set, others_count is 0. The same\n404 as the profile is returned for a person the caller may not see.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -2162,6 +2162,18 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Cursor from the previous page",
                         "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 to 50, default 50",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by name or username, up to 40 characters",
+                        "name": "q",
                         "in": "query"
                     }
                 ],
@@ -2213,7 +2225,7 @@ const docTemplate = `{
         },
         "/people/{username}/following": {
             "get": {
-                "description": "Returns the named people this person follows, newest first, 50 per page, with the same\nrules as the Followers list.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Returns the named people this person follows, newest first, in pages of up to 50, each\nwith the username, the name, reliable, following, can_follow and is_you, with the same\nrules, limit and q as the Followers list.\nRequires a session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -2233,6 +2245,18 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Cursor from the previous page",
                         "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 to 50, default 50",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by name or username, up to 40 characters",
+                        "name": "q",
                         "in": "query"
                     }
                 ],
@@ -4984,6 +5008,35 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.FollowListEntryResponse": {
+            "type": "object",
+            "properties": {
+                "can_follow": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "following": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "is_you": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Ravi M"
+                },
+                "reliable": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "username": {
+                    "type": "string",
+                    "example": "ravi_m"
+                }
+            }
+        },
         "handlers.GeocodeResponse": {
             "type": "object",
             "properties": {
@@ -5593,7 +5646,7 @@ const docTemplate = `{
                 "entries": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/handlers.PersonEntryResponse"
+                        "$ref": "#/definitions/handlers.FollowListEntryResponse"
                     }
                 },
                 "next": {

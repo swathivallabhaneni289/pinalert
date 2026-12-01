@@ -1216,3 +1216,60 @@ func TestSwaggerOfficialPins(t *testing.T) {
 		}
 	}
 }
+
+// TestSwaggerPeopleListParams pins quick 261201-jma (owner 2026-12-01: "What if
+// I have like 100 people that I'm following?"): both list routes document the
+// optional query parameters limit (integer) and q (string) beside after, and
+// each named person is a FollowListEntryResponse with the six fields the list
+// page draws.
+func TestSwaggerPeopleListParams(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "swagger.json"))
+	if err != nil {
+		t.Fatalf("reading docs/swagger.json: %v", err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Parameters []struct {
+				Name     string `json:"name"`
+				In       string `json:"in"`
+				Type     string `json:"type"`
+				Required bool   `json:"required"`
+			} `json:"parameters"`
+		} `json:"paths"`
+		Definitions map[string]struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatalf("parsing docs/swagger.json: %v", err)
+	}
+	for _, path := range []string{"/people/{username}/followers", "/people/{username}/following"} {
+		op, ok := spec.Paths[path]["get"]
+		if !ok {
+			t.Fatalf("docs/swagger.json is missing GET %s", path)
+		}
+		got := map[string]string{}
+		for _, p := range op.Parameters {
+			if p.In == "query" && !p.Required {
+				got[p.Name] = p.Type
+			}
+		}
+		for name, typ := range map[string]string{"after": "string", "limit": "integer", "q": "string"} {
+			if got[name] != typ {
+				t.Errorf("GET %s: query parameter %s = %q, want an optional %s", path, name, got[name], typ)
+			}
+		}
+	}
+	entry, ok := spec.Definitions["handlers.FollowListEntryResponse"]
+	if !ok {
+		t.Fatal("docs/swagger.json is missing handlers.FollowListEntryResponse")
+	}
+	for _, key := range []string{"username", "name", "reliable", "following", "can_follow", "is_you"} {
+		if _, ok := entry.Properties[key]; !ok {
+			t.Errorf("handlers.FollowListEntryResponse lacks %s", key)
+		}
+	}
+	if len(entry.Properties) != 6 {
+		t.Errorf("handlers.FollowListEntryResponse has %d properties, want 6", len(entry.Properties))
+	}
+}

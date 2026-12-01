@@ -240,12 +240,24 @@ func TestPeopleListWindowMarkup(t *testing.T) {
 		}
 	}
 
-	// The profile page includes the window and loads the script, and the script
-	// holds the UI-SPEC words.
+	// The window is included and its script loaded where it is used, and the
+	// script holds the UI-SPEC words.
+	//
+	// Amended 2026-12-01 (owner, quick 261201-jma): "that opens like a small
+	// pop-up. What if I have like 100 people that I'm following?" Followers and
+	// Following open as their own pages, so the profile no longer includes the
+	// window or loads its script; Settings still does, for Muted people and
+	// Blocked people. The meaning stays: the window is served where it is used.
 	page := p421ReadTemplate(t, "person.html.tmpl")
+	for _, gone := range []string{`{{template "people_list_window" .}}`, `/static/js/people-list.js`} {
+		if strings.Contains(page, gone) {
+			t.Errorf("person.html.tmpl still holds %s", gone)
+		}
+	}
+	settingsPage := p421ReadTemplate(t, "settings.html.tmpl")
 	for _, want := range []string{`{{template "people_list_window" .}}`, `src="/static/js/people-list.js?v={{.AssetVersion}}"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("person.html.tmpl lacks %s", want)
+		if !strings.Contains(settingsPage, want) {
+			t.Errorf("settings.html.tmpl lacks %s", want)
 		}
 	}
 	script := p421ReadStatic(t, "js/people-list.js")

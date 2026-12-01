@@ -82,6 +82,9 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 		// Phase 9 plan 08 (UI-SPEC 1a): the profile page opens with the top
 		// bar like Settings, with no strip and no current item.
 		"templates/person.html.tmpl": "top",
+		// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
+		// page carries the top bar like the profile it belongs to.
+		"templates/people_list_page.html.tmpl": "top",
 	}
 
 	wrapped := func(call string) *regexp.Regexp {
