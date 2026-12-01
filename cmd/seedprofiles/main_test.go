@@ -162,7 +162,7 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("ravi.k parts = %q and %q, want a ratings part from 6 people", ravi.StarsFromReports, ravi.StarsFromRatings)
 	}
 	if ravi.FollowersCount != 3 {
-		t.Errorf("ravi.k followers = %d, want 3 (anita.r, new.reporter, priya.nair)", ravi.FollowersCount)
+		t.Errorf("ravi.k followers = %d, want 3 (anita.r, new.reporter, private.one)", ravi.FollowersCount)
 	}
 
 	anita, err := people.Profile(ctx, viewerID, "anita.r")
@@ -181,11 +181,11 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("new.reporter should be New with no stars: tag %q stars %q", fresh.TagWord, fresh.StarsNumber)
 	}
 
-	priya, err := people.Profile(ctx, viewerID, "priya.nair")
+	privateOne, err := people.Profile(ctx, viewerID, "private.one")
 	if err != nil {
-		t.Errorf("Profile priya.nair = %v, want it found", err)
-	} else if priya.Name != "Priya Nair" {
-		t.Errorf("priya.nair name = %q, want Priya Nair", priya.Name)
+		t.Errorf("Profile private.one = %v, want it found", err)
+	} else if privateOne.Name != "Priya Nair" {
+		t.Errorf("private.one name = %q, want Priya Nair", privateOne.Name)
 	}
 
 	// The raters really sit in six different places.
