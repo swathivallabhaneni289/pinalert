@@ -1367,7 +1367,9 @@ window.PinalertMap = (function () {
   }
 
   // buildPopupCard constructs the popup card once per marker, as DOM nodes
-  // only (D-20, A21). The header is the badge row (badge, severity label)
+  // only (D-20, A21). The header is the badge row (the severity pill, which
+  // carries the category icon since quick 261201-ltv, amended 2026-12-01
+  // (owner, quick 261201-ltv): no round category badge beside it)
   // then the state line (state label, reporter words) (A80), then come the
   // title, the meta lines, the trust block and the actions. The
   // card has no comments link (A11); its last row is Open report, with the
@@ -1386,14 +1388,12 @@ window.PinalertMap = (function () {
     header.className = 'popup-card__header';
     var pills = document.createElement('div');
     pills.className = 'popup-card__pills';
-    var badge = document.createElement('span');
-    badge.className = 'icon-badge icon-badge--sm';
-    var glyph = document.createElement('span');
-    glyph.setAttribute('aria-hidden', 'true');
-    badge.appendChild(glyph);
-    var severity = PinalertTrust.createSeverityLabel();
+    // Amended 2026-12-01 (owner, quick 261201-ltv: "that symbol looks
+    // stacked", "im talking about the yellow water drop and medium"): the
+    // round category badge is gone; the severity pill starts with the
+    // category icon and reads, for example, Flood, Medium.
+    var severity = PinalertTrust.addCategoryIcon(PinalertTrust.createSeverityLabel());
     var tag = PinalertVisibility.createVisibilityTag();
-    pills.appendChild(badge);
     pills.appendChild(severity);
     // Quick 261118-saj: the Being checked mark, right after the severity pill.
     var check = PinalertTrust.createCheckMark();
@@ -1527,7 +1527,6 @@ window.PinalertMap = (function () {
       el: el,
       body: body,
       header: header,
-      glyph: glyph,
       severity: severity,
       check: check,
       tag: tag,
@@ -1560,7 +1559,6 @@ window.PinalertMap = (function () {
   // never touches focus, the trust panel's open state or the vote controls'
   // own state, which is what lets a poll leave an open popup alone (A19).
   function updatePopupCard(card, report) {
-    card.glyph.className = Pinalert.iconClass(report.category);
     card.metaGlyph.className = Pinalert.iconClass(report.category);
 
     PinalertTrust.updateSeverityLabel(card.severity, report);

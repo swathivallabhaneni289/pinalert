@@ -1063,9 +1063,10 @@
     padding: var(--space-md) 0 0;
   }
 
-  /* The picture shows the severity pill alone and a plain meta line, so the
-     category badge and the meta glyph are not drawn. */
-  .leaflet-container .leaflet-detail-pane .popup-card__pills > .icon-badge,
+  /* The picture shows a plain meta line, so the meta glyph is not drawn.
+     Amended 2026-12-01 (owner, quick 261201-ltv): the card has no round
+     category badge any more, the severity pill carries the category icon, so
+     this rule no longer names the badge. */
   .leaflet-container .leaflet-detail-pane .popup-card__meta > .icon-glyph {
     display: none;
   }
@@ -1074,20 +1075,13 @@
     padding-right: 0;
   }
 
-  /* The pill is an outlined dot and word: the page colour inside and the
-     current severity colour as the outline, so it reads on a tinted sheet. */
+  /* The pill is an outlined icon and word: the page colour inside and the
+     current severity colour as the outline, so it reads on a tinted sheet.
+     Amended 2026-12-01 (owner, quick 261201-ltv): the category icon replaces
+     the dot, so the Critical dot this sheet used to add is gone. */
   .leaflet-container .leaflet-detail-pane .severity-label:not([hidden]) {
     background: var(--color-bg);
     border-color: var(--severity-current);
-  }
-
-  .leaflet-container .leaflet-detail-pane .severity-label.severity-label--critical::before {
-    content: "";
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: var(--severity-current);
   }
 
   .leaflet-container .leaflet-detail-pane .popup-card .popup-card__title:not([hidden]) {

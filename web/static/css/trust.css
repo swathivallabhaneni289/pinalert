@@ -1273,6 +1273,23 @@
   background-color: var(--severity-current);
 }
 
+/* The report card's one pill (quick 261201-ltv, owner 2026-12-01: "that
+   symbol looks stacked", "im talking about the yellow water drop and
+   medium"): the category icon comes first inside the severity pill, in
+   place of the round category badge that sat beside it, so the dot is not
+   drawn. Same weight as the dot rule above, so it comes after it. The icon
+   paints currentColor, the pill's own text colour; in forced colours the
+   popup glyph rule paints it CanvasText and the label keeps its border. */
+.severity-label.severity-label--icon::before {
+  content: none;
+}
+
+.popup-card__sev-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 /* On a feed row or an Activity row the fill is the page colour with a 1px
    border in the current severity colour, and 8px sit between the label and
    the title (A81). At (0,3,0) this beats the level fills above and sets no
