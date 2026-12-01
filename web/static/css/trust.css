@@ -1585,13 +1585,25 @@
    reporter starting from no width would clip its @username beside them. It
    starts from its own width then, so the pills wrap under it when the row is
    too narrow. The base header had two rows whenever the state pill showed, so
-   the card is no taller. With no state pill the line keeps the rule above. */
+   the card is no taller. With no state pill the line keeps the rule above.
+   Amended 2026-12-01 (owner, quick 261201-bfl, review round 2): on one row
+   the line still takes the free space, so the pills and Flag keep their place
+   at the row end. When the pills wrap under it, the pills row takes the whole
+   width and Flag stays at the row end, and the line stops 8rem short of that
+   end, so its 44px box no longer meets Flag's (Flagged is the widest label,
+   about 7rem). On one row the line never reaches that limit, as the pills and
+   Flag beside it are wider than 8rem. */
 .leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) {
-  flex-basis: auto;
+  flex: 1000 1 auto;
+  max-width: calc(100% - 8rem);
 }
 
 .leaflet-container .leaflet-detail-pane .popup-card__header > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
   flex: 0 1 auto;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__header.popup-card__header--state > a.popup-card__reporter:not([hidden]) ~ .popup-card__pills:not([hidden]) {
+  flex: 1 1 auto;
 }
 
 .popup-card__pills:not([hidden]) {
