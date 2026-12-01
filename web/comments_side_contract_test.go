@@ -195,11 +195,22 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 	const flagHead = ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])"
 	flag := p16Rule(t, trust, "", flagHead)
 	const half = "calc((32px - var(--touch-target-min)) / 2)"
+	// Amended 2026-12-01 (owner, gsd-fast, "reduce the size of the flag it
+	// looks too big"): the box is 32px with label words and no block margins;
+	// an invisible ::after reaches half the difference above and below, so the
+	// tap area stays 44px and the row keeps its 32px.
 	p16MustDecl(t, "the small Flag", flag, map[string]string{
-		"min-height":  "var(--touch-target-min)",
-		"margin":      half + " 0 " + half + " auto",
+		"position":    "relative",
+		"min-height":  "32px",
+		"margin":      "0 0 0 auto",
 		"border":      "1px solid var(--color-border)",
+		"font-size":   "var(--font-size-label)",
 		"white-space": "nowrap",
+	})
+	hit := p16Rule(t, trust, "", flagHead+"::after")
+	p16MustDecl(t, "the small Flag's tap area", hit, map[string]string{
+		"position": "absolute",
+		"inset":    half + " 0",
 	})
 	header := p16Rule(t, trust, "", ".popup-card__header:not([hidden])")
 	if header.Decls["min-height"] != "32px" {
