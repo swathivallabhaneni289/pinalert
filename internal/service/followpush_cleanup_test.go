@@ -125,7 +125,7 @@ func TestFollowEndsOnUnavailable(t *testing.T) {
 	}
 
 	testutil.MustExec(t, r.pool, "UPDATE accounts SET username_screen = 'pending' WHERE id = $1", person)
-	sweep := NewFollowSweep(r.q, WithFollowSweepClock(func() time.Time { return r.cur }), WithFollowSweepSignals(NewRatingService(r.q)))
+	sweep := NewFollowSweep(r.q, WithFollowSweepClock(func() time.Time { return r.cur }))
 	if _, err := sweep.SweepOnce(ctx); err != nil {
 		t.Fatalf("follow sweep: %v", err)
 	}
@@ -153,11 +153,15 @@ func TestFollowEndsOnUnavailable(t *testing.T) {
 
 // TestFollowCleanupOnEveryEndPath: each way a follow ends deletes the queued
 // follow notes it should. Unfollow and Remove follower delete the pair's; the
-// others delete every follower's.
+// others delete every follower's. The tag falling is no longer an end path
+// (amended 2026-12-02, owner, quick 261202-fal) and deletes nothing.
 func TestFollowCleanupOnEveryEndPath(t *testing.T) {
 	ctx := context.Background()
 	pairOnly := [3]int{0, 1, 1}
 	everyone := [3]int{0, 0, 0}
+	// Amended 2026-12-02 (owner, quick 261202-fal): the tag falling ends no
+	// follow any more, so the four tag paths leave every queued note in place.
+	untouched := [3]int{1, 1, 1}
 	later := func(s *cleanupScene) time.Time { return s.r.base.Add(120 * 24 * time.Hour) }
 
 	paths := []struct {
@@ -184,23 +188,23 @@ func TestFollowCleanupOnEveryEndPath(t *testing.T) {
 		// gone; a username that goes back to pending ends the follows instead.
 		{"a username back to pending", everyone, func(t *testing.T, s *cleanupScene) {
 			testutil.MustExec(t, s.r.pool, "UPDATE accounts SET username_screen = 'pending' WHERE id = $1", s.person)
-			sweep := NewFollowSweep(s.r.q, WithFollowSweepClock(func() time.Time { return s.r.cur }), WithFollowSweepSignals(NewRatingService(s.r.q)))
+			sweep := NewFollowSweep(s.r.q, WithFollowSweepClock(func() time.Time { return s.r.cur }))
 			if _, err := sweep.SweepOnce(ctx); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"evaluate on touch", everyone, func(t *testing.T, s *cleanupScene) {
+		{"a profile read after the tag fell", untouched, func(t *testing.T, s *cleanupScene) {
 			if _, err := s.people(later(s)).Profile(ctx, s.followers[0], s.personName); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the sweep", everyone, func(t *testing.T, s *cleanupScene) {
-			sweep := NewFollowSweep(s.r.q, WithFollowSweepClock(func() time.Time { return later(s) }), WithFollowSweepSignals(NewRatingService(s.r.q)))
+		{"the sweep after the tag fell", untouched, func(t *testing.T, s *cleanupScene) {
+			sweep := NewFollowSweep(s.r.q, WithFollowSweepClock(func() time.Time { return later(s) }))
 			if _, err := sweep.SweepOnce(ctx); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"a rating write that drops the tag", everyone, func(t *testing.T, s *cleanupScene) {
+		{"a rating write that drops the tag", untouched, func(t *testing.T, s *cleanupScene) {
 			r := s.r
 			rated := testutil.SeedHistoryReport(t, r.pool, s.session, "low", "flood", r.base.Add(-time.Hour))
 			testutil.SeedRaters(t, r.pool, s.person, rated, []int{1, 1, 1, 1})
@@ -212,7 +216,7 @@ func TestFollowCleanupOnEveryEndPath(t *testing.T) {
 				t.Fatalf("Rate: %v", err)
 			}
 		}},
-		{"a moderator removal that leaves the tag down", everyone, func(t *testing.T, s *cleanupScene) {
+		{"a moderator removal that leaves the tag down", untouched, func(t *testing.T, s *cleanupScene) {
 			r := s.r
 			rated := testutil.SeedHistoryReport(t, r.pool, s.session, "low", "flood", r.base.Add(-time.Hour))
 			raters := testutil.SeedRaters(t, r.pool, s.person, rated, []int{1, 1, 1, 1, 1, 1})

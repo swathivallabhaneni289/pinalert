@@ -80,7 +80,13 @@ func TestProfileBlockedByYouFace(t *testing.T) {
 	}
 }
 
-func TestProfileEvaluateOnTouch(t *testing.T) {
+// TestProfileTagFallKeepsFollows was TestProfileEvaluateOnTouch.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): a profile read no longer ends follows when the tag falls. The
+// person reads New reporter, keeps every follower, the follower still follows,
+// and anyone else can still follow.
+func TestProfileTagFallKeepsFollows(t *testing.T) {
 	ctx := context.Background()
 	pool, svc := newPeople(t)
 	now := time.Now()
@@ -104,21 +110,54 @@ func TestProfileEvaluateOnTouch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Profile later: %v", err)
 	}
-	if got.Reliable || got.FollowersCount != 0 || got.FollowersText != "0 Followers" || got.CanFollow || got.Following {
-		t.Errorf("after the tag was lost: %+v, want not Reliable, 0 Followers, no Follow and not Following", got)
+	if got.Reliable || got.FollowersCount != 1 || got.FollowersText != "1 Follower" || got.CanFollow || !got.Following {
+		t.Errorf("after the tag fell, for the follower: %+v, want not Reliable, 1 Follower, Following and no Follow button", got)
 	}
 	if got.StarsNumber != "" {
 		t.Errorf("StarsNumber = %q, want none for a reporter with no rated history", got.StarsNumber)
 	}
 	exists, ended, reason := followRow(t, pool, follower, owner)
-	if !exists || !ended || reason != "tag_lost" {
-		t.Errorf("the follow row: exists %v ended %v reason %q, want a row ended with tag_lost", exists, ended, reason)
+	if !exists || ended || reason != "" {
+		t.Errorf("the follow row: exists %v ended %v reason %q, want an active row", exists, ended, reason)
 	}
-	// The page stays: the profile is still public and opens for others.
-	// Amended 2026-12-01 (owner, quick 261201-jle): the profile view has no flag
-	// field any more, so the column is read directly.
+	got, err = later.Profile(ctx, viewer, "touch.owner")
+	if err != nil {
+		t.Fatalf("Profile later for another viewer: %v", err)
+	}
+	if got.Reliable || !got.CanFollow || got.Following {
+		t.Errorf("after the tag fell, for another viewer: %+v, want not Reliable and CanFollow", got)
+	}
 	if !isPublic(t, pool, owner) {
-		t.Error("evaluate on touch made the profile not public")
+		t.Error("a profile read made the profile not public")
+	}
+}
+
+// TestProfileNewReporterCanBeFollowed: a New reporter (Kiran's case of
+// 2026-12-02) shows the Follow button to another signed in account, and after
+// the follow shows Following and no button (quick 261202-fal).
+func TestProfileNewReporterCanBeFollowed(t *testing.T) {
+	ctx := context.Background()
+	pool, svc := newPeople(t)
+
+	testutil.SeedPerson(t, pool, "fal-new@example.com", "fal.newbie", true)
+	viewer := testutil.SeedPerson(t, pool, "fal-viewer@example.com", "fal.viewer", false)
+
+	got, err := svc.Profile(ctx, viewer, "fal.newbie")
+	if err != nil {
+		t.Fatalf("Profile: %v", err)
+	}
+	if got.Reliable || !got.CanFollow || got.Following {
+		t.Fatalf("New reporter profile: %+v, want no Reliable tag and CanFollow", got)
+	}
+	if err := svc.Follow(ctx, viewer, "fal.newbie"); err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	got, err = svc.Profile(ctx, viewer, "fal.newbie")
+	if err != nil {
+		t.Fatalf("Profile after Follow: %v", err)
+	}
+	if !got.Following || got.CanFollow || got.FollowersCount != 1 {
+		t.Errorf("after Follow: %+v, want Following, no CanFollow and 1 Follower", got)
 	}
 }
 

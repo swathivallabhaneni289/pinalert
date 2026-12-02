@@ -547,10 +547,12 @@ func (s *ratingScene) followScene() (active []int64, unfollowed int64) {
 	return active, unfollowed
 }
 
-// TestRatingWriteEndsFollowsSoftly: a rating write that pulls the tag below
-// Reliable ends the reporter's follows softly with reason tag_lost, and the rows
-// remain (D-21, review W1).
-func TestRatingWriteEndsFollowsSoftly(t *testing.T) {
+// TestRatingWriteKeepsFollows was TestRatingWriteEndsFollowsSoftly.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): a rating write that pulls the tag below Reliable no longer
+// ends any follow; nothing writes tag_lost.
+func TestRatingWriteKeepsFollows(t *testing.T) {
 	ctx := context.Background()
 
 	// A rating that keeps the tag Reliable (four fives and a fifth five, 89)
@@ -566,8 +568,7 @@ func TestRatingWriteEndsFollowsSoftly(t *testing.T) {
 		t.Errorf("active follows after a rating that keeps the tag = %d, want 2", n)
 	}
 
-	// Four one star ratings are below the threshold, so nothing has ended; the
-	// fifth one star rating pulls the points to 49 and ends the follows.
+	// The fifth one star rating pulls the points to 49, and the follows stay.
 	s := newRatingScene(t)
 	s.followScene()
 	testutil.SeedRaters(t, s.pool, s.reporter, s.report, []int{1, 1, 1, 1})
@@ -581,28 +582,37 @@ func TestRatingWriteEndsFollowsSoftly(t *testing.T) {
 	if sig := s.signal(s.reporter); sig.Tag == service.ReporterReliable {
 		t.Fatalf("the tag is still Reliable at score %d", *sig.Score)
 	}
-	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NULL`, s.reporter); n != 0 {
-		t.Errorf("active follows after the tag fell = %d, want 0", n)
+	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NULL`, s.reporter); n != 2 {
+		t.Errorf("active follows after the tag fell = %d, want 2", n)
 	}
-	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND end_reason = 'tag_lost'`, s.reporter); n != 2 {
-		t.Errorf("follows ended with tag_lost = %d, want 2", n)
-	}
-	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1`, s.reporter); n != 3 {
-		t.Errorf("follow rows remaining = %d, want all 3 (ending is soft)", n)
+	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND end_reason = 'tag_lost'`, s.reporter); n != 0 {
+		t.Errorf("follows ended with tag_lost = %d, want 0", n)
 	}
 }
 
-// TestModeratorRemovalRestoresFollows: a moderator removal re-evaluates the
-// reporter and brings back the tag_lost follows ended since the removed rating
-// was written, when the reporter is Reliable again; a follow ended for another
-// reason, and a follow of someone who blocked the reporter, stay ended (D-21,
-// review W1).
-func TestModeratorRemovalRestoresFollows(t *testing.T) {
+// seedOldTagLostFollow makes a follow of the scene's reporter that ended with
+// tag_lost before quick 261202-fal, the kind of row the live database can still
+// hold, and returns the follower.
+func (s *ratingScene) seedOldTagLostFollow(name string) int64 {
+	s.t.Helper()
+	f := testutil.SeedPerson(s.t, s.pool, name+"@example.com", name, true)
+	testutil.SeedFollow(s.t, s.pool, f, s.reporter, s.at.Add(-time.Hour))
+	testutil.MustExec(s.t, s.pool,
+		`UPDATE account_follows SET ended_at = $2, end_reason = 'tag_lost' WHERE follower_id = $1`, f, s.at.Add(-30*time.Minute))
+	return f
+}
+
+// TestModeratorRemovalRestoresNothing was TestModeratorRemovalRestoresFollows.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal): a rating no longer ends a
+// follow, so a moderator removal has nothing to restore, and a follow that
+// ended with tag_lost before that date stays ended (follows already ended are
+// never brought back). The active follows are untouched whether the removal
+// brings the tag back or leaves it low.
+func TestModeratorRemovalRestoresNothing(t *testing.T) {
 	s := newRatingScene(t)
 	ctx := context.Background()
 	active, unfollowed := s.followScene()
-	blockedFollower := testutil.SeedPerson(t, s.pool, "follower-blocked@example.com", "follower.blocked", true)
-	testutil.SeedFollow(t, s.pool, blockedFollower, s.reporter, s.at.Add(-time.Hour))
 	testutil.SeedRaters(t, s.pool, s.reporter, s.report, []int{1, 1, 1, 1})
 	fifth := s.newRater("fifth.rater", "content", "confirm", "tdr1x55")
 	mod := s.newRater("the.moderator", "", "", "")
@@ -611,12 +621,10 @@ func TestModeratorRemovalRestoresFollows(t *testing.T) {
 	if err := s.svc.Rate(ctx, fifth, s.username, 1); err != nil {
 		t.Fatalf("Rate: %v", err)
 	}
-	if n := s.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND end_reason = 'tag_lost'`, s.reporter); n != 3 {
-		t.Fatalf("follows ended with tag_lost = %d, want 3", n)
-	}
-	testutil.SeedBlock(t, s.pool, blockedFollower, s.reporter)
-
 	s.at = s.at.Add(time.Hour)
+	// A follow that ended with tag_lost after the rating was written, as the old
+	// code did, inside the window the old restore would have brought back.
+	old := s.seedOldTagLostFollow("follower.oldtag")
 	if err := s.svc.ModeratorRemove(ctx, mod, s.username, "fifth.rater"); err != nil {
 		t.Fatalf("ModeratorRemove: %v", err)
 	}
@@ -625,18 +633,17 @@ func TestModeratorRemovalRestoresFollows(t *testing.T) {
 	}
 	for _, id := range active {
 		if n := s.count(`SELECT count(*) FROM account_follows WHERE follower_id = $1 AND followee_id = $2 AND ended_at IS NULL AND end_reason IS NULL`, id, s.reporter); n != 1 {
-			t.Errorf("follower %d: restored rows = %d, want 1", id, n)
+			t.Errorf("follower %d: active rows = %d, want 1", id, n)
 		}
 	}
 	if n := s.count(`SELECT count(*) FROM account_follows WHERE follower_id = $1 AND ended_at IS NOT NULL AND end_reason = 'unfollowed'`, unfollowed); n != 1 {
 		t.Error("a follow ended for another reason was changed")
 	}
-	if n := s.count(`SELECT count(*) FROM account_follows WHERE follower_id = $1 AND ended_at IS NOT NULL AND end_reason = 'tag_lost'`, blockedFollower); n != 1 {
-		t.Error("a follow of a blocked pair was restored")
+	if n := s.count(`SELECT count(*) FROM account_follows WHERE follower_id = $1 AND ended_at IS NOT NULL AND end_reason = 'tag_lost'`, old); n != 1 {
+		t.Error("a follow that ended with tag_lost was brought back")
 	}
 
-	// Removing a rating that leaves the tag below Reliable restores nothing and
-	// ends the follows again.
+	// Removing a rating that leaves the tag below Reliable ends nothing.
 	s2 := newRatingScene(t)
 	s2.followScene()
 	six := testutil.SeedRaters(t, s2.pool, s2.reporter, s2.report, []int{1, 1, 1, 1, 1, 1})
@@ -648,8 +655,8 @@ func TestModeratorRemovalRestoresFollows(t *testing.T) {
 	if sig := s2.signal(s2.reporter); sig.Tag == service.ReporterReliable {
 		t.Fatalf("five low raters should leave the tag below Reliable, score %d", *sig.Score)
 	}
-	if n := s2.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NULL`, s2.reporter); n != 0 {
-		t.Errorf("active follows with the tag still low = %d, want 0", n)
+	if n := s2.count(`SELECT count(*) FROM account_follows WHERE followee_id = $1 AND ended_at IS NULL`, s2.reporter); n != 2 {
+		t.Errorf("active follows with the tag still low = %d, want 2", n)
 	}
 }
 

@@ -84,7 +84,8 @@ func TestFollowListAPI(t *testing.T) {
 	want := []map[string]any{
 		{"username": "ravi_a", "name": "ravi_a", "reliable": true, "following": true, "can_follow": false, "is_you": false},
 		{"username": "rani_b", "name": "Sita Kumari", "reliable": true, "following": false, "can_follow": true, "is_you": false},
-		{"username": "jl_plain", "name": "Person jl_plain", "reliable": false, "following": false, "can_follow": false, "is_you": false},
+		// Amended 2026-12-02 (owner, quick 261202-fal): a New reporter can be followed.
+		{"username": "jl_plain", "name": "Person jl_plain", "reliable": false, "following": false, "can_follow": true, "is_you": false},
 		{"username": "jl_viewer", "name": "Person jl_viewer", "reliable": false, "following": false, "can_follow": false, "is_you": true},
 	}
 	for i, w := range want {

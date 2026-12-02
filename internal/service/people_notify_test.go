@@ -448,18 +448,9 @@ func TestBellEndsWithEveryFollowEnd(t *testing.T) {
 				t.Fatalf("the sweep ended %d follows, want 1", ended)
 			}
 		}},
-		{"the sweep ends a tag_lost follow", func(t *testing.T, rig *notifyRig, follower, followee int64, fn, en string) {
-			// 120 days on, the judged history has left the 90 day window.
-			later := rig.t0.Add(120 * 24 * time.Hour)
-			sweep := service.NewFollowSweep(rig.q, service.WithFollowSweepClock(func() time.Time { return later }))
-			ended, err := sweep.SweepOnce(ctx)
-			if err != nil {
-				t.Fatalf("SweepOnce: %v", err)
-			}
-			if ended != 1 {
-				t.Fatalf("the sweep ended %d follows, want 1", ended)
-			}
-		}},
+		// Amended 2026-12-02 (owner, quick 261202-fal): the sweep no longer ends a
+		// follow when the tag falls, so that case moved to
+		// TestBellStaysWhenTheTagFalls.
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -488,5 +479,40 @@ func TestBellEndsWithEveryFollowEnd(t *testing.T) {
 				t.Errorf("the ended row keeps notify=%v since=%v, want false and no time", on, since)
 			}
 		})
+	}
+}
+
+// TestBellStaysWhenTheTagFalls: when the followee's tag falls by time alone,
+// the sweep and a profile read leave the follow and its bell on (amended
+// 2026-12-02, owner, quick 261202-fal: every account can be followed).
+func TestBellStaysWhenTheTagFalls(t *testing.T) {
+	ctx := context.Background()
+	rig := newNotifyRig(t)
+	followee := rig.followee(t, "ee.tagfall")
+	follower := rig.follower(t, "er.tagfall", followee)
+	if err := rig.svc.SetNotify(ctx, follower, "ee.tagfall", true); err != nil {
+		t.Fatalf("SetNotify on: %v", err)
+	}
+
+	// 120 days on, the judged history has left the 90 day window.
+	later := rig.t0.Add(120 * 24 * time.Hour)
+	sweep := service.NewFollowSweep(rig.q, service.WithFollowSweepClock(func() time.Time { return later }))
+	ended, err := sweep.SweepOnce(ctx)
+	if err != nil {
+		t.Fatalf("SweepOnce: %v", err)
+	}
+	if ended != 0 {
+		t.Errorf("the sweep ended %d follows, want 0", ended)
+	}
+	laterPeople := service.NewPeopleService(rig.q, service.WithPeopleClock(func() time.Time { return later }))
+	p, err := laterPeople.Profile(ctx, follower, "ee.tagfall")
+	if err != nil {
+		t.Fatalf("Profile: %v", err)
+	}
+	if p.Reliable || !p.Following || !p.Notify {
+		t.Errorf("profile after the tag fell: Reliable=%v Following=%v Notify=%v, want false, true, true", p.Reliable, p.Following, p.Notify)
+	}
+	if on, listed := rig.bellOnAndListed(t, follower, followee); !on || !listed {
+		t.Errorf("after the tag fell: on=%v listed=%v, want both true", on, listed)
 	}
 }

@@ -173,12 +173,13 @@ func (r *followRig) edgePerson(username string) (int64, string) {
 	return id, session
 }
 
-// TestFollowPushSendTimeRecheckDecay: a follow note queued while the reporter
-// holds the Reliable reporter tag is skipped as not eligible once the clock has
-// moved so the tag has fallen, with no sweep having run and the follow itself
-// still active (D-24, research 5.2 item 3). The same note is sent when the clock
-// has not moved.
-func TestFollowPushSendTimeRecheckDecay(t *testing.T) {
+// TestFollowPushSentAfterTheTagFell was TestFollowPushSendTimeRecheckDecay.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): the send time check no longer reads the tag, so a follow note
+// queued while the reporter held the Reliable reporter tag is still sent once
+// the clock has moved and the tag has fallen, and the follow stays active.
+func TestFollowPushSentAfterTheTagFell(t *testing.T) {
 	r := newFollowPushRig(t)
 	ctx := context.Background()
 	person, session := r.edgePerson("w26.decay")
@@ -209,15 +210,41 @@ func TestFollowPushSendTimeRecheckDecay(t *testing.T) {
 	if err := pwFollowWorker(r, sender).SweepOnce(ctx); err != nil {
 		t.Fatalf("second sweep: %v", err)
 	}
-	if state, skip := r.followRowState(second, report2); state != "skipped" || skip != "not_eligible" {
-		t.Errorf("follow row is %q (%q), want skipped as not_eligible once the tag fell", state, skip)
+	if sig := r.tagOf(person); sig == ReporterReliable {
+		t.Fatalf("the reporter still reads %s at the second sweep; the fixture must let the tag fall", sig)
 	}
-	if got := len(sender.messages()); got != 1 {
-		t.Errorf("messages = %d, want still 1", got)
+	if state, skip := r.followRowState(second, report2); state != "sent" {
+		t.Errorf("follow row is %q (%q), want sent after the tag fell", state, skip)
 	}
-	// No sweep ran: the follow is still active, so the skip came from the worker.
+	if got := len(sender.messages()); got != 2 {
+		t.Errorf("messages = %d, want 2", got)
+	}
 	if n := r.count(`SELECT COUNT(*) FROM account_follows WHERE follower_id = $1 AND followee_id = $2 AND ended_at IS NULL`, second, person); n != 1 {
-		t.Errorf("active follows = %d, want 1 (only the send time check stopped the note)", n)
+		t.Errorf("active follows = %d, want 1", n)
+	}
+}
+
+// TestFollowPushFromANewReporter: a person who never held the Reliable reporter
+// tag (a New reporter) and is followed with the bell on makes a follow note that
+// is queued and sent (quick 261202-fal).
+func TestFollowPushFromANewReporter(t *testing.T) {
+	r := newFollowPushRig(t)
+	ctx := context.Background()
+	person, session := r.newReporter("w26.newbie")
+	f := r.followerWithDevice("fan", person)
+	report := r.postedByPerson(session)
+	if sig := r.tagOf(person); sig == ReporterReliable {
+		t.Fatalf("the New reporter reads %s; the fixture must not be Reliable", sig)
+	}
+	if !outboxKindsEqual(r.outbox(report)[f], "follow") {
+		t.Fatalf("outbox = %v, want a queued follow row for a New reporter", r.outbox(report))
+	}
+	sender := &pwSender{answers: map[string]pwAnswer{}}
+	if err := pwFollowWorker(r, sender).SweepOnce(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if state, skip := r.followRowState(f, report); state != "sent" || len(sender.messages()) != 1 {
+		t.Errorf("follow row is %q (%q) with %d messages, want sent and 1", state, skip, len(sender.messages()))
 	}
 }
 
