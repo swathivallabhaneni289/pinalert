@@ -84,12 +84,6 @@
   mask-image: url("/static/icons/star-filled.svg");
 }
 
-/* Remove my rating is a plain outlined .btn; it only needs room from the five. */
-.stars-control__remove {
-  margin-left: var(--space-sm);
-  min-height: var(--touch-target-min);
-}
-
 @media (forced-colors: active) {
   .stars-control__star[aria-pressed="true"] {
     border: 1px solid Highlight;

@@ -527,13 +527,14 @@ const RATE_ROUTE = (profile, rate = () => ({ status: 204 })) => (method, address
   return { status: 200, body: profile };
 };
 
-// ratingParts reads the five star buttons and Remove my rating out of the box.
+// ratingParts reads the row and its five star buttons out of the box. Amended
+// 2026-12-02 (owner, quick 261202-rub): the row holds the five stars only.
 function ratingParts(m) {
   const box = m.els['person-rating'];
   const fieldset = box.children[0];
-  if (!fieldset) { return { box, fieldset: null, stars: [], remove: null }; }
+  if (!fieldset) { return { box, fieldset: null, row: null, stars: [] }; }
   const row = fieldset.children[1];
-  return { box, fieldset, stars: row.children.slice(0, 5), remove: row.children[5] };
+  return { box, fieldset, row, stars: row.children.slice(0, 5) };
 }
 
 test('the star control mounts when the server drew the rating box, with the server\'s rating', () => {
@@ -544,7 +545,7 @@ test('the star control mounts when the server drew the rating box, with the serv
   assert.equal(parts.fieldset.children[0].textContent, 'Your rating');
   assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-label')), ['1 star', '2 stars', '3 stars', '4 stars', '5 stars']);
   assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false']);
-  assert.equal(parts.remove.hidden, false);
+  assert.equal(parts.row.children.length, 5, 'no Remove my rating (quick 261202-rub)');
   assert.equal(m.calls.length, 0, 'drawing the control sends nothing');
 });
 
@@ -592,14 +593,16 @@ test('a refusal shows the server sentence under the box and leaves the rating', 
   assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false']);
 });
 
-test('Remove my rating says Your rating was removed. in the live line', async () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 3 } });
+// Amended 2026-12-02 (owner, quick 261202-rub): no Remove my rating on the
+// profile, before or after a first rating.
+test('261202-rub: the profile rating row is the five stars, before and after a first rating', async () => {
+  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 0 } });
   const parts = ratingParts(m);
-  parts.remove.fire('click', {});
+  assert.equal(parts.row.children.length, 5);
+  parts.stars[3].fire('click', { target: parts.stars[3] });
   await flush();
-  assert.equal(m.calls[0].address, '/api/people/asha_k/rating/clear');
-  assert.equal(m.els['notice-live'].textContent, 'Your rating was removed.');
-  assert.equal(parts.remove.hidden, true);
+  assert.equal(parts.row.children.length, 5);
+  assert.equal(m.calls.some((c) => /\/clear$/.test(c.address)), false);
 });
 
 test('a refetch with may_rate false removes the box with no message', async () => {
@@ -657,12 +660,10 @@ test('the rating control adds no markup sink and uses only the rating addresses'
   const parts = ratingParts(m);
   parts.stars[3].fire('click', {});
   await flush();
-  parts.remove.fire('click', {});
-  await flush();
   assert.deepEqual(m.sinks, []);
   for (const call of m.calls) {
     // 2026-10-30 (09-REVIEW WR-B03): the profile read after a rating is allowed.
-    assert.match(call.address, /^\/api\/people\/asha_k(\/rating(\/clear)?)?$/);
+    assert.match(call.address, /^\/api\/people\/asha_k(\/rating)?$/);
   }
 });
 
@@ -755,12 +756,13 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
   assert.equal(r.els['person-tag-sentence'].textContent, 'Not rated yet.');
 });
 
-// Quick 261202-pst: your own rating stays drawn, your stars filled, with Remove.
-test('261202-pst: your rating is drawn with your stars filled and Remove my rating', () => {
+// Quick 261202-pst: your own rating stays drawn, your stars filled. Amended
+// 2026-12-02 (owner, quick 261202-rub): with no Remove my rating beside them.
+test('261202-pst: your rating is drawn with your stars filled and no Remove my rating', () => {
   const m = load({ rating: { yours: 3 } });
   const parts = ratingParts(m);
   assert.equal(parts.stars.length, 5);
   assert.deepEqual(parts.stars.map((s) => s.getAttribute('data-filled')), ['true', 'true', 'true', 'false', 'false']);
   assert.equal(parts.stars[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(parts.remove.hidden, false);
+  assert.equal(parts.row.children.length, 5);
 });

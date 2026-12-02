@@ -155,7 +155,7 @@ Confirm or veto each default in 09-UI-SPEC "Defaults to confirm at the viewing s
 9. Remove all followers is one button at the end of your own Followers list, with a confirm box.
 10. Block, Remove follower and switching the profile off while someone follows you ask first; everything else is undone by the same control.
 11. The profile bell and the top bar Updates bell share one icon; the profile bell has no words. Say if you want "Notify me" beside it.
-12. The star control is five buttons, saves at once, can be changed once a day, and has "Remove my rating"; it is drawn only when you may rate.
+12. The star control is five buttons, saves at once, can be changed once a day, and has no remove button (amended 2026-12-02, owner, quick 261202-rub); it is drawn only when you may rate.
 13. The star box after "Yes, mark resolved" sits under the resolve message and its Undo and has one button, Skip.
 14. Finished reports on a profile are plain rows with a coarse area, "About N km", not tappable.
 15. The lock screen note has no username ("From someone you follow.").

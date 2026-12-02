@@ -418,9 +418,10 @@ var touchControls = []string{
 	// Unmute item of the More menu is the .person-menu__item entry listed under
 	// plan 08, so each already reaches 44px. No entry was added or changed.
 	// Phase 9 plan 16 (UI-SPEC 3a and Interaction and Accessibility): each of the
-	// five star buttons of the rating control and its Remove my rating button,
-	// each 44px through --touch-target-min in stars.css. No other entry changed.
-	".stars-control__star", ".stars-control__remove",
+	// five star buttons of the rating control, each 44px through
+	// --touch-target-min in stars.css. No other entry changed. Amended 2026-12-02
+	// (owner, quick 261202-rub): the remove button and its entry are gone.
+	".stars-control__star",
 	// Phase 9 plan 17 (UI-SPEC 3b): the Skip button of the star box after Yes,
 	// mark resolved, 44px through --touch-target-min in stars.css. The five stars
 	// inside the box are the .stars-control__star entry above. No other entry
