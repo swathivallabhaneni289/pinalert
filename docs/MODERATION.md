@@ -974,7 +974,7 @@ switched on (since 2026-12-01, quick 261201-jle, every live account is public an
 marks a live account), who follows whom (each follow kept with an end time and a reason after it ends, until
 the account goes), the Notify me choice with the time it was switched on, blocks, mutes, and the
 star ratings an account gave (the person rated, the stars, the time, and for a removed rating the
-moderator who removed it and when). A rating its rater clears with Remove my rating stays stored,
+moderator who removed it and when). A rating its rater clears (POST /rating/clear; the page has no remove button since quick 261202-rub) stays stored,
 marked cleared with the time, and the moderator screen still lists it as cleared. When a moderator
 removes every rating one account gave, the account is also barred from rating for good, and the
 moderator and the time are kept on the account. Deleting an account removes its follows, blocks, mutes, bell choices and the ratings it gave

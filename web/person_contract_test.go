@@ -806,7 +806,7 @@ func TestModerationDocRetentionNamesPhase9Items(t *testing.T) {
 	for _, want := range []string{
 		"the profile switch with the time it was switched on",
 		"each follow kept with an end time and a reason after it ends",
-		"A rating its rater clears with Remove my rating stays stored, marked cleared with the time",
+		"A rating its rater clears (POST /rating/clear; the page has no remove button since quick 261202-rub) stays stored, marked cleared with the time",
 		"the account is also barred from rating for good, and the moderator and the time are kept on the account",
 	} {
 		if !strings.Contains(doc, want) {
