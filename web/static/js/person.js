@@ -666,6 +666,104 @@ window.PinalertPerson = (function () {
   }
 
   // ---- The More menu ----------------------------------------------------------
+  //
+  // Quick 261202-pmr (owner 2026-12-02): at 900px and up the menu is the small
+  // popover under More. Under 900px the same menu opens as a bottom sheet. It is
+  // moved to the body level beside a dim layer while it is open, because on the
+  // phone the page scrolls inside .app-content and iPhone Safari has clipped a
+  // fixed layer inside a scroller before. The page stops scrolling, Cancel shows,
+  // and Escape, Cancel, a tap on the dim layer and Tab put focus back on More.
+  // The width test is the stylesheet's own (min-width: 900px); a browser with no
+  // matchMedia gets the popover.
+
+  var WIDE = '(min-width: 900px)';
+  var sheetOn = false;
+  var sheetHome = null;
+  var sheetNext = null;
+  var sheetDim = null;
+
+  function phoneWidth() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return !window.matchMedia(WIDE).matches;
+  }
+
+  function dimLayer() {
+    if (!sheetDim) {
+      sheetDim = document.createElement('div');
+      sheetDim.className = 'person-sheet-dim';
+      sheetDim.setAttribute('aria-hidden', 'true');
+      sheetDim.hidden = true;
+      // Its own click handler, so iPhone Safari sends the tap at all.
+      sheetDim.addEventListener('click', function () {
+        closeMenu(true);
+      });
+    }
+    return sheetDim;
+  }
+
+  function openSheet() {
+    var body = document.body;
+    if (!body || !els.menu.parentNode) {
+      return;
+    }
+    sheetOn = true;
+    sheetHome = els.menu.parentNode;
+    sheetNext = els.menu.nextSibling;
+    var dim = dimLayer();
+    body.appendChild(dim);
+    body.appendChild(els.menu);
+    dim.hidden = false;
+    els.menu.setAttribute('data-sheet', 'true');
+    if (els.moreCancel) {
+      els.moreCancel.hidden = false;
+    }
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-person-sheet', 'true');
+    }
+  }
+
+  function closeSheet() {
+    if (!sheetOn) {
+      return;
+    }
+    sheetOn = false;
+    els.menu.removeAttribute('data-sheet');
+    if (els.moreCancel) {
+      els.moreCancel.hidden = true;
+    }
+    if (sheetDim) {
+      sheetDim.hidden = true;
+    }
+    if (sheetHome) {
+      var next = sheetNext && sheetNext.parentNode === sheetHome ? sheetNext : null;
+      sheetHome.insertBefore(els.menu, next);
+    }
+    sheetHome = null;
+    sheetNext = null;
+    if (document.documentElement) {
+      document.documentElement.removeAttribute('data-person-sheet');
+    }
+  }
+
+  // A turn of the phone or a resized window that crosses 900px closes the menu.
+  function watchWidth() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    var mq = window.matchMedia(WIDE);
+    var onChange = function () {
+      if (menuOpen()) {
+        closeMenu(true);
+      }
+    };
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(onChange);
+    }
+  }
 
   function menuOpen() {
     return !!els.menu && els.menu.hidden === false;
@@ -692,12 +790,16 @@ window.PinalertPerson = (function () {
     if (els.menu && els.menu.contains(target)) {
       return;
     }
-    closeMenu(false);
+    // On the phone the tap lands on the dim layer, so focus goes back to More.
+    closeMenu(sheetOn);
   }
 
   function openMenu() {
     if (!els.menu || !els.more || menuOpen()) {
       return;
+    }
+    if (phoneWidth()) {
+      openSheet();
     }
     els.menu.hidden = false;
     els.more.setAttribute('aria-expanded', 'true');
@@ -716,6 +818,7 @@ window.PinalertPerson = (function () {
       return;
     }
     els.menu.hidden = true;
+    closeSheet();
     els.more.setAttribute('aria-expanded', 'false');
     if (outsideBound) {
       document.removeEventListener('click', onOutsideClick, true);
@@ -774,7 +877,13 @@ window.PinalertPerson = (function () {
         closeMenu(true);
         break;
       case 'Tab':
-        closeMenu(false);
+        // The sheet sits at the end of the page, so Tab would leave focus there.
+        if (sheetOn) {
+          evt.preventDefault();
+          closeMenu(true);
+        } else {
+          closeMenu(false);
+        }
         break;
       case 'Enter':
       case ' ':
@@ -791,6 +900,10 @@ window.PinalertPerson = (function () {
   // choose runs the item the person picked. Remove follower and Block ask first;
   // Mute and Unmute take effect at once.
   function choose(item) {
+    if (item === els.moreCancel) {
+      closeMenu(true);
+      return;
+    }
     closeMenu(false);
     if (item === els.mute) {
       toggleMute();
@@ -978,6 +1091,7 @@ window.PinalertPerson = (function () {
       live: 'notice-live', header: 'person-header', reports: 'person-reports-section',
       error: 'person-action-error', follow: 'person-follow', unfollow: 'person-unfollow',
       bell: 'person-bell', more: 'person-more', menu: 'person-more-menu', mute: 'person-mute-item', removeFollower: 'person-remove-follower',
+      moreCancel: 'person-more-cancel',
       block: 'person-block', blocked: 'person-blocked', blockedTitle: 'person-blocked-title',
       blockedError: 'person-blocked-error', unblock: 'person-unblock',
       followersButton: 'person-followers-button', followingButton: 'person-following-button',
@@ -1032,6 +1146,8 @@ window.PinalertPerson = (function () {
     on(els.mute, 'click', function () { choose(els.mute); });
     on(els.removeFollower, 'click', function () { choose(els.removeFollower); });
     on(els.block, 'click', function () { choose(els.block); });
+    on(els.moreCancel, 'click', function () { choose(els.moreCancel); });
+    watchWidth();
     on(els.unblock, 'click', function () { unblock(); });
     on(els.confirmGo, 'click', function () { runConfirmed(); });
     on(els.confirmCancel, 'click', function () {

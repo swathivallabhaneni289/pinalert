@@ -332,9 +332,10 @@ h1.person-username {
   display: none;
 }
 
-/* 1d to 1f: the action row. The options menu hangs from the row, not from the
-   More button, so on a 320px phone it never runs off the right edge. Quick
-   261113-t4y: the row is centred under the details line, 12px below it. */
+/* 1d to 1f: the action row. Quick 261113-t4y: the row is centred under the
+   details line, 12px below it. Amended 2026-12-02 (owner, quick 261202-pmr): the
+   menu hangs from the ellipsis button's wrapper on the laptop and is a bottom
+   sheet on the phone. */
 .person-actions {
   position: relative;
   display: flex;
@@ -345,18 +346,48 @@ h1.person-username {
   margin-top: var(--space-12);
 }
 
-.person-more:not([hidden]) {
-  gap: var(--space-xs);
+/* Quick 261202-pmr (owner 2026-12-02, "looking very stacked ... simple with no
+   too much text"): More is a small outlined ellipsis button with the bell's look,
+   44 by 44 on the phone (32 on the laptop, below). The wrapper anchors the laptop
+   popover to the button. */
+.person-more-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
 }
 
-.person-more__chevron {
+.person-more:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  min-width: var(--touch-target-min);
+  min-height: var(--touch-target-min);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.person-more:not([hidden]):hover,
+.person-more[aria-expanded="true"] {
+  background: var(--color-surface);
+}
+
+.person-more__icon {
   display: block;
   flex: none;
-  width: var(--space-md);
-  height: var(--space-md);
+  width: 24px;
+  height: 24px;
   background-color: currentColor;
-  -webkit-mask-image: url("/static/icons/chevron-down.svg");
-  mask-image: url("/static/icons/chevron-down.svg");
+  -webkit-mask-image: url("/static/icons/ellipsis.svg");
+  mask-image: url("/static/icons/ellipsis.svg");
   -webkit-mask-size: contain;
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
@@ -414,9 +445,9 @@ h1.person-username {
   mask-image: url("/static/icons/bell.svg");
 }
 
-/* 1e: the options menu. Quick 261113-k9t: More is the last button of a centred
-   row, so the menu hangs from the right edge of the row, under More, on both
-   sizes, and runs to the left of it inside the viewport. */
+/* 1e: the options menu. Amended 2026-12-02 (owner, quick 261202-pmr): a small
+   popover under the ellipsis button, aligned to its right edge so it runs to the
+   left and never covers the button. Each item is an icon and one word. */
 .person-menu:not([hidden]) {
   position: absolute;
   top: 100%;
@@ -426,7 +457,7 @@ h1.person-username {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  min-width: 200px;
+  min-width: 160px;
   margin-top: var(--space-xs);
   padding: var(--space-xs) 0;
   border: 1px solid var(--color-border);
@@ -438,6 +469,7 @@ h1.person-username {
 .person-menu__item:not([hidden]) {
   display: flex;
   align-items: center;
+  gap: var(--space-12);
   box-sizing: border-box;
   width: 100%;
   min-height: var(--touch-target-min);
@@ -450,7 +482,14 @@ h1.person-username {
   line-height: var(--line-height-body);
   font-weight: var(--font-weight-regular);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* Block ends something, so it reads in the critical colour, as the comment
+   Delete item does. */
+.person-menu__item--block:not([hidden]) {
+  color: var(--color-severity-critical);
 }
 
 .person-menu__item:hover,
@@ -460,6 +499,107 @@ h1.person-username {
 
 .person-menu__item:focus-visible {
   outline-offset: -2px;
+}
+
+/* The item glyphs, 20px masks in the item's colour: bell-off for Mute, bell for
+   Unmute (data-muted follows the server), user-minus for Remove, ban for Block.
+   The words stay plain text, so person.js keeps writing Mute and Unmute. */
+.person-menu__item--mute::before,
+.person-menu__item--remove::before,
+.person-menu__item--block::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.person-menu__item--mute::before {
+  -webkit-mask-image: url("/static/icons/bell-off.svg");
+  mask-image: url("/static/icons/bell-off.svg");
+}
+
+.person-menu__item--mute[data-muted="true"]::before {
+  -webkit-mask-image: url("/static/icons/bell.svg");
+  mask-image: url("/static/icons/bell.svg");
+}
+
+.person-menu__item--remove::before {
+  -webkit-mask-image: url("/static/icons/user-minus.svg");
+  mask-image: url("/static/icons/user-minus.svg");
+}
+
+.person-menu__item--block::before {
+  -webkit-mask-image: url("/static/icons/ban.svg");
+  mask-image: url("/static/icons/ban.svg");
+}
+
+/* The phone sheet (quick 261202-pmr). person.js moves the menu to the body level
+   beside the dim layer and marks it data-sheet only under 900px. It is the full
+   width, sits on the bottom bar, and draws 56px rows with a Cancel row under a
+   line. The dim layer covers the page and the bars; a tap on it closes the
+   sheet. No slide and no fade. */
+.person-sheet-dim:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1070;
+  background: rgb(0 0 0 / 45%);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.person-menu[data-sheet]:not([hidden]) {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: calc(var(--app-bottombar-height) + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 1071;
+  min-width: 0;
+  max-height: calc(100vh - var(--app-topbar-height));
+  max-height: calc(100dvh - var(--app-topbar-height));
+  margin: 0;
+  padding: var(--space-sm) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 12px 12px 0 0;
+  box-shadow: var(--shadow-sheet);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.person-menu[data-sheet] .person-menu__item:not([hidden]) {
+  min-height: 56px;
+  padding: 0 var(--space-lg);
+  gap: var(--space-md);
+}
+
+.person-menu[data-sheet] .person-menu__item--mute::before,
+.person-menu[data-sheet] .person-menu__item--remove::before,
+.person-menu[data-sheet] .person-menu__item--block::before {
+  width: 24px;
+  height: 24px;
+}
+
+.person-menu__cancel:not([hidden]) {
+  justify-content: center;
+  margin-top: var(--space-sm);
+  border-top: 1px solid var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* While the sheet is open the page behind stops scrolling: the root on the
+   laptop layout and the content scroller of the phone layout. */
+html[data-person-sheet],
+html[data-person-sheet] body > .app-content {
+  overflow: hidden;
 }
 
 /* Surface 5, the part this plan draws: the section title. Quick 261109-n25
@@ -1061,6 +1201,27 @@ button.person-report__body:focus-visible {
     height: 20px;
   }
 
+  /* Quick 261202-pmr: the ellipsis button matches the 32px bell on the laptop,
+     so the row keeps its height; a clear layer around it keeps a 44px target.
+     The layer sits on the padding box, inside the 1px border, so 30px. */
+  .person-header .person-more:not([hidden]) {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .person-header .person-more:not([hidden])::after {
+    content: "";
+    position: absolute;
+    inset: calc((30px - var(--touch-target-min)) / 2);
+  }
+
+  .person-header .person-more__icon {
+    width: 20px;
+    height: 20px;
+  }
+
   /* Surface 5b: rows in columns inside one box. */
   .person-report-box {
     border: 1px solid var(--color-border);
@@ -1363,6 +1524,20 @@ button.person-report__body:focus-visible {
     border: 1px solid ButtonText;
   }
 
+  /* Quick 261202-pmr: the ellipsis button, the open sheet's edge and Cancel's
+     line stay visible too. */
+  .person-more {
+    border: 1px solid ButtonText;
+  }
+
+  .person-menu[data-sheet]:not([hidden]) {
+    border: 1px solid CanvasText;
+  }
+
+  .person-menu__cancel:not([hidden]) {
+    border-top-color: CanvasText;
+  }
+
   /* Plan 09-24 (UI-SPEC 1d): the chosen bell adds a Highlight border. */
   .person-bell[aria-pressed="true"] {
     border: 1px solid Highlight;
@@ -1372,7 +1547,8 @@ button.person-report__body:focus-visible {
      colours theme turns a background colour into Canvas, so it would vanish. It
      opts out of the adjustment and takes a system colour, as .app-icon does. */
   .person-bell__icon,
-  .person-more__chevron {
+  .person-more__icon,
+  .person-menu__item::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

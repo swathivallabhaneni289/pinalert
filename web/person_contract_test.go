@@ -128,8 +128,13 @@ func TestPersonPageCopy(t *testing.T) {
 		// review fix IN-T03: each is matched as visible element text, so an id,
 		// a field name or an aria-label that happens to hold the word cannot
 		// satisfy it.
-		">Follow</button>", ">Following</button>", "<span>More</span>",
-		">Edit profile</button>", ">Done</button>", ">Remove follower</button>", ">Block</button>",
+		// Amended 2026-12-02 (owner, quick 261202-pmr): More is an icon only
+		// button named by aria-label, Remove is the one visible word of Remove
+		// follower (the rest is visually hidden, so the name stays), and Cancel
+		// is the sheet's last row on the phone.
+		">Follow</button>", ">Following</button>", `aria-label="More" title="More"`,
+		">Edit profile</button>", ">Done</button>", `>Remove<span class="visually-hidden"> follower</span></button>`, ">Block</button>",
+		">Cancel</button>",
 		// Surface 5, the part of the section this plan draws. Amended 2026-11-09
 		// (quick 261109-n25, fewer words): the line "Reports from the last 30 days,
 		// newest first." under the title is cut, so only the title is pinned.

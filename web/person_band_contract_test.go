@@ -255,9 +255,29 @@ func TestPersonProfileCompact(t *testing.T) {
 	}
 	// The More menu hangs from the right edge of the row, under More, on both
 	// sizes, so it stays inside the viewport at 320px.
+	// Amended 2026-12-02 (owner, quick 261202-pmr): it hangs from the right edge
+	// of the ellipsis button's wrapper, 160px wide; under 900px person.js marks
+	// it data-sheet and it is a full width bottom sheet on the bottom bar with
+	// 56px rows. The ellipsis button is 44px on the phone and 32px with a 44px
+	// clear layer on the laptop, as the bell is.
 	fkuWant(t, "menu", base, ".person-menu:not([hidden])", "right", "0")
 	fkuWant(t, "menu", base, ".person-menu:not([hidden])", "left", "auto")
-	fkuWant(t, "menu", base, ".person-menu:not([hidden])", "min-width", "200px")
+	fkuWant(t, "menu", base, ".person-menu:not([hidden])", "min-width", "160px")
+	fkuWant(t, "menu anchor", base, ".person-more-wrap", "position", "relative")
+	for _, prop := range []string{"width", "height", "min-width", "min-height"} {
+		fkuWant(t, "phone more", base, ".person-more:not([hidden])", prop, "var(--touch-target-min)")
+		fkuWant(t, "small more", laptop, ".person-header .person-more:not([hidden])", prop, "32px")
+	}
+	// Amended 2026-12-02 (owner, quick 261202-pmr): 30px, the layer sits inside the 1px border.
+	fkuWant(t, "small more target", laptop, ".person-header .person-more:not([hidden])::after", "inset", "calc((30px - var(--touch-target-min)) / 2)")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "position", "fixed")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "left", "0")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "right", "0")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "bottom", "calc(var(--app-bottombar-height) + env(safe-area-inset-bottom))")
+	fkuWant(t, "sheet rows", base, ".person-menu[data-sheet] .person-menu__item:not([hidden])", "min-height", "56px")
+	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "position", "fixed")
+	fkuWant(t, "sheet lock", base, "html[data-person-sheet] body > .app-content", "overflow", "hidden")
+	fkuWant(t, "block colour", base, ".person-menu__item--block:not([hidden])", "color", "var(--color-severity-critical)")
 
 	// The counts group: one bordered group of three cells (a 10px radius, never a
 	// pill), each at least 44px tall, a 1px line between the cells, the number
