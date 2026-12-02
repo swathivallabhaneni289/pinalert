@@ -8,6 +8,8 @@
 // today, and the star box that follows "Yes, mark resolved" mounts the same
 // control through the same call, so the names, the saving and the error words
 // are written once.
+// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+// pages; rating only in the star box after Mark resolved.
 //
 //   var control = PinalertStars.createControl({
 //     username: 'asha_k',        // whose rating this is; the caller's value
@@ -278,6 +280,8 @@ window.PinalertStars = (function () {
         // A save is out: its own answer sets the value. A profile
         // read that started earlier must not draw the old rating over it
         // (09-REVIEW IN-B02).
+        // Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on
+        // profile pages; rating only in the star box after Mark resolved.
         if (busy) {
           return;
         }

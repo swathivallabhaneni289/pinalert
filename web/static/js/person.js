@@ -229,7 +229,7 @@ window.PinalertPerson = (function () {
     return span;
   }
 
-  // drawStars follows the server's total after a rating: it redraws the number
+  // drawStars follows the server's total after a refetch: it redraws the number
   // and the label (the two parts are not drawn on the page since quick
   // 261109-n25, so a rating adds none), and builds the group
   // when the page lacks it. The browser computes no number; it writes the

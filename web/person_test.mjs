@@ -533,10 +533,7 @@ test('no markup sink is ever used, and the script text has none', async () => {
 // Rating happens only in the star box after Yes, mark resolved (votes.js). The
 // JSON route still sends may_rate and your_rating; the profile reads neither.
 
-const RATE_ROUTE = (profile) => (method) => {
-  if (method === 'POST') { return { status: 204 }; }
-  return { status: 200, body: profile };
-};
+const PROFILE_ROUTE = (profile) => () => ({ status: 200, body: profile });
 
 test('261202-nyr: no Your rating control, even when the server says may_rate', async () => {
   const may = { ...PROFILE_FOLLOWING, may_rate: true, your_rating: 4 };
@@ -560,7 +557,7 @@ test('261202-nyr: no Your rating control, even when the server says may_rate', a
 // Amended 2026-12-02 (quick 261202-nyr): the refetch comes from the catch-up
 // (Back or a return to the tab), since the profile has no rating control.
 
-const AFTER_RATING = {
+const REFETCHED = {
   followers_count: 11, followers_word: 'Followers', followers_text: '11 Followers',
   following_count: 3, following_word: 'Following', following_text: '3 Following',
   can_follow: true, following: false, follows_you: false, blocked_by_you: false, notify: false,
@@ -570,7 +567,7 @@ const AFTER_RATING = {
 };
 
 test('a refetch redraws the stars, the tag and the follow from the server', async () => {
-  const m = load({ route: RATE_ROUTE(AFTER_RATING), starsGroup: true });
+  const m = load({ route: PROFILE_ROUTE(REFETCHED), starsGroup: true });
   m.els['person-unfollow'].hidden = false;
   m.els['person-follow'].hidden = true;
   m.pageshow();
@@ -593,8 +590,8 @@ test('a refetch redraws the stars, the tag and the follow from the server', asyn
 // Amended 2026-12-02 (owner, quick 261202-sap): the cell stays with no number and
 // reads No ratings; it is still built when the page lacks it.
 test('the stars group says No ratings when the server sends no number and is built when one arrives', async () => {
-  const none = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_from_reports: '', stars_from_ratings: '' };
-  const m = load({ route: RATE_ROUTE(none), starsGroup: true });
+  const none = { ...REFETCHED, stars_number: '', stars_label: '', stars_from_reports: '', stars_from_ratings: '' };
+  const m = load({ route: PROFILE_ROUTE(none), starsGroup: true });
   m.pageshow();
   await flush();
   const wrap = m.els['person-stats'];
@@ -602,7 +599,7 @@ test('the stars group says No ratings when the server sends no number and is bui
   assert.ok(kept, 'the stars cell stays');
   assert.equal(kept.querySelector('.person-stars__word').textContent, 'No ratings');
 
-  const back = load({ route: RATE_ROUTE(AFTER_RATING) });
+  const back = load({ route: PROFILE_ROUTE(REFETCHED) });
   back.pageshow();
   await flush();
   const wrap2 = back.els['person-stats'];
@@ -625,9 +622,9 @@ test('the stars group says No ratings when the server sends no number and is bui
 // the stars show from the first rating with the count under the number, and a
 // New reporter's "Not rated yet." goes while stars show and comes back with none.
 test('261202-pst: the first rating draws the count, hides the New sentence, and none brings No ratings', async () => {
-  const one = { ...AFTER_RATING, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating',
+  const one = { ...REFETCHED, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating',
     stars_from_reports: '', stars_from_ratings: '', tag_word: 'New reporter', tag_sentence: '' };
-  const m = load({ route: RATE_ROUTE(one) });
+  const m = load({ route: PROFILE_ROUTE(one) });
   m.pageshow();
   await flush();
   const built = m.els['person-stats'].children.find((c) => c.id === 'person-stars');
@@ -640,7 +637,7 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
   // Amended 2026-12-02 (owner, quick 261202-sap): with no rating left the cell
   // says No ratings and the server sends no "Not rated yet.", so no sentence.
   const none = { ...one, stars_number: '', stars_label: '', stars_count: '', tag_sentence: '' };
-  const r = load({ route: RATE_ROUTE(none), starsGroup: true });
+  const r = load({ route: PROFILE_ROUTE(none), starsGroup: true });
   r.pageshow();
   await flush();
   const cell = r.els['person-stats'].children.find((c) => c.id === 'person-stars');
@@ -653,7 +650,7 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
 // profiles"): the Stars cell is on every profile. Losing the last rating turns
 // it into No ratings in place, and a first rating turns it back, the cell kept
 // as the first of the three.
-const NO_RATINGS = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_count: '',
+const NO_RATINGS = { ...REFETCHED, stars_number: '', stars_label: '', stars_count: '',
   stars_from_reports: '', stars_from_ratings: '', tag_word: 'New reporter', tag_sentence: '' };
 const ONE_RATING = { ...NO_RATINGS, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating' };
 
@@ -704,19 +701,19 @@ test('261202-sap: a Follow refetch switches the cell to No ratings and back', as
 });
 
 test('261202-sap: the Back catch-up keeps the cell in step both ways', async () => {
-  const m = load({ route: RATE_ROUTE(ONE_RATING), starsGroup: 'none' });
+  const m = load({ route: PROFILE_ROUTE(ONE_RATING), starsGroup: 'none' });
   m.pageshow();
   await flush();
   assertOneRating(m, 'Back after a rating elsewhere');
 
-  const r = load({ route: RATE_ROUTE(NO_RATINGS), starsGroup: true });
+  const r = load({ route: PROFILE_ROUTE(NO_RATINGS), starsGroup: true });
   r.pageshow();
   await flush();
   assertNoRatings(r, 'Back after the rating was removed');
 });
 
 test('261202-sap: a page without the cell builds it in the No ratings state', async () => {
-  const m = load({ route: RATE_ROUTE(NO_RATINGS) });
+  const m = load({ route: PROFILE_ROUTE(NO_RATINGS) });
   m.pageshow();
   await flush();
   assertNoRatings(m, 'built');
