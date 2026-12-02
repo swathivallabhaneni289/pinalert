@@ -1105,7 +1105,10 @@
   // the Flagged by line. Amended 2026-12-02 (owner, quick 261202-mci): the
   // block says "Flagged by N people", then each reason on its own line with
   // its count, then the notes; still no name. A reason sent with no count
-  // (an older comment answer) shows its words alone.
+  // (an older comment answer) shows its words alone. Amended 2026-12-02
+  // (owner, quick 261202-mci review): the reasons are drawn highest count
+  // first, ties in the order sent (the box's order), so the main complaint
+  // leads; a reason with no count counts as 0 and keeps its place.
   function buildFlags(report) {
     var flags = report.flags || {};
     var block = makeEl('div', 'mod-why');
@@ -1127,6 +1130,13 @@
       }
       tags.push({ words: label, count: String(n) });
     });
+    tags = tags.map(function (tag, at) {
+      return { tag: tag, at: at, n: tag.count === '' ? 0 : Number(tag.count) };
+    }).sort(function (a, b) {
+      return b.n - a.n || a.at - b.at;
+    }).map(function (entry) {
+      return entry.tag;
+    });
     var list = buildReasonCounts(FLAG_REASONS_NAME, tags);
     if (list) {
       block.appendChild(list);
@@ -1144,7 +1154,10 @@
   // it is never read as markup. Nothing names who wrote it. Amended
   // 2026-11-27 (owner, quick 261127-kcd): the list is named for a screen
   // reader and has no line above it, and it states its list role, which
-  // Safari drops from a list with no bullets.
+  // Safari drops from a list with no bullets. Amended 2026-12-02 (owner,
+  // quick 261202-mci review): each note is the quoted note alone; the
+  // caption of its reasons (quick 261130-lqw) is dropped, since the reasons
+  // are counted just above it in Why it's here.
   function buildFlagNotes(notes) {
     if (!Array.isArray(notes)) {
       return null;
@@ -1156,19 +1169,7 @@
       if (!n || typeof n.note !== 'string' || n.note === '') {
         return;
       }
-      var labels = [];
-      (Array.isArray(n.reasons) ? n.reasons : []).forEach(function (r) {
-        var label = r && typeof r.label === 'string' ? r.label : '';
-        if (label !== '') {
-          labels.push(label);
-        }
-      });
       var li = makeEl('li', 'mod-flag-note');
-      if (labels.length) {
-        var reasons = makeEl('p', 'mod-flag-note__reasons');
-        Pinalert.setText(reasons, labels.join(', '));
-        li.appendChild(reasons);
-      }
       var text = makeEl('p', 'mod-flag-note__text');
       Pinalert.setText(text, n.note);
       li.appendChild(text);

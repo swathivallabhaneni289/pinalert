@@ -1177,8 +1177,10 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
   // reads their names.
   assert.equal(row.querySelector('.mod-why__counts').getAttribute('role'), 'list');
   assert.equal(notes.getAttribute('role'), 'list');
+  // Amended 2026-12-02 (owner, quick 261202-mci review): a note is the
+  // quoted note alone, with no caption repeating the reasons.
   assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
-    [['mod-flag-note__reasons|False or a hoax', 'mod-flag-note__text|Not there now']]);
+    [['mod-flag-note__text|Not there now']]);
   assert.doesNotMatch(row.textContent, /What people wrote|flagged this/);
 
   const words = await kcdOpen('check', 'auto', 0, { queue: { ...KCD_QUEUE, review: [report(22, { model: 'pinalert-wordlist-7', scores: { profanity: 0.5 } })] } });
@@ -1343,7 +1345,9 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   const counts = (r) => r.querySelectorAll('.mod-why__count').map((li) => li.textContent);
   assert.deepEqual(counts(row), [bad + ', 1']);
   assert.equal(row.querySelector('.mod-why__count').children[0].children.length, 0);
-  assert.deepEqual(row.querySelectorAll('.mod-flag-note__reasons').map((p) => p.textContent), [bad]);
+  // Amended 2026-12-02 (owner, quick 261202-mci review): a note has no
+  // reason caption now; its own words stay plain text.
+  assert.equal(row.querySelectorAll('.mod-flag-note__reasons').length, 0);
   assert.deepEqual(row.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), [bad]);
   assert.equal(row.querySelectorAll('img').length, 0);
   // Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer what it
@@ -1352,7 +1356,7 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: [bad],
     flag_notes: [{ note: bad, reasons: [{ label: bad }] }] }] });
   assert.deepEqual(counts(comment.item()), [bad]);
-  assert.deepEqual(comment.item().querySelectorAll('.mod-flag-note__reasons').map((p) => p.textContent), [bad]);
+  assert.equal(comment.item().querySelectorAll('.mod-flag-note__reasons').length, 0);
   assert.deepEqual(comment.item().querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), [bad]);
   assert.equal(comment.item().querySelectorAll('img').length, 0);
 });
@@ -1372,8 +1376,9 @@ test('lqw: a comment item shows what people wrote under its labels', async () =>
   const notes = evidence.children[1].children[2];
   assert.equal(notes.getAttribute('role'), 'list');
   assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
+  // Amended 2026-12-02 (owner, quick 261202-mci review): no reason caption.
   assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
-    [['mod-flag-note__reasons|Something else', 'mod-flag-note__text|It is an advert.']]);
+    [['mod-flag-note__text|It is an advert.']]);
   assert.doesNotMatch(row.textContent, /What people wrote/);
 });
 
@@ -1522,7 +1527,8 @@ test('mci: a report item says why in the same plain words, with its counts and n
     reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 1 }, { reason: 'false', label: 'False or a hoax', count: 4 }],
     notes: [{ note: 'Not there now', reasons: [{ label: 'False or a hoax' }] }] } })] } });
   assert.deepEqual(mciLines(flagged.item()), ['Flagged by 5 people']);
-  assert.deepEqual(mciCounts(flagged.item()), ['Spam or gibberish, 1', 'False or a hoax, 4']);
+  // Amended 2026-12-02 (owner, quick 261202-mci review): highest count first.
+  assert.deepEqual(mciCounts(flagged.item()), ['False or a hoax, 4', 'Spam or gibberish, 1']);
   assert.deepEqual(mciWhy(flagged.item()).querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), ['Not there now']);
 
   const pending = await kcdOpen('pending', 'pending', 0);
@@ -1556,4 +1562,39 @@ test('mci: words that look like markup stay text in every part', async () => {
   assert.equal(row.querySelector('.mod-row__byline').textContent, 'by ' + bad + ' · 2 hours ago');
   assert.deepEqual(mciCounts(row), [bad + ', 1']);
   assert.equal(row.querySelector('.mod-row__on-report-text').textContent, bad);
+});
+
+// Fix round, quick 261202-mci review: the main complaint comes first, so the
+// reasons are drawn by count, highest first, ties in the box's order; the
+// API order stays as it is. A note inside Why it's here is just the quoted
+// note, with no caption repeating the reasons counted above it.
+test('mci: the reasons are drawn highest count first, ties in the box order', async () => {
+  const comment = await mciOpenComment({ needs_review: false, flags: 4, flag_counts: [
+    { reason: 'spam', label: 'Spam or gibberish', count: 1 }, { reason: 'false', label: 'False or a hoax', count: 3 }] });
+  assert.deepEqual(mciCounts(comment), ['False or a hoax, 3', 'Spam or gibberish, 1']);
+  const tied = await mciOpenComment({ needs_review: false, flags: 4, flag_counts: [
+    { reason: 'spam', label: 'Spam or gibberish', count: 2 }, { reason: 'false', label: 'False or a hoax', count: 2 }] });
+  assert.deepEqual(mciCounts(tied), ['Spam or gibberish, 2', 'False or a hoax, 2']);
+  const older = await mciOpenComment({ needs_review: false, flags: 2, flag_counts: undefined,
+    flag_reasons: ['Spam or gibberish', 'False or a hoax'] });
+  assert.deepEqual(mciCounts(older), ['Spam or gibberish', 'False or a hoax'], 'an older answer keeps its order');
+  const env = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(16, { flags: { total: 4,
+    reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 1 }, { reason: 'false', label: 'False or a hoax', count: 2 },
+      { reason: 'other', label: 'Something else', count: 1 }], notes: [] } })] } });
+  assert.deepEqual(env.item().querySelectorAll('.mod-why__count').map((li) => li.textContent),
+    ['False or a hoax, 2', 'Spam or gibberish, 1', 'Something else, 1']);
+});
+
+test('mci: a note in Why it\'s here is the quoted note alone, with no reason caption', async () => {
+  const noted = await mciOpenComment({ needs_review: false, flags: 3, flag_counts: [
+    { reason: 'false', label: 'False or a hoax', count: 2 }, { reason: 'spam', label: 'Spam or gibberish', count: 1 }],
+  flag_notes: [{ note: 'Same words posted under three reports', reasons: [{ label: 'False or a hoax' }, { label: 'Spam or gibberish' }] }] });
+  const why = mciWhy(noted);
+  assert.equal(why.querySelectorAll('.mod-flag-note__reasons').length, 0);
+  assert.deepEqual(why.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), ['Same words posted under three reports']);
+  const env = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 1,
+    reasons: [{ reason: 'false', label: 'False or a hoax', count: 1 }], notes: [{ note: 'Not there now', reasons: [{ label: 'False or a hoax' }] }] } })] } });
+  const row = env.item();
+  assert.equal(row.querySelector('.mod-flag-notes').querySelectorAll('.mod-flag-note__reasons').length, 0);
+  assert.deepEqual(row.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), ['Not there now']);
 });

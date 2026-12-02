@@ -783,9 +783,16 @@ func TestModerateShowsFlagNotesAsText(t *testing.T) {
 		"buildScores(item)", "buildFlags(", "notes: item.flag_notes", "CHECK_NOT_DONE_LINE")
 	p424Ordered(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"), "buildCommentFlags(item)", "buildWhyPart(")
 	body := jsFunctionBody(t, js, "buildFlagNotes(notes)")
+	// Amended 2026-12-02 (owner, quick 261202-mci review): a note is the
+	// quoted note alone; the caption of its reasons is gone, since the
+	// reasons are counted just above it, and the reasons are drawn highest
+	// count first, ties in the order sent.
 	p424Contains(t, "buildFlagNotes", body,
-		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)", "Pinalert.setText(reasons, labels.join(', '))",
+		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)",
 		"list.setAttribute('aria-label', NOTES_NAME)", "'mod-flag-note__text'")
+	p424Lacks(t, "buildFlagNotes", body, "mod-flag-note__reasons", "labels.join")
+	p424Ordered(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"),
+		"return b.n - a.n || a.at - b.at;", "buildReasonCounts(FLAG_REASONS_NAME, tags)")
 	// Amended 2026-11-27 (owner, quick 261127-kcd review): the list states its
 	// role before its name, because Safari drops the list role of a list with
 	// no bullets and VoiceOver then never reads the name.
