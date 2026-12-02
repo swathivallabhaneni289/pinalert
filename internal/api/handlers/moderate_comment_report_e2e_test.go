@@ -17,8 +17,13 @@ import (
 )
 
 // vb9Keys is the exact key set of the report object (D-01).
+//
+// Amended 2026-12-02 (owner 2026-12-01, quick 261201-mmp: a map of each
+// moderator list): lat, lon and approximate, the report's place under the
+// moderator place rule, which must match the Find answer too.
 var vb9Keys = map[string]bool{"id": true, "category": true, "severity": true, "description": true,
-	"serious": true, "moderation": true, "view": true, "visibility_word": true}
+	"serious": true, "moderation": true, "view": true, "visibility_word": true,
+	"lat": true, "lon": true, "approximate": true}
 
 // vb9Flag has ben flag the comment so it is in the moderator list.
 func vb9Flag(t *testing.T, e *p813Env, id int64) {

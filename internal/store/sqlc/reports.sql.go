@@ -421,6 +421,7 @@ func (q *Queries) ReportExtrasForReports(ctx context.Context, arg ReportExtrasFo
 const reportForModeration = `-- name: ReportForModeration :one
 SELECT r.id, r.category, r.severity, r.description, r.created_at, r.expires_at,
        r.client_written_at, r.moderation_state, r.removed_reason,
+       r.latitude, r.longitude,
        (r.flag_check_at IS NOT NULL AND r.review_kept_at IS NULL)::bool AS being_checked,
        c.status AS check_status, c.verdict, c.scores, c.model,
        COALESCE(c.needs_review, false)::bool AS needs_review,
@@ -452,6 +453,8 @@ type ReportForModerationRow struct {
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
 	RemovedReason   *string
+	Latitude        float64
+	Longitude       float64
 	BeingChecked    bool
 	CheckStatus     *string
 	Verdict         *string
@@ -484,6 +487,8 @@ func (q *Queries) ReportForModeration(ctx context.Context, reportID int64) (Repo
 		&i.ClientWrittenAt,
 		&i.ModerationState,
 		&i.RemovedReason,
+		&i.Latitude,
+		&i.Longitude,
 		&i.BeingChecked,
 		&i.CheckStatus,
 		&i.Verdict,

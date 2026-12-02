@@ -59,6 +59,10 @@
      edge, the same in both themes because the basemap is light in both. */
   --shadow-pin-chosen: 0 2px 10px rgb(0 0 0 / 45%);
   --color-pin-edge: #FFFFFF;
+  /* The ink drawn on the map itself (quick 261201-mmp review): the moderator
+     map's dashed approximate edge and pin focus ring, dark in both themes for
+     the same reason. */
+  --color-map-ink: #1A1D21;
 
   /* Phase 3.4 fixed colours (UI-SPEC Color): drawn in the same colours in both
      themes, so a theme swapped token would fail contrast. The alert fill is

@@ -268,7 +268,10 @@ func TestModerateComments(t *testing.T) {
 			// with its words, severity, serious, moderation, view and
 			// visibility_word, and thread_id the root of a reply; none names a person.
 			"report": true, "description": true, "severity": true, "serious": true, "moderation": true,
-			"view": true, "visibility_word": true, "thread_id": true}
+			"view": true, "visibility_word": true, "thread_id": true,
+			// Amended 2026-12-02 (owner 2026-12-01, quick 261201-mmp): the
+			// report's place for the moderator map, which names nobody.
+			"lat": true, "lon": true, "approximate": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)

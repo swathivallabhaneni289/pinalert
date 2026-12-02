@@ -265,7 +265,9 @@ SELECT r.id,
        r.created_at,
        r.expires_at,
        r.client_written_at,
-       r.moderation_state
+       r.moderation_state,
+       r.latitude,
+       r.longitude
 FROM reports r
 WHERE r.id = ANY($1::bigint[])
 ORDER BY r.id
@@ -280,6 +282,8 @@ type CommentReportsForModerationRow struct {
 	ExpiresAt       time.Time
 	ClientWrittenAt pgtype.Timestamptz
 	ModerationState string
+	Latitude        float64
+	Longitude       float64
 }
 
 // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me see
@@ -307,6 +311,8 @@ func (q *Queries) CommentReportsForModeration(ctx context.Context, reportIds []i
 			&i.ExpiresAt,
 			&i.ClientWrittenAt,
 			&i.ModerationState,
+			&i.Latitude,
+			&i.Longitude,
 		); err != nil {
 			return nil, err
 		}

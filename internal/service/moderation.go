@@ -385,6 +385,18 @@ type ModerationRow struct {
 	// count is FlagTotal (quick 261126-w3y). Moderators only.
 	PostedBy  string
 	FlaggedBy []string
+	// Latitude and Longitude are the report's place on the moderator map
+	// (quick 261201-mmp, owner 2026-12-01: "if you click the symbol all the
+	// flagged reports will be shown there"), set by moderationPlace: the
+	// stored point of a live report, the past view's blur of an ended one,
+	// and the about 1 km cell centre of any report the public cannot see.
+	// Approximate says the point is a cell centre. HasPlace is false when the
+	// row was built without a place, and then the three are not sent.
+	// Moderators only.
+	Latitude    float64
+	Longitude   float64
+	Approximate bool
+	HasPlace    bool
 }
 
 // ModerationQueues is the answer of Queues: the lists in their SQL order and
@@ -593,6 +605,12 @@ type moderationRecord struct {
 	// BeingChecked is the Being checked mark (quick 261118-saj), set by
 	// recordFromFlag and recordFromDetail only.
 	BeingChecked bool
+	// Latitude and Longitude are the stored point (quick 261201-mmp); buildRows
+	// applies the place rule before a row leaves the service. HasPlace says
+	// the read selected them, so a zero point is never taken for a place.
+	Latitude  float64
+	Longitude float64
+	HasPlace  bool
 }
 
 func derefString(p *string) string {
@@ -604,23 +622,23 @@ func derefString(p *string) string {
 
 func recordFromReview(r sqlcgen.ReviewQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false}
+		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false, r.Latitude, r.Longitude, true}
 }
 
 func recordFromFlag(r sqlcgen.FlagQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", r.BeingChecked}
+		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", r.BeingChecked, r.Latitude, r.Longitude, true}
 }
 
 func recordFromPending(r sqlcgen.PendingQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
-		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false}
+		r.ModerationState, r.CheckStatus, r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes, "", "", false, r.Latitude, r.Longitude, true}
 }
 
 func recordFromDetail(r sqlcgen.ReportForModerationRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, r.FlagCounts, r.FlagNotes,
-		derefString(r.RemovedReason), "", r.BeingChecked}
+		derefString(r.RemovedReason), "", r.BeingChecked, r.Latitude, r.Longitude, true}
 }
 
 // recordFromAsk and recordFromRemoved serve the two lists of quick
@@ -629,13 +647,13 @@ func recordFromDetail(r sqlcgen.ReportForModerationRow) moderationRecord {
 func recordFromAsk(r sqlcgen.ReviewAskQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, nil, nil,
-		derefString(r.RemovedReason), derefString(r.AskNote), false}
+		derefString(r.RemovedReason), derefString(r.AskNote), false, r.Latitude, r.Longitude, true}
 }
 
 func recordFromRemoved(r sqlcgen.RemovedQueueRow) moderationRecord {
 	return moderationRecord{r.ID, r.Category, r.Severity, r.Description, r.CreatedAt, r.ExpiresAt, r.ClientWrittenAt,
 		r.ModerationState, derefString(r.CheckStatus), r.Scores, derefString(r.Model), r.NeedsReview, r.OpenFlagTotal, nil, nil,
-		derefString(r.RemovedReason), "", false}
+		derefString(r.RemovedReason), "", false, r.Latitude, r.Longitude, true}
 }
 
 // recordFromCommentReport serves the report of a flagged comment (quick
@@ -643,7 +661,8 @@ func recordFromRemoved(r sqlcgen.RemovedQueueRow) moderationRecord {
 // no check, no flags, so those fields stay zero.
 func recordFromCommentReport(r sqlcgen.CommentReportsForModerationRow) moderationRecord {
 	return moderationRecord{ID: r.ID, Category: r.Category, Severity: r.Severity, Description: r.Description,
-		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, ClientWrittenAt: r.ClientWrittenAt, ModerationState: r.ModerationState}
+		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, ClientWrittenAt: r.ClientWrittenAt, ModerationState: r.ModerationState,
+		Latitude: r.Latitude, Longitude: r.Longitude, HasPlace: true}
 }
 
 // CommentReports reads the reports the given ids name, once, and builds each
@@ -682,6 +701,45 @@ func (s *ModerationService) CommentReports(ctx context.Context, ids []int64) (ma
 		out[row.ID] = row
 	}
 	return out, nil
+}
+
+// moderationPlace is the place a moderator row carries for the moderator map
+// (quick 261201-mmp), never more precise than what a moderator can already
+// see. A live report (view active or disputed) opens on the main map at its
+// stored point. An ended one the public still sees (resolved, past) opens in
+// the past view, where buildFinishedView blurs a Rescue report through
+// CoarsenFinishedRescue and leaves every other category exact. A report in no
+// view (held until the check runs, hidden by flags, removed, or ended past the
+// Ended window) has no View on the map, so every category takes CoarsePoint's
+// cell centre, about 1 km (orchestrator decision, 2026-12-02). The Ended
+// window is ReportService.Focus's, the path of See the ended report: a report
+// that expired HistoryWindow ago or more, or a resolved one whose closure
+// (closureAt, read only for view resolved) is that old, opens nowhere (review,
+// 2026-12-02). Any other view slug also takes the cell centre, so a new one
+// can never leak the stored point. The blurs are the shared helpers, never a
+// copy; approximate says one was applied.
+func moderationPlace(category Category, lat, lon float64, view string, expiresAt, closureAt, now time.Time) (float64, float64, bool) {
+	windowStart := now.Add(-HistoryWindow)
+	coarse := func() (float64, float64, bool) {
+		cLat, cLon, _ := CoarsePoint(lat, lon)
+		return cLat, cLon, true
+	}
+	if !expiresAt.After(windowStart) {
+		return coarse()
+	}
+	switch view {
+	case ModViewActive, ModViewDisputed:
+		return lat, lon, false
+	case ModViewResolved:
+		if !closureAt.After(windowStart) {
+			return coarse()
+		}
+	case ModViewPast:
+	default:
+		return coarse()
+	}
+	r, blurred := CoarsenFinishedRescue(Report{Category: category, Latitude: lat, Longitude: lon}, true, nil)
+	return r.Latitude, r.Longitude, blurred
 }
 
 // buildRows turns records into ModerationRows. An empty slice reads nothing.
@@ -789,6 +847,16 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 			row.View = ModViewNone
 		} else {
 			row.View, row.VisibilityWord = ModerationViewOf(vis, rec.ExpiresAt, now)
+		}
+		if rec.HasPlace {
+			// The closure is read from the votes already loaded, only when the
+			// window cut needs it.
+			var closureAt time.Time
+			if row.View == ModViewResolved {
+				closureAt = ClosureOf(votesByReport[rec.ID], rec.ID, reporterByReport[rec.ID]).At
+			}
+			row.Latitude, row.Longitude, row.Approximate = moderationPlace(meta.Category, rec.Latitude, rec.Longitude, row.View, rec.ExpiresAt, closureAt, now)
+			row.HasPlace = true
 		}
 
 		if rec.CheckStatus == "done" && rec.NeedsReview {

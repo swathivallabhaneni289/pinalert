@@ -56,7 +56,11 @@ var f3cMaskCovers = map[string]f3cCover{
 	"auth.css|.auth-icon--map-pin":                           f3cAuthIcon,
 	// Amended 2026-11-30 (owner, quick 261130-vb9): the See the ended report
 	// button's icon.
-	"auth.css|.auth-icon--history":                                           f3cAuthIcon,
+	"auth.css|.auth-icon--history": f3cAuthIcon,
+	// Quick 261201-mmp: the map button glyphs of a moderator list carry
+	// .auth-icon, so auth.css paints them.
+	"moderate.css|.mod-map-toggle__icon--map":                                f3cAuthIcon,
+	"moderate.css|.mod-map-toggle__icon--list":                               f3cAuthIcon,
 	"auth.css|.auth-icon--arrow-left":                                        f3cAuthIcon,
 	"auth.css|.auth-icon--sun":                                               f3cAuthIcon,
 	"auth.css|.auth-icon--moon":                                              f3cAuthIcon,

@@ -245,7 +245,9 @@ SELECT r.id,
        r.created_at,
        r.expires_at,
        r.client_written_at,
-       r.moderation_state
+       r.moderation_state,
+       r.latitude,
+       r.longitude
 FROM reports r
 WHERE r.id = ANY(sqlc.arg(report_ids)::bigint[])
 ORDER BY r.id;
