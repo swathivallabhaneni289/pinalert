@@ -96,7 +96,14 @@ SELECT c.id,
                           WHERE f.comment_id = c.id AND f.dismissed_at IS NULL AND f.note IS NOT NULL
                           ORDER BY f.created_at DESC, f.id DESC
                           LIMIT 20) n), '[]'::jsonb)::jsonb AS flag_notes,
-       (c.moderation_state = 'pending')::bool AS pending
+       (c.moderation_state = 'pending')::bool AS pending,
+       c.scores,
+       c.model,
+       COALESCE((SELECT jsonb_object_agg(x.reason, x.n)
+                   FROM (SELECT fr.reason, count(*) AS n
+                           FROM comment_flags f, unnest(f.reasons) AS fr(reason)
+                          WHERE f.comment_id = c.id AND f.dismissed_at IS NULL
+                          GROUP BY fr.reason) x), '{}'::jsonb)::jsonb AS flag_counts
 FROM comments c
 JOIN reports r ON r.id = c.report_id
 WHERE c.deleted_at IS NULL
@@ -122,6 +129,9 @@ type CommentModerationQueueRow struct {
 	FlagReasons     []string
 	FlagNotes       []byte
 	Pending         bool
+	Scores          []byte
+	Model           *string
+	FlagCounts      []byte
 }
 
 // Comment moderation (Phase 8 plan 13, D-12, D-14). A sibling of
@@ -169,6 +179,12 @@ type CommentModerationQueueRow struct {
 // let me see the main report"): parent_id, the thread root of a reply (null
 // for a top level comment, migration 00018), so the moderator's link can open
 // the reply's thread.
+// Amended 2026-12-02 (owner, quick 261202-mci: "i really cant tell what the
+// complaint is and why is it reported"): scores and model, the check's
+// stored result (categories with scores, never comment text), and
+// flag_counts, each reason of the open flags with how many chose it, the
+// ReviewQueue shape, '{}' when none. The service sends scores and model only
+// for a comment the check called near the line.
 func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([]CommentModerationQueueRow, error) {
 	rows, err := q.db.Query(ctx, commentModerationQueue, rowLimit)
 	if err != nil {
@@ -191,6 +207,9 @@ func (q *Queries) CommentModerationQueue(ctx context.Context, rowLimit int32) ([
 			&i.FlagReasons,
 			&i.FlagNotes,
 			&i.Pending,
+			&i.Scores,
+			&i.Model,
+			&i.FlagCounts,
 		); err != nil {
 			return nil, err
 		}
