@@ -310,7 +310,8 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   kept in the browser. A route added later is refused by default until it is listed as open.
 - **The pages hide what it cannot use.** A page drawn for a moderator account marks its root element
   `data-read-only`, and the Report button, Confirm and Dispute, Flag, Share, the comment box, Reply,
-  Like, the comment menu, Follow and Your rating are not shown. Reports and comments stay readable.
+  Like, the comment menu and Follow are not shown (profile pages have no Your rating since quick
+  261202-nyr). Reports and comments stay readable.
   Its person menu reads Moderator screen, Settings, Log out (on the moderator screen: Nearby,
   Settings, Log out), with no My profile, and its Settings shows the Name row, the Moderator screen
   row, About Pinalert (with Low data view) and Account.
