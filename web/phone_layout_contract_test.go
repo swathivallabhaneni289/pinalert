@@ -292,10 +292,23 @@ func TestPhoneBottomNavMarkup(t *testing.T) {
 	if nav == nil {
 		t.Fatal("the app_bottombar block has no nav.app-bar labelled Main")
 	}
-	if n := strings.Count(nav[1], "{{range .Nav.Items}}"); n != 1 {
-		t.Errorf("the bottom bar ranges over .Nav.Items %d times, want 1", n)
+	// Amended 2026-12-02 (owner, quick 261202-bor): the bar reads the places
+	// before Report, then Report, then the places after it (the personal place
+	// in the corner), in DOM order. Both halves are slices of .Nav.Items
+	// (nav.go), and each place is drawn by the one app_bar_item block, which
+	// marks the current place with aria-current from the list.
+	before := strings.Index(nav[1], "{{range .Nav.PlacesBeforeReport}}{{template \"app_bar_item\" .}}{{end}}")
+	reportAt := strings.Index(nav[1], "app-bar__item--report")
+	after := strings.Index(nav[1], "{{range .Nav.PlacesAfterReport}}{{template \"app_bar_item\" .}}{{end}}")
+	if before < 0 || reportAt < 0 || after < 0 || !(before < reportAt && reportAt < after) {
+		t.Errorf("the bottom bar must range the places before Report, then Report, then the places after it")
 	}
-	if !strings.Contains(nav[1], `{{if .Current}} aria-current="page"{{end}}`) {
+	_, item, found := strings.Cut(bar, `{{define "app_bar_item"}}`)
+	if !found {
+		t.Fatal("app_bar.html.tmpl has no app_bar_item block")
+	}
+	item, _, _ = strings.Cut(item, "{{end}}\n")
+	if !strings.Contains(item, `<a class="app-bar__item" href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>`) {
 		t.Errorf("the bottom bar items must mark the current place with aria-current from the list")
 	}
 	// Amended 2026-10-29 by plan 05-13: the address is the expression whose else

@@ -78,11 +78,22 @@
 </header>
 {{end}}
 
+{{/*
+  Amended 2026-12-02 (owner, quick 261202-bor): the phone bottom bar reads
+  Nearby, Official alerts, Report, then the personal place (Profile, or My
+  activity in the Demo) in the corner. The places come from the one list split
+  around Report by .Nav.PlacesBeforeReport and .Nav.PlacesAfterReport (nav.go),
+  so the DOM order is the visual order and Tab follows it. Each place is drawn by
+  the one app_bar_item block.
+*/}}
 {{define "app_bottombar"}}
 <nav class="app-bar" aria-label="Main">
-  {{range .Nav.Items}}
-  <a class="app-bar__item" href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}><span class="app-icon app-icon--{{.Icon}}" aria-hidden="true"></span><span class="app-bar__label">{{.Label}}</span></a>
-  {{end}}
+  {{range .Nav.PlacesBeforeReport}}{{template "app_bar_item" .}}{{end}}
   <a class="app-bar__item app-bar__item--report" href="{{if .Nav.Demo}}/demo?post=1{{else}}/?post=1{{end}}" data-open-report><span class="app-icon app-icon--circle-plus" aria-hidden="true"></span><span class="app-bar__label">Report</span></a>
+  {{range .Nav.PlacesAfterReport}}{{template "app_bar_item" .}}{{end}}
 </nav>
+{{end}}
+
+{{define "app_bar_item"}}
+  <a class="app-bar__item" href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}><span class="app-icon app-icon--{{.Icon}}" aria-hidden="true"></span><span class="app-bar__label">{{.Label}}</span></a>
 {{end}}

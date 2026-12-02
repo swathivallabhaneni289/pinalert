@@ -122,14 +122,26 @@ func phoneExpandTemplate(t *testing.T, name string) string {
 					t.Fatalf("account_header.html.tmpl has no root after its menu block")
 				}
 				return root
-			case "app_topbar", "app_bottombar":
+			case "app_topbar", "app_bottombar", "app_bar_item":
 				bar := p13ReadTemplate(t, "app_bar.html.tmpl")
 				top, bottom, ok := strings.Cut(bar, `{{define "app_bottombar"}}`)
 				if !ok {
 					t.Fatalf("app_bar.html.tmpl has no app_bottombar block")
 				}
+				// Amended 2026-12-02 (owner, quick 261202-bor): each bottom
+				// bar place is drawn by the app_bar_item block, defined after
+				// app_bottombar, so the bar stops at that block and a call
+				// expands to the block's one anchor.
+				bottomBlock, itemBlock, ok := strings.Cut(bottom, `{{define "app_bar_item"}}`)
+				if !ok {
+					t.Fatalf("app_bar.html.tmpl has no app_bar_item block")
+				}
 				if inc == "app_bottombar" {
-					return bottom
+					return bottomBlock
+				}
+				if inc == "app_bar_item" {
+					anchor, _, _ := strings.Cut(itemBlock, "\n{{end}}")
+					return anchor
 				}
 				_, topBlock, ok := strings.Cut(top, `{{define "app_topbar"}}`)
 				if !ok {

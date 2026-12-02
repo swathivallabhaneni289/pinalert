@@ -76,6 +76,11 @@ func appBarLinks(t *testing.T, body string) (top, bottom []appBarLink) {
 // Amended 2026-11-17 (quick 261117-lq0, owner on the 7.1 UAT: "yes build it"):
 // the third place is Profile at /me in both bars, on every page that draws
 // them, Settings included.
+//
+// Amended 2026-12-02 (owner, quick 261202-bor): the bottom bar reads Nearby,
+// Official alerts, Report, Profile. Its places, Report left out, are the top
+// bar's places in the same order; Report is the third item, before Profile in
+// the corner.
 func TestAppBarRendersSameDestinations(t *testing.T) {
 	srv, mailer, _ := newE2EServer(t)
 	client := newVerifiedClient(t, srv, mailer, "app-bar-same@example.com")
@@ -94,17 +99,22 @@ func TestAppBarRendersSameDestinations(t *testing.T) {
 		if len(bottom) != len(want)+1 {
 			t.Fatalf("%s: bottom bar has %d items, want %d: %+v", path, len(bottom), len(want)+1, bottom)
 		}
+		const reportAt = 2
+		places := append(append([]appBarLink{}, bottom[:reportAt]...), bottom[reportAt+1:]...)
 		for i, w := range want {
 			if top[i].href != w.href || top[i].label != w.label {
 				t.Errorf("%s: top bar place %d is %q %q, want %q %q", path, i, top[i].href, top[i].label, w.href, w.label)
 			}
-			if bottom[i] != top[i] {
-				t.Errorf("%s: bottom bar item %d is %+v, the top bar says %+v; both sizes must reach the same places", path, i, bottom[i], top[i])
+			if places[i] != top[i] {
+				t.Errorf("%s: bottom bar place %d is %+v, the top bar says %+v; both sizes must reach the same places", path, i, places[i], top[i])
 			}
 		}
-		report := bottom[len(want)]
+		report := bottom[reportAt]
 		if report.href != "/?post=1" || report.label != "Report" || report.current {
-			t.Errorf("%s: last bottom bar item is %+v, want the Report link to /?post=1, never current", path, report)
+			t.Errorf("%s: third bottom bar item is %+v, want the Report link to /?post=1, never current", path, report)
+		}
+		if last := bottom[len(bottom)-1]; last.href != "/me" || last.label != "Profile" {
+			t.Errorf("%s: last bottom bar item is %+v, want Profile in the corner", path, last)
 		}
 		if !strings.Contains(body, `<a class="app-topbar__post" href="/?post=1" data-open-report>`) {
 			t.Errorf("%s: top bar has no Post a report link to /?post=1", path)
