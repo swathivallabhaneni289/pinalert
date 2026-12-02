@@ -152,7 +152,7 @@ Confirm or veto each default in 09-UI-SPEC "Defaults to confirm at the viewing s
 6. Following is a one tap toggle with no confirmation.
 7. Mute is in the More menu, and Muted people is its own row in Settings (Q6).
 8. Block lands on a "You blocked" page with Unblock.
-9. Remove all followers is one button at the end of your own Followers list, with a confirm box.
+9. Remove all followers is one button at the end of your own Followers list, with a confirm box. Amended 2026-12-02 (owner, quick 261202-ral): on the Followers page it is a small red button in the head, after the search.
 10. Block, Remove follower and switching the profile off while someone follows you ask first; everything else is undone by the same control.
 11. The profile bell and the top bar Updates bell share one icon; the profile bell has no words. Say if you want "Notify me" beside it.
 12. The star control is five buttons, saves at once, can be changed once a day, and has no remove button (amended 2026-12-02, owner, quick 261202-rub); it is drawn only when you may rate.
