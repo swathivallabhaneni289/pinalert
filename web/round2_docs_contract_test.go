@@ -24,6 +24,9 @@ func round2Doc(t *testing.T, name string) string {
 // that /u/{username} shares the People reads bucket and answers a 429 page, and
 // the words "first written" for the restore window (WR-S01).
 //
+// Amended 2026-12-02 (owner, quick 261202-fal): a removal restores no follow any
+// more, so the doc says that and no longer describes a restore window.
+//
 // Amended 2026-12-01 (owner, quick 261201-jle): the Visibility bucket went with
 // the profile switch, so its rate table row and main.go constants are gone and
 // the doc must not name them.
@@ -45,14 +48,15 @@ func TestModerationDocNamesTheProfilePage(t *testing.T) {
 		"Phase 9 added four people rows; three remain.",
 		"The profile page `/u/{username}` takes its token from the People reads bucket",
 		"the page answers a 429 page with Retry-After, never JSON",
-		"since the earliest removed rating was first written are restored",
+		"A removal touches no follow.",
+		"those old tag_lost follows now stay ended",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("docs/MODERATION.md lacks %q", want)
 		}
 	}
-	if strings.Contains(doc, "removed rating was written are restored") {
-		t.Error("docs/MODERATION.md still says the restore window starts when the rating was written, not first written")
+	if strings.Contains(doc, "since the earliest removed rating was first written are restored") {
+		t.Error("docs/MODERATION.md still describes the tag_lost restore window")
 	}
 }
 

@@ -2,9 +2,11 @@
 // ends the phone notes still waiting for it (Phase 9 plan 26, PROF-03, SC5
 // pending alerts, research Q9, review W1, D-24): the cleanup lives inside the two
 // follow ending helpers, so Unfollow, Remove follower, Remove all followers,
-// switching the profile off, evaluate on touch, a rating write, a moderator
-// removal and the sweep all get it, Block ends its follows through the same
-// helper, and Mute and turning the bell off delete the notes of their own pair.
+// a username back to pending and the sweep all get it, Block ends its follows
+// through the same helper, and Mute and turning the bell off delete the notes of
+// their own pair. Amended 2026-12-02 (owner, quick 261202-fal): the tag falling
+// (a profile read, the sweep, a rating write, a moderator removal) ends no
+// follow any more, so those paths leave every waiting note in place.
 // A note already sent and the bell rows stay as history. The tests run on a real
 // database and skip without DATABASE_URL.
 //

@@ -59,7 +59,10 @@ import (
 //
 // Moved 2026-12-01 (owner, quick 261201-jle): every profile is public, so every
 // account agrees once more.
-const CurrentTermsVersion = "2026-12-01"
+//
+// Moved 2026-12-02 (owner, quick 261202-fal): the Policy says anyone signed in
+// can follow you, whatever your reporter tag, so every account agrees once more.
+const CurrentTermsVersion = "2026-12-02"
 
 // HomeAreaCellPrecision is the geohash precision of the stored home area cell.
 // Five characters is a cell of about 5 km, the same grid the project uses for

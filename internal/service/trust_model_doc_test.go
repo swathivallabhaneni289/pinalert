@@ -187,7 +187,9 @@ var p20MustCite = []string{
 	"TestRatersCountedByDistinctCell",
 	"TestPrivateProfileRatingsOnlyLower",
 	"TestSwitchingOffNeverRaisesTag",
-	"TestModeratorRemovalRestoresFollows",
+	// Amended 2026-12-02 (owner, quick 261202-fal): a removal restores no
+	// follow any more, so the cited test is the one that pins that.
+	"TestModeratorRemovalRestoresNothing",
 	"TestRatedReporterSameEverywhere",
 	"TestMuteNeverHidesReports",
 	"TestFollowCleanupOnEveryEndPath",

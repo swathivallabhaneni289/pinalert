@@ -834,12 +834,12 @@ What each removal does.
   (`rater_removed_at`, `rater_removed_by`), so their ratings stop counting even if a later step
   fails, and then stamps each rating. The removal is permanent: that account cannot rate again
   (`TestRemovedRaterCannotRateAgain`). It affects every reporter that rater rated.
-- Follows. When a removal brings a reporter back to Reliable reporter, the follows that were ended
-  with the reason tag_lost since the earliest removed rating was first written are restored
-  (`TestModeratorRemovalRestoresFollows`). A follow comes back only if the reporter still has a
-  public profile and a clear username, neither side is deleted, no block exists in either
-  direction and the follower is under the following cap. When the reporter is not Reliable again,
-  nothing is restored, and follows lost for other reasons never come back.
+- Follows. A removal touches no follow. Amended 2026-12-02 (owner, quick 261202-fal: "everything
+  should be there for all accounts"): every live account can be followed whatever its tag, so a
+  rating that pulls the tag down ends no follow and a removal has nothing to restore
+  (`TestModeratorRemovalRestoresNothing`). Until that date a removal that brought a reporter back
+  to Reliable reporter restored the follows that had ended with the reason tag_lost; those old
+  tag_lost follows now stay ended.
 - Nobody is told. The rater is not told a rating was removed, and the reporter is not told who
   rated them. A removal changes no report.
 

@@ -145,7 +145,8 @@ Phases 3.1, 3.2, 5, 8 and 9):**
       timeline, then moderated comments once Phase 4's moderation exists (Phase 8). Raised during
       Phase 1.1 and deferred until moderation and free text abuse were scoped.
 - [ ] Followable reporter profiles: opt-in, nickname only, Reliable reporters only, private
-      follows and no follower counts; first to cut if time runs short (Phase 9)
+      follows and no follower counts; first to cut if time runs short (Phase 9) (Amended 2026-12-02, owner, quick 261202-fal: every live account
+      can be followed, whatever its reporter tag)
 
 ### Out of Scope
 
@@ -304,7 +305,7 @@ Decision below.
 | Confirmer location-capture method for diversity weighting (GPS prompt vs. IP-derived geohash) | Materially different UX/signal-quality tradeoff — flagged by research as needing an explicit decision, not left implicit | ⚠️ Unresolved — decide in Phase 2/3 planning |
 | Repo public on GitHub (`swathivallabhaneni289/pinalert`) | Anyone can read the code and the trust model write-up | ✓ Good |
 | NDMA SACHET (CAP RSS) as the primary official alert source, GDACS second, IMD's own APIs not used | Checked 2026-10-03: SACHET's India-wide RSS answers without a key, declares itself public domain, links to CAP 1.2 messages and aggregates IMD, CWC and state authority alerts (99 alerts that day). IMD's APIs answer "API key missing" or "IP needs to be whitelisted". Alerts are area based with a validity window, so they get their own table and not the reports table | Decided 2026-10-03 for roadmap Phase 5, pending a one day spike on polygons versus area names and NDMA's terms |
-| Following people is opt-in and limited to Reliable reporters, with no follower counts; Reliable-reporter alerts by tag come first | A public nickname makes one person's reports linkable, which turns a follow with notifications into a location tracker, and a notification on an unconfirmed report would bypass the provisional gate. Phase 3 D-10's "not a privacy risk" holds only while no nickname is shown | Decided 2026-10-03: tag based alerts in Phase 3.2, opt-in profiles and follows in Phase 9 (first to cut) |
+| Following people is opt-in and limited to Reliable reporters, with no follower counts; Reliable-reporter alerts by tag come first | A public nickname makes one person's reports linkable, which turns a follow with notifications into a location tracker, and a notification on an unconfirmed report would bypass the provisional gate. Phase 3 D-10's "not a privacy risk" holds only while no nickname is shown | Decided 2026-10-03: tag based alerts in Phase 3.2, opt-in profiles and follows in Phase 9 (first to cut). Amended 2026-12-02 (owner, quick 261202-fal): every live account can be followed, whatever its tag |
 | The default text check is Pinalert's own built in word check; OpenAI's moderation service is used only when `OPENAI_API_KEY` is set | Owner at Phase 4 check 12 (2026-11-23) has no OpenAI account and declined a paid Claude check: "nope i want only free and something safe". A list check is free, needs no account or key and sends nothing anyone types to another service; it is weaker than an AI check, so people's flags and the moderator screen are the backstop | Decided 2026-11-23 ("yes build it"), built in quick 261123-k2n |
 
 ## Evolution
