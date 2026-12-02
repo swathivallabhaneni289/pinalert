@@ -777,8 +777,11 @@ func TestModerateShowsFlagNotesAsText(t *testing.T) {
 	// Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer what it
 	// is"): a comment item draws its notes with the same buildFlagNotes, after
 	// its labels and before its facts line.
-	p424Ordered(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
-		"buildCommentFlags(item)", "buildFlagNotes(item.flag_notes)", "evidence.appendChild(notes)", "buildFacts(")
+	// Amended 2026-12-02 (owner, quick 261202-mci): its notes are drawn by
+	// buildFlags, as a report's are, in the people block of Why it's here.
+	p424Ordered(t, "buildCommentFlags", jsFunctionBody(t, js, "buildCommentFlags(item)"),
+		"buildScores(item)", "buildFlags(", "notes: item.flag_notes", "buildUnfinished(")
+	p424Ordered(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"), "buildCommentFlags(item)", "buildWhyPart(")
 	body := jsFunctionBody(t, js, "buildFlagNotes(notes)")
 	p424Contains(t, "buildFlagNotes", body,
 		"typeof n.note !== 'string'", "Pinalert.setText(text, n.note)", "Pinalert.setText(reasons, labels.join(', '))",

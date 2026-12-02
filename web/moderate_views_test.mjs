@@ -830,7 +830,10 @@ test('vb9: a comment item shows On the report:, the words, the meta and View on 
   assert.equal(env.view(), 'item');
   const block = onReport(env.item());
   assert.ok(block, 'the report block');
-  assert.equal(block.children[0].textContent, 'On the report:');
+  // Amended 2026-12-02 (owner, quick 261202-mci): the block is the On the
+  // report part, under its label, after Why it's here and before Keep and
+  // Remove, and the button is back under the report's words it belongs to.
+  assert.equal(block.children[0].textContent, 'On the report');
   assert.equal(block.children[1].textContent, 'Water on <b>the</b> road', 'words go in as text');
   assert.equal(block.children[1].children.length, 0);
   assert.equal(block.children[2].textContent, 'Flood · Medium');
@@ -840,15 +843,10 @@ test('vb9: a comment item shows On the report:, the words, the meta and View on 
   assert.equal(link.children[1].textContent, 'View on the map');
   const kids = block.parentNode.children;
   const at = (el) => kids.indexOf(el);
-  assert.ok(at(block) > at(kids.find((el) => el.className === 'mod-row__meta')), 'after the facts line');
+  assert.ok(at(block) > at(kids.find((el) => el.className.split(' ')[0] === 'mod-row__evidence')), 'after Why it\'s here');
   assert.ok(at(block) < at(kids.find((el) => el.className === 'mod-row__actions')), 'before Keep and Remove');
-  // Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
-  // the map to somewhere up?"): the button sits right under the comment's
-  // words, before Posted by, and the report block has none.
-  const lead = env.item().children[0];
-  assert.ok(link.parentNode === lead, 'the button is in the lead');
-  assert.deepEqual(lead.children.map((c) => c.className.split(' ')[0]), ['mod-row__text', 'mod-row__link', 'mod-row__who']);
-  assert.ok(block.querySelector('a.mod-row__link') === null, 'no button in the report block');
+  assert.ok(link.parentNode === block, 'the button is in the report part');
+  assert.ok(block.children[block.children.length - 1] === link, 'under the words');
   assert.equal(env.item().querySelectorAll('a.mod-row__link').length, 1, 'one button');
 
   const reply = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9 })] });
@@ -871,8 +869,10 @@ test('vb9: an ended report says See the ended report; a removed or hidden one ha
   assert.equal(mainLink(hidden.item()), null);
   assert.equal(onReport(hidden.item()).querySelector('.mod-row__on-report-state').textContent, 'The report is hidden');
 
+  // Amended 2026-12-02 (quick 261202-mci): no report object draws the part
+  // with the report's name only, and no button.
   const none = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: undefined })] });
-  assert.equal(onReport(none.item()), null, 'no report object draws no block');
+  assert.deepEqual(onReport(none.item()).children.map((c) => c.textContent), ['On the report', 'Flood report 3']);
   assert.equal(mainLink(none.item()), null);
 });
 
@@ -978,10 +978,14 @@ test('w3y: a comment item says its words, then Posted by and Flagged by', async 
   const env = await load({ comments });
   env.rows.comments.click();
   env.card('comments', 0).click();
-  const after = w3yLead(env.item());
-  assert.equal(after[0], 'mod-row__text mod-row__text--comment|Not true any more');
-  assert.equal(after[1], 'mod-row__people|Posted by v8n_reader');
-  assert.equal(after[2], 'mod-row__people|Flagged by v8n_target and v8n_walker');
+  // Amended 2026-12-02 (owner, quick 261202-mci): the Comment part has its
+  // label, the words as a quote, then by and the age in place of Posted by,
+  // then Flagged by, all in the who group.
+  const lead = env.item().children[0];
+  assert.deepEqual(lead.children.map((c) => c.className + '|' + c.textContent).slice(0, 2),
+    ['mod-part__label|Comment', 'mod-row__text mod-row__text--comment|Not true any more']);
+  assert.deepEqual(lead.querySelector('.mod-row__who').children.map((c) => c.className + '|' + c.textContent),
+    ['mod-row__byline|by v8n_reader · 2 hours ago', 'mod-row__people|Flagged by v8n_target and v8n_walker']);
 });
 
 test('w3y: no card of any part names anyone, with names in the data', async () => {
@@ -1099,7 +1103,11 @@ test('kcd: every part draws its item as words, the link, who, evidence, facts, t
   kcdShape(await kcdOpen('pending', 'pending', 1), order, 'pending serious', true);
   kcdShape(await kcdOpen('asks', 'asks', 0), order, 'asks', false);
   kcdShape(await kcdOpen('removed', 'removed', 0), order, 'removed', false);
-  kcdShape(await kcdOpen('comments', 'comments', 0), order, 'comments', false);
+  // Amended 2026-12-02 (owner, quick 261202-mci): a comment item reads in
+  // three labelled parts, Comment, Why it's here and On the report, then the
+  // buttons; the mci tests pin each part.
+  assert.deepEqual(kcdOrder((await kcdOpen('comments', 'comments', 0)).item()),
+    ['mod-row__lead', 'mod-row__evidence', 'mod-row__on-report', 'mod-row__actions'], 'comments');
   kcdShape(await kcdFind({}, ['flagged']), order, 'find', true);
   // A found removed report has no buttons and no link, and no sentence.
   // Amended 2026-11-27 (owner, quick 261127-kcd review): it shows its reason
@@ -1153,36 +1161,40 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
     reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 2 }, { reason: 'false', label: 'False or a hoax', count: 1 }, { reason: 'other', label: 'Something else', count: 0 }],
     notes: [{ note: 'Not there now', reasons: [{ label: 'False or a hoax' }] }, { note: '', reasons: [] }] } })] } });
   const row = flagged.item();
-  assert.deepEqual(kcdTags(row), ['Spam or gibberish, 2', 'False or a hoax, 1'], 'a reason under 1 is left out');
-  const tag = row.querySelector('.mod-tag');
-  assert.deepEqual(tag.children.map((c) => c.className), ['mod-tag__words', 'visually-hidden', 'mod-tag__count']);
-  assert.equal(row.querySelector('.mod-tags').getAttribute('aria-label'), 'Flag reasons');
+  // Amended 2026-12-02 (owner, quick 261202-mci): the reasons are plain
+  // lines with their counts in the Why it's here part, not chips, and the
+  // check's evidence is one plain line; asks and removed keep their labels.
+  const counts = (r) => r.querySelectorAll('.mod-why__count').map((li) => li.textContent);
+  const lines = (r) => r.querySelectorAll('.mod-why__line').map((p) => p.textContent);
+  assert.deepEqual(counts(row), ['Spam or gibberish, 2', 'False or a hoax, 1'], 'a reason under 1 is left out');
+  const tag = row.querySelector('.mod-why__count');
+  assert.deepEqual(tag.children.map((c) => c.className), ['', 'visually-hidden', 'mod-why__n']);
+  assert.equal(row.querySelector('.mod-why__counts').getAttribute('aria-label'), 'Flag reasons');
   const notes = row.querySelector('.mod-flag-notes');
   assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
   // Amended 2026-11-27 (owner, quick 261127-kcd review): both lists state
   // their role, which Safari drops from a list with no bullets, so VoiceOver
   // reads their names.
-  assert.equal(row.querySelector('.mod-tags').getAttribute('role'), 'list');
+  assert.equal(row.querySelector('.mod-why__counts').getAttribute('role'), 'list');
   assert.equal(notes.getAttribute('role'), 'list');
   assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
     [['mod-flag-note__reasons|False or a hoax', 'mod-flag-note__text|Not there now']]);
   assert.doesNotMatch(row.textContent, /What people wrote|flagged this/);
 
   const words = await kcdOpen('check', 'auto', 0, { queue: { ...KCD_QUEUE, review: [report(22, { model: 'pinalert-wordlist-7', scores: { profanity: 0.5 } })] } });
-  assert.deepEqual(kcdTags(words.item()), ['Near the line', 'Swearing']);
+  assert.deepEqual(lines(words.item()), ['Word check: Swearing']);
   assert.equal(words.item().querySelectorAll('details').length, 0, 'no Show all scores for the word check');
   assert.doesNotMatch(words.item().querySelector('.mod-row__evidence').textContent, /[0-9]/, 'no number for the word check');
-  assert.equal(words.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Check result');
 
   const scored = await kcdOpen('check', 'auto', 0);
-  assert.deepEqual(kcdTags(scored.item()), ['Near the line', 'Harassment, 0.41', 'Violence, 0.20']);
+  assert.deepEqual(lines(scored.item()), ['Text check: Harassment 0.41, Violence 0.20']);
   const details = scored.item().querySelector('details');
   assert.ok(details, 'another model keeps Show all scores');
   assert.equal(details.querySelector('summary').textContent, 'Show all scores');
 
   const pending = await kcdOpen('pending', 'pending', 0);
-  assert.deepEqual(kcdTags(pending.item()), ['Check not finished', 'Waiting 2 hours']);
-  assert.equal(pending.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Check status');
+  assert.deepEqual(lines(pending.item()), ['Word check did not finish']);
+  assert.deepEqual(pending.item().querySelectorAll('.mod-why__sub').map((p) => p.textContent), ['Waiting 2 hours']);
 
   const ask = await kcdOpen('asks', 'asks', 0);
   assert.deepEqual(kcdTags(ask.item()), ['False']);
@@ -1206,11 +1218,12 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
   assert.equal(foundFalse.item().querySelectorAll('button').length, 0, 'and still no Restore or other button');
 
   const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Spam or gibberish', 'False or a hoax'], needs_review: true, held: true }, COMMENTS[1]] });
-  assert.deepEqual(kcdTags(comment.item()), ['Spam or gibberish', 'False or a hoax', 'Near the line', 'Check not finished']);
-  assert.equal(comment.item().querySelector('.mod-tags').getAttribute('aria-label'), 'Why it is here');
-  assert.equal(comment.item().querySelector('.mod-tags').getAttribute('role'), 'list');
+  // No check result in this older answer, so the check line says may be rude.
+  assert.deepEqual(lines(comment.item()), ['Word check: may be rude', 'Flagged by 2 people', 'Word check did not finish']);
+  assert.deepEqual(counts(comment.item()), ['Spam or gibberish', 'False or a hoax']);
+  assert.equal(comment.item().querySelector('.mod-why__counts').getAttribute('role'), 'list');
   const plain = await kcdOpen('comments', 'comments', 1);
-  assert.deepEqual(kcdTags(plain.item()), ['Check not finished'], 'a held comment nobody flagged');
+  assert.deepEqual(lines(plain.item()), ['Word check did not finish'], 'a held comment nobody flagged');
 });
 
 test('kcd: no item says what its buttons do; only a report flags hid keeps its one note', async () => {
@@ -1326,8 +1339,10 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   const env = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 1,
     reasons: [{ reason: 'spam', label: bad, count: 1 }], notes: [{ note: bad, reasons: [{ label: bad }] }] } })] } });
   const row = env.item();
-  assert.deepEqual(kcdTags(row), [bad + ', 1']);
-  assert.equal(row.querySelector('.mod-tag__words').children.length, 0);
+  // Amended 2026-12-02 (quick 261202-mci): the reasons are lines, not chips.
+  const counts = (r) => r.querySelectorAll('.mod-why__count').map((li) => li.textContent);
+  assert.deepEqual(counts(row), [bad + ', 1']);
+  assert.equal(row.querySelector('.mod-why__count').children[0].children.length, 0);
   assert.deepEqual(row.querySelectorAll('.mod-flag-note__reasons').map((p) => p.textContent), [bad]);
   assert.deepEqual(row.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), [bad]);
   assert.equal(row.querySelectorAll('img').length, 0);
@@ -1336,7 +1351,7 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   // line are checked as plain text as well.
   const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: [bad],
     flag_notes: [{ note: bad, reasons: [{ label: bad }] }] }] });
-  assert.deepEqual(kcdTags(comment.item()), [bad]);
+  assert.deepEqual(counts(comment.item()), [bad]);
   assert.deepEqual(comment.item().querySelectorAll('.mod-flag-note__reasons').map((p) => p.textContent), [bad]);
   assert.deepEqual(comment.item().querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), [bad]);
   assert.equal(comment.item().querySelectorAll('img').length, 0);
@@ -1349,9 +1364,12 @@ test('lqw: a comment item shows what people wrote under its labels', async () =>
   const env = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Something else'],
     flag_notes: [{ note: 'It is an advert.', reasons: [{ reason: 'other', label: 'Something else' }] }] }] });
   const row = env.item();
+  // Amended 2026-12-02 (owner, quick 261202-mci): the notes sit in the
+  // people block of Why it's here, under the reason lines.
   const evidence = row.querySelector('.mod-row__evidence');
-  assert.deepEqual(evidence.children.map((c) => c.className), ['mod-tags', 'mod-flag-notes']);
-  const notes = evidence.children[1];
+  assert.deepEqual(evidence.children.map((c) => c.className), ['mod-part__label', 'mod-why']);
+  assert.deepEqual(evidence.children[1].children.map((c) => c.className), ['mod-why__line', 'mod-why__counts', 'mod-flag-notes']);
+  const notes = evidence.children[1].children[2];
   assert.equal(notes.getAttribute('role'), 'list');
   assert.equal(notes.getAttribute('aria-label'), 'What people wrote');
   assert.deepEqual(notes.children.map((n) => n.children.map((c) => c.className + '|' + c.textContent)),
@@ -1368,6 +1386,174 @@ test('lqw: a comment item with no notes draws no notes list', async () => {
     const env = await kcdOpen('comments', 'comments', 0, { comments: [item] });
     const row = env.item();
     assert.equal(row.querySelector('.mod-flag-notes'), null, label);
-    assert.deepEqual(kcdTags(row), ['Spam or gibberish'], label);
+    // Amended 2026-12-02 (quick 261202-mci): the reason is a line, not a chip.
+    assert.deepEqual(row.querySelectorAll('.mod-why__count').map((li) => li.textContent), ['Spam or gibberish'], label);
   }
+});
+
+// Quick 261202-mci (owner 2026-12-02, on a Flagged comments item: "i really
+// cant tell what the complaint is and why is it reported and what was that
+// comment"): an item reads in labelled parts with plain words. A comment
+// item: Comment (the words as a quote, then "by" and the age), Why it's here
+// (one plain line per reason, never the bare Near the line tag), On the
+// report (its words, type and severity, then the map button), then Keep and
+// Remove. A report item keeps its words, button and who, and its evidence is
+// the same Why it's here part. Kept in one block at the end of this file.
+
+const mciComment = (over = {}) => ({
+  id: 5, report_id: 43, category: 'flood', words: 'Autos are getting through but this crap road has potholes under the water',
+  at: '2026-12-02T08:00:00Z', reasons: ['Near the line'], flag_reasons: [], flag_counts: [], flag_notes: [], flags: 0,
+  held: false, needs_review: true, model: 'pinalert-wordlist-7', scores: { profanity: 0.5, hate: 0 },
+  posted_by: 'voter.b', flagged_by: [],
+  report: { id: 43, category: 'flood', severity: 'medium', description: 'Water up to the knees on the slip road below the flyover',
+    serious: false, moderation: 'clear', view: 'active', visibility_word: 'Showing to everyone' },
+  ...over,
+});
+const mciOpenComment = async (over) => (await load({ search: '?part=comments&item=5', comments: [mciComment(over)] })).item();
+const mciOrder = (row) => row.children.map((c) => c.className.split(' ')[0]);
+const mciHeads = (row) => row.querySelectorAll('h3').map((h) => h.textContent);
+const mciWhy = (row) => row.querySelector('.mod-row__evidence');
+const mciLines = (row) => mciWhy(row).querySelectorAll('.mod-why__line').map((p) => p.textContent);
+const mciCounts = (row) => mciWhy(row).querySelectorAll('.mod-why__count').map((li) => li.textContent);
+const mciSubs = (row) => mciWhy(row).querySelectorAll('.mod-why__sub').map((p) => p.textContent);
+
+test('mci: a comment item reads Comment, Why it\'s here, On the report, then Keep and Remove', async () => {
+  const row = await mciOpenComment();
+  assert.deepEqual(mciOrder(row), ['mod-row__lead', 'mod-row__evidence', 'mod-row__on-report', 'mod-row__actions']);
+  assert.deepEqual(mciHeads(row), ['Comment', "Why it's here", 'On the report']);
+  const ids = new Set();
+  row.children.slice(0, 3).forEach((part) => {
+    const head = part.children[0];
+    assert.equal(head.tagName, 'H3', 'each part starts with its label');
+    assert.equal(head.className, 'mod-part__label');
+    assert.ok(head.id !== '' && !ids.has(head.id), 'each label has its own id');
+    ids.add(head.id);
+  });
+  // Part 1: the words as a quote, then by and the age, in the who group.
+  const lead = row.children[0];
+  const quote = lead.children[1];
+  assert.equal(quote.tagName, 'BLOCKQUOTE');
+  assert.equal(quote.className, 'mod-row__text mod-row__text--comment');
+  assert.equal(quote.textContent, 'Autos are getting through but this crap road has potholes under the water');
+  const who = lead.children[2];
+  assert.equal(who.className, 'mod-row__who');
+  assert.deepEqual(who.children.map((c) => c.className + '|' + c.textContent), ['mod-row__byline|by voter.b · 2 hours ago']);
+  // Part 2: plain words, not a tag.
+  assert.deepEqual(mciLines(row), ['Word check: Swearing']);
+  assert.equal(mciWhy(row).querySelectorAll('.mod-tag').length, 0);
+  // Part 3: the report's words, its type and severity, then the button.
+  const on = row.children[2];
+  assert.deepEqual(on.children.map((c) => c.className.split(' ')[0]),
+    ['mod-part__label', 'mod-row__on-report-text', 'mod-row__meta', 'mod-row__link']);
+  assert.equal(on.children[1].textContent, 'Water up to the knees on the slip road below the flyover');
+  assert.equal(on.children[2].textContent, 'Flood · Medium');
+  assert.equal(on.children[3].getAttribute('href'), '/?report=43&list=comments&comment=5');
+  assert.equal(on.children[3].textContent, 'View on the map');
+  assert.equal(row.querySelectorAll('a.mod-row__link').length, 1, 'one button');
+  assert.doesNotMatch(row.textContent, /Near the line|On the report:|Flood report 43|Posted by/);
+  const actions = row.children[3];
+  assert.deepEqual(actions.children.map((b) => b.textContent), ['Keep comment', 'Remove comment']);
+});
+
+test('mci: a comment item says why in plain words for each reason', async () => {
+  const people = [{ reason: 'spam', label: 'Spam or gibberish', count: 2 }, { reason: 'false', label: 'False or a hoax', count: 2 }];
+  const cases = [
+    ['word check', {}, ['Word check: Swearing'], []],
+    ['word check, two words', { scores: { profanity: 0.5, harassment: 1 } }, ['Word check: Harassment, Swearing'], []],
+    ['word check found no word', { scores: { profanity: 0 } }, ['Word check: may be rude'], []],
+    ['no check result sent', { scores: undefined, model: undefined }, ['Word check: may be rude'], []],
+    ['another model', { model: 'omni-moderation-latest', scores: { hate: 0.5, violence: 0.1 } }, ['Text check: Hate 0.50, Violence 0.10'], []],
+    ['people', { needs_review: false, model: undefined, scores: undefined, flags: 3, flag_counts: people },
+      ['Flagged by 3 people'], ['Spam or gibberish, 2', 'False or a hoax, 2']],
+    ['one person', { needs_review: false, model: undefined, scores: undefined, flags: 1, flag_counts: [{ reason: 'other', label: 'Something else', count: 1 }] },
+      ['Flagged by 1 person'], ['Something else, 1']],
+    ['an older answer without counts', { needs_review: false, flags: 2, flag_counts: undefined, flag_reasons: ['Spam or gibberish'] },
+      ['Flagged by 2 people'], ['Spam or gibberish']],
+    ['check not finished', { needs_review: false, held: true, model: undefined, scores: undefined }, ['Word check did not finish'], []],
+    ['several', { flags: 2, flag_counts: [{ reason: 'false', label: 'False or a hoax', count: 2 }], held: false },
+      ['Word check: Swearing', 'Flagged by 2 people'], ['False or a hoax, 2']],
+  ];
+  for (const [label, over, lines, counts] of cases) {
+    const row = await mciOpenComment(over);
+    assert.deepEqual(mciLines(row), lines, label);
+    assert.deepEqual(mciCounts(row), counts, label);
+    assert.doesNotMatch(row.textContent, /Near the line|Check not finished/, label);
+  }
+  // The notes people wrote come under the counts, quoted, naming nobody.
+  const noted = await mciOpenComment({ needs_review: false, flags: 2, flag_counts: people, flagged_by: ['mci_flagger'],
+    flag_notes: [{ note: 'The road is fine now', reasons: [{ reason: 'false', label: 'False or a hoax' }] }] });
+  const why = mciWhy(noted);
+  assert.deepEqual(why.querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), ['The road is fine now']);
+  assert.doesNotMatch(why.textContent, /mci_flagger/, 'no name beside a reason or a note');
+  assert.deepEqual(noted.children[0].querySelectorAll('.mod-row__people').map((p) => p.textContent), ['Flagged by mci_flagger and 1\u00a0more']);
+  // A held comment says so in its by line.
+  const held = await mciOpenComment({ needs_review: false, held: true });
+  assert.deepEqual(held.children[0].querySelectorAll('.mod-row__state').map((c) => c.textContent), ['Hidden until checked']);
+  // No name: the by line is the age alone.
+  const nameless = await mciOpenComment({ posted_by: '' });
+  assert.equal(nameless.querySelector('.mod-row__byline').textContent, '2 hours ago');
+});
+
+test('mci: a comment on a removed or hidden report keeps its line and has no button; no report, its name', async () => {
+  const removed = await mciOpenComment({ report: { ...mciComment().report, moderation: 'removed', view: 'none', visibility_word: undefined } });
+  const on = removed.querySelector('.mod-row__on-report');
+  assert.equal(on.querySelector('.mod-row__on-report-state').textContent, 'The report was removed');
+  assert.equal(on.querySelector('a.mod-row__link'), null);
+  const ended = await mciOpenComment({ report: { ...mciComment().report, view: 'past', visibility_word: 'Expired' } });
+  assert.equal(ended.querySelector('.mod-row__on-report').querySelector('a.mod-row__link').textContent, 'See the ended report');
+  // With no report object the part names the report, as the card does.
+  const none = await mciOpenComment({ report: undefined });
+  assert.deepEqual(mciOrder(none), ['mod-row__lead', 'mod-row__evidence', 'mod-row__on-report', 'mod-row__actions']);
+  assert.deepEqual(none.querySelector('.mod-row__on-report').children.map((c) => c.textContent), ['On the report', 'Flood report 43']);
+  assert.equal(none.querySelector('a.mod-row__link'), null);
+});
+
+test('mci: a report item says why in the same plain words, with its counts and notes', async () => {
+  const words = await kcdOpen('check', 'auto', 0, { queue: { ...KCD_QUEUE, review: [report(22, { model: 'pinalert-wordlist-7', scores: { profanity: 0.5 } })] } });
+  assert.deepEqual(mciLines(words.item()), ['Word check: Swearing']);
+  assert.equal(mciWhy(words.item()).querySelector('h3').textContent, "Why it's here");
+  assert.equal(words.item().querySelectorAll('details').length, 0);
+
+  const scored = await kcdOpen('check', 'auto', 0);
+  assert.deepEqual(mciLines(scored.item()), ['Text check: Harassment 0.41, Violence 0.20']);
+  assert.equal(scored.item().querySelector('summary').textContent, 'Show all scores');
+
+  const flagged = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 5,
+    reasons: [{ reason: 'spam', label: 'Spam or gibberish', count: 1 }, { reason: 'false', label: 'False or a hoax', count: 4 }],
+    notes: [{ note: 'Not there now', reasons: [{ label: 'False or a hoax' }] }] } })] } });
+  assert.deepEqual(mciLines(flagged.item()), ['Flagged by 5 people']);
+  assert.deepEqual(mciCounts(flagged.item()), ['Spam or gibberish, 1', 'False or a hoax, 4']);
+  assert.deepEqual(mciWhy(flagged.item()).querySelectorAll('.mod-flag-note__text').map((p) => p.textContent), ['Not there now']);
+
+  const pending = await kcdOpen('pending', 'pending', 0);
+  assert.deepEqual(mciLines(pending.item()), ['Word check did not finish']);
+  assert.deepEqual(mciSubs(pending.item()), ['Waiting 2 hours']);
+
+  // A found report in two lists: one line each, in the order of the lists.
+  const found = await kcdFind({ model: 'pinalert-wordlist-7', scores: { profanity: 0.5 } }, ['flagged', 'review']);
+  assert.deepEqual(mciLines(found.item()), ['Word check: Swearing', 'Flagged by 5 people']);
+
+  for (const env of [words, scored, flagged, pending, found]) {
+    assert.doesNotMatch(env.item().textContent, /Near the line|Check not finished/);
+    assert.equal(mciWhy(env.item()).querySelectorAll('.mod-tag').length, 0, 'no chips');
+    assert.deepEqual(mciHeads(env.item()), ["Why it's here"]);
+  }
+  // Asked to look again and Removed keep their own facts, with no Why it's here.
+  for (const [part, slug] of [['asks', 'asks'], ['removed', 'removed']]) {
+    const env = await kcdOpen(part, slug, 0);
+    assert.deepEqual(mciHeads(env.item()), [], part);
+    assert.equal(env.item().querySelectorAll('.mod-tag').length, 1, part);
+  }
+});
+
+test('mci: words that look like markup stay text in every part', async () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const row = await mciOpenComment({ words: bad, posted_by: bad, flags: 1, flagged_by: [bad],
+    flag_counts: [{ reason: 'other', label: bad, count: 1 }], flag_notes: [{ note: bad, reasons: [{ label: bad }] }],
+    report: { ...mciComment().report, description: bad } });
+  assert.equal(row.querySelectorAll('img').length, 0);
+  assert.equal(row.querySelector('blockquote').textContent, bad);
+  assert.equal(row.querySelector('.mod-row__byline').textContent, 'by ' + bad + ' · 2 hours ago');
+  assert.deepEqual(mciCounts(row), [bad + ', 1']);
+  assert.equal(row.querySelector('.mod-row__on-report-text').textContent, bad);
 });

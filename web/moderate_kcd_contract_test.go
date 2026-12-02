@@ -70,10 +70,18 @@ func TestKcdItemOrder(t *testing.T) {
 	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"'mod-row__lead'", "'mod-row__text'", "appendMapButton(", "'mod-row__who'", "'mod-row__evidence'", "buildFacts(",
 		"'mod-row__actions'")
+	// Amended 2026-12-02 (owner, quick 261202-mci: "i really cant tell what the
+	// complaint is and why is it reported and what was that comment"): a comment
+	// item is three labelled parts, Comment (the quote, then the who group),
+	// Why it's here and On the report, whose part draws the map button under
+	// the report's words, then the buttons.
 	comment := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426InOrder(t, "buildCommentRow", comment,
-		"commentHref(", "'mod-row__lead'", "'mod-row__text mod-row__text--comment'", "appendMapButton(", "'mod-row__who'",
-		"'mod-row__evidence'", "buildFacts(", "appendCommentReport(", "'mod-row__actions'")
+		"commentHref(", "'mod-row__lead mod-part'", "COMMENT_WORD", "'mod-row__text mod-row__text--comment'", "'mod-row__who'",
+		"buildCommentFlags(item)", "buildWhyPart(", "buildOnReportPart(", "'mod-row__actions'")
+	p426InOrder(t, "buildOnReportPart", jsFunctionBody(t, js, "buildOnReportPart(report, href, id)"),
+		"PART_REPORT_WORD", "report.description", "Pinalert.categoryLabel(report.category)", "severityWord(report.severity)",
+		"REPORT_REMOVED_LINE", "REPORT_HIDDEN_LINE", "appendMapButton(part, href, report)")
 	p426WantNone(t, "buildCommentRow", comment, "'href'")
 	report := jsFunctionBody(t, js, "appendCommentReport(row, report)")
 	p426InOrder(t, "appendCommentReport", report,
@@ -149,6 +157,9 @@ var kcdLabelSelectors = map[string]bool{
 	".mod-row__state:not([hidden])": true,
 	".mod-flag-note__reasons":       true,
 	".mod-card__meta":               true,
+	// Amended 2026-12-02 (owner, quick 261202-mci): the small label over each
+	// part of an item is a fifth quiet part.
+	".mod-part__label": true,
 }
 
 // TestKcdTypeFloor: every font-size in moderate.css, media blocks included, is
@@ -374,7 +385,9 @@ func TestKcdReviewFixes(t *testing.T) {
 		"buildTags(REMOVED_WHY_NAME", "REMOVED_LINE")
 	p426WantAll(t, "buildAnswerEvidence", jsFunctionBody(t, js, "buildAnswerEvidence(report, list)"),
 		"buildReasonTag(report)")
-	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"), "'mod-row__evidence'",
-		"buildWhy(listKey, report, entry.lists)", "isFind && report.moderation === 'removed'",
+	// Amended 2026-12-02 (owner, quick 261202-mci): the reasons of a list that
+	// decides go in the labelled Why it's here part.
+	p426InOrder(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
+		"buildWhy(listKey, report, entry.lists)", "buildWhyPart(", "'mod-row__evidence'", "isFind && report.moderation === 'removed'",
 		"buildReasonTag(report)", "evidence.appendChild(block)")
 }

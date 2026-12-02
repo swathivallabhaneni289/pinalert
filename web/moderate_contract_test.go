@@ -451,12 +451,15 @@ func TestModerateRowStructure(t *testing.T) {
 		"report.serious !== true", "HELD_WORD", "REMOVED_WORD")
 	p426WantAll(t, "buildScores", jsFunctionBody(t, js, "buildScores(report)"), "scoreLine(", "TOP_SCORES",
 		"SHOW_ALL_SCORES", "createElement('details')", "createElement('summary')", "sortedScores(",
-		"isWordCheck(report)", "NEAR_LINE_WORD")
+		"isWordCheck(report)",
+		// Amended 2026-12-02 (owner, quick 261202-mci): one plain line in place of
+		// the bare Near the line tag.
+		"WORD_CHECK_LINE", "TEXT_CHECK_LINE", "MAY_BE_RUDE_WORD")
 	p426WantAll(t, "scoreLine", jsFunctionBody(t, js, "scoreLine(item)"), ".toFixed(2)")
 	p426WantAll(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), ".label", ".count", "FLAG_REASONS_NAME")
 	p426WantNone(t, "buildFlags", jsFunctionBody(t, js, "buildFlags(report)"), "flaggedLine(", "': '")
-	p426WantAll(t, "buildUnfinished", jsFunctionBody(t, js, "buildUnfinished(report)"), "CHECK_WAITING_WORD",
-		"waitingLine(", "CHECK_STATUS_NAME")
+	p426WantAll(t, "buildUnfinished", jsFunctionBody(t, js, "buildUnfinished(report)"), "CHECK_NOT_DONE_LINE",
+		"waitingLine(", "'mod-why__sub'")
 	p426WantAll(t, "setBusy", jsFunctionBody(t, js, "setBusy(entry, busy, action)"), "'aria-busy'", "'aria-disabled'",
 		// Amended 2026-11-18 (quick 261118-rz6): with the box, the row's own
 		// Remove report shows Sending while the remove is sent.
@@ -582,7 +585,12 @@ func TestModerateScreenCopy(t *testing.T) {
 		// flags hid, the words of the labels, and the chip of a held report.
 		"Once kept, flags can't hide it again.", "Near the line", "Check not finished", "Author's note",
 		"Hidden until checked",
-		"Flag reasons", "What people wrote", "Check result", "Check status", "Why it was removed", "Why it is here",
+		"Flag reasons", "What people wrote", "Why it was removed",
+		// Amended 2026-12-02 (owner, quick 261202-mci): the labels of an item's
+		// parts and the plain words of why it is here replace the names of the
+		// check and comment label lists.
+		"Comment", "Why it's here", "On the report", "Word check: ", "Text check: ", "may be rude",
+		"Word check did not finish",
 		// Amended 2026-11-30 (owner, quick 261130-vb9: "but these complaints
 		// doesnt let me see the main report"): a comment item's report block
 		// and the ended report's button.
@@ -1249,7 +1257,7 @@ func TestModerateCommentsSection(t *testing.T) {
 	// Rows hold the words, the reasons and the report only as text nodes.
 	row := jsFunctionBody(t, js, "buildCommentRow(item)")
 	p426WantAll(t, "buildCommentRow", row, "Pinalert.setText(text, typeof item.words === 'string' ? item.words : '')",
-		"commentMetaLine(item)", "COMMENT_KEEP_LABEL", "COMMENT_REMOVE_LABEL",
+		"COMMENT_KEEP_LABEL", "COMMENT_REMOVE_LABEL",
 		"'mod-row__text mod-row__text--comment'", "'mod-row__actions'")
 	// Amended 2026-11-27 (owner, quick 261127-kcd): the joined reasons chip and
 	// the sentence about what the buttons do left the comment item; its reasons
@@ -1260,8 +1268,10 @@ func TestModerateCommentsSection(t *testing.T) {
 	// commentReportWords, which the comment card uses with the age on its own.
 	p426WantAll(t, "commentReportWords", jsFunctionBody(t, js, "commentReportWords(item)"), "Pinalert.CATEGORY_LABELS",
 		"' report '", "item.report_id")
-	p426WantAll(t, "commentMetaLine", jsFunctionBody(t, js, "commentMetaLine(item)"), "commentReportWords(item)",
-		"Pinalert.relativeTime(item.at)")
+	// Amended 2026-12-02 (owner, quick 261202-mci): commentMetaLine left; the
+	// item says by and the age in its by line, and the report part names the
+	// report when no report object came.
+	p426WantAll(t, "buildCommentRow", row, "commentReportWords(item)")
 	// Amended 2026-11-26 (owner, quick 261126-w3y): the comment row now names
 	// who posted and who flagged, through appendPeopleLines from posted_by and
 	// flagged_by only; the row code still reads no author field, username,
