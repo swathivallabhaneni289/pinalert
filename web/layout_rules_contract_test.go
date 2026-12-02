@@ -412,6 +412,11 @@ var touchControls = []string{
 	// the count switch is a link, 64px tall through --space-3xl. No other entry
 	// changed.
 	".people-page__cell",
+	// Amended 2026-12-02 (owner, quick 261202-ral): Remove all on your own
+	// Followers page is no longer a .btn but a small button in the head, 44px
+	// on the phone through --touch-target-min in people-list-page.css (32px on
+	// the laptop with a clear layer to 44px). No other entry changed.
+	".people-page__remove-all",
 	// Amended 2026-10-29 by Phase 9 plan 20 (D-12, UI-SPEC 1e, 4b and 7a): the
 	// Muted people Settings row is a .place-row (52px), the Unmute button of a
 	// Muted people row is the .people-row__action entry above, and the Mute or
