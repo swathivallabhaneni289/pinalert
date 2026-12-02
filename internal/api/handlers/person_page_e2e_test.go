@@ -642,9 +642,11 @@ func TestPersonPageServerErrorIsAFramedState(t *testing.T) {
 // 261108-fku and 261108-hm7, whose band wrapper, record wrapper and "the markup
 // keeps the phone's reading order, the grid moves the parts" note are gone. The
 // header now holds, as direct reading order, the letter, the username, the name,
-// the action row, the counts row (the stars when present, Followers, Following,
-// the reporter cell), the details line, then the state line on your own page or
-// Your rating on someone else's, then the action error line, and nothing else.
+// the action row, the counts row (the stars, Followers, Following, the reporter
+// cell), the details line, then the state line on your own page or Your rating
+// on someone else's, then the action error line, and nothing else. Amended
+// 2026-12-02 (owner, quick 261202-sap): the stars cell is on every profile,
+// first in the counts row, so both reading orders require it.
 func TestPersonPageCentred(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, _ := p907Person(t, srv, mailer, pool, "ctr-viewer@example.com", "ctr_viewer", false)
@@ -682,7 +684,7 @@ func TestPersonPageCentred(t *testing.T) {
 	// profile): the counts group comes first, then the tag line, the details line and
 	// the action row, so the reading order is the drawing order.
 	inOrder("someone else's page", block,
-		`id="person-disc"`, `<h1 id="person-username"`, `id="person-stats"`, `id="person-followers-button"`,
+		`id="person-disc"`, `<h1 id="person-username"`, `id="person-stats"`, `id="person-stars"`, `id="person-followers-button"`,
 		`id="person-following-button"`, `id="person-more-menu"`, `id="person-tag"`, `id="person-tag-sentence"`,
 		`class="person-facts"`, `id="person-member-since"`, `id="person-actions"`, `id="person-follow"`,
 		`id="person-action-error"`)
@@ -694,21 +696,25 @@ func TestPersonPageCentred(t *testing.T) {
 	if strings.Contains(other, `id="person-state-line"`) {
 		t.Errorf("someone else's page draws the state line")
 	}
-	// The counts row holds the cells in order: the stars group (only with stars),
-	// Followers, Following, the reporter cell.
+	// The counts row holds the cells in order: the stars group, Followers,
+	// Following, the reporter cell. Amended 2026-12-02 (owner, quick 261202-sap):
+	// the stars group is always there and always first.
 	statsAt := strings.Index(block, `id="person-stats"`)
 	tagLineAt := strings.Index(block, `id="person-tag-line"`)
+	if statsAt < 0 || tagLineAt < statsAt {
+		t.Fatalf("someone else's page: the counts row or the tag line is missing")
+	}
 	stats := block[statsAt:tagLineAt]
 	last := -1
-	for _, id := range []string{`id="person-followers-button"`, `id="person-following-button"`} {
+	for _, id := range []string{`id="person-stars"`, `id="person-followers-button"`, `id="person-following-button"`} {
 		at := strings.Index(stats, id)
 		if at < 0 || at < last {
 			t.Errorf("someone else's page: the counts row lacks %s or has it out of order", id)
 		}
 		last = at
 	}
-	if strings.Contains(stats, `id="person-stars"`) && strings.Index(stats, `id="person-stars"`) > strings.Index(stats, `id="person-followers-button"`) {
-		t.Errorf("someone else's page: the stars group is not the first cell of the counts row")
+	if at := strings.Index(stats, `id="person-stars"`); at < 0 || at > strings.Index(stats, `id="person-followers-button"`) {
+		t.Errorf("someone else's page: the stars group is missing or not the first cell of the counts row")
 	}
 	for _, id := range []string{"person-band", "person-record"} {
 		if strings.Contains(other, `id="`+id+`"`) {
@@ -725,7 +731,7 @@ func TestPersonPageCentred(t *testing.T) {
 	// draws no state line.
 	inOrder("your own page", block,
 		`id="person-disc"`, `<h1 id="person-username"`, `id="person-name"`, `id="person-edit-panel"`,
-		`id="person-stats"`, `id="person-followers-button"`, `id="person-following-button"`,
+		`id="person-stats"`, `id="person-stars"`, `id="person-followers-button"`, `id="person-following-button"`,
 		`id="person-tag"`, `id="person-tag-sentence"`, `class="person-facts"`,
 		`id="person-member-since"`, `id="person-actions"`, `id="person-edit"`, `id="person-action-error"`)
 	if strings.Contains(own, `id="person-state-line"`) {

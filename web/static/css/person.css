@@ -216,9 +216,12 @@ h1.person-username {
 
 /* Quick 261202-sap (owner 2026-12-02, "the star line should be under all
    profiles"): with no shown value the cell keeps its place, one column, an
-   outlined star in the muted colour over the words No ratings. Not a control. */
+   outlined star in the muted colour over the words No ratings. Not a control.
+   The first row keeps the number's line height, so No ratings lines up with
+   the Followers and Following words. */
 .person-stars--none:not([hidden]) {
   grid-template-columns: auto;
+  grid-template-rows: calc(var(--font-size-body) * var(--line-height-label)) auto;
 }
 
 .person-stars--none .person-stars__icon {
