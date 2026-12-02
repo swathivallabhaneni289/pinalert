@@ -103,7 +103,7 @@ func (s *UpdatesService) refreshFollowedPosts(ctx context.Context, accountID int
 	if len(ids) == 0 {
 		return followStep{}, nil
 	}
-	standing, err := s.q.FolloweeStanding(ctx, ids)
+	standing, err := s.q.FolloweeStanding(ctx, sqlcgen.FolloweeStandingParams{AccountIds: ids})
 	if err != nil {
 		return followStep{}, fmt.Errorf("reading followee standing: %w", err)
 	}

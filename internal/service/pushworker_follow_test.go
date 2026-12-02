@@ -35,7 +35,7 @@ func (q *pwQuerier) ActiveFollowNotify(_ context.Context, _ sqlcgen.ActiveFollow
 	return false, nil
 }
 
-func (q *pwQuerier) FolloweeStanding(_ context.Context, _ []int64) ([]sqlcgen.FolloweeStandingRow, error) {
+func (q *pwQuerier) FolloweeStanding(_ context.Context, _ sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.rec("FolloweeStanding")

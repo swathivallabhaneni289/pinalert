@@ -200,7 +200,8 @@ func (f *fakeSweepQuerier) FolloweeIDsPage(_ context.Context, arg sqlcgen.Follow
 	return page, nil
 }
 
-func (f *fakeSweepQuerier) FolloweeStanding(_ context.Context, ids []int64) ([]sqlcgen.FolloweeStandingRow, error) {
+func (f *fakeSweepQuerier) FolloweeStanding(_ context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
+	ids := arg.AccountIds
 	rows := make([]sqlcgen.FolloweeStandingRow, 0, len(ids))
 	for _, id := range ids {
 		rows = append(rows, sqlcgen.FolloweeStandingRow{ID: id, Followable: !f.notFollowable})

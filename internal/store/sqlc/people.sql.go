@@ -470,10 +470,17 @@ func (q *Queries) FolloweeIDsPage(ctx context.Context, arg FolloweeIDsPageParams
 const followeeStanding = `-- name: FolloweeStanding :many
 SELECT a.id,
        COALESCE(a.profile_public AND a.username IS NOT NULL AND a.username_screen = 'clear'
-                AND a.deleted_at IS NULL, false)::bool AS followable
+                AND a.deleted_at IS NULL
+                AND (a.password_hash IS NOT NULL AND a.email = ANY($1::text[])) IS NOT TRUE,
+                false)::bool AS followable
 FROM accounts a
-WHERE a.id = ANY($1::bigint[])
+WHERE a.id = ANY($2::bigint[])
 `
+
+type FolloweeStandingParams struct {
+	ModeratorEmails []string
+	AccountIds      []int64
+}
 
 type FolloweeStandingRow struct {
 	ID         int64
@@ -481,10 +488,13 @@ type FolloweeStandingRow struct {
 }
 
 // Whether each account is still followable: a live account with a clear
-// username, not deleted (D-01; every live account is public since 2026-12-01).
-// The sweep ends the follows of anyone who is not (reason unavailable).
-func (q *Queries) FolloweeStanding(ctx context.Context, accountIds []int64) ([]FolloweeStandingRow, error) {
-	rows, err := q.db.Query(ctx, followeeStanding, accountIds)
+// username, not deleted (D-01; every live account is public since 2026-12-01),
+// and not a listed moderator (moderator_emails, the same NULL safe rule as the
+// profile; quick 261202-fal). The reporter tag is not read (amended 2026-12-02).
+// The sweep ends the follows of anyone who is not (reason unavailable), and the
+// bell step and the push worker make no follow note for them.
+func (q *Queries) FolloweeStanding(ctx context.Context, arg FolloweeStandingParams) ([]FolloweeStandingRow, error) {
+	rows, err := q.db.Query(ctx, followeeStanding, arg.ModeratorEmails, arg.AccountIds)
 	if err != nil {
 		return nil, err
 	}

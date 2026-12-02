@@ -29,7 +29,7 @@ const FollowSweepInterval = 5 * time.Minute
 // 2026-12-02 (quick 261202-fal): the two tag reads are gone with the tag check.
 type FollowSweepQuerier interface {
 	FolloweeIDsPage(ctx context.Context, arg sqlcgen.FolloweeIDsPageParams) ([]int64, error)
-	FolloweeStanding(ctx context.Context, accountIds []int64) ([]sqlcgen.FolloweeStandingRow, error)
+	FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error)
 	// BlockedActiveFollowPairs finds an active follow beside a block, which a
 	// Follow racing a Block can leave (review IN-S01 and IN-E01).
 	BlockedActiveFollowPairs(ctx context.Context, rowLimit int32) ([]sqlcgen.BlockedActiveFollowPairsRow, error)
@@ -181,7 +181,7 @@ func (s *FollowSweep) endBlockedPairs(ctx context.Context) (int64, error) {
 // followable and returns how many rows it ended.
 func (s *FollowSweep) sweepPage(ctx context.Context, ids []int64) (int64, error) {
 	now := s.now()
-	standing, err := s.q.FolloweeStanding(ctx, ids)
+	standing, err := s.q.FolloweeStanding(ctx, sqlcgen.FolloweeStandingParams{AccountIds: ids})
 	if err != nil {
 		return 0, err
 	}

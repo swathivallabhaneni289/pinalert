@@ -64,7 +64,7 @@ type UpdatesQuerier interface {
 	// PublicProfilePathsForViewer names the people the reader may still see and
 	// ActiveFollowsAmong says which follows are still active.
 	NotifyFollowsFor(ctx context.Context, arg sqlcgen.NotifyFollowsForParams) ([]sqlcgen.NotifyFollowsForRow, error)
-	FolloweeStanding(ctx context.Context, accountIds []int64) ([]sqlcgen.FolloweeStandingRow, error)
+	FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error)
 	InsertFollowedPostedAlert(ctx context.Context, arg sqlcgen.InsertFollowedPostedAlertParams) (int64, error)
 	PublicProfilePathsForViewer(ctx context.Context, arg sqlcgen.PublicProfilePathsForViewerParams) ([]sqlcgen.PublicProfilePathsForViewerRow, error)
 	ActiveFollowsAmong(ctx context.Context, arg sqlcgen.ActiveFollowsAmongParams) ([]int64, error)

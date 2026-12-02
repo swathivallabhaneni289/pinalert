@@ -149,7 +149,7 @@ type PushWorkerQuerier interface {
 	// time. Amended 2026-12-02 (quick 261202-fal): the reporter tag is no longer
 	// one of them, so ReporterHistoryReports is gone from this list.
 	ActiveFollowNotify(ctx context.Context, arg sqlcgen.ActiveFollowNotifyParams) (bool, error)
-	FolloweeStanding(ctx context.Context, accountIds []int64) ([]sqlcgen.FolloweeStandingRow, error)
+	FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error)
 	PersonRelation(ctx context.Context, arg sqlcgen.PersonRelationParams) (sqlcgen.PersonRelationRow, error)
 	PersonMuted(ctx context.Context, arg sqlcgen.PersonMutedParams) (bool, error)
 	PushSubscriptionsForAccount(ctx context.Context, accountID int64) ([]sqlcgen.PushSubscriptionsForAccountRow, error)
@@ -459,10 +459,9 @@ func (w *PushWorker) sendRow(ctx context.Context, claim sqlcgen.ClaimDuePushesRo
 
 	// A follow note, and the confirmed update that replaces one, is checked
 	// against the follow facts as they are now, before the predicate (plan 09-26,
-	// D-24, research 5.2 item 3): the follow, the bell, the person's standing, any
-	// block or mute, and the Reliable reporter tag with the ratings. Nothing here
-	// waits for a sweep, so a note whose tag fell away since it was queued is
-	// never sent.
+	// D-24, research 5.2 item 3): the follow, the bell, the person's standing, and
+	// any block or mute. Since 2026-12-02 (quick 261202-fal) the reporter tag is
+	// not read.
 	run.base = run.kind
 	if run.kind == PushKindConfirmedUpdate {
 		// A confirmed update replaces a note that is no longer known when its
@@ -732,7 +731,7 @@ func (w *PushWorker) followHolds(ctx context.Context, run *pushRowRun) (bool, er
 	if err != nil || !bell {
 		return false, err
 	}
-	standing, err := w.q.FolloweeStanding(ctx, []int64{reporter})
+	standing, err := w.q.FolloweeStanding(ctx, sqlcgen.FolloweeStandingParams{AccountIds: []int64{reporter}})
 	if err != nil {
 		return false, err
 	}

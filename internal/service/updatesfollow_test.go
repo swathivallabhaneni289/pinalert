@@ -429,7 +429,8 @@ func (f *followFake) MutedPeopleIDs(_ context.Context, _ int64) ([]int64, error)
 	return f.muted, nil
 }
 
-func (f *followFake) FolloweeStanding(_ context.Context, ids []int64) ([]sqlcgen.FolloweeStandingRow, error) {
+func (f *followFake) FolloweeStanding(_ context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
+	ids := arg.AccountIds
 	var rows []sqlcgen.FolloweeStandingRow
 	for _, id := range ids {
 		rows = append(rows, sqlcgen.FolloweeStandingRow{ID: id, Followable: !f.notFollow[id]})

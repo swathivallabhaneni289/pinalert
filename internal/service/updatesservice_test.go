@@ -198,7 +198,7 @@ func (f *fakeUpdatesQuerier) NotifyFollowsFor(_ context.Context, _ sqlcgen.Notif
 	return nil, nil
 }
 
-func (f *fakeUpdatesQuerier) FolloweeStanding(_ context.Context, _ []int64) ([]sqlcgen.FolloweeStandingRow, error) {
+func (f *fakeUpdatesQuerier) FolloweeStanding(_ context.Context, _ sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
 	return nil, nil
 }
 

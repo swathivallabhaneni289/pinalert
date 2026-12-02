@@ -6,9 +6,11 @@
 // or Following list and never gets a /u/ link, so its username is never shown.
 //
 // The rule lives in SQL as one argument, moderator_emails, on the seven queries
-// that name a person. The argument is NULL safe: a nil or empty list hides
-// nobody. PublicFaceQueries fills it in on every call, so a service built over
-// it never has to pass the list itself.
+// that name a person, and on FolloweeStanding, so a listed moderator's old
+// follows end and their posts make no follow note (quick 261202-fal). The
+// argument is NULL safe: a nil or empty list hides nobody. PublicFaceQueries
+// fills it in on every call, so a service built over it never has to pass the
+// list itself.
 
 package service
 
@@ -83,13 +85,23 @@ func (q *PublicFaceQueries) PublicProfilePathsForViewer(ctx context.Context, arg
 	return q.Queries.PublicProfilePathsForViewer(ctx, arg)
 }
 
+// FolloweeStanding says a listed moderator is no longer followable, so the
+// follow sweep ends their follows (reason unavailable) and neither the bell step
+// nor the push worker makes a follow note for their posts.
+func (q *PublicFaceQueries) FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
+	arg.ModeratorEmails = q.moderators
+	return q.Queries.FolloweeStanding(ctx, arg)
+}
+
 // Every service that names a person to others takes the wrapper as well as the
-// plain Queries.
+// plain Queries, and so do the follow sweep and the push worker.
 var (
-	_ PeopleQuerier  = (*PublicFaceQueries)(nil)
-	_ RatingQuerier  = (*PublicFaceQueries)(nil)
-	_ Querier        = (*PublicFaceQueries)(nil)
-	_ VotingQuerier  = (*PublicFaceQueries)(nil)
-	_ AuthQuerier    = (*PublicFaceQueries)(nil)
-	_ UpdatesQuerier = (*PublicFaceQueries)(nil)
+	_ FollowSweepQuerier = (*PublicFaceQueries)(nil)
+	_ PushWorkerQuerier  = (*PublicFaceQueries)(nil)
+	_ PeopleQuerier      = (*PublicFaceQueries)(nil)
+	_ RatingQuerier      = (*PublicFaceQueries)(nil)
+	_ Querier            = (*PublicFaceQueries)(nil)
+	_ VotingQuerier      = (*PublicFaceQueries)(nil)
+	_ AuthQuerier        = (*PublicFaceQueries)(nil)
+	_ UpdatesQuerier     = (*PublicFaceQueries)(nil)
 )
