@@ -302,7 +302,8 @@ func TestProfileHeaderFields(t *testing.T) {
 // rating state on the profile (plan 09-14, D-02, D-21, UI-SPEC 1c, review W5):
 // below five counted raters only the total shows, from five on the profile also
 // shows the part the reports gave and the part the ratings gave (the tapped part
-// rounded to half stars), five raters in one place count as one, a New reporter
+// rounded to half stars), five raters in one place count as one, shown stars from
+// the first rating (quick 261202-pst), a New reporter with no rating
 // has no stars at all, and may_rate and your_rating follow the viewer.
 func TestProfileStarsParts(t *testing.T) {
 	ctx := context.Background()
@@ -329,12 +330,51 @@ func TestProfileStarsParts(t *testing.T) {
 		return p
 	}
 
-	t.Run("four raters show only the total", func(t *testing.T) {
+	t.Run("four raters show the total from the first rating", func(t *testing.T) {
 		id, report := reporter("parts.four")
 		testutil.SeedRaters(t, pool, id, report, []int{5, 5, 5, 5})
 		p := read("parts.four")
-		if p.StarsNumber != "3.9" || p.StarsLabel != "Stars: 3.9 out of 5." || p.StarsFromReports != "" || p.StarsFromRatings != "" {
-			t.Errorf("four raters: %q %q parts %q %q, want the outcome only total and no parts", p.StarsNumber, p.StarsLabel, p.StarsFromReports, p.StarsFromRatings)
+		// Amended 2026-12-02 (quick 261202-pst): outcome 78, four fives, (78*4 +
+		// 20*20 + 4) / 8 is 89 points, 4.4 stars. The parts still wait for five.
+		if p.StarsNumber != "4.4" || p.StarsCount != "4 ratings" || p.StarsLabel != "Stars: 4.4 out of 5. 4 ratings." || p.StarsFromReports != "" || p.StarsFromRatings != "" {
+			t.Errorf("four raters: %q %q %q parts %q %q, want 4.4, 4 ratings and no parts", p.StarsNumber, p.StarsCount, p.StarsLabel, p.StarsFromReports, p.StarsFromRatings)
+		}
+	})
+
+	t.Run("one rating shows stars and leaves the tag alone", func(t *testing.T) {
+		id, report := reporter("parts.one")
+		before := read("parts.one")
+		testutil.SeedRaters(t, pool, id, report, []int{1})
+		p := read("parts.one")
+		// Outcome 78 and one 1: (78 + 20 + 1) / 2 is 49 points, 2.4 stars.
+		if p.StarsNumber != "2.4" || p.StarsCount != "1 rating" || p.StarsLabel != "Stars: 2.4 out of 5. 1 rating." {
+			t.Errorf("one rating: %q %q %q, want 2.4, 1 rating", p.StarsNumber, p.StarsCount, p.StarsLabel)
+		}
+		if p.TagWord != before.TagWord || p.TagSentence != before.TagSentence || p.Reliable != before.Reliable {
+			t.Errorf("one rating moved the tag: %q %q %v, was %q %q %v", p.TagWord, p.TagSentence, p.Reliable, before.TagWord, before.TagSentence, before.Reliable)
+		}
+		signals, err := service.LoadReporterSignals(ctx, q, ratings, []int64{id}, time.Now().UTC())
+		if err != nil {
+			t.Fatalf("LoadReporterSignals: %v", err)
+		}
+		sig := signals[id]
+		if sig.Score == nil || *sig.Score != 78 || sig.OutcomeScore != nil || sig.Raters != 0 {
+			t.Errorf("one rating changed the trust signal: score %v outcome %v raters %d", sig.Score, sig.OutcomeScore, sig.Raters)
+		}
+	})
+
+	t.Run("a New reporter with one rating shows the tapped stars", func(t *testing.T) {
+		const sess = "parts-newrated-sess"
+		id := testutil.SeedReporterAccount(t, pool, "parts-newrated@example.com", sess)
+		testutil.SeedUsername(t, pool, id, "parts.newrated", "clear")
+		report := testutil.SeedHistoryReport(t, pool, sess, "low", "flood", now.Add(time.Hour))
+		if _, err := pool.Exec(ctx, "UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1", id); err != nil {
+			t.Fatalf("opening the profile: %v", err)
+		}
+		testutil.SeedRaters(t, pool, id, report, []int{4})
+		p := read("parts.newrated")
+		if p.StarsNumber != "4.0" || p.StarsCount != "1 rating" || p.TagSentence != "" || p.Reliable {
+			t.Errorf("New with one rating: %q %q sentence %q reliable %v, want 4.0, 1 rating, no sentence, not Reliable", p.StarsNumber, p.StarsCount, p.TagSentence, p.Reliable)
 		}
 	})
 
@@ -373,8 +413,10 @@ func TestProfileStarsParts(t *testing.T) {
 		id, report := reporter("parts.cell")
 		testutil.SeedRatersInOneCell(t, pool, id, report, []int{5, 5, 5, 5, 5})
 		p := read("parts.cell")
-		if p.StarsNumber != "3.9" || p.StarsFromReports != "" || p.StarsFromRatings != "" {
-			t.Errorf("five raters in one cell: %q parts %q %q, want the outcome only total and no parts", p.StarsNumber, p.StarsFromReports, p.StarsFromRatings)
+		// Amended 2026-12-02 (quick 261202-pst): one cell is one counted rating,
+		// so the shown stars mix it in (89 points, 4.4) and say 1 rating.
+		if p.StarsNumber != "4.4" || p.StarsCount != "1 rating" || p.StarsFromReports != "" || p.StarsFromRatings != "" {
+			t.Errorf("five raters in one cell: %q %q parts %q %q, want 4.4, 1 rating and no parts", p.StarsNumber, p.StarsCount, p.StarsFromReports, p.StarsFromRatings)
 		}
 	})
 

@@ -108,13 +108,17 @@ function load({ width = 390, followsYou = true } = {}) {
   add('notice-live');
   const header = add('person-header');
   page.appendChild(header);
+  // Quick 261202-pst: More sits in the counts row, before the action row.
+  const statsRow = add('person-stats-row', { className: 'person-stats-row' });
+  header.appendChild(statsRow);
+  statsRow.appendChild(add('person-stats', { className: 'person-stats' }));
+  const wrap = fakeEl('', { className: 'person-more-wrap' });
+  statsRow.appendChild(wrap);
   const row = add('person-actions');
   header.appendChild(row);
   row.appendChild(add('person-follow', { hidden: true }));
   row.appendChild(add('person-unfollow'));
   row.appendChild(add('person-bell', { attrs: { 'aria-pressed': 'false' } }));
-  const wrap = fakeEl('', { className: 'person-more-wrap' });
-  row.appendChild(wrap);
   const more = add('person-more', { attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'person-more-menu' } });
   wrap.appendChild(more);
   const menu = add('person-more-menu', { hidden: true, attrs: { role: 'menu' } });

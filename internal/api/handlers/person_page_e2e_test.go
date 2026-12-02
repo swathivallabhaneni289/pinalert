@@ -670,9 +670,14 @@ func TestPersonPageCentred(t *testing.T) {
 	// the action row, so the reading order is the drawing order.
 	inOrder("someone else's page", block,
 		`id="person-disc"`, `<h1 id="person-username"`, `id="person-stats"`, `id="person-followers-button"`,
-		`id="person-following-button"`, `id="person-tag"`, `id="person-tag-sentence"`,
+		`id="person-following-button"`, `id="person-more-menu"`, `id="person-tag"`, `id="person-tag-sentence"`,
 		`class="person-facts"`, `id="person-member-since"`, `id="person-actions"`, `id="person-follow"`,
-		`id="person-more-menu"`, `id="person-action-error"`)
+		`id="person-action-error"`)
+	// Amended 2026-12-02 (quick 261202-pst): More and its menu sit beside the
+	// counts group, and the laptop Back comes before the header.
+	if b, h := strings.Index(other, `id="person-back"`), strings.Index(other, `id="person-header"`); b < 0 || b > h {
+		t.Errorf("someone else's page has no Back before the header")
+	}
 	if strings.Contains(other, `id="person-state-line"`) {
 		t.Errorf("someone else's page draws the state line")
 	}
@@ -712,6 +717,10 @@ func TestPersonPageCentred(t *testing.T) {
 		`id="person-member-since"`, `id="person-actions"`, `id="person-edit"`, `id="person-action-error"`)
 	if strings.Contains(own, `id="person-state-line"`) {
 		t.Errorf("a public profile draws the state line, want none")
+	}
+	// Quick 261202-pst: your own profile is a main tab, so no Back and no More.
+	if strings.Contains(own, `id="person-back"`) || strings.Contains(own, `id="person-more"`) {
+		t.Errorf("your own page draws a Back or More")
 	}
 	if strings.Contains(block, `id="person-rating"`) {
 		t.Errorf("your own page draws the rating box")

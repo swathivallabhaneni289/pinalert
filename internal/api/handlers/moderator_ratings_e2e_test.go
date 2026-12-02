@@ -387,8 +387,8 @@ func TestRatingsIgnoreRemoved(t *testing.T) {
 		t.Fatalf("remove one: status %d, body %s", status, raw)
 	}
 	tag, number, parts = p915Profile(t, viewer, srv, "p915ign")
-	if parts != "" || tag != baseTag || number != baseNumber {
-		t.Errorf("after one removal: tag %q number %q parts %q, want %q %q and no ratings part", tag, number, parts, baseTag, baseNumber)
+	if parts != "" || tag != baseTag || number != p915FourLowShown {
+		t.Errorf("after one removal: tag %q number %q parts %q, want %q %q and no ratings part", tag, number, parts, baseTag, p915FourLowShown)
 	}
 
 	// The same through Remove all by one rater, on a second reporter.
@@ -404,7 +404,13 @@ func TestRatingsIgnoreRemoved(t *testing.T) {
 		t.Fatalf("remove all: status %d, body %s", status, raw)
 	}
 	tag, number, parts = p915Profile(t, viewer, srv, "p915ign2")
-	if parts != "" || tag != baseTag || number != baseNumber {
-		t.Errorf("after Remove all by one rater: tag %q number %q parts %q, want %q %q and no ratings part", tag, number, parts, baseTag, baseNumber)
+	if parts != "" || tag != baseTag || number != p915FourLowShown {
+		t.Errorf("after Remove all by one rater: tag %q number %q parts %q, want %q %q and no ratings part", tag, number, parts, baseTag, p915FourLowShown)
 	}
 }
+
+// p915FourLowShown is the shown stars after a removal leaves four one star
+// ratings on the 78 point reporter (amended 2026-12-02, quick 261202-pst): the
+// tag and the parts go back to the outcome only, but the shown stars mix the
+// four ratings from the first one, (78*4 + 20*4 + 4) / 8 is 49 points, 2.4.
+const p915FourLowShown = "2.4"

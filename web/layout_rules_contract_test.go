@@ -718,7 +718,10 @@ var sizeOnlyNamed = map[string]string{
 	"h1.person-username": "laptop profile: the username is the page's h1 from 900px; under 900px the top bar title is the h1 and the username is the plain line below (review fix IN-T02).",
 	// Amended 2026-12-01 (owner, quick 261201-jma): one Back at each size on the
 	// Followers and Following page.
-	".people-page__back":      "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
+	".people-page__back": "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
+	// Amended 2026-12-02 (owner, quick 261202-pst): one Back at each size on
+	// another person's profile.
+	".person-page__back":      "laptop profile: the Back button of another person's profile; under 900px the top bar back arrow is the same Back (quick 261202-pst, exactly one Back at each size).",
 	".person-username--phone": "phone profile: the username as a plain line under the top bar title, which is the phone's h1; the laptop shows the same words as the h1 (review fix IN-T02).",
 	".leaflet-container .leaflet-detail-pane .leaflet-popup-tip-container": "phone detail sheet: a sheet has no pointer tip; the laptop popup keeps it (kept as built, UI-SPEC Not designed here).",
 	// Amended 2026-12-01 (owner, gsd-fast after quick 261201-bfl): the phone sheet draws the

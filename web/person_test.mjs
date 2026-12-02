@@ -728,3 +728,39 @@ test('the stars group goes when the server sends no number and is built when one
   assert.equal(built.querySelector('.person-stars__number').textContent, '2.8');
   assert.deepEqual(back.sinks, []);
 });
+// Quick 261202-pst (owner 2026-12-02, "the stars should be visible for everyone"):
+// the stars show from the first rating with the count under the number, and a
+// New reporter's "Not rated yet." goes while stars show and comes back with none.
+test('261202-pst: the first rating draws the count, hides the New sentence, and Remove brings it back', async () => {
+  const one = { ...AFTER_RATING, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating',
+    stars_from_reports: '', stars_from_ratings: '', tag_word: 'New reporter', tag_sentence: '' };
+  const m = load({ route: RATE_ROUTE(one), rating: { yours: 0 } });
+  const parts = ratingParts(m);
+  parts.stars[3].fire('click', {});
+  await flush();
+  const built = m.els['person-stats'].children.find((c) => c.id === 'person-stars');
+  assert.ok(built, 'one rating builds the stars group');
+  assert.equal(built.querySelector('.person-stars__number').textContent, '4.0');
+  assert.equal(built.querySelector('.person-stars__word').textContent, '1 rating');
+  assert.equal(built.getAttribute('aria-label'), 'Stars: 4.0 out of 5. 1 rating.');
+  assert.equal(m.els['person-tag-sentence'].hidden, true, 'no Not rated yet. beside stars');
+
+  const none = { ...one, stars_number: '', stars_label: '', stars_count: '', tag_sentence: 'Not rated yet.' };
+  const r = load({ route: RATE_ROUTE(none), rating: { yours: 4 } });
+  const p2 = ratingParts(r);
+  p2.stars[0].fire('click', {});
+  await flush();
+  assert.equal(r.els['person-stats'].children.some((c) => c.id === 'person-stars'), false);
+  assert.equal(r.els['person-tag-sentence'].hidden, false);
+  assert.equal(r.els['person-tag-sentence'].textContent, 'Not rated yet.');
+});
+
+// Quick 261202-pst: your own rating stays drawn, your stars filled, with Remove.
+test('261202-pst: your rating is drawn with your stars filled and Remove my rating', () => {
+  const m = load({ rating: { yours: 3 } });
+  const parts = ratingParts(m);
+  assert.equal(parts.stars.length, 5);
+  assert.deepEqual(parts.stars.map((s) => s.getAttribute('data-filled')), ['true', 'true', 'true', 'false', 'false']);
+  assert.equal(parts.stars[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(parts.remove.hidden, false);
+});

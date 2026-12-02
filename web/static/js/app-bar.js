@@ -46,18 +46,26 @@
     }
   }
 
-  var back = document.querySelector('a.app-topbar__back');
-  if (back) {
-    back.addEventListener('click', function (e) {
-      // A modified click (new tab, new window) keeps the link's own meaning.
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-        return;
-      }
-      if (!arrivedByRedirect() && sameOriginReferrer() && window.history.length > 1) {
-        e.preventDefault();
-        window.history.back();
-      }
-    });
+  // onBack goes back in history when the page before is this site, else the
+  // link is followed. A modified click (new tab, new window) keeps the link's
+  // own meaning.
+  function onBack(e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    if (!arrivedByRedirect() && sameOriginReferrer() && window.history.length > 1) {
+      e.preventDefault();
+      window.history.back();
+    }
+  }
+
+  // The phone top bar arrow, and (quick 261202-pst) the laptop Back of another
+  // person's profile, a[data-history-back]: the same rule for both.
+  var backs = [document.querySelector('a.app-topbar__back'), document.querySelector('a[data-history-back]')];
+  for (var b = 0; b < backs.length; b++) {
+    if (backs[b]) {
+      backs[b].addEventListener('click', onBack);
+    }
   }
 
   // ---- The bell list ------------------------------------------------------

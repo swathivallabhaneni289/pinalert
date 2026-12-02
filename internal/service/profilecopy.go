@@ -120,3 +120,18 @@ func StarsGroupLabelParts(points int, fromReports, fromRatings string) string {
 // result.") stays as it is on the report popups, My activity and everywhere
 // else.
 const ProfileNewSentence = "Not rated yet."
+
+// RatingsCountText is the count drawn under the profile's shown stars, "1
+// rating" or "6 ratings" (amended 2026-12-02, owner, quick 261202-pst), so one
+// rating reads as one person. n counts distinct voter cells (D-21). It is
+// empty for 0.
+func RatingsCountText(n int) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n == 1:
+		return "1 rating"
+	default:
+		return strconv.Itoa(n) + " ratings"
+	}
+}

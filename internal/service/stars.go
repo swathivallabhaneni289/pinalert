@@ -36,6 +36,42 @@ func CombinePoints(outcome, raters, tapSum int) int {
 	if raters < MinRatersForStars {
 		return outcome
 	}
+	return mixPoints(outcome, raters, tapSum)
+}
+
+// DisplayPoints is the shown stars of a profile, in points (amended 2026-12-02,
+// owner, quick 261202-pst: "the stars should be visible for everyone"). It is a
+// display value only: the tag, the trust panel, follow and alerts keep reading
+// Score, which CombinePoints gates at MinRatersForStars. Here there is no rater
+// minimum. With no counted rater it is the outcome score (nil for a New
+// reporter). With raters and an outcome it is the same half and half mix as
+// CombinePoints. With raters and no outcome it is the tapped average rounded to
+// half stars (review W5). While the profile is off the ratings can only lower
+// the outcome (D-22), so a closed profile with no outcome shows none.
+func DisplayPoints(outcome *int, tally RatingTally, ok bool) *int {
+	if !ok || tally.Raters <= 0 {
+		return outcome
+	}
+	if outcome == nil {
+		if !tally.ProfilePublic {
+			return nil
+		}
+		points := TappedHalfStars(tally.Raters, tally.TapSum) * 10
+		if points > 100 {
+			points = 100
+		}
+		return &points
+	}
+	points := mixPoints(*outcome, tally.Raters, tally.TapSum)
+	if !tally.ProfilePublic && points > *outcome {
+		points = *outcome
+	}
+	return &points
+}
+
+// mixPoints is half the outcome and half the tapped average, rounded half up,
+// clamped to 0 to 100, in integers only (see CombinePoints).
+func mixPoints(outcome, raters, tapSum int) int {
 	num := outcome*raters + RatingPointsPerStar*tapSum
 	den := 2 * raters
 	points := (2*num + den) / (2 * den)

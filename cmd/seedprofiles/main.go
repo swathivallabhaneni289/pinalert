@@ -285,7 +285,8 @@ var (
 	// stars read differently.
 	raviStars = []int{4, 4, 3, 5, 4, 4}
 	// anitaStars are the two ratings of anita.r, from voter.a and voter.b. Two is
-	// below the five raters the stars need, so they change nothing yet.
+	// below five, so they leave the tag and the two parts alone; the shown stars
+	// mix them in and read "2 ratings" (quick 261202-pst).
 	anitaStars = []int{5, 4}
 )
 

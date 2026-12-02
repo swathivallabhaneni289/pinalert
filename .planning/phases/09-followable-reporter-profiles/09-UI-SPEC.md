@@ -142,7 +142,7 @@ Top to bottom, gap 8px inside a group and 16px (laptop 24px) between groups. The
 | # | Part | Look |
 |---|------|------|
 | 1 | **Round picture and username** | a row. The 64px disc: `--color-surface` fill, 1px `--color-border`, radius 50%, the first letter of the username in uppercase (Display 24/600, `--color-text`), `aria-hidden="true"`. It is not a button. Beside it, gap 12px: the **username** as the page's h1 (Display 24/600) and under it the **Name** (Body 16px, `--color-text-muted`). |
-| 2 | **Stars** | see 1c. Not drawn for a New reporter. |
+| 2 | **Stars** | see 1c. Not drawn for a New reporter. Amended 2026-12-02 (owner, quick 261202-pst): not drawn only while there are no counted ratings and no outcome stars; a New reporter with ratings shows them. |
 | 3 | **The reporter tag** | a chip (Label 14/600, `--color-text` on `--color-surface`, 1px `--color-border`, radius 4px, padding `4px 8px`, `white-space: nowrap`) holding the server's tag word: "Reliable reporter", "Mixed record", "Unreliable" or "New reporter". The same neutral chip for all four. Under it the server's counts sentence (Label 14px, `--color-text`): "7 of their last 9 reports were confirmed." (the shipped sentence, see Defaults 1), or for a New reporter the shipped "Not rated yet. It needs 5 reports with a clear result." |
 | 4 | **Member since** | Label 14px muted: "Member since October 2026". |
 | 5 | **Home area** | `map-pin.svg` 16px and the home area name (Label 14px muted): "Vijayawada". A town or area name only, never a cell or a street. Shown on an opted in profile (orchestrator decision Q1) and on your own page. |
@@ -158,11 +158,12 @@ The stars line is one glyph and the server's numbers. **It is never a row of fiv
 
 | Case | What is drawn |
 |------|---------------|
-| New reporter (no score) | nothing. The tag chip and its sentence carry the message. |
-| Fewer than 5 people have rated | the total only: `star-filled.svg` 20px, then "3.6 stars" (the number Heading 18/600, "stars" Body 400). No "0 ratings", no rating count. |
+| New reporter (no score) | nothing. The tag chip and its sentence carry the message. Amended 2026-12-02 (owner, quick 261202-pst): nothing only while there are no counted ratings; with ratings a New reporter shows the tapped average rounded to half stars, with its count, and the tag sentence is not drawn. |
+| Fewer than 5 people have rated | the total only: `star-filled.svg` 20px, then "3.6 stars" (the number Heading 18/600, "stars" Body 400). No "0 ratings", no rating count. Amended 2026-12-02 (owner, quick 261202-pst): the total shows from the first counted rating, mixing the ratings into the outcome stars, with "1 rating" or "N ratings" under the number in place of the word Stars. Still no "0 ratings". |
+| Amended 2026-12-02 (owner, quick 261202-pst) | the count is distinct counted raters (D-21). The tag, the trust line and the two parts below still wait for 5 raters. |
 | 5 or more have rated | the same total, then on the same wrapping row, gap 12px, the **two parts** (Label 14px muted): "3.6 from reports" and "4.0 from ratings by 12 people". They wrap under the total on a narrow phone; no separator dot is drawn. |
 
-The group's accessible name is one sentence: "Stars: 3.6 out of 5. 3.6 from reports. 4.0 from ratings by 12 people." (parts only when shown). The numbers are the server's, floored to one decimal (a score of 69 reads 3.4 and can never read 3.5 beside "Mixed record"); the browser never rounds.
+The group's accessible name is one sentence: "Stars: 3.6 out of 5. 3.6 from reports. 4.0 from ratings by 12 people." (parts only when shown; amended 2026-12-02, owner, quick 261202-pst: with ratings it ends with the count, "1 rating." or "6 ratings."). The numbers are the server's, floored to one decimal (a score of 69 reads 3.4 and can never read 3.5 beside "Mixed record"); the browser never rounds.
 
 ### 1d. The action row (another person's profile)
 
@@ -175,7 +176,7 @@ One row, wrapping, gap 8px, every control 44px high. Which controls are drawn is
 | **Notify me bell** | you follow them and have not muted them | a 44 by 44 button, 1px `--color-border`, radius 8px, `bell-off.svg` 24px when off, `bell.svg` when on. **Off by default** and one on/off only. `aria-pressed`, name "Notify me when {username} posts". On: fill `--color-surface` (the chosen look) and `border: 1px solid Highlight` under forced colours; the icon differs too, so state is not colour alone. It appears the moment Follow succeeds, after the Following button. |
 | **More** | always on someone else's page | an outlined `btn` with the word "More" and `chevron-down.svg` 16px, `aria-haspopup="menu"`, `aria-expanded`. Opens the options menu (1e). |
 
-Order left to right: Follow or Following, the bell, More. A person who does not hold the Reliable reporter tag shows **no Follow and no bell**, with no line explaining it (the tag chip already says why); More stays.
+Order left to right: Follow or Following, the bell, More. Amended 2026-12-02 (owner, quick 261202-pst): More left this row; it sits just right of the Followers and Following box on the counts row, so the order is Followers, Following, More, then Follow or Following and the bell. A person who does not hold the Reliable reporter tag shows **no Follow and no bell**, with no line explaining it (the tag chip already says why); More stays.
 
 ### 1e. The options menu
 
@@ -268,7 +269,7 @@ Placement: a box under the action row (above the state message area) on both siz
 | Look | unchosen: `star.svg` outline in `--color-text`. Your rating of n: stars 1 to n show `star-filled.svg`, the rest outline; the nth carries `aria-pressed`. No dark border, no ring, no colour. Hover is a `--color-surface` fill. |
 | Saving | a tap saves at once (the server upserts); the five are disabled with `aria-busy="true"` while the call is out. Status: "You rated {username} 4 stars." ("1 star") or "Your rating was removed." |
 | Limit | one rating per reporter, changeable, at most once a day per reporter: a second change inside the day shows "You can change this rating again tomorrow." as an `inline-error` under the box. |
-| Aggregate | the control never shows anyone else's rating. Others' taps appear only as the header's "from ratings" part, with 5 or more raters. |
+| Aggregate | the control never shows anyone else's rating. Others' taps appear only as the header's "from ratings" part, with 5 or more raters. Amended 2026-12-02 (owner, quick 261202-pst): the header total shows from the first rating with its count ("1 rating"); the parts still wait for 5 raters. |
 
 ### 3b. The skippable star box after "Yes, mark resolved"
 
@@ -457,7 +458,7 @@ Each reachable at 320, 360, 390 and 1280, light and dark.
 
 | Surface | Idle | Busy | Filled | Empty | Error | Other |
 |---------|------|------|--------|-------|-------|-------|
-| Profile header | server rendered, no loading state | buttons disabled with `aria-busy`, labels unchanged | all lines | lines not drawn when the server sends none | `inline-error` under the buttons | New reporter (no stars), no tag (no Follow), switched off (own only), blocked by you, not found |
+| Profile header | server rendered, no loading state | buttons disabled with `aria-busy`, labels unchanged | all lines | lines not drawn when the server sends none | `inline-error` under the buttons | New reporter (no stars; amended 2026-12-02, owner, quick 261202-pst: stars and count from the first rating), no tag (no Follow), switched off (own only), blocked by you, not found |
 | Follow, bell, More | Follow | disabled while out | Following plus bell | none | action errors (P9-C13) | muted (no bell), tag lost (no Follow) |
 | Rating control | five outline stars | five disabled | stars 1 to n filled | not drawn when not eligible | `inline-error` | the day limit message |
 | Star box after resolve | five stars and Skip | disabled | one line "You rated..." | not drawn | `inline-error` | removed by Undo |
@@ -478,7 +479,7 @@ Each reachable at 320, 360, 390 and 1280, light and dark.
 - **Motion:** none added. Hover and press are instant fills; star fill and bell fill change with no animation; nothing animates on scroll; nothing loads on scroll.
 - **Text size:** everything wraps; usernames break anywhere; no horizontal scroll at 320 px and 200 percent text.
 - **Security:** every username, Name, area and sentence enters the page by `html/template` escaping or `textContent`, never a markup sink. No email, account id or home area cell is on the page or in any JSON the page reads. The page and its JSON are `no-store` and the page is `noindex`.
-- **Keys:** Tab reaches the header buttons in order (Followers, Following, Follow or Following, bell, More); the star buttons by Tab (no arrow selection).
+- **Keys:** Tab reaches the header buttons in order (Followers, Following, Follow or Following, bell, More; amended 2026-12-02, owner, quick 261202-pst: Followers, Following, More, then Follow or Following and the bell); the star buttons by Tab (no arrow selection).
 
 ---
 
@@ -530,7 +531,7 @@ Each has a default so the build is not blocked. None was asked; the owner judges
 1. **The counts sentence.** D-13 wrote "7 of 9 earlier reports were confirmed by people nearby." The shipped trust block says "7 of their last 9 reports were confirmed." One fact has one wording, so the profile uses the shipped sentence. Say if you want the longer one everywhere.
 2. **Layout on the laptop.** The header is a 320px column on the left and the Recent reports table fills the right (the Settings and My activity split), instead of the Instagram layout with the header across the top. The profile therefore uses the whole screen, as the owner asked for every laptop page.
 3. **The round picture is a letter.** A neutral grey disc with the first letter of the username, the same for everyone. No upload, no colour per person.
-4. **Stars are plain.** One filled star and the number, in the text colour, never gold. The two parts ("from reports", "from ratings by N people") sit beside the total only from 5 raters. A New reporter shows no stars at all.
+4. **Stars are plain.** One filled star and the number, in the text colour, never gold. The two parts ("from reports", "from ratings by N people") sit beside the total only from 5 raters. A New reporter shows no stars at all. Amended 2026-12-02 (owner, quick 261202-pst): the total shows from the first counted rating with "1 rating" or "N ratings" under the number; a New reporter with ratings shows the tapped average rounded to half stars; the two parts still wait for 5 raters.
 5. **The home area shows** on an opted in profile and on your own (orchestrator decision of 2026-10-25), as the town or area name only.
 6. **Following is a one tap toggle** with no confirmation (Follow brings it back). If you want an Unfollow confirmation or an Instagram style sheet, it is one change.
 7. **Mute and its undo.** Mute is in the More menu on any profile; Muted people is its own row in Settings, People and reports (rather than a group inside Blocked people), so a mute can always be undone even if the person goes private. Muting turns that person's bell off and hides it.

@@ -110,3 +110,40 @@ func TestTappedHalfStars(t *testing.T) {
 		t.Errorf("HalfStarsText(-3) = %q, want 0.0", got)
 	}
 }
+
+// TestDisplayPoints pins the shown stars of quick 261202-pst (owner 2026-12-02):
+// from the first rating, never touching CombinePoints, which the tag reads.
+func TestDisplayPoints(t *testing.T) {
+	seventyEight := 78
+	cases := []struct {
+		name    string
+		outcome *int
+		tally   RatingTally
+		ok      bool
+		want    *int
+	}{
+		{"nothing", nil, RatingTally{}, false, nil},
+		{"outcome only", &seventyEight, RatingTally{}, false, &seventyEight},
+		{"no outcome, one 4", nil, RatingTally{Raters: 1, TapSum: 4, ProfilePublic: true}, true, pointsPtr(80)},
+		{"no outcome, 4 and 5 rounds to half stars", nil, RatingTally{Raters: 2, TapSum: 9, ProfilePublic: true}, true, pointsPtr(90)},
+		{"no outcome, 22 over 5 is 4.5", nil, RatingTally{Raters: 5, TapSum: 22, ProfilePublic: true}, true, pointsPtr(90)},
+		{"outcome and one 5", &seventyEight, RatingTally{Raters: 1, TapSum: 5, ProfilePublic: true}, true, pointsPtr(89)},
+		{"outcome and twelve 4s equals CombinePoints", &seventyEight, RatingTally{Raters: 12, TapSum: 48, ProfilePublic: true}, true, pointsPtr(CombinePoints(78, 12, 48))},
+		{"a closed profile only lowers", &seventyEight, RatingTally{Raters: 1, TapSum: 5}, true, &seventyEight},
+		{"a closed profile with no outcome shows none", nil, RatingTally{Raters: 1, TapSum: 5}, true, nil},
+	}
+	for _, c := range cases {
+		got := DisplayPoints(c.outcome, c.tally, c.ok)
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("%s: DisplayPoints = %v, want %v", c.name, derefPoints(got), derefPoints(c.want))
+		}
+	}
+}
+
+func derefPoints(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+func pointsPtr(n int) *int { return &n }

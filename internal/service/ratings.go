@@ -404,3 +404,20 @@ func (s *RatingService) ModeratorRemoveRater(ctx context.Context, moderatorID in
 	log.Printf("service: ratings: moderator %d removed %d ratings of one rater", moderatorID, len(removed))
 	return int64(len(removed)), nil
 }
+
+// Tally returns the counted rating tally of one reporter and true, or a zero
+// tally and false when no rating counts (quick 261202-pst). The profile reads
+// it for the shown stars only; the tag reads the same rows through
+// SignalOptions with the MinRatersForStars gate.
+func (s *RatingService) Tally(ctx context.Context, reporterID int64) (RatingTally, bool, error) {
+	rows, err := s.q.RatingTalliesForReporters(ctx, []int64{reporterID})
+	if err != nil {
+		return RatingTally{}, false, fmt.Errorf("service: Tally: reading the rating tally: %w", err)
+	}
+	for _, r := range rows {
+		if r.ReporterID == reporterID {
+			return RatingTally{Raters: int(r.Raters), TapSum: int(r.TapSum), ProfilePublic: r.ProfilePublic}, true, nil
+		}
+	}
+	return RatingTally{}, false, nil
+}

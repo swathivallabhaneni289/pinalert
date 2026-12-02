@@ -309,7 +309,12 @@ func TestRatedReporterSameEverywhere(t *testing.T) {
 	got = p914Surfaces(t, srv, pool, one, reader, rater, newVerifiedClient(t, srv, mailer, "p914-voter-2@example.com"), true)
 	mixed.Sentence = got["feed"].Sentence
 	p914AssertAll(t, "after the removal", got, mixed)
-	p914AssertProfile(t, "after the removal", reader, srv.URL, one.username, mixed, "", "")
+	// Amended 2026-12-02 (quick 261202-pst): the tag is the outcome only Mixed
+	// record, while the profile's shown stars mix the four fives from the first
+	// rating: (60*4 + 20*20 + 4) / 8 is 80 points, 4.0.
+	shown := mixed
+	shown.Score = p14Int(80)
+	p914AssertProfile(t, "after the removal", reader, srv.URL, one.username, shown, "", "")
 
 	// Leg two (D-22): a private profile cannot lift the tag, and the ratings
 	// still lower it.
