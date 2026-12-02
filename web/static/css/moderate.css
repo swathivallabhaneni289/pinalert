@@ -935,8 +935,11 @@
   cursor: pointer;
 }
 
-.mod-map-toggle:hover {
-  background: var(--color-surface);
+/* Only where a pointer can hover, so a tap on the phone leaves no grey. */
+@media (hover: hover) {
+  .mod-map-toggle:hover {
+    background: var(--color-surface);
+  }
 }
 
 /* The glyph at the 20px size in the text colour. No background colour here,
@@ -989,22 +992,27 @@
 }
 
 /* The focus ring sits 5px out, clear of the dashed edge an approximate pin
-   draws 2px out, so both stay visible on a focused approximate pin. */
+   draws 2px out, so both stay visible on a focused approximate pin. The
+   basemap is light in both themes, so the ring is the map ink, never the
+   page's focus colour (near white in dark mode). */
 .mod-map__pin:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
+  outline: 2px solid var(--color-map-ink);
   outline-offset: 5px;
 }
 
+/* Border box, so the forced colours edge keeps the 44px box the pin is
+   anchored by. */
 .mod-map__badge {
   position: relative;
+  box-sizing: border-box;
 }
 
 /* An approximate place, the centre of an about 1 km cell (a report the
-   public cannot see, or an ended Rescue report): a dashed edge in the text
-   colour, so it never reads as the exact spot. Its label says Approximate
-   place. */
+   public cannot see, or an ended Rescue report): a dashed edge in the map
+   ink, dark in both themes like the basemap, so it never reads as the exact
+   spot. Its label says Approximate place. */
 .mod-map__badge--approximate {
-  outline: 2px dashed var(--color-text);
+  outline: 2px dashed var(--color-map-ink);
   outline-offset: 2px;
 }
 

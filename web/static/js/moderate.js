@@ -3991,7 +3991,8 @@
   }
 
   // onMapState follows the map as it loads: busy while the scripts come, the
-  // error line when Leaflet did not load.
+  // error line when Leaflet did not load, with the empty map box hidden
+  // (renderMap shows it again on the next show).
   function onMapState(state) {
     if (state === 'loading') {
       mapUi.canvas.setAttribute('aria-busy', 'true');
@@ -3999,6 +4000,9 @@
     }
     mapUi.canvas.removeAttribute('aria-busy');
     mapUi.error.hidden = state !== 'failed';
+    if (state === 'failed') {
+      mapUi.canvas.hidden = true;
+    }
   }
 
   // openFromMap opens the item of a pin, as its card would, while that part's

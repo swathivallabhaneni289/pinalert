@@ -67,7 +67,9 @@ func TestModMapBoxAndScript(t *testing.T) {
 		`id="mod-map-error"`, "</main>")
 	p426WantAll(t, "canvas", findTagWindow(t, tmpl, `id="mod-map-canvas"`), `role="region"`, `aria-label="Map of the list"`)
 	p426WantAll(t, "none line", tmpl, `<p class="mod-empty" id="mod-map-none" hidden>No places to show.</p>`)
-	p426WantAll(t, "error line", tmpl, `<p class="inline-error" id="mod-map-error" role="alert" hidden>Couldn't load the map. Try again.</p>`)
+	// No "Try again" (review, 2026-12-02): the line has no retry button; the
+	// map button tries again.
+	p426WantAll(t, "error line", tmpl, `<p class="inline-error" id="mod-map-error" role="alert" hidden>Couldn't load the map.</p>`)
 	const v = "?v={{.AssetVersion}}"
 	p426InOrder(t, "scripts", tmpl, "/static/js/trust.js"+v, "/static/js/mod-map.js"+v, "/static/js/moderate.js"+v)
 	if !strings.Contains(findTagWindow(t, tmpl, "/static/js/mod-map.js"+v), " defer") {
@@ -152,11 +154,25 @@ func TestModMapStylesheet(t *testing.T) {
 	want(base, "base", ".mod-map:not([hidden])", "display", "block")
 	want(base, "base", ".mod-map", "margin", "0 calc(-1 * var(--space-md))")
 	want(base, "base", ".mod-map__canvas", "height", "70vh", "min-height", "320px")
-	want(base, "base", ".mod-map__pin:focus-visible", "outline", "2px solid var(--color-focus-ring)", "outline-offset", "5px")
+	// The basemap is light in both themes, so the ring and the dashed edge
+	// are the fixed map ink, never a theme token that turns near white in
+	// dark mode (review, 2026-12-02).
+	want(base, "base", ".mod-map__pin:focus-visible", "outline", "2px solid var(--color-map-ink)", "outline-offset", "5px")
+	want(base, "base", ".mod-map__badge", "position", "relative", "box-sizing", "border-box")
+	if mainCSS, err := StaticFS.ReadFile("static/css/main.css"); err != nil || !strings.Contains(string(mainCSS), "--color-map-ink: #1A1D21;") {
+		t.Error("main.css lacks the fixed --color-map-ink token")
+	}
+	// The toggle's hover grey only where a pointer hovers, so no sticky grey
+	// after a tap on the phone.
+	hover := parseCSSRules(p426MediaBlock(css, "@media (hover: hover)"))
+	want(hover, "hover", ".mod-map-toggle:hover", "background", "var(--color-surface)")
+	if _, ok := p426RuleWithSelector(parseCSSRules(p426WithoutBlock(css, "@media (hover: hover)")), ".mod-map-toggle:hover"); ok {
+		t.Error("moderate.css has .mod-map-toggle:hover outside the hover block")
+	}
 	want(base, "base", ".mod-map__count", "position", "absolute", "background", "var(--color-text)", "color", "var(--color-bg)")
 	// An approximate place (quick 261201-mmp review, 2026-12-02) has a dashed
 	// edge, in forced colours too.
-	want(base, "base", ".mod-map__badge--approximate", "outline", "2px dashed var(--color-text)")
+	want(base, "base", ".mod-map__badge--approximate", "outline", "2px dashed var(--color-map-ink)")
 	lap := parseCSSRules(p426MediaBlock(css, laptop))
 	want(lap, "laptop", ".mod-section__head--map:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr) max-content")
 	want(lap, "laptop", ".mod-section__head--map > .mod-map-toggle", "grid-column", "2", "grid-row", "1")
