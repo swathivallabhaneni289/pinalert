@@ -13,6 +13,7 @@ package web
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -274,10 +275,54 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "position", "fixed")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "left", "0")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "right", "0")
-	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "bottom", "calc(var(--app-bottombar-height) + env(safe-area-inset-bottom))")
+	// Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
+	// make the placement more smooth"): the sheet reaches the bottom edge of the
+	// screen over the bottom bar, with the safe area as padding; it has 16px top
+	// corners, a handle, rounded rows and an outlined Cancel; it slides up and
+	// the dim fades in, and with reduced motion it just shows. A tap open puts
+	// focus on the sheet, which draws no ring.
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "bottom", "0")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "padding", "var(--space-sm) var(--space-12) calc(var(--space-sm) + env(safe-area-inset-bottom))")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "border-radius", "16px 16px 0 0")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "transform", "none")
+	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "transition", "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)")
+	fkuWant(t, "sheet away", base, ".person-menu[data-sheet][data-sheet-away]:not([hidden])", "transform", "translateY(calc(100% + 16px))")
+	fkuWant(t, "sheet away", base, ".person-menu[data-sheet][data-sheet-away]:not([hidden])", "pointer-events", "none")
+	fkuWant(t, "sheet focus", base, ".person-menu[data-sheet]:focus", "outline", "none")
+	fkuWant(t, "sheet handle", base, ".person-menu[data-sheet]:not([hidden])::before", "content", `""`)
+	fkuWant(t, "sheet handle", base, ".person-menu[data-sheet]:not([hidden])::before", "width", "40px")
+	fkuWant(t, "sheet handle", base, ".person-menu[data-sheet]:not([hidden])::before", "height", "4px")
 	fkuWant(t, "sheet rows", base, ".person-menu[data-sheet] .person-menu__item:not([hidden])", "min-height", "56px")
+	fkuWant(t, "sheet rows", base, ".person-menu[data-sheet] .person-menu__item:not([hidden])", "border-radius", "12px")
+	fkuWant(t, "sheet press", base, ".person-menu[data-sheet] .person-menu__item:active", "background", "var(--color-surface)")
+	fkuWant(t, "sheet cancel", base, ".person-menu[data-sheet] .person-menu__cancel:not([hidden])", "border", "1px solid var(--color-border)")
+	fkuWant(t, "sheet cancel", base, ".person-menu[data-sheet] .person-menu__cancel:not([hidden])", "justify-content", "center")
+	fkuWant(t, "sheet cancel", base, ".person-menu[data-sheet] .person-menu__cancel:not([hidden])", "margin-top", "var(--space-sm)")
 	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "position", "fixed")
+	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "inset", "0")
+	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "transition", "opacity 240ms ease-out")
+	fkuWant(t, "sheet dim away", base, ".person-sheet-dim[data-sheet-away]:not([hidden])", "opacity", "0")
 	fkuWant(t, "sheet lock", base, "html[data-person-sheet] body > .app-content", "overflow", "hidden")
+	// Over the phone bottom bar in stacking order: both layers outrank the bar's
+	// z-index in phone.css.
+	barZ := shsZ(t, p26Rules(t, "phone.css"), "body > .app-bar")
+	for _, part := range []string{".person-menu[data-sheet]:not([hidden])", ".person-sheet-dim:not([hidden])"} {
+		if z := shsZ(t, base, part); z <= barZ {
+			t.Errorf("%s z-index %d is not above the bottom bar's %d", part, z, barZ)
+		}
+	}
+	// Reduced motion: no slide and no fade, the sheet just shows.
+	var motion []p16CSSRule
+	for _, r := range rules {
+		if strings.Contains(r.Media, "prefers-reduced-motion: reduce") {
+			motion = append(motion, r)
+		}
+	}
+	fkuWant(t, "sheet reduced motion", motion, ".person-menu[data-sheet]:not([hidden])", "transition", "none")
+	fkuWant(t, "sheet reduced motion", motion, ".person-sheet-dim:not([hidden])", "transition", "none")
+	// Forced colours: the handle and Cancel's outline stay visible.
+	fkuWant(t, "forced handle", forced, ".person-menu[data-sheet]:not([hidden])::before", "background-color", "CanvasText")
+	fkuWant(t, "forced cancel", forced, ".person-menu[data-sheet] .person-menu__cancel:not([hidden])", "border-color", "ButtonText")
 	fkuWant(t, "block colour", base, ".person-menu__item--block:not([hidden])", "color", "var(--color-severity-critical)")
 
 	// The counts group: one bordered group of three cells (a 10px radius, never a
@@ -399,4 +444,28 @@ func TestPersonProfileCompact(t *testing.T) {
 			t.Errorf("person.css defines the new custom property %s", m[1])
 		}
 	}
+}
+
+// shsZ returns the highest z-index any rule in rules declares for the exact
+// selector part (quick 261202-shs), and fails when none does.
+func shsZ(t *testing.T, rules []p16CSSRule, part string) int {
+	t.Helper()
+	best, found := 0, false
+	for _, r := range p26Find(rules, "", part) {
+		v, ok := r.Decls["z-index"]
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			continue
+		}
+		if !found || n > best {
+			best, found = n, true
+		}
+	}
+	if !found {
+		t.Fatalf("no rule for %s declares a number z-index", part)
+	}
+	return best
 }

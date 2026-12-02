@@ -10,6 +10,12 @@
 // no matchMedia at all, it stays the small popover under More with Cancel
 // hidden, as before.
 //
+// Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
+// make the placement more smooth"): the sheet slides up and down, so a close
+// hides it and puts it home when the slide ends (at once with reduced motion).
+// A tap opens it with focus on the sheet itself, so no ring shows on Mute; a
+// keyboard open still lands on Mute.
+//
 // Run it with: node --test web/person_more_sheet_test.mjs
 // The fakes cover only what person.js calls.
 
@@ -27,7 +33,7 @@ const template = fs.readFileSync(path.join(here, 'templates', 'person.html.tmpl'
 // load builds another person's profile with the action row and the menu, and
 // runs person.js on it. width is the viewport width the fake matchMedia
 // answers for; null leaves matchMedia out.
-function load({ width = 390, followsYou = true } = {}) {
+function load({ width = 390, followsYou = true, reduce = false } = {}) {
   const state = { active: null };
   const els = {};
   const sinks = [];
@@ -156,19 +162,23 @@ function load({ width = 390, followsYou = true } = {}) {
 
   // The fake matchMedia answers (min-width: 900px) from the width, and keeps
   // the change listeners so a test can cross the breakpoint.
+  // The timers are kept, so a test can end the slide with settle().
   const queries = [];
   const media = { width };
+  const timers = [];
+  let nextTimer = 1;
   const window = {
-    setTimeout: () => 1,
-    clearTimeout() {},
+    setTimeout(fn, ms) { const id = nextTimer++; timers.push({ id, fn, ms }); return id; },
+    clearTimeout(id) { const at = timers.findIndex((x) => x.id === id); if (at >= 0) { timers.splice(at, 1); } },
     location: { reload() {} }
   };
   if (width !== null) {
     window.matchMedia = (q) => {
       const m = /\(min-width:\s*(\d+)px\)/.exec(q);
+      const motion = /prefers-reduced-motion:\s*reduce/.test(q);
       const mq = {
         media: q,
-        get matches() { return m ? media.width >= Number(m[1]) : false; },
+        get matches() { return motion ? reduce : (m ? media.width >= Number(m[1]) : false); },
         listeners: [],
         addEventListener(type, fn) { if (type === 'change') { this.listeners.push(fn); } },
         removeEventListener(type, fn) { this.listeners = this.listeners.filter((f) => f !== fn); },
@@ -185,10 +195,22 @@ function load({ width = 390, followsYou = true } = {}) {
   vm.runInContext(source, sandbox, { filename: 'person.js' });
   window.PinalertPerson.init();
 
-  const click = (node) => {
+  // click sends a click with detail 0, as Enter or Space on a button does; tap
+  // sends detail 1, as a finger or a mouse does.
+  const click = (node, extra = {}) => {
     // The document hears clicks in the capture phase first, as a browser does.
-    docListeners.filter((l) => l.type === 'click' && l.capture === true).forEach((l) => l.fn({ target: node }));
-    node.fire('click', { target: node });
+    docListeners.filter((l) => l.type === 'click' && l.capture === true).forEach((l) => l.fn({ target: node, ...extra }));
+    node.fire('click', { target: node, ...extra });
+  };
+  const tap = (node) => click(node, { detail: 1 });
+  // slideTimers are the short timers that end the slide; the request timeout
+  // is far longer and is never run here.
+  const slideTimers = () => timers.filter((x) => x.ms <= 1000);
+  const settle = () => {
+    for (const x of slideTimers()) {
+      window.clearTimeout(x.id);
+      x.fn();
+    }
   };
   const key = (node, k, extra = {}) => {
     const e = { key: k, prevented: false, preventDefault() { this.prevented = true; }, ...extra };
@@ -200,7 +222,7 @@ function load({ width = 390, followsYou = true } = {}) {
     queries.forEach((q) => q.listeners.forEach((fn) => fn({ matches: q.matches, media: q.media })));
   };
   const dim = () => created.find((n) => String(n.className).includes('person-sheet-dim')) || null;
-  return { els, body, root, wrap, menu, more, click, key, resize, dim, sinks, state };
+  return { els, body, root, wrap, menu, more, click, tap, key, resize, dim, sinks, state, settle, slideTimers };
 }
 
 // isSheet says the menu is open as the phone sheet: at the body level, marked,
@@ -216,10 +238,18 @@ function assertSheetOpen(m) {
   assert.equal(m.root.getAttribute('data-person-sheet'), 'true', 'the page behind stops scrolling');
   assert.equal(m.els['person-more-cancel'].hidden, false, 'Cancel shows on the phone');
   assert.equal(m.more.getAttribute('aria-expanded'), 'true');
+  // Quick 261202-shs: the slide up has started, and the sheet can take focus.
+  assert.equal(m.menu.getAttribute('data-sheet-away'), null, 'the sheet slides in');
+  assert.equal(m.dim().getAttribute('data-sheet-away'), null, 'the dim layer fades in');
+  assert.equal(m.menu.getAttribute('tabindex'), '-1', 'the sheet itself can hold focus');
 }
 
+// assertClosedHome first lets the slide down end (quick 261202-shs).
 function assertClosedHome(m) {
+  m.settle();
   assert.equal(m.menu.hidden, true, 'the menu is hidden');
+  assert.equal(m.menu.getAttribute('tabindex'), null, 'the popover takes no tabindex');
+  assert.equal(m.menu.getAttribute('data-sheet-away'), null);
   assert.equal(m.menu.parentNode, m.wrap, 'the menu is back beside More');
   assert.equal(m.wrap.children.indexOf(m.menu), m.wrap.children.indexOf(m.more) + 1, 'right after More');
   assert.equal(m.menu.getAttribute('data-sheet'), null);
@@ -233,7 +263,7 @@ test('phone: More opens a bottom sheet at the body level, and Escape closes it a
   const m = load({ width: 390 });
   m.click(m.more);
   assertSheetOpen(m);
-  assert.equal(m.els['person-mute-item'].focused, 1, 'the first item takes focus');
+  assert.equal(m.els['person-mute-item'].focused, 1, 'a keyboard open (Enter, detail 0) puts focus on the first item');
   m.key(m.menu, 'ArrowDown');
   m.key(m.menu, 'ArrowDown');
   m.key(m.menu, 'ArrowDown');
@@ -309,6 +339,73 @@ test('crossing 900px while the sheet is open closes it and focuses More', () => 
   m.resize(1280);
   assertClosedHome(m);
   assert.equal(m.more.focused, 1);
+});
+
+test('phone: a tap opens the sheet with focus on the sheet itself, so no ring shows on Mute', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  assertSheetOpen(m);
+  assert.equal(m.els['person-mute-item'].focused, 0, 'Mute does not take focus on a tap');
+  assert.equal(m.state.active, m.menu, 'focus is inside the sheet for a screen reader');
+  m.key(m.menu, 'ArrowDown');
+  assert.equal(m.state.active, m.els['person-mute-item'], 'the arrows still reach the first item');
+  m.key(m.menu, 'Escape');
+  assertClosedHome(m);
+});
+
+test('phone: ArrowDown on More opens the sheet with focus on Mute', () => {
+  const m = load({ width: 390 });
+  m.key(m.more, 'ArrowDown');
+  assertSheetOpen(m);
+  assert.equal(m.state.active, m.els['person-mute-item']);
+});
+
+test('phone: a close slides the sheet down first, then puts it home', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.tap(m.dim());
+  assert.equal(m.more.getAttribute('aria-expanded'), 'false', 'closed at once for a screen reader');
+  assert.equal(m.more.focused, 1, 'focus goes back to More at once');
+  assert.equal(m.menu.hidden, false, 'still drawn while it slides');
+  assert.equal(m.menu.parentNode, m.body);
+  assert.equal(m.menu.getAttribute('data-sheet-away'), 'true', 'the sheet slides down');
+  assert.equal(m.dim().getAttribute('data-sheet-away'), 'true', 'the dim layer fades out');
+  assert.equal(m.root.getAttribute('data-person-sheet'), 'true', 'the page stays still during the slide');
+  const slide = m.slideTimers();
+  assert.equal(slide.length, 1, 'one timer ends the slide');
+  assert.ok(slide[0].ms >= 200 && slide[0].ms <= 300, 'the slide is about 240ms: ' + slide[0].ms);
+  m.tap(m.els['person-block']);
+  assert.equal(m.els['person-confirm'].open, false, 'an item tapped during the slide does nothing');
+  assertClosedHome(m);
+});
+
+test('phone: More tapped during the slide down ends it and opens the sheet again', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.key(m.menu, 'Escape');
+  m.tap(m.more);
+  assertSheetOpen(m);
+  assert.equal(m.slideTimers().length, 0, 'the old slide timer is gone');
+  assert.equal(m.body.children.filter((c) => String(c.className).includes('person-sheet-dim')).length, 1);
+});
+
+test('phone: with reduced motion the sheet closes at once', () => {
+  const m = load({ width: 390, reduce: true });
+  m.tap(m.more);
+  assertSheetOpen(m);
+  m.key(m.menu, 'Escape');
+  assert.equal(m.slideTimers().length, 0, 'no slide to wait for');
+  assert.equal(m.menu.hidden, true, 'hidden at once');
+  assert.equal(m.menu.parentNode, m.wrap, 'home at once');
+  assertClosedHome(m);
+});
+
+test('laptop: a tap on More still puts focus on the first item, with no tabindex', () => {
+  const m = load({ width: 1280 });
+  m.tap(m.more);
+  assert.equal(m.state.active, m.els['person-mute-item']);
+  assert.equal(m.menu.getAttribute('tabindex'), null);
+  assert.equal(m.menu.getAttribute('data-sheet-away'), null);
 });
 
 test('laptop: More opens the small popover beside the button, with no sheet and no Cancel', () => {
