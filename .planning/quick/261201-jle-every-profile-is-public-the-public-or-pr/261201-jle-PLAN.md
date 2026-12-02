@@ -168,7 +168,7 @@ See `files_modified` above. Each task touches more than 5 files. That is accepte
   - then `git -C /Users/swathivallabhaneni/code/pinalert/.claude/worktrees/all-public commit -F <msgfile> -- <paths>`
   - The subject is like `feat(quick-261201-jle): ...`, and the last line is exactly `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
   - Never commit STATE.md, ROADMAP.md, REQUIREMENTS.md, images or scratch files.
-- **Wording:** few plain words, no long dashes. Never mention job applications, portfolios, recruiters, interviews or hiring.
+- **Wording:** few plain neutral words, no long dashes.
 - **No leftover names:** do not leave the removed identifiers in comments. Where a comment explained them, say in plain words what is true now.
 <!-- planner-discipline-allow: SetProfilePublic -->
 <!-- planner-discipline-allow: FollowEndProfileOff -->

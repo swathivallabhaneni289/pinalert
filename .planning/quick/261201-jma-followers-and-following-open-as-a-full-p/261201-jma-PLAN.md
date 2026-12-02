@@ -175,8 +175,7 @@ the top and room for every row.
 - Ports: no port was given, so start no server. The live checks go under open items. Never
   8080, 8090, 8784, 8792, or 8831 to 9059.
 - No Python. Go, shell tools and node only. No images in the repo.
-- Wording: no long dashes (U+2014, U+2013) anywhere; few plain words on screen; never mention
-  job applications, portfolios, recruiters, interviews or hiring.
+- Wording: no long dashes (U+2014, U+2013) anywhere; few plain neutral words on screen.
 - House look: real buttons, never underlined text links; 44px targets; visible focus rings;
   light, dark and forced colours; reduced motion (no animation added); the same features on
   phone and laptop, only placement differs; no infinite scroll (Show more).

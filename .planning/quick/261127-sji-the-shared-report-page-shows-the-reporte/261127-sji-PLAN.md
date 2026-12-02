@@ -409,8 +409,7 @@ image.
   removed or too old report can never leak them. A finished Rescue report keeps D-23's blur.
 - **D-05.** Still no names, no comments, no coordinates, no distance and no map. The honest limit
   (typed words can name a place) is written in TRUST-MODEL.
-- **House rules.** No long dash in any file or commit message, plain words, no Python, and nothing
-  about job applications, portfolios, recruiters, interviews or hiring.
+- **House rules.** No long dash in any file or commit message, plain neutral words and no Python.
 - **Commits.** `git -C "$WT" add -- <paths>`, then `git -C "$WT" commit -F <msgfile> -- <paths>`.
   The last line is exactly `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never
   commit STATE.md, ROADMAP.md, REQUIREMENTS.md, an image or a scratchpad file. Never push.
