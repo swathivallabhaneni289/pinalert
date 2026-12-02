@@ -4,11 +4,12 @@ package handlers_test
 // moderator screen: "i think we should add like map option on the moderator
 // page. if you click the symbol all the flagged reports will be shown there").
 // The moderator answers carry each report's place, lat and lon, and
-// approximate for a blurred one. The place is the one the moderator's View on
-// the map already shows: the stored point for a live report and for every
-// category but Rescue, and the centre of the about 1 km cell of
-// service.CoarsePoint for a Rescue report that is not live (ended, or removed
-// and so in no view). Nobody but a moderator gets any of it.
+// approximate for a blurred one. The rule: a live report is exact; an ended
+// one the public still sees, inside the 7 day window of See the ended report,
+// follows the past view (exact, but a Rescue report takes the about 1 km cell
+// centre of service.CoarsePoint); a report in no view (held, hidden by flags,
+// removed) and any report past that window take the cell centre, for every
+// category. Nobody but a moderator gets any of it.
 //
 // It reuses the v8nSetup fixture of moderator_view_only_e2e_test.go.
 
@@ -337,4 +338,60 @@ func TestMmpEveryListAndKeep(t *testing.T) {
 		t.Fatalf("the kept report reads view %q, want active: %s", kept.Report.View, body)
 	}
 	mmpWant(t, "the Keep answer", kept.Report, hLat, hLon, false)
+}
+
+// mmpResolveAt stores the author's resolve vote on the report, made ago
+// before now, so the report reads resolved with its closure at that time.
+func mmpResolveAt(t *testing.T, e *v8nEnv, ago string) {
+	t.Helper()
+	mustExecV8n(t, e.pool, `INSERT INTO votes (report_id, account_id, kind, value, geohash_cell, created_at)
+		SELECT $1, a.id, 'resolution', 'resolve', 'tdr1v8y', now() - $2::interval FROM accounts a WHERE a.email = $3`,
+		e.report, ago, v8nAuthorEmail)
+}
+
+// TestMmpEndedPastTheWindow (quick 261201-mmp review): an ended report keeps
+// its exact point only while the moderator's See the ended report can still
+// open it, the rule of ReportService.Focus. A flood report that ended an hour
+// ago, or was resolved an hour ago, is exact on the flagged row and in Find;
+// one that ended 8 days ago, or whose closure is 8 days old, carries only the
+// cell centre with approximate true.
+func TestMmpEndedPastTheWindow(t *testing.T) {
+	e := v8nSetup(t)
+	w3yFlag(t, e, e.reader, e.report)
+	lat, lon := mmpStored(t, e, e.report)
+	cLat, cLon := mmpCoarse(t, lat, lon)
+
+	mustExecV8n(t, e.pool, `UPDATE reports SET created_at = now() - interval '10 hours', expires_at = now() - interval '1 hour' WHERE id = $1`, e.report)
+	ended := mmpFind(t, e, e.report)
+	if ended.View != "past" {
+		t.Fatalf("the ended flood report reads view %q, want past", ended.View)
+	}
+	mmpWant(t, "a flood report ended an hour ago, in Find", ended, lat, lon, false)
+	mmpWant(t, "its flagged row", mmpFlagged(t, e, e.report), lat, lon, false)
+
+	mustExecV8n(t, e.pool, `UPDATE reports SET created_at = now() - interval '8 days 8 hours', expires_at = now() - interval '8 days' WHERE id = $1`, e.report)
+	old := mmpFind(t, e, e.report)
+	if old.View != "past" {
+		t.Fatalf("the old flood report reads view %q, want past", old.View)
+	}
+	mmpWant(t, "a flood report ended 8 days ago, in Find", old, cLat, cLon, true)
+	mmpWant(t, "its flagged row", mmpFlagged(t, e, e.report), cLat, cLon, true)
+
+	mmpLive(t, e)
+	mmpResolveAt(t, e, "1 hour")
+	resolved := mmpFind(t, e, e.report)
+	if resolved.View != "resolved" {
+		t.Fatalf("the resolved flood report reads view %q, want resolved", resolved.View)
+	}
+	mmpWant(t, "a flood report resolved an hour ago, in Find", resolved, lat, lon, false)
+
+	mustExecV8n(t, e.pool, `DELETE FROM votes WHERE report_id = $1 AND kind = 'resolution'`, e.report)
+	mustExecV8n(t, e.pool, `UPDATE reports SET created_at = now() - interval '9 days', expires_at = now() + interval '1 hour' WHERE id = $1`, e.report)
+	mmpResolveAt(t, e, "8 days")
+	stale := mmpFind(t, e, e.report)
+	if stale.View != "resolved" {
+		t.Fatalf("the long resolved flood report reads view %q, want resolved", stale.View)
+	}
+	mmpWant(t, "a flood report resolved 8 days ago, in Find", stale, cLat, cLon, true)
+	mmpWant(t, "its flagged row", mmpFlagged(t, e, e.report), cLat, cLon, true)
 }

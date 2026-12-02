@@ -711,15 +711,32 @@ func (s *ModerationService) CommentReports(ctx context.Context, ids []int64) (ma
 // CoarsenFinishedRescue and leaves every other category exact. A report in no
 // view (held until the check runs, hidden by flags, removed, or ended past the
 // Ended window) has no View on the map, so every category takes CoarsePoint's
-// cell centre, about 1 km (orchestrator decision, 2026-12-02). The blurs are
-// the shared helpers, never a copy; approximate says one was applied.
-func moderationPlace(category Category, lat, lon float64, view string) (float64, float64, bool) {
+// cell centre, about 1 km (orchestrator decision, 2026-12-02). The Ended
+// window is ReportService.Focus's, the path of See the ended report: a report
+// that expired HistoryWindow ago or more, or a resolved one whose closure
+// (closureAt, read only for view resolved) is that old, opens nowhere (review,
+// 2026-12-02). Any other view slug also takes the cell centre, so a new one
+// can never leak the stored point. The blurs are the shared helpers, never a
+// copy; approximate says one was applied.
+func moderationPlace(category Category, lat, lon float64, view string, expiresAt, closureAt, now time.Time) (float64, float64, bool) {
+	windowStart := now.Add(-HistoryWindow)
+	coarse := func() (float64, float64, bool) {
+		cLat, cLon, _ := CoarsePoint(lat, lon)
+		return cLat, cLon, true
+	}
+	if !expiresAt.After(windowStart) {
+		return coarse()
+	}
 	switch view {
 	case ModViewActive, ModViewDisputed:
 		return lat, lon, false
-	case ModViewNone:
-		cLat, cLon, _ := CoarsePoint(lat, lon)
-		return cLat, cLon, true
+	case ModViewResolved:
+		if !closureAt.After(windowStart) {
+			return coarse()
+		}
+	case ModViewPast:
+	default:
+		return coarse()
 	}
 	r, blurred := CoarsenFinishedRescue(Report{Category: category, Latitude: lat, Longitude: lon}, true, nil)
 	return r.Latitude, r.Longitude, blurred
@@ -832,7 +849,13 @@ func (s *ModerationService) buildRows(ctx context.Context, recs []moderationReco
 			row.View, row.VisibilityWord = ModerationViewOf(vis, rec.ExpiresAt, now)
 		}
 		if rec.HasPlace {
-			row.Latitude, row.Longitude, row.Approximate = moderationPlace(meta.Category, rec.Latitude, rec.Longitude, row.View)
+			// The closure is read from the votes already loaded, only when the
+			// window cut needs it.
+			var closureAt time.Time
+			if row.View == ModViewResolved {
+				closureAt = ClosureOf(votesByReport[rec.ID], rec.ID, reporterByReport[rec.ID]).At
+			}
+			row.Latitude, row.Longitude, row.Approximate = moderationPlace(meta.Category, rec.Latitude, rec.Longitude, row.View, rec.ExpiresAt, closureAt, now)
 			row.HasPlace = true
 		}
 

@@ -49,6 +49,8 @@ moderator page. if you click the symbol all the flagged reports will be shown th
 
 ## The place rule (privacy)
 
+Superseded by commit d7bf8601 and the review fixes in 261201-mmp-SUMMARY.md: a report in no view, and any report past the 7 day Ended window, takes the about 1 km cell centre for every category.
+
 The moderator's View on the map today opens the main page (`/?report=`) for a live report,
 which shows the stored point, and the past view (`view=past`) for an ended one, which goes
 through `buildFinishedView` and `CoarsenFinishedRescue`: a finished Rescue report sits at the
