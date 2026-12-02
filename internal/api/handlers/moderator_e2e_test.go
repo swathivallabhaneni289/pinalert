@@ -192,7 +192,10 @@ func TestModeratorPageRenders(t *testing.T) {
 		t.Errorf("the account header (%d) must sit inside the top chrome (%d)", header, chrome)
 	}
 
-	for _, banned := range []string{"leaflet", "unpkg", "feed.css", "modal.css", "map.js"} {
+	// Amended 2026-12-02 (owner 2026-12-01, quick 261201-mmp): the page loads
+	// mod-map.js, which fetches the map stack only when a list's map button
+	// is pressed, so the main page's own map.js is what stays banned.
+	for _, banned := range []string{"leaflet", "unpkg", "feed.css", "modal.css", "/static/js/map.js"} {
 		if strings.Contains(strings.ToLower(body), banned) {
 			t.Errorf("the page mentions %q, but it loads no map or feed code", banned)
 		}
