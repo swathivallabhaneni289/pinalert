@@ -45,7 +45,7 @@ func kn7Setup(t *testing.T) *kn7Env {
 		return service.PgxCommentModerationTx(pool)(ctx, fn)
 	}
 	tweak := p20Tweak(newP20Clock(), func(d *api.Deps) {
-		d.ModeratorEmails = modAllowList(t, v8nModOneEmail+","+v8nModTwoEmail)
+		d.ModeratorEmails = v8nTwoModerators()
 		d.CommentModerationTx = tx
 		d.OnboardingGate = true
 	})

@@ -41,7 +41,7 @@ How confirmations are counted, why a place is a precision 7 geohash cell, the 1 
    # export EMERGENCY_OLDER="100,101,108"            # optional, this is the default; set but empty drops the older numbers text
    # export EMERGENCY_STATE_LINES="1070,1077"        # optional, this is the default; set but empty drops the state helpline row
    # export CLIENT_IP_HEADER="Header-Your-Host-Sets" # optional when ENV=development, required otherwise: the server will not start without it; pick it with the host canary check in the checklist below
-   # export MODERATOR_EMAILS="you@example.com"       # optional, comma separated verified emails; unset means no moderator; a malformed entry stops startup
+   # export MODERATOR_EMAILS="you@example.com"       # optional, one verified email (amended 2026-12-02, quick 261202-one); unset means no moderator; a malformed entry or a second address stops startup
    # export VAPID_PUBLIC_KEY="..."                   # optional, phone notifications; make the pair once with: go run ./cmd/vapidkeys, and keep it as host secrets
    # export VAPID_PRIVATE_KEY="..."                  # optional, set both or neither; one alone stops startup
    # export VAPID_SUBJECT="you@example.com"          # optional, an email or https address for the push services; falls back to CONTACT_EMAIL, then an https BASE_URL
@@ -72,7 +72,8 @@ How confirmations are counted, why a place is a precision 7 geohash cell, the 1 
    start over the key. A malformed `CONTACT_EMAIL`, a missing `CLIENT_IP_HEADER` outside
    `ENV=development`, a `CLIENT_IP_HEADER` that is not a plain header
    name and a malformed `MODERATOR_EMAILS` entry each stop startup with a message that names the
-   setting.
+   setting. Amended 2026-12-02 (owner, quick 261202-one): so does a second address in
+   `MODERATOR_EMAILS`, with "only one moderator account is allowed".
 3. **Apply the schema** (a dedicated binary, never run automatically by the server):
    ```bash
    make migrate
@@ -172,14 +173,15 @@ sender is the first):
    to that header only when it did. A header the host passes through unchanged would let anyone
    choose their own address, and a wrong header makes the per address limits on place search and
    the sign in and code limits see one shared address for every visitor.
-6. Set `MODERATOR_EMAILS` to the verified emails of your moderators. Amended 2026-11-24 (owner,
+6. Set `MODERATOR_EMAILS` to the verified email of your one moderator account. Amended 2026-12-02
+   (owner, quick 261202-one): one address only; a second one stops startup. Amended 2026-11-24 (owner,
    quick 261124-m4l): no bookmark is needed; a listed moderator lands on `/moderate` at sign in
    and sees a Moderator screen item in the person menu and a Moderator screen row in Settings (the
    phone's way there). Nobody else sees anything. Amended 2026-11-24 (owner, quick 261124-v8n): a
    moderator account is view only. Its sign up asks for a name only (no username, no home area, no
    location step), and the server refuses its posts, votes, flags, comments and follows. Make it
    with an address used only for moderating, list that address before the account signs up, and
-   restart the server after changing the list. See docs/MODERATION.md.
+   restart the server after changing it. See docs/MODERATION.md.
 7. Leave `OPENAI_API_KEY` unset to keep the built in word check (the owner's choice, 2026-11-23:
    free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
    service instead, set the key and first record the fixture scores once with the recorder (see

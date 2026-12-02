@@ -430,10 +430,12 @@ func main() {
 		log.Fatalf("CONTACT_EMAIL is not a bare email address")
 	}
 
-	// MODERATOR_EMAILS is the server list of moderators (D-08). It is parsed
-	// once here with the sign in normaliser. A bad entry stops startup with a
-	// message that names the variable and the entry's position, never the
-	// address (T-04-07). Unset or empty leaves nobody able to open the screen.
+	// MODERATOR_EMAILS is the one moderator address (D-08; one address since
+	// 2026-12-02, owner, quick 261202-one). It is parsed once here with the sign
+	// in normaliser. A bad entry stops startup with a message that names the
+	// variable and the entry's position, never the address (T-04-07); a second
+	// address stops it with "only one moderator account is allowed". Unset or
+	// empty leaves nobody able to open the screen.
 	moderatorEmails, err := service.ParseModeratorEmails(os.Getenv("MODERATOR_EMAILS"))
 	if err != nil {
 		log.Fatalf("MODERATOR_EMAILS: %v", err)

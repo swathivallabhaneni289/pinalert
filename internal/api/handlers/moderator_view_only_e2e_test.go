@@ -7,8 +7,10 @@ package handlers_test
 // password and an address in MODERATOR_EMAILS) needs a name only, sees three
 // first time steps, lands on the moderator screen, may open every page without
 // a username or a home area, and is view only: the server refuses every write
-// of the gated group but the few open ones. Two moderators acting on one item
-// make one change, and the author is told once. Helpers are prefixed v8n so they
+// of the gated group but the few open ones. Two moderator screens acting on one
+// item make one change, and the author is told once. Since 2026-12-02 (quick
+// 261202-one) MODERATOR_EMAILS holds one address, so the two test moderator
+// accounts stand in for two stale screens of that one account. Helpers are prefixed v8n so they
 // cannot collide with another plan's. Every address is a made up example.com
 // one.
 
@@ -48,8 +50,9 @@ const (
 	v8nTargetHandle = "v8n_target"
 )
 
-// v8nEnv is one server, with the onboarding gate on and both moderators
-// listed, the clients and one report of the author with one comment.
+// v8nEnv is one server, with the onboarding gate on and both test moderators
+// in its allowed set (v8nTwoModerators), the clients and one report of the
+// author with one comment.
 type v8nEnv struct {
 	srv     *httptest.Server
 	mailer  *recordingMailer
@@ -69,13 +72,28 @@ type v8nEnv struct {
 // transaction.
 func v8nServer(t *testing.T, list string) (*httptest.Server, *recordingMailer, *pgxpool.Pool) {
 	t.Helper()
+	return v8nServerSet(t, modAllowList(t, list))
+}
+
+// v8nTwoModerators is the allowed set with both test moderators. It is built
+// as a map on purpose and never goes through MODERATOR_EMAILS, which holds one
+// address since 2026-12-02 (quick 261202-one). The two accounts stand in for
+// two stale screens: the 409 guard and the "by <name>" lines still matter for
+// one moderator account on two devices.
+func v8nTwoModerators() map[string]struct{} {
+	return map[string]struct{}{v8nModOneEmail: {}, v8nModTwoEmail: {}}
+}
+
+// v8nServerSet is v8nServer with the allowed set given directly.
+func v8nServerSet(t *testing.T, set map[string]struct{}) (*httptest.Server, *recordingMailer, *pgxpool.Pool) {
+	t.Helper()
 	scr := &p812Screener{outcome: "clear"}
 	var pool *pgxpool.Pool
 	tx := func(ctx context.Context, fn func(q service.CommentModerationQuerier) error) error {
 		return service.PgxCommentModerationTx(pool)(ctx, fn)
 	}
 	tweak := p20Tweak(newP20Clock(), func(d *api.Deps) {
-		d.ModeratorEmails = modAllowList(t, list)
+		d.ModeratorEmails = set
 		d.CommentModerationTx = tx
 		d.OnboardingGate = true
 	})
@@ -121,12 +139,13 @@ func v8nCount(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 	return n
 }
 
-// v8nSetup builds the whole fixture: two moderators done with a name only,
+// v8nSetup builds the whole fixture: two test moderators (standing in for two
+// screens of the one moderator account) done with a name only,
 // four normal accounts done, one report of the author and one comment of the
 // reader on it.
 func v8nSetup(t *testing.T) *v8nEnv {
 	t.Helper()
-	srv, mailer, pool := v8nServer(t, v8nModOneEmail+","+v8nModTwoEmail)
+	srv, mailer, pool := v8nServerSet(t, v8nTwoModerators())
 	e := &v8nEnv{srv: srv, mailer: mailer, pool: pool}
 	e.mod1 = newVerifiedClient(t, srv, mailer, v8nModOneEmail)
 	e.mod2 = newVerifiedClient(t, srv, mailer, v8nModTwoEmail)
@@ -695,8 +714,8 @@ func v8nOwnNotices(t *testing.T, pool *pgxpool.Pool, id int64) int {
 	return v8nCount(t, pool, `SELECT count(*) FROM updates WHERE report_id = $1 AND kind LIKE 'own_%'`, id)
 }
 
-// TestV8nTwoModeratorsOneReport: two moderators acting on one report make one
-// change and the author gets one notice, whether they act at the same instant
+// TestV8nTwoModeratorsOneReport: two moderator screens acting on one report
+// make one change and the author gets one notice, whether they act at the same instant
 // or one acts from a screen drawn before the other's decision.
 func TestV8nTwoModeratorsOneReport(t *testing.T) {
 	e := v8nSetup(t)
@@ -907,8 +926,9 @@ func TestV8nDecidedByForModeratorsOnly(t *testing.T) {
 	}
 }
 
-// TestV8nEveryListedModeratorWorksTheSame: both listed addresses sign in to the
-// moderator screen, are view only and may decide.
+// TestV8nEveryListedModeratorWorksTheSame: both addresses in the test's allowed
+// set sign in to the moderator screen, are view only and may decide. The set is
+// built as a map; MODERATOR_EMAILS itself holds one address (quick 261202-one).
 func TestV8nEveryListedModeratorWorksTheSame(t *testing.T) {
 	e := v8nSetup(t)
 	for _, email := range []string{v8nModOneEmail, v8nModTwoEmail} {

@@ -271,9 +271,13 @@ and `TestModerationWorkerSkipsExpired` in `internal/service`.
 
 ## Moderator screen
 
-Moderators are the verified accounts whose emails are listed in `MODERATOR_EMAILS`, comma
-separated and normalised once at startup. A malformed entry stops startup and names its
-position, never the address. Unset means no moderator.
+~~Moderators are the verified accounts whose emails are listed in `MODERATOR_EMAILS`, comma
+separated and normalised once at startup.~~ Amended 2026-12-02 (owner, quick 261202-one: "only
+one account should be there for the moderator"): the moderator is the one verified account whose
+email is `MODERATOR_EMAILS`, normalised once at startup. A second address, even the same one
+again, stops startup with "only one moderator account is allowed" and names no address. A
+malformed entry stops startup and names its position, never the address. Unset means no
+moderator.
 
 ~~The owner bookmarks `/moderate`. No link to it exists anywhere in the interface.~~ Amended
 2026-11-24 (owner, quick 261124-m4l): a listed moderator lands on the screen at sign in and sees a
@@ -315,7 +319,9 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   Its person menu reads Moderator screen, Settings, Log out (on the moderator screen: Nearby,
   Settings, Log out), with no My profile, and its Settings shows the Name row, the Moderator screen
   row, About Pinalert (with Low data view) and Account.
-- **More than one moderator.** Every listed email works the same way. Each list row and Find result
+- **More than one moderator.** Amended 2026-12-02 (owner, quick 261202-one): there is one
+  moderator account now, so this guards one account on two devices, or a screen drawn before
+  its own later decision. ~~Every listed email works the same way.~~ Each list row and Find result
   carries `last_action_id`, the newest decision on that item, and the screen sends it back as
   `seen_action` with Keep, Remove, Restore, Keep removed and the comment Keep and Remove. Inside the
   decision's transaction, after its row locks, a different newest decision means another moderator
@@ -324,7 +330,7 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
   too. Past decisions on the ~~Review asks~~ Asked to look again (renamed 2026-11-27, quick 261127-kn7) and Removed lists and in the Find result say who decided,
   for example "Removed by Asha", from the deciding moderator account's name. The author's notices
   and every page that is not the moderator screen never name a moderator.
-- **The list can change.** The list is read at startup. If an email is taken off it, that account is
+- **The list can change.** The list (one address since 2026-12-02, quick 261202-one) is read at startup. If an email is taken off it, that account is
   a normal account from the next start: its next page sends it to `/welcome` for the username and
   the home area (its name is kept), its writes are no longer refused, and `/moderate` is the plain
   404 for it. If an existing normal account's email is added to the list, it becomes view only at
