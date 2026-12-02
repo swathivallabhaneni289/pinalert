@@ -204,3 +204,137 @@ func TestMmpNothingForAnyoneElse(t *testing.T) {
 		}
 	}
 }
+
+// mmpQueue reads the five report arrays of /api/moderation/queue.
+func mmpQueue(t *testing.T, e *v8nEnv) map[string][]mmpRow {
+	t.Helper()
+	status, body := v8nDo(t, e.mod1, e.srv.URL, http.MethodGet, "/api/moderation/queue", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/moderation/queue: %d %s", status, body)
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatalf("decoding the queue %s: %v", body, err)
+	}
+	lists := map[string][]mmpRow{}
+	for _, key := range []string{"review", "flagged", "pending", "asks", "removed"} {
+		var rows []mmpRow
+		if err := json.Unmarshal(out[key], &rows); err != nil {
+			t.Fatalf("decoding the %s list %s: %v", key, out[key], err)
+		}
+		lists[key] = rows
+	}
+	return lists
+}
+
+// mmpIn finds report id on one list of the queue.
+func mmpIn(t *testing.T, lists map[string][]mmpRow, list string, id int64) mmpRow {
+	t.Helper()
+	for _, r := range lists[list] {
+		if r.ID == id {
+			return r
+		}
+	}
+	t.Fatalf("report %d is not on the %s list: %+v", id, list, lists[list])
+	return mmpRow{}
+}
+
+// mmpSubmitAt posts a low flood report at lat, lon as client.
+func mmpSubmitAt(t *testing.T, e *v8nEnv, client *http.Client, lat, lon float64) int64 {
+	t.Helper()
+	body := p20Body("flood", "low")
+	body["latitude"] = lat
+	body["longitude"] = lon
+	return submitReportGetID(t, client, e.srv.URL, body)
+}
+
+// mmpCheck sets the text check row of a report.
+func mmpCheck(t *testing.T, e *v8nEnv, id int64, status string, needsReview bool) {
+	t.Helper()
+	verdict := any(nil)
+	if status == "done" {
+		verdict = "pass"
+		if needsReview {
+			verdict = "borderline"
+		}
+	}
+	mustExecV8n(t, e.pool, `INSERT INTO moderation_checks (report_id, status, needs_review, verdict) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (report_id) DO UPDATE SET status = EXCLUDED.status, needs_review = EXCLUDED.needs_review, verdict = EXCLUDED.verdict`,
+		id, status, needsReview, verdict)
+}
+
+// mmpCoarse is the cell centre of a stored point, failing when the point is
+// its own centre (the test would prove nothing).
+func mmpCoarse(t *testing.T, lat, lon float64) (float64, float64) {
+	t.Helper()
+	cLat, cLon, _ := service.CoarsePoint(lat, lon)
+	if cLat == lat || cLon == lon {
+		t.Fatalf("the fixture point %v,%v shares a coordinate with its cell centre %v,%v", lat, lon, cLat, cLon)
+	}
+	return cLat, cLon
+}
+
+// TestMmpEveryListAndKeep: the review, pending, asks and removed arrays and a
+// Keep answer carry the place. Every fixture has a latitude that differs from
+// its longitude, so a swap fails. A live report on the review list is exact;
+// a held flood report (not checked yet, so in no view) carries only the cell
+// centre with approximate true, like a removed one on the removed and asks
+// lists; once Keep shows the held report, its answer is exact again.
+func TestMmpEveryListAndKeep(t *testing.T) {
+	e := v8nSetup(t)
+	mmpLive(t, e)
+	mmpCheck(t, e, e.report, "done", true)
+	rLat, rLon := mmpStored(t, e, e.report)
+
+	held := mmpSubmitAt(t, e, e.walker, 17.3851, 78.4867)
+	mustExecV8n(t, e.pool, `UPDATE reports SET moderation_state = 'pending', created_at = now() - interval '1 hour', expires_at = now() + interval '5 hours' WHERE id = $1`, held)
+	mmpCheck(t, e, held, "pending", false)
+	hLat, hLon := mmpStored(t, e, held)
+	if hLat != 17.3851 || hLon != 78.4867 {
+		t.Fatalf("the held report is stored at %v,%v", hLat, hLon)
+	}
+	hcLat, hcLon := mmpCoarse(t, hLat, hLon)
+
+	gone := mmpSubmitAt(t, e, e.target, 19.0760, 72.8777)
+	mustExecV8n(t, e.pool, `UPDATE reports SET moderation_state = 'removed', removed_at = now(), removed_reason = 'spam' WHERE id = $1`, gone)
+	mustExecV8n(t, e.pool, `INSERT INTO report_review_asks (report_id, account_id) SELECT r.id, s.account_id FROM reports r JOIN sessions s ON s.session_id = r.session_id WHERE r.id = $1`, gone)
+	gLat, gLon := mmpStored(t, e, gone)
+	gcLat, gcLon := mmpCoarse(t, gLat, gLon)
+
+	lists := mmpQueue(t, e)
+	review := mmpIn(t, lists, "review", e.report)
+	if review.View != "active" {
+		t.Fatalf("the review row reads view %q, want active", review.View)
+	}
+	mmpWant(t, "the review row", review, rLat, rLon, false)
+
+	pending := mmpIn(t, lists, "pending", held)
+	if pending.View != "none" {
+		t.Fatalf("the held report reads view %q, want none", pending.View)
+	}
+	mmpWant(t, "a held flood report on the pending list", pending, hcLat, hcLon, true)
+	mmpWant(t, "a held flood report in Find", mmpFind(t, e, held), hcLat, hcLon, true)
+
+	for _, list := range []string{"removed", "asks"} {
+		row := mmpIn(t, lists, list, gone)
+		if row.View != "none" {
+			t.Fatalf("the removed report on %s reads view %q, want none", list, row.View)
+		}
+		mmpWant(t, "a removed flood report on the "+list+" list", row, gcLat, gcLon, true)
+	}
+
+	status, body := v8nDo(t, e.mod1, e.srv.URL, http.MethodPost, "/api/moderation/reports/"+strconv.FormatInt(held, 10)+"/keep", "")
+	if status != http.StatusOK {
+		t.Fatalf("Keep the held report: %d %s", status, body)
+	}
+	var kept struct {
+		Report mmpRow `json:"report"`
+	}
+	if err := json.Unmarshal([]byte(body), &kept); err != nil {
+		t.Fatalf("decoding the Keep answer %s: %v", body, err)
+	}
+	if kept.Report.View != "active" {
+		t.Fatalf("the kept report reads view %q, want active: %s", kept.Report.View, body)
+	}
+	mmpWant(t, "the Keep answer", kept.Report, hLat, hLon, false)
+}

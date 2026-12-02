@@ -333,7 +333,7 @@ that passes `service.IsModerator`: it has a password and its email is in `MODERA
 ### The screen
 
 The page loads its scripts in this order: `theme.js` in the head, then `app.js`, `trust.js`,
-`moderate.js` and `account-menu.js`, all deferred. Its stylesheets are `main.css`, `trust.css`,
+`mod-map.js` (since 2026-12-01), `moderate.js` and `account-menu.js`, all deferred. Its stylesheets are `main.css`, `trust.css`,
 `auth.css`, `chrome.css` and `moderate.css`. It is not part of the Low data view.
 
 The screen has three lists, each oldest first and capped at 100 rows:
@@ -369,6 +369,31 @@ with them, tagged "Still showing"; Keep takes the mark off for good and it alert
 
 Amended 2026-11-26 (owner, quick 261126-vx7): View on the main page carries its list, and the map
 page and the ended view show a moderator Back to list.
+
+Since 2026-12-01 (owner, quick 261201-mmp: "i think we should add like map option on the
+moderator page. if you click the symbol all the flagged reports will be shown there") each of the
+six report lists (Flagged by people, Flagged by word check, Flagged comments, Asked to look again,
+Not checked yet, Removed) has a map button in its head, hidden while the list is empty. It shows
+the list as pins in place of the list (`show=map` in the address); a pin opens that report's item,
+and Flagged comments has one pin per report, counting its flagged comments. `mod-map.js` (loaded
+before `moderate.js`) fetches the main page's map stack, with the same addresses and SRI hashes,
+only when a map is first shown. A row with no place is left off the map with a short line.
+
+The place rule. The moderator answers (`/api/moderation/queue`, a report by id, a Keep or Remove
+answer, and the report of each flagged comment) carry `lat`, `lon` and `approximate` for each
+report, on the moderator routes only, never more precise than what the moderator can already see:
+
+- a live report (view active or disputed): the stored point, as View on the map shows it;
+- an ended report the public still sees (view resolved or past): the past view's point, so a
+  Rescue report is the about 1 km cell centre (`CoarsenFinishedRescue`) and every other category
+  is exact;
+- a report the public cannot see (view none: held until the check runs, hidden by flags, removed,
+  or ended past the Ended window): the about 1 km cell centre (`CoarsePoint`) for every category
+  (orchestrator decision, 2026-12-02).
+
+`approximate` is true only for a cell centre, and its pin has a dashed edge and says "Approximate
+place". A row built without a place sends none of the three keys, never 0,0. These routes are not
+in the public Swagger spec, so the fields are documented here and on `modPlaceJSON`.
 
 ## Flag this report
 

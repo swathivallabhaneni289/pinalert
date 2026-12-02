@@ -158,18 +158,22 @@ type modRowJSON struct {
 // modPlaceJSON is a report's place on the moderator map (quick 261201-mmp,
 // owner 2026-12-01: "if you click the symbol all the flagged reports will be
 // shown there"), on the moderator routes only: lat and lon in degrees, and
-// approximate true when the point is the blurred centre of about 1 km that a
-// Rescue report takes once it is not live (ModerationRow.Latitude). It is the
-// place the moderator's View on the map already shows, never more precise.
-// The keys are absent, never 0, on an answer that has no place.
+// approximate true when the point is the centre of an about 1 km cell: a
+// report the public cannot see, or an ended Rescue report
+// (service.ModerationRow.Latitude). Never more precise than what the
+// moderator can already see. The keys are absent, never 0, on a row that has
+// no place (HasPlace false).
 type modPlaceJSON struct {
 	Lat         *float64 `json:"lat,omitempty"`
 	Lon         *float64 `json:"lon,omitempty"`
 	Approximate bool     `json:"approximate,omitempty"`
 }
 
-// modPlaceOf copies a row's place.
+// modPlaceOf copies a row's place, or nothing when it has none.
 func modPlaceOf(r service.ModerationRow) modPlaceJSON {
+	if !r.HasPlace {
+		return modPlaceJSON{}
+	}
 	lat, lon := r.Latitude, r.Longitude
 	return modPlaceJSON{Lat: &lat, Lon: &lon, Approximate: r.Approximate}
 }
