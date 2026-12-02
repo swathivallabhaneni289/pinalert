@@ -151,7 +151,8 @@ func kcdHeadParts(head string) []string {
 	return out
 }
 
-// kcdLabelSelectors are the only four parts of the screen at label size.
+// kcdLabelSelectors are the only parts of the screen at label size: four,
+// and since quick 261202-mci (owner, 2026-12-02) the part labels.
 var kcdLabelSelectors = map[string]bool{
 	".mod-row__meta":                true,
 	".mod-row__state:not([hidden])": true,
@@ -182,7 +183,7 @@ func TestKcdTypeFloor(t *testing.T) {
 		case "var(--font-size-label)":
 			for _, p := range parts {
 				if !kcdLabelSelectors[p] {
-					t.Errorf("%s sets the label size; only the four quiet parts may", p)
+					t.Errorf("%s sets the label size; only the quiet parts may", p)
 				}
 				seen[p] = true
 			}

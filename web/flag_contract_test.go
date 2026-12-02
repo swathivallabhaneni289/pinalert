@@ -780,7 +780,7 @@ func TestModerateShowsFlagNotesAsText(t *testing.T) {
 	// Amended 2026-12-02 (owner, quick 261202-mci): its notes are drawn by
 	// buildFlags, as a report's are, in the people block of Why it's here.
 	p424Ordered(t, "buildCommentFlags", jsFunctionBody(t, js, "buildCommentFlags(item)"),
-		"buildScores(item)", "buildFlags(", "notes: item.flag_notes", "buildUnfinished(")
+		"buildScores(item)", "buildFlags(", "notes: item.flag_notes", "CHECK_NOT_DONE_LINE")
 	p424Ordered(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"), "buildCommentFlags(item)", "buildWhyPart(")
 	body := jsFunctionBody(t, js, "buildFlagNotes(notes)")
 	p424Contains(t, "buildFlagNotes", body,

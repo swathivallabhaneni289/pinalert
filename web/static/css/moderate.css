@@ -55,6 +55,8 @@
      .mod-row__state:not([hidden]) (the chip and the card's Hidden mark),
      .mod-flag-note__reasons (a note's caption) and .mod-card__meta (card
      line 1). Caption size never appears. Weights are 400 and 600 only.
+     Amended 2026-12-02 (owner, quick 261202-mci): .mod-part__label, the
+     small label over each part of an item, is a fifth quiet part.
    - The item's own words are heading size and semibold on both widths, the
      first and heaviest text of the item.
    - The item has no frame: its parts start at Back's left edge, --space-lg
@@ -1167,7 +1169,7 @@
    house field look of the flag note and the review note, at least 44px tall,
    with the global focus ring. The counter shows only in the last 40. The label
    and the counter are body size: kcd's type floor keeps the label size for
-   its four quiet parts only. */
+   its quiet parts only. */
 .mod-message:not([hidden]) {
   display: grid;
   gap: var(--space-xs);

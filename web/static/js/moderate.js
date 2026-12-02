@@ -2592,9 +2592,9 @@
   }
 
   // commentReportWords names the report a comment belongs to, for example
-  // "Flood report 3", on the comment's card. Amended 2026-12-02 (quick
-  // 261202-mci): the item view says by and the age instead, and its report
-  // part names the report.
+  // "Flood report 3", on the comment's card. Amended 2026-12-02 (owner,
+  // quick 261202-mci): the item view says by and the age instead, and its
+  // report part names the report.
   function commentReportWords(item) {
     var category = String(item.category || '');
     if (Object.prototype.hasOwnProperty.call(Pinalert.CATEGORY_LABELS, category)) {
@@ -2610,10 +2610,12 @@
   // scores and model the list now sends), who flagged it with each reason's
   // count and the notes (buildFlags, from flag_counts, or the reason words
   // alone from an older answer), then Word check did not finish while its
-  // check waits.
+  // check waits. A held comment has no settled check result, so it gets no
+  // check line (the server sends none for it either) and, for few words, no
+  // Waiting line.
   function buildCommentFlags(item) {
     var blocks = [];
-    if (item.needs_review === true) {
+    if (item.needs_review === true && item.held !== true) {
       blocks.push(buildScores(item));
     }
     var reasons = [];
@@ -2631,7 +2633,9 @@
       blocks.push(people);
     }
     if (item.held === true) {
-      blocks.push(buildUnfinished({ created_at: item.at }));
+      var waiting = makeEl('div', 'mod-why');
+      appendWhyLine(waiting, 'mod-why__line', CHECK_NOT_DONE_LINE);
+      blocks.push(waiting);
     }
     return blocks;
   }

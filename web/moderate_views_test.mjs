@@ -869,7 +869,7 @@ test('vb9: an ended report says See the ended report; a removed or hidden one ha
   assert.equal(mainLink(hidden.item()), null);
   assert.equal(onReport(hidden.item()).querySelector('.mod-row__on-report-state').textContent, 'The report is hidden');
 
-  // Amended 2026-12-02 (quick 261202-mci): no report object draws the part
+  // Amended 2026-12-02 (owner, quick 261202-mci): no report object draws the part
   // with the report's name only, and no button.
   const none = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ report: undefined })] });
   assert.deepEqual(onReport(none.item()).children.map((c) => c.textContent), ['On the report', 'Flood report 3']);
@@ -1218,8 +1218,8 @@ test('kcd: the evidence is labels with counts, notes and captions', async () => 
   assert.equal(foundFalse.item().querySelectorAll('button').length, 0, 'and still no Restore or other button');
 
   const comment = await kcdOpen('comments', 'comments', 0, { comments: [{ ...COMMENTS[0], flag_reasons: ['Spam or gibberish', 'False or a hoax'], needs_review: true, held: true }, COMMENTS[1]] });
-  // No check result in this older answer, so the check line says may be rude.
-  assert.deepEqual(lines(comment.item()), ['Word check: may be rude', 'Flagged by 2 people', 'Word check did not finish']);
+  // A held comment has no settled check result, so no check line.
+  assert.deepEqual(lines(comment.item()), ['Flagged by 2 people', 'Word check did not finish']);
   assert.deepEqual(counts(comment.item()), ['Spam or gibberish', 'False or a hoax']);
   assert.equal(comment.item().querySelector('.mod-why__counts').getAttribute('role'), 'list');
   const plain = await kcdOpen('comments', 'comments', 1);
@@ -1339,7 +1339,7 @@ test('kcd: a label or a note that looks like markup is drawn as plain text and a
   const env = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { flags: { total: 1,
     reasons: [{ reason: 'spam', label: bad, count: 1 }], notes: [{ note: bad, reasons: [{ label: bad }] }] } })] } });
   const row = env.item();
-  // Amended 2026-12-02 (quick 261202-mci): the reasons are lines, not chips.
+  // Amended 2026-12-02 (owner, quick 261202-mci): the reasons are lines, not chips.
   const counts = (r) => r.querySelectorAll('.mod-why__count').map((li) => li.textContent);
   assert.deepEqual(counts(row), [bad + ', 1']);
   assert.equal(row.querySelector('.mod-why__count').children[0].children.length, 0);
@@ -1386,7 +1386,7 @@ test('lqw: a comment item with no notes draws no notes list', async () => {
     const env = await kcdOpen('comments', 'comments', 0, { comments: [item] });
     const row = env.item();
     assert.equal(row.querySelector('.mod-flag-notes'), null, label);
-    // Amended 2026-12-02 (quick 261202-mci): the reason is a line, not a chip.
+    // Amended 2026-12-02 (owner, quick 261202-mci): the reason is a line, not a chip.
     assert.deepEqual(row.querySelectorAll('.mod-why__count').map((li) => li.textContent), ['Spam or gibberish'], label);
   }
 });
