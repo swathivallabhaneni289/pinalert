@@ -34,8 +34,12 @@ func TestW3yPeopleLinesInTheItemViewOnly(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-kn7): buildRow takes opts.
 	p426WantAll(t, "buildRow", jsFunctionBody(t, js, "buildRow(report, listKey, lists, opts)"),
 		"appendPeopleLines(who, report.posted_by, report.flagged_by, (report.flags || {}).total)")
+	// Amended 2026-12-02 (owner, quick 261202-mci): a comment item says by and
+	// the name in its by line, in the who group, and Flagged by under it.
 	p426WantAll(t, "buildCommentRow", jsFunctionBody(t, js, "buildCommentRow(item)"),
-		"appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags)")
+		"buildByline(item.posted_by, item.at, ", "appendPeopleLines(who, '', item.flagged_by, item.flags)")
+	p426WantAll(t, "buildByline", jsFunctionBody(t, js, "buildByline(name, at, state)"), "BY_PREFIX", "Pinalert.setText(",
+		"Pinalert.relativeTime(at)")
 
 	for _, card := range []string{
 		"buildCard(part, id, category, metaWords, age, hidden, signal)",

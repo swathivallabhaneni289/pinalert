@@ -746,7 +746,16 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   so the full report opens with that comment scrolled into view and briefly marked, and Back to
   list returns to Flagged comments. A removed or hidden report gets no button and a line that says
   so; an ended report's button reads "See the ended report" and opens the Ended part of My
-  activity, as a report item's does. ~~It carries no account, email or
+  activity, as a report item's does. Amended 2026-12-02 (owner, quick 261202-mci: "i really cant tell what
+  the complaint is and why is it reported and what was that comment"): each row also carries
+  `scores` and `model`, the stored check result of a comment the check called near the line (never
+  for a held one), with the category keys of a report row and never the matched words, and
+  `flag_counts`, each open flag reason with its count in the dialog's order, never null
+  (`TestMciCommentListSaysWhy`). The item reads in three labelled parts: Comment (the words as a
+  quote, then "by" the writer and the age), Why it's here ("Word check: Swearing", "Flagged by N
+  people" with each reason's count and the notes, "Word check did not finish") and On the report
+  (its words, type and severity, then the map button). A report item's evidence is the same Why
+  it's here part. ~~It carries no account, email or
   username.~~ Amended 2026-11-26 (owner, quick 261126-w3y: "yeah do both"): it carries
   `posted_by` and `flagged_by` under the name rule of the moderator screen above, and never an
   account, an email or a real name. Keep and Remove run in one transaction: change the comment,

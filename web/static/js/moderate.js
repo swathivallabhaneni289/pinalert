@@ -217,10 +217,19 @@
   var ASK_NOTE_CAPTION = "Author's note";
   var FLAG_REASONS_NAME = 'Flag reasons';
   var NOTES_NAME = 'What people wrote';
-  var CHECK_RESULT_NAME = 'Check result';
-  var CHECK_STATUS_NAME = 'Check status';
   var REMOVED_WHY_NAME = 'Why it was removed';
-  var COMMENT_WHY_NAME = 'Why it is here';
+  // Quick 261202-mci (owner 2026-12-02: "i really cant tell what the
+  // complaint is and why is it reported and what was that comment"): the
+  // small labels of an item's parts (the Comment label is COMMENT_WORD, the
+  // word of the comment cards), and the plain words of why it is here,
+  // one line per reason, in place of the bare Near the line tag.
+  var PART_WHY_WORD = "Why it's here";
+  var PART_REPORT_WORD = 'On the report';
+  var BY_PREFIX = 'by ';
+  var WORD_CHECK_LINE = 'Word check: ';
+  var TEXT_CHECK_LINE = 'Text check: ';
+  var MAY_BE_RUDE_WORD = 'may be rude';
+  var CHECK_NOT_DONE_LINE = 'Word check did not finish';
   // The Comments section (Phase 8 plan 18, D-14). Flagged, near the line and
   // unchecked comments, each with Keep and Remove. The words are client copy,
   // like every other word on this screen.
@@ -1026,23 +1035,82 @@
     return words.join(CARD_JOINER);
   }
 
-  // buildScores is the check's evidence: "Near the line", then the scores as
-  // labels. The built in word check shows each word it found with no number
-  // and no Show all scores; any other model shows its top scores with their
-  // numbers, then every score under Show all scores.
+  // buildPartLabel is the small label over one part of an item (quick
+  // 261202-mci), an h3 under the item's h2 name, with an id of its own.
+  function buildPartLabel(id, words) {
+    var label = makeEl('h3', 'mod-part__label');
+    label.id = id;
+    Pinalert.setText(label, words);
+    return label;
+  }
+
+  // buildWhyPart is the Why it's here part of an item (quick 261202-mci):
+  // its label, then one block per reason. It keeps the evidence class, so
+  // the order of an item's groups is the one it was.
+  function buildWhyPart(id, blocks) {
+    var part = makeEl('div', 'mod-row__evidence mod-part');
+    part.appendChild(buildPartLabel(id, PART_WHY_WORD));
+    blocks.forEach(function (block) {
+      part.appendChild(block);
+    });
+    return part;
+  }
+
+  // appendWhyLine adds one plain line to a reason's block (quick 261202-mci):
+  // mod-why__line for the reason itself, mod-why__sub for a quiet fact.
+  function appendWhyLine(block, className, words) {
+    var line = makeEl('p', className);
+    Pinalert.setText(line, words);
+    block.appendChild(line);
+  }
+
+  // buildReasonCounts is each reason people gave on its own line with its
+  // count (quick 261202-mci, in place of the reason chips): the words, a
+  // hidden comma, then the count. A reason with no count shows its words
+  // alone. A list with no reason answers null.
+  function buildReasonCounts(name, reasons) {
+    var list = makeEl('ul', 'mod-why__counts');
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', name);
+    reasons.forEach(function (reason) {
+      var li = makeEl('li', 'mod-why__count');
+      var words = makeEl('span', '');
+      Pinalert.setText(words, reason.words);
+      li.appendChild(words);
+      if (reason.count !== '') {
+        var gap = makeEl('span', 'visually-hidden');
+        Pinalert.setText(gap, ', ');
+        li.appendChild(gap);
+        var count = makeEl('span', 'mod-why__n');
+        Pinalert.setText(count, reason.count);
+        li.appendChild(count);
+      }
+      list.appendChild(li);
+    });
+    return list.firstChild ? list : null;
+  }
+
+  // buildScores is the check's evidence. Amended 2026-12-02 (owner, quick
+  // 261202-mci: "i really cant tell ... why is it reported"): one plain line
+  // in place of the bare Near the line tag. The built in word check says
+  // "Word check: " and each word it found, with no number and no Show all
+  // scores, or "may be rude" when the answer names none; any other model
+  // says "Text check: " and its top scores with their numbers, then every
+  // score under Show all scores.
   function buildScores(report) {
     var items = sortedScores(report.scores);
     var wordCheck = isWordCheck(report);
-    var block = makeEl('div', 'mod-row__part');
-    var tags = [{ words: NEAR_LINE_WORD }];
+    var block = makeEl('div', 'mod-why');
+    var found = [];
     items.forEach(function (item, at) {
       if (wordCheck && item.value > 0) {
-        tags.push({ words: scoreWord(item.key) });
+        found.push(scoreWord(item.key));
       } else if (!wordCheck && at < TOP_SCORES) {
-        tags.push({ words: scoreWord(item.key), count: item.value.toFixed(2) });
+        found.push(scoreLine(item));
       }
     });
-    block.appendChild(buildTags(CHECK_RESULT_NAME, tags));
+    appendWhyLine(block, 'mod-why__line', (wordCheck || items.length === 0 ? WORD_CHECK_LINE : TEXT_CHECK_LINE) +
+      (found.length ? found.join(', ') : MAY_BE_RUDE_WORD));
     if (wordCheck || items.length === 0) {
       return block;
     }
@@ -1069,21 +1137,42 @@
   // apart, by appendPeopleLines in the who group, never next to a reason or a
   // note; this block still names nobody. Amended 2026-11-27 (owner, quick
   // 261127-kcd): each reason is a label with its count, and the total lives in
-  // the Flagged by line.
+  // the Flagged by line. Amended 2026-12-02 (owner, quick 261202-mci): the
+  // block says "Flagged by N people", then each reason on its own line with
+  // its count, then the notes; still no name. A reason sent with no count
+  // (an older comment answer) shows its words alone. Amended 2026-12-02
+  // (owner, quick 261202-mci review): the reasons are drawn highest count
+  // first, ties in the order sent (the box's order), so the main complaint
+  // leads; a reason with no count counts as 0 and keeps its place.
   function buildFlags(report) {
     var flags = report.flags || {};
-    var block = makeEl('div', 'mod-row__part');
+    var block = makeEl('div', 'mod-why');
+    var total = toCount(flags.total);
+    if (total > 0) {
+      appendWhyLine(block, 'mod-why__line', FLAGGED_BY_PREFIX + plural(total, ' person', ' people'));
+    }
     var tags = [];
     var reasons = Array.isArray(flags.reasons) ? flags.reasons : [];
     reasons.forEach(function (reason) {
       var label = reason && typeof reason.label === 'string' ? reason.label : '';
+      if (label !== '' && reason.count === undefined) {
+        tags.push({ words: label, count: '' });
+        return;
+      }
       var n = reason ? toCount(reason.count) : 0;
       if (label === '' || n < 1) {
         return;
       }
       tags.push({ words: label, count: String(n) });
     });
-    var list = buildTags(FLAG_REASONS_NAME, tags);
+    tags = tags.map(function (tag, at) {
+      return { tag: tag, at: at, n: tag.count === '' ? 0 : Number(tag.count) };
+    }).sort(function (a, b) {
+      return b.n - a.n || a.at - b.at;
+    }).map(function (entry) {
+      return entry.tag;
+    });
+    var list = buildReasonCounts(FLAG_REASONS_NAME, tags);
     if (list) {
       block.appendChild(list);
     }
@@ -1100,7 +1189,10 @@
   // it is never read as markup. Nothing names who wrote it. Amended
   // 2026-11-27 (owner, quick 261127-kcd): the list is named for a screen
   // reader and has no line above it, and it states its list role, which
-  // Safari drops from a list with no bullets.
+  // Safari drops from a list with no bullets. Amended 2026-12-02 (owner,
+  // quick 261202-mci review): each note is the quoted note alone; the
+  // caption of its reasons (quick 261130-lqw) is dropped, since the reasons
+  // are counted just above it in Why it's here.
   function buildFlagNotes(notes) {
     if (!Array.isArray(notes)) {
       return null;
@@ -1112,19 +1204,7 @@
       if (!n || typeof n.note !== 'string' || n.note === '') {
         return;
       }
-      var labels = [];
-      (Array.isArray(n.reasons) ? n.reasons : []).forEach(function (r) {
-        var label = r && typeof r.label === 'string' ? r.label : '';
-        if (label !== '') {
-          labels.push(label);
-        }
-      });
       var li = makeEl('li', 'mod-flag-note');
-      if (labels.length) {
-        var reasons = makeEl('p', 'mod-flag-note__reasons');
-        Pinalert.setText(reasons, labels.join(', '));
-        li.appendChild(reasons);
-      }
       var text = makeEl('p', 'mod-flag-note__text');
       Pinalert.setText(text, n.note);
       li.appendChild(text);
@@ -1139,10 +1219,12 @@
   // buildUnfinished is the evidence of a report whose check has not finished:
   // two labels, Check not finished and how long it has waited. The chip says
   // whether it is hidden or showing meanwhile.
+  // Amended 2026-12-02 (owner, quick 261202-mci): two plain lines, Word
+  // check did not finish, then how long it has waited, quieter.
   function buildUnfinished(report) {
-    var block = makeEl('div', 'mod-row__part');
-    block.appendChild(buildTags(CHECK_STATUS_NAME, [{ words: CHECK_WAITING_WORD },
-      { words: waitingLine(report.created_at) }]));
+    var block = makeEl('div', 'mod-why');
+    appendWhyLine(block, 'mod-why__line', CHECK_NOT_DONE_LINE);
+    appendWhyLine(block, 'mod-why__sub', waitingLine(report.created_at));
     return block;
   }
 
@@ -1461,8 +1543,12 @@
     }
     row.appendChild(lead);
 
-    var evidence = makeEl('div', 'mod-row__evidence');
-    var blocks = answers ? buildAnswerEvidence(report, list) : buildWhy(listKey, report, entry.lists);
+    // Amended 2026-12-02 (owner, quick 261202-mci): the reasons of a list
+    // that decides go in the labelled Why it's here part; Asked to look
+    // again, Removed and History keep their own facts with no label.
+    var why = answers ? [] : buildWhy(listKey, report, entry.lists);
+    var evidence = why.length ? buildWhyPart('mod-' + slug + '-' + report.id + '-why', why) : makeEl('div', 'mod-row__evidence');
+    var blocks = answers ? buildAnswerEvidence(report, list) : [];
     // Amended 2026-11-27 (owner, quick 261127-kcd review): a found removed
     // report shows why it was removed, as the Removed list's item does.
     if (isFind && report.moderation === 'removed') {
@@ -2547,7 +2633,9 @@
   }
 
   // commentReportWords names the report a comment belongs to, for example
-  // "Flood report 3"; commentMetaLine adds the age, as the item view shows it.
+  // "Flood report 3", on the comment's card. Amended 2026-12-02 (owner,
+  // quick 261202-mci): the item view says by and the age instead, and its
+  // report part names the report.
   function commentReportWords(item) {
     var category = String(item.category || '');
     if (Object.prototype.hasOwnProperty.call(Pinalert.CATEGORY_LABELS, category)) {
@@ -2556,38 +2644,101 @@
     return category + ' report ' + item.report_id;
   }
 
-  function commentMetaLine(item) {
-    return commentReportWords(item) + REASON_JOINER + Pinalert.relativeTime(item.at);
-  }
-
-  // buildCommentFlags is a comment's evidence (quick 261127-kcd): the reason
-  // words people gave as labels (the list sends no count per reason), then
-  // Near the line when the check called it so, then Check not finished while
-  // its check waits.
+  // buildCommentFlags is a comment's evidence (quick 261127-kcd). Amended
+  // 2026-12-02 (owner, quick 261202-mci: "i really cant tell ... why is it
+  // reported"): the blocks of its Why it's here part, one per reason, in the
+  // order of a report's lists: what the check found (buildScores, from the
+  // scores and model the list now sends), who flagged it with each reason's
+  // count and the notes (buildFlags, from flag_counts, or the reason words
+  // alone from an older answer), then Word check did not finish while its
+  // check waits. A held comment has no settled check result, so it gets no
+  // check line (the server sends none for it either) and, for few words, no
+  // Waiting line.
   function buildCommentFlags(item) {
-    var tags = [];
-    (Array.isArray(item.flag_reasons) ? item.flag_reasons : []).forEach(function (reason) {
-      if (typeof reason === 'string' && reason !== '') {
-        tags.push({ words: reason });
-      }
-    });
-    if (item.needs_review === true) {
-      tags.push({ words: NEAR_LINE_WORD });
+    var blocks = [];
+    if (item.needs_review === true && item.held !== true) {
+      blocks.push(buildScores(item));
+    }
+    var reasons = [];
+    if (Array.isArray(item.flag_counts)) {
+      reasons = item.flag_counts;
+    } else if (Array.isArray(item.flag_reasons)) {
+      item.flag_reasons.forEach(function (label) {
+        if (typeof label === 'string' && label !== '') {
+          reasons.push({ label: label });
+        }
+      });
+    }
+    var people = buildFlags({ flags: { total: item.flags, reasons: reasons, notes: item.flag_notes } });
+    if (people) {
+      blocks.push(people);
     }
     if (item.held === true) {
-      tags.push({ words: CHECK_WAITING_WORD });
+      var waiting = makeEl('div', 'mod-why');
+      appendWhyLine(waiting, 'mod-why__line', CHECK_NOT_DONE_LINE);
+      blocks.push(waiting);
     }
-    return buildTags(COMMENT_WHY_NAME, tags);
+    return blocks;
+  }
+
+  // buildByline is the one small line under a comment's words (quick
+  // 261202-mci): "by" and the shown name, then the age, or the age alone
+  // when the list sends no name, then the Hidden until checked chip on a held
+  // comment. Every word goes in as text.
+  function buildByline(name, at, state) {
+    var line = makeEl('p', 'mod-row__byline');
+    var shown = typeof name === 'string' ? name.trim() : '';
+    var words = makeEl('span', '');
+    Pinalert.setText(words, (shown === '' ? '' : BY_PREFIX + shown + REASON_JOINER) + Pinalert.relativeTime(at));
+    line.appendChild(words);
+    if (state !== '') {
+      var gap = makeEl('span', 'visually-hidden');
+      Pinalert.setText(gap, ', ');
+      line.appendChild(gap);
+      var chip = makeEl('span', 'mod-row__state');
+      Pinalert.setText(chip, state);
+      line.appendChild(chip);
+    }
+    return line;
+  }
+
+  // buildOnReportPart is the On the report part of a comment item (quick
+  // 261202-mci): its label, the report's words in a quieter style, its type
+  // and severity, the line of a removed or hidden report, then the map
+  // button right under them. The History comment item keeps its own block
+  // (appendCommentReport).
+  function buildOnReportPart(report, href, id) {
+    var part = makeEl('div', 'mod-row__on-report mod-part');
+    part.appendChild(buildPartLabel(id, PART_REPORT_WORD));
+    var text = makeEl('p', 'mod-row__on-report-text');
+    Pinalert.setText(text, typeof report.description === 'string' ? report.description : '');
+    part.appendChild(text);
+    var meta = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      meta.push(severity);
+    }
+    var metaLine = makeEl('p', 'mod-row__meta');
+    Pinalert.setText(metaLine, meta.join(CARD_JOINER));
+    part.appendChild(metaLine);
+    var state = report.moderation === 'removed' ? REPORT_REMOVED_LINE : (hiddenFromPublic(report) ? REPORT_HIDDEN_LINE : '');
+    if (state !== '') {
+      var stateLine = makeEl('p', 'mod-row__meta mod-row__on-report-state');
+      Pinalert.setText(stateLine, state);
+      part.appendChild(stateLine);
+    }
+    appendMapButton(part, href, report);
+    return part;
   }
 
   // Amended 2026-11-25 (quick 261125-mds): the row is drawn only in the one
   // item view, as a group whose name is the view's heading. Amended
-  // 2026-11-27 (owner, quick 261127-kcd): it is drawn in the order of a
-  // report's row: the words in bold and the who group, the labels, the quiet
-  // line with the Hidden until checked chip on a held comment, then Keep and
-  // Remove. Amended 2026-11-30 (owner, quick 261130-lqw: "they should answer
-  // what it is"): under the labels it shows What people wrote, drawn by
-  // buildFlagNotes as on a report item.
+  // 2026-12-02 (owner, quick 261202-mci: "i really cant tell what the
+  // complaint is and why is it reported and what was that comment"): it is
+  // drawn in three parts, each under its small label: Comment (the words as
+  // a quote, then the by line and the Flagged by names in the who group),
+  // Why it's here (buildCommentFlags), On the report (buildOnReportPart, with
+  // the map button), then Keep and Remove, unchanged.
   function buildCommentRow(item) {
     var id = item.id;
     var row = document.createElement('div');
@@ -2602,40 +2753,35 @@
       lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
     commentEntries[String(id)] = entry;
 
-    // Quick 261201-mbu (owner 2026-12-01): the button to the report sits right
-    // under the comment's words, before who.
     var hasReport = !!item.report && typeof item.report === 'object';
     var href = hasReport ? commentHref(item.report, 'comments', id, item.thread_id) : '';
-    var lead = makeEl('div', 'mod-row__lead');
-    var text = makeEl('p', 'mod-row__text mod-row__text--comment');
+    var part = 'mod-comment-' + id + '-part-';
+    var lead = makeEl('div', 'mod-row__lead mod-part');
+    lead.appendChild(buildPartLabel(part + 'said', COMMENT_WORD));
+    var text = makeEl('blockquote', 'mod-row__text mod-row__text--comment');
     Pinalert.setText(text, typeof item.words === 'string' ? item.words : '');
     lead.appendChild(text);
-    appendMapButton(lead, href, item.report);
     var who = makeEl('div', 'mod-row__who');
-    appendPeopleLines(who, item.posted_by, item.flagged_by, item.flags);
-    if (who.firstChild) {
-      lead.appendChild(who);
-    }
+    who.appendChild(buildByline(item.posted_by, item.at, item.held === true ? HELD_WORD : ''));
+    appendPeopleLines(who, '', item.flagged_by, item.flags);
+    lead.appendChild(who);
     row.appendChild(lead);
 
-    var evidence = makeEl('div', 'mod-row__evidence');
-    var flags = buildCommentFlags(item);
-    var notes = buildFlagNotes(item.flag_notes);
-    if (flags) {
-      evidence.appendChild(flags);
+    var why = buildCommentFlags(item);
+    if (why.length) {
+      row.appendChild(buildWhyPart(part + 'why', why));
     }
-    if (notes) {
-      evidence.appendChild(notes);
-    }
-    if (evidence.firstChild) {
-      row.appendChild(evidence);
-    }
-
-    row.appendChild(buildFacts(commentMetaLine(item), item.held === true ? HELD_WORD : '', false));
-    // Quick 261130-vb9 (owner, 2026-11-30: "but these complaints doesnt let me
-    // see the main report"): the report it is on.
+    // With no report object (it could not be read), the part names the
+    // report, for example Flood report 3, as the card does.
     if (hasReport) {
-      appendCommentReport(row, item.report);
+      row.appendChild(buildOnReportPart(item.report, href, part + 'on'));
+    } else {
+      var named = makeEl('div', 'mod-row__on-report mod-part');
+      named.appendChild(buildPartLabel(part + 'on', PART_REPORT_WORD));
+      var nameLine = makeEl('p', 'mod-row__meta');
+      Pinalert.setText(nameLine, commentReportWords(item));
+      named.appendChild(nameLine);
+      row.appendChild(named);
     }
 
     // Amended 2026-11-30 (owner, quick 261130-vb9): no message field on the

@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -125,6 +126,16 @@ type CommentModerationItem struct {
 	// never nil; the count is Flags (quick 261126-w3y).
 	PostedBy  string
 	FlaggedBy []string
+	// Scores and Model are the stored check result of a comment the check
+	// called near the line (not held, NeedsReview), as a report row carries
+	// them; nil and empty otherwise. The scores are categories, never comment
+	// text. FlagCounts is each reason of the open flags with how many chose
+	// it, in the FlagReasons order, never nil (quick 261202-mci, owner
+	// 2026-12-02: "i really cant tell what the complaint is and why is it
+	// reported").
+	Scores     map[string]float64
+	Model      string
+	FlagCounts []ModerationFlagCount
 }
 
 // CommentModerationService is the moderator side of comments (D-12, D-14).
@@ -269,6 +280,15 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 		if r.ParentID != nil {
 			threadID = *r.ParentID
 		}
+		// Quick 261202-mci: what the check found and the count per reason.
+		scores, model, err := commentCheckResult(r)
+		if err != nil {
+			return nil, fmt.Errorf("service: decoding check scores of comment %d: %w", r.ID, err)
+		}
+		counts, err := decodeFlagCounts(r.FlagCounts)
+		if err != nil {
+			return nil, fmt.Errorf("service: decoding flag counts of comment %d: %w", r.ID, err)
+		}
 		out = append(out, CommentModerationItem{
 			ThreadID:    threadID,
 			ID:          r.ID,
@@ -286,7 +306,47 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			LastActionID: latest[r.ID],
 			PostedBy:     postedBy,
 			FlaggedBy:    flaggedBy,
+			Scores:       scores,
+			Model:        model,
+			FlagCounts:   counts,
 		})
+	}
+	return out, nil
+}
+
+// commentCheckResult is the check result a moderator sees for one listed
+// comment (quick 261202-mci): the stored scores and model of a comment the
+// check called near the line and has settled, the rule of a report row (done
+// and needs review). A held comment, or one the check passed, sends none.
+func commentCheckResult(r sqlcgen.CommentModerationQueueRow) (map[string]float64, string, error) {
+	if r.Pending || !r.NeedsReview {
+		return nil, "", nil
+	}
+	var scores map[string]float64
+	if len(r.Scores) > 0 {
+		if err := json.Unmarshal(r.Scores, &scores); err != nil {
+			return nil, "", err
+		}
+	}
+	return scores, derefString(r.Model), nil
+}
+
+// decodeFlagCounts reads a flag_counts column, a JSON object of reason to
+// open flag count, into the reasons chosen at least once, in the FlagReasons
+// order with their dialog labels. A reason the dialog does not know is
+// skipped. The slice is never nil (quick 261202-mci).
+func decodeFlagCounts(raw []byte) ([]ModerationFlagCount, error) {
+	out := []ModerationFlagCount{}
+	var counts map[string]int64
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &counts); err != nil {
+			return nil, err
+		}
+	}
+	for _, reason := range FlagReasons {
+		if n := counts[string(reason)]; n >= 1 {
+			out = append(out, ModerationFlagCount{Reason: reason, Label: FlagReasonLabel(reason), Count: n})
+		}
 	}
 	return out, nil
 }

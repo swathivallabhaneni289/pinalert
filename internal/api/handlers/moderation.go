@@ -602,9 +602,18 @@ type modCommentJSON struct {
 	// is the count (quick 261126-w3y).
 	PostedBy  string   `json:"posted_by,omitempty"`
 	FlaggedBy []string `json:"flagged_by"`
+	// Scores and Model are the check result of a comment the check called
+	// near the line, with modRowJSON's key names, absent otherwise; the
+	// scores are categories, never comment text. FlagCounts is each reason of
+	// the open flags with its count, the shape of a report's flags.reasons,
+	// in the dialog's order, never null (quick 261202-mci, owner 2026-12-02:
+	// "i really cant tell what the complaint is and why is it reported").
+	Scores     map[string]float64  `json:"scores,omitempty"`
+	Model      string              `json:"model,omitempty"`
+	FlagCounts []modFlagReasonJSON `json:"flag_counts"`
 }
 
-// modCommentReportJSON is the report a listed comment is on (quick
+// modCommentReportJSON) is the report a listed comment is on (quick
 // 261130-vb9, owner 2026-11-30: "but these complaints doesnt let me see the
 // main report"). Its keys are modRowJSON's, and view and visibility_word come
 // from the same buildRows as a report item's. It never carries who posted or
@@ -621,6 +630,16 @@ type modCommentReportJSON struct {
 	// The report's place under the same rule as a report row (quick
 	// 261201-mmp), so the Flagged comments map has one pin per report.
 	modPlaceJSON
+}
+
+// modFlagCountsToJSON copies a comment's per reason counts (quick
+// 261202-mci). The slice is never nil.
+func modFlagCountsToJSON(counts []service.ModerationFlagCount) []modFlagReasonJSON {
+	out := make([]modFlagReasonJSON, 0, len(counts))
+	for _, fr := range counts {
+		out = append(out, modFlagReasonJSON{Reason: string(fr.Reason), Label: fr.Label, Count: fr.Count})
+	}
+	return out
 }
 
 // modCommentsJSON is the answer of GET /api/moderation/comments.
@@ -697,6 +716,9 @@ func ModerationComments(svc *service.CommentModerationService, reports *service.
 				LastActionID: it.LastActionID,
 				PostedBy:     it.PostedBy,
 				FlaggedBy:    nonNilStrings(it.FlaggedBy),
+				Scores:       it.Scores,
+				Model:        it.Model,
+				FlagCounts:   modFlagCountsToJSON(it.FlagCounts),
 			})
 		}
 		writeJSON(w, http.StatusOK, out)

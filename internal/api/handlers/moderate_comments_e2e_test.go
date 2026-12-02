@@ -271,7 +271,13 @@ func TestModerateComments(t *testing.T) {
 			"view": true, "visibility_word": true, "thread_id": true,
 			// Amended 2026-12-02 (owner 2026-12-01, quick 261201-mmp): the
 			// report's place for the moderator map, which names nobody.
-			"lat": true, "lon": true, "approximate": true}
+			"lat": true, "lon": true, "approximate": true,
+			// Amended 2026-12-02 (owner, quick 261202-mci: "i really cant tell
+			// what the complaint is and why is it reported"): scores and model,
+			// the check result of a near the line comment with its category keys
+			// (hate from the p812 screener), and flag_counts with each reason's
+			// count; none names a person.
+			"scores": true, "model": true, "hate": true, "flag_counts": true, "count": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)

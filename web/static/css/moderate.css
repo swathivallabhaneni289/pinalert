@@ -55,6 +55,8 @@
      .mod-row__state:not([hidden]) (the chip and the card's Hidden mark),
      .mod-flag-note__reasons (a note's caption) and .mod-card__meta (card
      line 1). Caption size never appears. Weights are 400 and 600 only.
+     Amended 2026-12-02 (owner, quick 261202-mci): .mod-part__label, the
+     small label over each part of an item, is a fifth quiet part.
    - The item's own words are heading size and semibold on both widths, the
      first and heaviest text of the item.
    - The item has no frame: its parts start at Back's left edge, --space-lg
@@ -771,9 +773,102 @@
   overflow-wrap: anywhere;
 }
 
-/* Phase 8 plan 18: a comment keeps the line breaks its author typed. */
+/* Phase 8 plan 18: a comment keeps the line breaks its author typed.
+   Amended 2026-12-02 (owner, quick 261202-mci: "i really cant tell ... what
+   was that comment"): the comment's words are a quote, a bar on the left at
+   the heading size and normal weight. The bar is a border, so forced colours
+   keep it. */
 .mod-row__text--comment {
+  margin: 0;
+  padding-left: var(--space-12);
+  border-left: 3px solid var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
   white-space: pre-line;
+}
+
+/* Quick 261202-mci: the small label over each part of an item (Comment, Why
+   it's here, On the report), an h3 in muted semibold label text. */
+.mod-part__label {
+  margin: 0;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+/* The one line under a comment's words: by, the name and the age, then the
+   chip of a held comment. */
+.mod-row__byline:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.mod-row__byline {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* One reason of Why it's here: its plain line in semibold, then each
+   reason people gave on its own line with its count, a quiet line such as
+   how long the check has waited, and the notes people wrote. */
+.mod-why:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.mod-why__line,
+.mod-why__sub {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.mod-why__line {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.mod-why__sub {
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
+}
+
+.mod-why__counts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.mod-why__n {
+  margin-left: var(--space-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.mod-why .mod-flag-notes {
+  margin-top: var(--space-xs);
+}
+
+/* The On the report part of a comment item: the report's words quieter
+   than the comment's, then the map button under its facts. */
+.mod-row__on-report.mod-part .mod-row__on-report-text {
+  color: var(--color-text-muted);
+}
+
+.mod-row__on-report.mod-part > .mod-row__link {
+  margin-top: var(--space-sm);
 }
 
 .mod-row__all-scores summary {
@@ -1269,7 +1364,7 @@
    house field look of the flag note and the review note, at least 44px tall,
    with the global focus ring. The counter shows only in the last 40. The label
    and the counter are body size: kcd's type floor keeps the label size for
-   its four quiet parts only. */
+   its quiet parts only. */
 .mod-message:not([hidden]) {
   display: grid;
   gap: var(--space-xs);
