@@ -72,8 +72,11 @@ window.PinalertComments = (function () {
 
   // Quick 261130-vb9: how long a comment a moderator's link names keeps its
   // mark, and the plain digits such an id must be (map.js REPORT_ID_TEXT).
+  // Amended 2026-12-02 (owner, quick 261202-fmk): the brief mark is left to a
+  // removed, deleted or hidden comment; a live one keeps the Flagged mark.
   var LINKED_MARK_MS = 2000;
   var LINK_ID_TEXT = /^[1-9][0-9]{0,17}$/;
+  var FLAGGED_TAG = 'Flagged';
   var COMMENTS_POLL_MS = 30000;
   var COMMENTS_TIMEOUT_MS = 10000;
   var COMMENT_MAX = 280;
@@ -442,6 +445,11 @@ window.PinalertComments = (function () {
     var pendingReveal = null;
     var linkedTimer = null;
     var linkedLi = null;
+    // Quick 261202-fmk: the live comment the link names, kept marked until
+    // close, and the row and tag that carry the mark now.
+    var flaggedId = '';
+    var flaggedLi = null;
+    var flaggedTag = null;
 
     seqId += 1;
     var uid = 'comments-' + seqId;
@@ -758,7 +766,7 @@ window.PinalertComments = (function () {
         more: more, menu: menu,
         error: actionError, errorText: actionErrorText,
         likeBusy: false, deleteBusy: false, flagSent: false, blockBusy: false,
-        thread: null
+        thread: null, row: rowEl
       };
       reply.addEventListener('click', function (evt) {
         evt.stopPropagation();
@@ -1853,6 +1861,7 @@ window.PinalertComments = (function () {
       }
       syncParts();
       writeOwnDisc();
+      holdFlagged();
       if (pendingReveal) {
         applyReveal();
       }
@@ -1871,6 +1880,7 @@ window.PinalertComments = (function () {
       nextAfter = typeof body.next_after === 'number' ? body.next_after : 0;
       syncParts();
       writeOwnDisc();
+      holdFlagged();
     }
 
     // ---- requests ----
@@ -2779,8 +2789,16 @@ window.PinalertComments = (function () {
     // reveal shows the comment a moderator's link names (owner, 2026-11-30:
     // "but these complaints doesnt let me see the main report"): once the list
     // is drawn, a loaded reply opens its thread, and the comment is scrolled
-    // into view and briefly marked. A comment the list does not hold opens the
-    // thread the link names, with no mark; otherwise nothing more happens.
+    // into view and marked. A comment the list does not hold opens the thread
+    // the link names, with no mark; otherwise nothing more happens.
+    //
+    // Amended 2026-12-02 (owner, quick 261202-fmk: "i think you know it should
+    // be more signficant of what comment is flagged"): a live comment keeps
+    // its mark, a caution tint, a bar and a small Flagged tag beside the
+    // author name, until the comments close (the report closes or another
+    // opens), and it is centred in view. A removed, deleted or hidden comment
+    // keeps the brief soft fill. Only this path marks, so nobody who opens a
+    // report without the link sees it.
     function reveal(commentId, threadId) {
       var comment = linkId(commentId);
       if (comment === '') {
@@ -2806,23 +2824,31 @@ window.PinalertComments = (function () {
           openThreads[rootRec.id] = true;
           writeThread(rootRec);
         }
-        revealLinked(rec.li);
-        markLinked(rec.li);
+        var data = rec.data || {};
+        if (data.deleted === true || data.removed === true || data.hidden === true) {
+          markLinked(rec.li);
+        } else {
+          markFlagged(rec);
+        }
+        revealLinked(rec);
         return;
       }
       var thread = ownNode(want.thread);
       if (thread && !thread.isReply) {
         openThreads[thread.id] = true;
         writeThread(thread);
-        revealLinked(thread.li);
+        revealLinked(thread);
       }
     }
 
-    // revealLinked scrolls the comment's own scroller so its top sits under
-    // the pinned head row, found as revealPosted finds it; smooth, or at once
-    // with reduced motion. Without a scroller nothing moves: the comments
-    // scroll only their own scroller, never the page (the 0cw pin).
-    function revealLinked(li) {
+    // revealLinked scrolls the comment's own scroller so its row sits in the
+    // middle of the band between the pinned head row and the pinned box, found
+    // as revealPosted finds them; a row taller than the band starts under the
+    // head row. Smooth, or at once with reduced motion. Without a scroller
+    // nothing moves: the comments scroll only their own scroller, never the
+    // page (the 0cw pin).
+    function revealLinked(rec) {
+      var li = rec ? rec.li : null;
       if (!li) {
         return;
       }
@@ -2843,48 +2869,107 @@ window.PinalertComments = (function () {
       if (!scroller) {
         return;
       }
-      var top = scroller.getBoundingClientRect().top;
+      var view = scroller.getBoundingClientRect();
+      var top = view.top;
+      var bottom = view.bottom;
       var headRow = closeButton ? closeButton.parentNode : null;
       if (headRow && typeof headRow.getBoundingClientRect === 'function') {
         var headBox = headRow.getBoundingClientRect();
-        if (headBox.bottom > top) {
+        if (headBox.bottom > top && headBox.bottom < bottom) {
           top = headBox.bottom;
         }
       }
-      var target = scroller.scrollTop + (li.getBoundingClientRect().top - top);
-      scroller.scrollTo({ top: Math.max(0, target), behavior: behavior });
+      if (!form.hidden && typeof form.getBoundingClientRect === 'function') {
+        var formBox = form.getBoundingClientRect();
+        if (formBox.top > top && formBox.top < bottom) {
+          bottom = formBox.top;
+        }
+      }
+      // A root's li also holds its replies, so the row is what is centred.
+      var shown = rec.row && typeof rec.row.getBoundingClientRect === 'function' ? rec.row : li;
+      var box = shown.getBoundingClientRect();
+      var height = typeof box.height === 'number' ? box.height : box.bottom - box.top;
+      var band = bottom - top;
+      var target = scroller.scrollTop + (box.top - top) - (height < band ? (band - height) / 2 : 0);
+      var end = scroller.scrollHeight - scroller.clientHeight;
+      scroller.scrollTo({ top: Math.round(Math.max(0, Math.min(target, end))), behavior: behavior });
     }
 
-    // setLinkedClass adds or takes off comment--linked on an li, keeping its
+    // setMarkClass adds or takes off one mark class on an li, keeping its
     // other classes.
-    function setLinkedClass(li, on) {
+    function setMarkClass(li, name, on) {
       var parts = String(li.className || '').split(' ').filter(function (p) {
-        return p !== '' && p !== 'comment--linked';
+        return p !== '' && p !== name;
       });
       if (on) {
-        parts.push('comment--linked');
+        parts.push(name);
       }
       li.className = parts.join(' ');
     }
 
-    // markLinked gives the comment the soft fill for LINKED_MARK_MS; the
-    // stylesheet fades it, or drops it at once with reduced motion.
+    // markLinked gives a removed, deleted or hidden comment the soft fill for
+    // LINKED_MARK_MS; the stylesheet fades it, or drops it at once with
+    // reduced motion.
     function markLinked(li) {
       clearLinked();
       linkedLi = li;
-      setLinkedClass(li, true);
-      linkedTimer = window.setTimeout(clearLinked, LINKED_MARK_MS);
+      setMarkClass(li, 'comment--linked', true);
+      linkedTimer = window.setTimeout(clearBrief, LINKED_MARK_MS);
     }
 
-    function clearLinked() {
+    // markFlagged keeps the live comment marked (quick 261202-fmk).
+    function markFlagged(rec) {
+      clearLinked();
+      flaggedId = rec.id;
+      holdFlagged();
+    }
+
+    // holdFlagged puts the mark on the record that now holds flaggedId: a poll
+    // keeps the same row, but a list drawn again (after a Block) builds new
+    // ones. The tag is a plain text span in the comment head, after the author
+    // name and the Reporter tag, so a screen reader reads it with the name.
+    function holdFlagged() {
+      var rec = ownNode(flaggedId);
+      if (!rec || (flaggedLi === rec.li && flaggedTag && flaggedTag.parentNode === rec.head)) {
+        return;
+      }
+      dropFlagged();
+      flaggedLi = rec.li;
+      setMarkClass(rec.li, 'comment--flagged', true);
+      flaggedTag = element('span', 'comment__flagged');
+      Pinalert.setText(flaggedTag, FLAGGED_TAG);
+      rec.head.appendChild(flaggedTag);
+    }
+
+    function dropFlagged() {
+      if (flaggedLi) {
+        setMarkClass(flaggedLi, 'comment--flagged', false);
+        flaggedLi = null;
+      }
+      if (flaggedTag) {
+        if (flaggedTag.parentNode) {
+          flaggedTag.parentNode.removeChild(flaggedTag);
+        }
+        flaggedTag = null;
+      }
+    }
+
+    function clearBrief() {
       if (linkedTimer !== null) {
         window.clearTimeout(linkedTimer);
         linkedTimer = null;
       }
       if (linkedLi) {
-        setLinkedClass(linkedLi, false);
+        setMarkClass(linkedLi, 'comment--linked', false);
         linkedLi = null;
       }
+    }
+
+    // clearLinked takes off both marks and forgets the link.
+    function clearLinked() {
+      clearBrief();
+      dropFlagged();
+      flaggedId = '';
     }
 
     function refresh() {
