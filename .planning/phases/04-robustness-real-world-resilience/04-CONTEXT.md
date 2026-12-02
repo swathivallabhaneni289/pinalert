@@ -133,6 +133,10 @@ separately reviewed by the owner.
   profile. With more than one moderator, a decision made from a screen drawn before another moderator's decision on the
   same item is answered 409 (already handled), so the author is told once, and the Removed list and Find show "by
   <name>" to moderators only. See docs/MODERATION.md.
+  Amended 2026-12-02 (owner, quick 261202-one: "only one account should be there for the moderator"): the list in
+  server configuration is one address. `MODERATOR_EMAILS` keeps its name, holds at most one email, and a second
+  address (even the same one again) stops startup with "only one moderator account is allowed", naming no address.
+  Empty still means nobody can moderate. The 409 above now guards one account on two devices.
 - **D-09:** A Report button: a quiet secondary control (not a fourth main button) on the map popup, the list row and
   the Low data view, and later the Phase 8 report page. Reasons: spam, abusive or hateful, false or a hoax (with a hint
   that Dispute is the control for disagreeing with the facts), dangerous or illegal, other. One report per account per
