@@ -174,10 +174,35 @@ window.PinalertPeopleListPage = (function () {
     if (name !== 'list') {
       els.others.hidden = true;
       els.more.hidden = true;
-      if (els.removeAll) {
-        els.removeAll.hidden = true;
+      // Amended 2026-12-02 (quick 261202-ral review): Remove all sits after
+      // the search, so it keeps its place while loading, on an error and on No
+      // one matches; only the empty list (no one follows you) drops it.
+      if (name === 'empty') {
+        dropRemoveAll();
+      } else {
+        holdRemoveAll(true);
       }
     }
+  }
+
+  // holdRemoveAll keeps Remove all's place in the head but hides it (held:
+  // unseen, out of the tab order), or shows it again. It never touches the
+  // hidden attribute, which means no one follows you.
+  function holdRemoveAll(held) {
+    if (els.removeAll) {
+      els.removeAll.className = held ? 'people-page__remove-all is-held' : 'people-page__remove-all';
+    }
+  }
+
+  function dropRemoveAll() {
+    if (els.removeAll) {
+      els.removeAll.hidden = true;
+      holdRemoveAll(false);
+    }
+  }
+
+  function removeAllShown() {
+    return !!els.removeAll && els.removeAll.hidden === false && !/\bis-held\b/.test(els.removeAll.className);
   }
 
   function showError(message) {
@@ -343,9 +368,15 @@ window.PinalertPeopleListPage = (function () {
     }
     els.more.hidden = next === '';
     // Remove all followers is on your own Followers page whenever someone
-    // follows you, named or only counted, and not while searching.
+    // follows you, named or only counted. While searching it keeps its place,
+    // held, so the search does not move (quick 261202-ral review).
     if (els.removeAll) {
-      els.removeAll.hidden = !(q === '' && (anyRows || othersCount > 0));
+      if (q !== '') {
+        holdRemoveAll(true);
+      } else {
+        els.removeAll.hidden = !(anyRows || othersCount > 0);
+        holdRemoveAll(false);
+      }
     }
   }
 
@@ -858,7 +889,7 @@ window.PinalertPeopleListPage = (function () {
       }
     });
     on(els.confirm, 'close', function () {
-      if (els.removeAll && els.removeAll.hidden === false) {
+      if (removeAllShown()) {
         els.removeAll.focus();
       }
     });

@@ -249,7 +249,7 @@ func TestPeopleListPageCSS(t *testing.T) {
 		// Amended 2026-12-02 (owner, quick 261202-ral): the search and Remove
 		// all share one row, so the row takes the search's old place at the end.
 		".people-page__tools {\n    flex: 1 1 auto;\n    flex-wrap: nowrap;",
-		".people-page__search {\n    flex: 1 1 auto;\n    width: 240px;\n    max-width: 320px;",
+		".people-page__search {\n    flex: 1 1 auto;\n    width: 170px;\n    max-width: 320px;",
 		".people-page__who {\n    flex: 0 1 auto;\n    max-width: 320px;",
 		".people-page__card {\n    box-sizing: border-box;\n    border: 1px solid var(--color-border);\n    border-radius: 12px;",
 		"min-height: 60px;",

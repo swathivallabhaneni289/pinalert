@@ -276,6 +276,13 @@ a.people-page__cell:focus-visible {
   background: var(--color-surface);
 }
 
+/* Held (quick 261202-ral review): while the list loads or a search is typed it
+   keeps its place, unseen and out of the tab order, so the search never moves.
+   The hidden attribute alone means no one follows you. */
+.people-page__remove-all.is-held {
+  visibility: hidden;
+}
+
 .people-page__remove-all:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
@@ -470,9 +477,9 @@ a.people-page__cell:focus-visible {
 
   /* One header row: Back, whose list, the switch, and the search at the end.
      A line under it runs to the page edges, as under the profile header. The
-     search's base is 240px, so when the row is too narrow for all four the
-     search wraps under it before anything overflows; whose list then gives
-     way with an ellipsis on the name. */
+     search row (the search and, on your own Followers page, Remove all) wraps
+     under it as one piece when the line is too narrow, before anything
+     overflows; whose list then gives way with an ellipsis on the name. */
   .people-page__head {
     flex-direction: row;
     flex-wrap: wrap;
@@ -525,9 +532,11 @@ a.people-page__cell:focus-visible {
   }
 
   /* Amended 2026-12-02 (quick 261202-ral): the row of the search and Remove
-     all takes the search's old place and wraps as one piece. The search is
-     240px, growing to 320px; the row fills the rest of the line and keeps
-     both at its end. */
+     all takes the search's old place and wraps as one piece. The search
+     starts at 170px and grows to 320px; the row fills the rest of the line
+     and keeps both at its end. Amended (quick 261202-ral review): 170px, not
+     240px, so the search and Remove all fit beside the switch from about
+     925px with a short name; 170px still shows the whole placeholder. */
   .people-page__tools {
     flex: 1 1 auto;
     flex-wrap: nowrap;
@@ -535,7 +544,7 @@ a.people-page__cell:focus-visible {
 
   .people-page__search {
     flex: 1 1 auto;
-    width: 240px;
+    width: 170px;
     max-width: 320px;
   }
 
