@@ -31,10 +31,10 @@ var ratingsWiringCalls = []struct {
 			// Amended 2026-11-03 by quick 261103-jal (review WR-04): the dispatcher
 			// no longer reads a reporter tag (its Reliable path is gone), so
 			// WithDispatchSignals is removed and is no longer listed here.
-			"WithFollowSweepSignals(ratingService)",
-			// 2026-10-30, plan 09-26 (review W8): the push worker rechecks a follow
-			// note against the rated tag at send time.
-			"WithPushWorkerSignals(ratingService)",
+			// Amended 2026-12-02 (owner, quick 261202-fal): every account can be
+			// followed, so neither the follow sweep nor the push worker reads a
+			// reporter tag any more; WithFollowSweepSignals and
+			// WithPushWorkerSignals are removed and no longer listed here.
 		},
 	},
 	{

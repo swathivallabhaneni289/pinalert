@@ -516,15 +516,22 @@ test('Follow flips the same button to Following and says it; unfollow mirrors it
   assert.equal(h.live.textContent, 'You unfollowed rani_b.');
 });
 
-test('unfollowing a person who is not Reliable removes the button and focuses the row link', async () => {
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for all
+// accounts"): every account can be followed, so the button stays after an unfollow
+// whatever the tag, and reads Follow again.
+test('unfollowing a person who is not Reliable keeps the button, now reading Follow', async () => {
   const body = { entries: [{ username: 'old_r', name: '', reliable: false, following: true, can_follow: false, is_you: false }], others_count: 0, others_text: '', next: '' };
   const h = load({ route: (m) => (m === 'POST' ? { status: 204 } : { status: 200, body }) });
   await flush();
   const row = rowsOf(h)[0];
-  partsOf(row).button.fire('click');
+  const button = partsOf(row).button;
+  button.fire('click');
   await flush();
-  assert.equal(row.children.length, 1);
-  assert.equal(h.state.active, row.children[0]);
+  assert.equal(row.children.length, 2);
+  assert.equal(partsOf(row).button, button);
+  assert.equal(button.querySelector('.people-page__word').textContent, 'Follow');
+  assert.equal(h.state.active, button);
+  assert.equal(h.live.textContent, 'You unfollowed old_r.');
 });
 
 test('on your own page a follow change redraws the count from the server, and a 409 keeps the button', async () => {

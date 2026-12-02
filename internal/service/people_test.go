@@ -222,13 +222,23 @@ func TestFollowRules(t *testing.T) {
 		}
 	})
 
+	// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there
+	// for all accounts"): a person without the Reliable reporter tag, a New
+	// reporter here, can be followed like anyone else.
+	t.Run("follows_a_person_without_the_tag", func(t *testing.T) {
+		notag := testutil.SeedPerson(t, pool, "follow-notag@example.com", "follow.notag", true)
+		if err := svc.Follow(ctx, viewer, "follow.notag"); err != nil {
+			t.Fatalf("following a New reporter = %v, want nil", err)
+		}
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM account_follows WHERE follower_id = $1 AND followee_id = $2 AND ended_at IS NULL", viewer, notag).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("active follow rows of the New reporter = %d (%v), want 1", n, err)
+		}
+	})
+
 	t.Run("cannot_follow", func(t *testing.T) {
 		if err := svc.Follow(ctx, reliable, "follow.rel"); !errors.Is(err, service.ErrCannotFollow) {
 			t.Errorf("following yourself = %v, want ErrCannotFollow", err)
-		}
-		testutil.SeedPerson(t, pool, "follow-notag@example.com", "follow.notag", true)
-		if err := svc.Follow(ctx, viewer, "follow.notag"); !errors.Is(err, service.ErrCannotFollow) {
-			t.Errorf("following a person without the tag = %v, want ErrCannotFollow", err)
 		}
 		youBlocked := testutil.SeedPublicReporter(t, pool, "follow-yb@example.com", "follow.yb", "follow-yb-sess", now)
 		testutil.SeedBlock(t, pool, viewer, youBlocked)
@@ -458,6 +468,17 @@ func TestPeopleListsSplit(t *testing.T) {
 	}
 	if got.OthersCount != 3 || got.OthersText != "and 3 others" || got.Next != "" {
 		t.Errorf("others %d %q next %q, want 3, \"and 3 others\" and no cursor", got.OthersCount, got.OthersText, got.Next)
+	}
+	// Amended 2026-12-02 (owner, quick 261202-fal): the two named followers are
+	// New reporters, and the viewer can follow them all the same.
+	rich, err := svc.ListFollowers(ctx, viewer, "split.owner", service.PeopleListQuery{})
+	if err != nil || len(rich.Entries) != 2 {
+		t.Fatalf("ListFollowers = %+v (%v), want two named followers", rich, err)
+	}
+	for _, e := range rich.Entries {
+		if e.Reliable || !e.CanFollow {
+			t.Errorf("entry %s: Reliable %v CanFollow %v, want a New reporter the viewer can follow", e.Username, e.Reliable, e.CanFollow)
+		}
 	}
 
 	// Following: the owner follows one named person and one private person.

@@ -32,8 +32,9 @@ const legalCacheControl = "private, max-age=300"
 // the new text (D-27, TestTermsVersionFollowsPolicyDate). Moved 2026-11-23
 // (quick 261123-k2n): the Policy now says which text check runs. Moved
 // 2026-12-01 (owner, quick 261201-jle): every profile is public, so every
-// account agrees once more.
-const policyLastUpdated = "1 December 2026"
+// account agrees once more. Moved 2026-12-02 (owner, quick 261202-fal): anyone
+// signed in can follow anyone, whatever the reporter tag.
+const policyLastUpdated = "2 December 2026"
 
 // readerTemplateName is the one standalone page both addresses render (D-31):
 // a full width reader holding the Disclaimer and then the Policy.

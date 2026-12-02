@@ -84,7 +84,8 @@ func TestFollowListAPI(t *testing.T) {
 	want := []map[string]any{
 		{"username": "ravi_a", "name": "ravi_a", "reliable": true, "following": true, "can_follow": false, "is_you": false},
 		{"username": "rani_b", "name": "Sita Kumari", "reliable": true, "following": false, "can_follow": true, "is_you": false},
-		{"username": "jl_plain", "name": "Person jl_plain", "reliable": false, "following": false, "can_follow": false, "is_you": false},
+		// Amended 2026-12-02 (owner, quick 261202-fal): a New reporter can be followed.
+		{"username": "jl_plain", "name": "Person jl_plain", "reliable": false, "following": false, "can_follow": true, "is_you": false},
 		{"username": "jl_viewer", "name": "Person jl_viewer", "reliable": false, "following": false, "can_follow": false, "is_you": true},
 	}
 	for i, w := range want {
@@ -264,10 +265,11 @@ func TestPeopleListPage(t *testing.T) {
 	for _, c := range []pageCase{
 		{"/u/jp_rep/followers", "followers", "Followers", "12", "jp_rep", "false", false, "Followers", "Jaya Rao", "J", "1", "Following", "following"},
 		{"/u/jp_rep/following", "following", "Following", "1", "jp_rep", "false", false, "Following", "Jaya Rao", "J", "12", "Followers", "followers"},
-		// The viewer reads New, so the evaluate on touch of the profile head ends
-		// the follow of jp_rep and the count is 0, as on the profile.
-		{"/u/jp_viewer/followers", "followers", "Followers", "0", "jp_viewer", "true", true, "Followers", "Person jp_viewer", "J", "0", "Following", "following"},
-		{"/u/jp_viewer/following", "following", "Following", "0", "jp_viewer", "true", false, "Following", "Person jp_viewer", "J", "0", "Followers", "followers"},
+		// Amended 2026-12-02 (owner, quick 261202-fal): the viewer reads New, and
+		// a profile read no longer ends a follow for that, so jp_rep still follows
+		// the viewer and the count is 1, as on the profile.
+		{"/u/jp_viewer/followers", "followers", "Follower", "1", "jp_viewer", "true", true, "Followers", "Person jp_viewer", "J", "0", "Following", "following"},
+		{"/u/jp_viewer/following", "following", "Following", "0", "jp_viewer", "true", false, "Following", "Person jp_viewer", "J", "1", "Follower", "followers"},
 		{"/u/jp_one/followers", "followers", "Follower", "1", "jp_one", "false", false, "Followers", "jp_one", "J", "0", "Following", "following"},
 		{"/u/jp_one/following", "following", "Following", "0", "jp_one", "false", false, "Following", "jp_one", "J", "1", "Follower", "followers"},
 	} {

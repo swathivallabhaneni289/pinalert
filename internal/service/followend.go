@@ -23,8 +23,10 @@ const (
 	// carry profile_off, from when a profile could be switched off; nothing
 	// writes it since 2026-12-01.
 	FollowEndUnavailable FollowEndReason = "unavailable"
-	// FollowEndTagLost: the computed tag fell below Reliable reporter. These are
-	// the only follows ever restored, after a moderator removes ratings.
+	// FollowEndTagLost: the computed tag fell below Reliable reporter. Nothing
+	// writes it since 2026-12-02 (owner, quick 261202-fal: every account can be
+	// followed whatever its tag); old rows keep it, stay valid and stay ended,
+	// and no path restores them any more.
 	FollowEndTagLost FollowEndReason = "tag_lost"
 )
 

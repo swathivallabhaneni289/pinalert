@@ -133,12 +133,12 @@ func initialOf(username string) string {
 // Blocked by you face; your own page always opens, whatever its switch or its
 // username state.
 //
-// Evaluate on touch (SC5, D-24): for a live account, the tag is read now
-// through LoadReporterSignals, and when it is not Reliable reporter every active
-// follow of the person ends with reason tag_lost before the counts are read, so
-// the page shows 0 Followers. The write inside a read is safe because it only
-// soft ends follows that SC5 already ends; the sweep of plan 09-06 does the
-// same for people nobody looks at. Muted (plan 09-18) is read for another
+// The tag is read now through LoadReporterSignals and only shown. Amended
+// 2026-12-02 (owner, quick 261202-fal: "everything should be there for all
+// accounts"): every live account can be followed whatever its tag, so the read
+// no longer ends follows when the tag is not Reliable reporter (the evaluate on
+// touch of SC5 is gone) and CanFollow is simply "not yourself and not already
+// following". Muted (plan 09-18) is read for another
 // person's visible profile only. Notify (plan 09-23) is the viewer's own bell, read
 // only while the viewer follows and has not muted the person.
 func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username string) (PersonProfile, error) {
@@ -176,16 +176,7 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 	}
 	sig := signals[person.ID]
 	reliable := sig.Tag == ReporterReliable
-
 	following := rel.ViewerFollows
-	if person.ProfilePublic && !reliable {
-		ended, err := endFollowsOf(ctx, s.q, person.ID, FollowEndTagLost, now)
-		if err != nil {
-			return PersonProfile{}, fmt.Errorf("service: Profile: ending the follows of a lost tag: %w", err)
-		}
-		logTagLost(person.ID, ended)
-		following = false
-	}
 
 	counts, err := s.q.FollowCounts(ctx, person.ID)
 	if err != nil {
@@ -238,7 +229,7 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 		}
 	}
 	if !self {
-		p.CanFollow = reliable && !following
+		p.CanFollow = !following
 		muted, err := s.q.PersonMuted(ctx, sqlcgen.PersonMutedParams{MuterID: viewerID, MutedID: person.ID})
 		if err != nil {
 			return PersonProfile{}, fmt.Errorf("service: Profile: reading whether the viewer muted the person: %w", err)

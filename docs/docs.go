@@ -1995,7 +1995,7 @@ const docTemplate = `{
         },
         "/people/{username}/follow": {
             "post": {
-                "description": "Starts following a person who holds the Reliable reporter\ntag. Send no body or an empty object. Following someone already followed changes nothing\nand answers 204. A person you cannot follow right now (yourself, someone you blocked, or\nsomeone who is not a Reliable reporter) answers 409 with the field follow; so does the\nlimit of 200 people. A person you may not see answers the same 404 as the profile.\nRequires a session verified by email; an unverified caller receives 401.",
+                "description": "Starts following a person, whatever their reporter tag. Send no body or an empty\nobject. Following someone already followed changes nothing and answers 204. A person you\ncannot follow right now (yourself or someone you blocked) answers 409 with the field\nfollow; so does the limit of 200 people. A person you may not see answers the same 404 as the profile.\nRequires a session verified by email; an unverified caller receives 401.",
                 "consumes": [
                     "application/json"
                 ],

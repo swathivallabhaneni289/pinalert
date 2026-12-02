@@ -18,7 +18,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -36,8 +35,9 @@ import (
 var ErrPersonNotFound = errors.New("service: person not found")
 
 // ErrCannotFollow is returned when a visible person cannot be followed: it is
-// you, you blocked them, or they do not hold the Reliable reporter tag now.
-// The caller shows CannotFollowMessage for all of them (T-09-13).
+// you, or you blocked them. The caller shows CannotFollowMessage for all of
+// them (T-09-13). Amended 2026-12-02 (owner, quick 261202-fal): the reporter
+// tag no longer decides who can be followed.
 var ErrCannotFollow = errors.New("service: person cannot be followed")
 
 // ErrFollowingCap is returned when the caller already follows FollowingCap
@@ -200,8 +200,9 @@ type PeopleListQuery struct {
 
 // FollowEntry is one named person of a Followers or Following page, with what
 // the list page draws: the name, the Reliable reporter tag, and the reader's
-// own follow state. CanFollow is Reliable and not followed and not the reader.
-// It never holds an account id.
+// own follow state. CanFollow is not followed and not the reader, whatever the
+// tag (amended 2026-12-02, owner, quick 261202-fal). It never holds an account
+// id.
 type FollowEntry struct {
 	Username  string
 	Name      string
@@ -253,12 +254,15 @@ func publicFace(username, screen *string, public bool, blockedViewer bool) bool 
 // Follow makes followerID follow the person with this username (D-01, D-12).
 //
 // Order of the answers: a malformed, unknown, moderator, pending, deleted or
-// blocking person is ErrPersonNotFound; yourself, a person you blocked, or a
-// person who does not hold the Reliable reporter tag now is ErrCannotFollow;
-// following someone you already follow is nil and changes nothing (so a repeat
-// at the cap is not an error); at FollowingCap it is ErrFollowingCap. The tag is
-// read now through LoadReporterSignals, and FollowAccount re-checks the live account, the
-// clear username and both block directions in its own statement.
+// blocking person is ErrPersonNotFound; yourself or a person you blocked is
+// ErrCannotFollow; following someone you already follow is nil and changes
+// nothing (so a repeat at the cap is not an error); at FollowingCap it is
+// ErrFollowingCap. FollowAccount re-checks the live account, the clear username
+// and both block directions in its own statement.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): every live account can be followed, whatever its reporter
+// tag, so no tag is read here any more.
 func (s *PeopleService) Follow(ctx context.Context, followerID int64, username string) error {
 	name, ok := canonicalUsername(username)
 	if !ok {
@@ -286,14 +290,6 @@ func (s *PeopleService) Follow(ctx context.Context, followerID int64, username s
 	}
 	if rel.ViewerFollows {
 		return nil
-	}
-
-	signals, err := LoadReporterSignals(ctx, s.q, s.signals, []int64{person.ID}, s.now().UTC())
-	if err != nil {
-		return fmt.Errorf("service: Follow: reading the tag: %w", err)
-	}
-	if signals[person.ID].Tag != ReporterReliable {
-		return ErrCannotFollow
 	}
 
 	count, err := s.q.CountFollowing(ctx, followerID)
@@ -758,7 +754,7 @@ func (s *PeopleService) list(ctx context.Context, viewerID int64, username strin
 			if r.name != nil {
 				e.Name = *r.name
 			}
-			e.CanFollow = e.Reliable && !e.Following && !e.IsYou
+			e.CanFollow = !e.Following && !e.IsYou
 			out.Entries = append(out.Entries, e)
 		}
 	}
@@ -888,11 +884,4 @@ func decodePeopleCursor(cursor string, ownerID int64, followers bool) (pgtype.Ti
 		return pgtype.Timestamptz{}, nil, bad
 	}
 	return pgtype.Timestamptz{Time: time.UnixMicro(us).UTC(), Valid: true}, &name, nil
-}
-
-// logTagLost records an evaluate on touch end by ids and counts only (T-09-15).
-func logTagLost(accountID, ended int64) {
-	if ended > 0 {
-		log.Printf("service: Profile: ended %d follows of account %d, the tag is no longer Reliable reporter", ended, accountID)
-	}
 }

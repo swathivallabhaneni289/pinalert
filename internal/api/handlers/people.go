@@ -80,9 +80,9 @@ type PersonEntryResponse struct {
 
 // FollowListEntryResponse is one named person of a Followers or Following page
 // (quick 261201-jma): the username, the name, whether the person reads Reliable
-// reporter now, and the caller's own follow state. can_follow is reliable and
-// not followed and not the caller; is_you marks the caller's own row. It holds
-// no account id.
+// reporter now, and the caller's own follow state. can_follow is not followed
+// and not the caller, whatever the tag (amended 2026-12-02, owner, quick
+// 261202-fal); is_you marks the caller's own row. It holds no account id.
 type FollowListEntryResponse struct {
 	Username  string `json:"username" example:"ravi_m"`
 	Name      string `json:"name" example:"Ravi M"`
@@ -560,11 +560,10 @@ func personActionWith(name string, act func(ctx context.Context, accountID int64
 // FollowPerson produces the handler of POST /people/{username}/follow.
 //
 // @Summary Follow a person
-// @Description Starts following a person who holds the Reliable reporter
-// @Description tag. Send no body or an empty object. Following someone already followed changes nothing
-// @Description and answers 204. A person you cannot follow right now (yourself, someone you blocked, or
-// @Description someone who is not a Reliable reporter) answers 409 with the field follow; so does the
-// @Description limit of 200 people. A person you may not see answers the same 404 as the profile.
+// @Description Starts following a person, whatever their reporter tag. Send no body or an empty
+// @Description object. Following someone already followed changes nothing and answers 204. A person you
+// @Description cannot follow right now (yourself or someone you blocked) answers 409 with the field
+// @Description follow; so does the limit of 200 people. A person you may not see answers the same 404 as the profile.
 // @Description Requires a session verified by email; an unverified caller receives 401.
 // @Tags people
 // @Accept json

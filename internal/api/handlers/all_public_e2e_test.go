@@ -123,6 +123,17 @@ func TestModeratorHasNoPublicProfile(t *testing.T) {
 	get("/api/people/jle_keeper/followers", http.StatusNotFound)
 	get("/api/people/jle_keeper/following", http.StatusNotFound)
 
+	// Quick 261202-fal: with no tag gate left on following, the hidden public
+	// face is what keeps a listed moderator from being followed. A follow of the
+	// moderator is the same not found; a follow of jle_other, a New reporter,
+	// succeeds.
+	if status, body, _ := p907Do(t, viewer, http.MethodPost, srv.URL+"/api/people/jle_keeper/follow", ""); status != http.StatusNotFound {
+		t.Errorf("POST follow of the moderator: status = %d, want 404, body %s", status, body)
+	}
+	if status, body, _ := p907Do(t, viewer, http.MethodPost, srv.URL+"/api/people/jle_other/follow", ""); status != http.StatusNoContent {
+		t.Errorf("POST follow of jle_other: status = %d, want 204, body %s", status, body)
+	}
+
 	// The person JSON has neither of the two removed fields.
 	person := get("/api/people/jle_other", http.StatusOK)
 	for _, key := range []string{`"profile_public"`, `"state_line"`} {

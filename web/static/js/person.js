@@ -237,9 +237,8 @@ window.PinalertPerson = (function () {
       username: username,
       current: yours,
       legend: 'Your rating',
-      // A saved or removed rating can change the total, the tag and even the
-      // follow (a rating that drops the reporter below Reliable ends it), so the
-      // page is drawn again from the server's profile (09-REVIEW WR-B03).
+      // A saved or removed rating can change the total and the tag, so the page
+      // is drawn again from the server's profile (09-REVIEW WR-B03).
       onStatus: function (line) {
         say(line);
         refresh();

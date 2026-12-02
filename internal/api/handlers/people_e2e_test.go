@@ -285,10 +285,23 @@ func TestFollowRoutes(t *testing.T) {
 		t.Fatalf("active follows = %d, want 1", got)
 	}
 
-	// A public person without the tag cannot be followed.
-	body := p907Post(t, viewer, srv, "/api/people/fol_plain/follow", http.StatusConflict)
+	// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there
+	// for all accounts"): a person without the tag, a New reporter, shows the
+	// Follow button and can be followed. Following yourself is still refused
+	// with the one sentence.
+	_, plain := p907Get(t, viewer, srv, "/api/people/fol_plain", http.StatusOK)
+	if plain["reliable"] != false || plain["can_follow"] != true || plain["following"] != false {
+		t.Fatalf("a New reporter's profile: %v, want reliable false and can_follow true", plain)
+	}
+	p907Post(t, viewer, srv, "/api/people/fol_plain/follow", http.StatusNoContent)
+	_, plain = p907Get(t, viewer, srv, "/api/people/fol_plain", http.StatusOK)
+	if plain["following"] != true || plain["can_follow"] != false || plain["followers_count"] != float64(1) {
+		t.Fatalf("after following the New reporter: %v", plain)
+	}
+	p907Post(t, viewer, srv, "/api/people/fol_plain/unfollow", http.StatusNoContent)
+	body := p907Post(t, repClient, srv, "/api/people/fol_rep/follow", http.StatusConflict)
 	if field, message := p907ErrorOf(t, body); field != "follow" || message != "You can't follow this person right now." {
-		t.Fatalf("a refused follow: field %q message %q", field, message)
+		t.Fatalf("a refused follow of yourself: field %q message %q", field, message)
 	}
 
 	// Unfollow: 204 and the follow is gone.

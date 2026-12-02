@@ -52,6 +52,29 @@ func (r *followRig) person(username string) (int64, string) {
 	return id, session
 }
 
+// newReporter makes a live account with a clear username, a public profile and
+// a session but no judged history, so it reads New reporter, never Reliable
+// (quick 261202-fal: such a person can be followed and makes follow notes).
+func (r *followRig) newReporter(username string) (int64, string) {
+	r.t.Helper()
+	r.seq2++
+	session := fmt.Sprintf("p9-22-sess-%s-%d", username, r.seq2)
+	id := testutil.SeedReporterAccount(r.t, r.pool, fmt.Sprintf("p9-22-%s-%d@example.com", username, r.seq2), session)
+	testutil.SeedUsername(r.t, r.pool, id, username, "clear")
+	testutil.MustExec(r.t, r.pool, "UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1", id)
+	return id, session
+}
+
+// tagOf reads a person's rated tag at the rig's clock, the way the app does.
+func (r *followRig) tagOf(id int64) ReporterTag {
+	r.t.Helper()
+	signals, err := LoadReporterSignals(context.Background(), r.q, NewRatingService(r.q), []int64{id}, r.cur)
+	if err != nil {
+		r.t.Fatalf("reading the tag of %d: %v", id, err)
+	}
+	return signals[id].Tag
+}
+
 // follower makes a reader account with no settings row, so no other alert is on.
 func (r *followRig) follower(name string) int64 {
 	r.t.Helper()
@@ -242,11 +265,13 @@ func TestFollowBellOnePerReport(t *testing.T) {
 	}
 }
 
-// TestFollowBellSkipsMutedAndNotReliable: no note for a muted person, a person
-// whose rated tag fell below Reliable reporter, a person who went private, a
-// follow that ended, or a person who is no longer opted in; the one person with
-// every check passing still gets a note.
-func TestFollowBellSkipsMutedAndNotReliable(t *testing.T) {
+// TestFollowBellSkipsMutedAndGone was TestFollowBellSkipsMutedAndNotReliable: no
+// note for a muted person, a person who is no longer followable, or a follow that
+// ended. Amended 2026-12-02 (owner, quick 261202-fal: "everything should be
+// there for all accounts"): a person whose rated tag fell below Reliable
+// reporter, and a New reporter who never held it, now get the note like the
+// person with every check passing.
+func TestFollowBellSkipsMutedAndGone(t *testing.T) {
 	r := newFollowRig(t)
 	reader := r.follower("reader")
 	at := r.base.Add(20 * time.Minute)
@@ -256,7 +281,8 @@ func TestFollowBellSkipsMutedAndNotReliable(t *testing.T) {
 	lowered, loweredSession := r.person("bell.lowered")
 	private, privateSession := r.person("bell.private")
 	ended, endedSession := r.person("bell.ended")
-	for _, p := range []int64{good, muted, lowered, private, ended} {
+	newbie, newbieSession := r.newReporter("bell.newbie")
+	for _, p := range []int64{good, muted, lowered, private, ended, newbie} {
 		r.bellOn(reader, p, r.base.Add(10*time.Minute))
 	}
 	// The mute arrives without the service, so the bell row is still on: the
@@ -274,19 +300,31 @@ func TestFollowBellSkipsMutedAndNotReliable(t *testing.T) {
 		"lowered": r.report(loweredSession, SeverityLow, at, "clear"),
 		"private": r.report(privateSession, SeverityLow, at, "clear"),
 		"ended":   r.report(endedSession, SeverityLow, at, "clear"),
+		"newbie":  r.report(newbieSession, SeverityLow, at, "clear"),
 	}
 	r.refresh(reader, at.Add(10*time.Minute))
 
 	if got := r.notes(reader, reportOf["good"]); got != 1 {
 		t.Fatalf("notes about the person who passes every check = %d, want 1 (the fixture must alert)", got)
 	}
-	for _, name := range []string{"muted", "lowered", "private", "ended"} {
+	if sig := r.tagOf(lowered); sig == ReporterReliable {
+		t.Fatalf("the lowered person still reads %s; the fixture must pull the tag down", sig)
+	}
+	if sig := r.tagOf(newbie); sig == ReporterReliable {
+		t.Fatalf("the New reporter reads %s; the fixture must not be Reliable", sig)
+	}
+	for _, name := range []string{"lowered", "newbie"} {
+		if got := r.notes(reader, reportOf[name]); got != 1 {
+			t.Errorf("notes about the %s person = %d, want 1: the tag no longer decides a follow note", name, got)
+		}
+	}
+	for _, name := range []string{"muted", "private", "ended"} {
 		if got := r.notes(reader, reportOf[name]); got != 0 {
 			t.Errorf("notes about the %s person = %d, want 0", name, got)
 		}
 	}
-	if got := r.allNotes(reader); got != 1 {
-		t.Errorf("follow notes in all = %d, want 1", got)
+	if got := r.allNotes(reader); got != 3 {
+		t.Errorf("follow notes in all = %d, want 3", got)
 	}
 }
 
@@ -391,7 +429,8 @@ func (f *followFake) MutedPeopleIDs(_ context.Context, _ int64) ([]int64, error)
 	return f.muted, nil
 }
 
-func (f *followFake) FolloweeStanding(_ context.Context, ids []int64) ([]sqlcgen.FolloweeStandingRow, error) {
+func (f *followFake) FolloweeStanding(_ context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error) {
+	ids := arg.AccountIds
 	var rows []sqlcgen.FolloweeStandingRow
 	for _, id := range ids {
 		rows = append(rows, sqlcgen.FolloweeStandingRow{ID: id, Followable: !f.notFollow[id]})
@@ -470,10 +509,12 @@ func TestFollowBellFollowWinsEvenWhenTheCeilingStopsIt(t *testing.T) {
 	}
 }
 
-// TestFollowBellSkipsOwnAndLowerTagsAndMuted is the step with a fake: the
-// reader's own report, a person who lost the Reliable tag, a muted person and a
-// person who is not followable get no note.
-func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
+// TestFollowBellSkipsOwnAndMuted was TestFollowBellSkipsOwnAndLowerTagsAndMuted:
+// the step with a fake. The reader's own report, a muted person and a person
+// who is not followable get no note. Amended 2026-12-02 (owner, quick
+// 261202-fal): a person whose tag is below Reliable (Mixed record here) now
+// gets the note.
+func TestFollowBellSkipsOwnAndMuted(t *testing.T) {
 	f := newFollowFake(7, 8, 9, 10)
 	f.muted = []int64{9}
 	f.notFollow = map[int64]bool{10: true}
@@ -494,7 +535,7 @@ func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
 		t.Fatalf("Refresh: %v", err)
 	}
 	// Muted and not followable people never reach the report read, and the
-	// remaining checks leave one note.
+	// remaining checks leave two notes.
 	if len(n.queries2) != 1 {
 		t.Fatalf("follow reads = %d, want 1", len(n.queries2))
 	}
@@ -508,8 +549,8 @@ func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
 	if len(since) != 2 || n.queries2[0].ViewerAccountID != 5 {
 		t.Errorf("read for %v as viewer %d, want people 7 and 8 as viewer 5", since, n.queries2[0].ViewerAccountID)
 	}
-	if !sameIDs(f.noted, []int64{104}) {
-		t.Errorf("notes written for %v, want only [104]", f.noted)
+	if !sameIDs(f.noted, []int64{101, 104}) {
+		t.Errorf("notes written for %v, want [101 104]", f.noted)
 	}
 }
 

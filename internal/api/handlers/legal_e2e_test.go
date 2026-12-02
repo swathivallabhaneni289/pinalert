@@ -750,6 +750,11 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 // Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
 // sentences that named the Public profile switch say that, in few words, and the
 // Policy date and the terms version moved together to 2026-12-01.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): anyone signed in can follow anyone, whatever the reporter tag,
+// so the Policy says that and no longer ties following to the Reliable reporter
+// tag; the Policy date and the terms version moved together to 2026-12-02.
 func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 	rec := legalRender(t, handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: true}}, handlers.LegalPolicyPage, nil)
 	text := legalText(t, rec.Body.String())
@@ -763,6 +768,7 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		// Amended 2026-11-23 (owner, Phase 9 check 1): finished reports open on a profile.
 		"A report that has ended shows its words, a rough area and the date it ended, and opens with its comments.",
 		"moderators and people whose username is still being checked appear only as a number, never by name",
+		"Anyone signed in can follow you, unless one of you blocked the other.",
 		"You can turn on Notify me for someone you follow",
 		"give you one to five stars",
 		"Moderators can see who gave which rating, by username, and remove abusive ratings.",
@@ -775,22 +781,22 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		// Review fix WR-T04, 2026-10-30: every item Phase 9 stores.
 		// Amended 2026-12-01 (owner, quick 261201-jle): old profile_off rows are
 		// kept, so their reason stays named.
-		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, tag lost, or profile switched off before December 2026) until you delete your account.",
+		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, tag lost before 2 December 2026, or profile switched off before December 2026) until you delete your account.",
 		"Follows are public. Blocks, mutes and ended follows are private.",
 		"When your profile became public.",
 		"When you remove your own rating it stops counting, but the rating stays stored and a moderator can still see it.",
 		"If a moderator removes every rating you gave, your account can no longer rate, for good, and that is kept with the moderator and the time.",
 		"The name of the area, never the square, is also shown on your profile.",
 		// Amended 2026-11-17 (quick 261117-lq0 review): the name is shown while
-		// the profile is public, and following needs the Reliable reporter tag
-		// too, so this item no longer ties the name to following.
+		// the profile is public, and following needed the Reliable reporter tag then
+		// (anyone since 2026-12-02), so this item does not tie the name to following.
 		"Your name, which is shown on your profile.",
 	} {
 		if n := strings.Count(policy, phrase); n != 1 {
 			t.Errorf("the Policy holds %q %d times, want exactly once", phrase, n)
 		}
 	}
-	for _, gone := range []string{"Public profile", "profile is off", "switched on", "While it is on", "While your profile is off", "only if your profile is public"} {
+	for _, gone := range []string{"Public profile", "profile is off", "switched on", "While it is on", "While your profile is off", "only if your profile is public", "only while you hold the Reliable reporter tag"} {
 		if strings.Contains(policy, gone) {
 			t.Errorf("the Policy still holds %q", gone)
 		}

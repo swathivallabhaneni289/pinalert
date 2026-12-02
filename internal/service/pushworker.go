@@ -19,11 +19,12 @@
 // (heldByHourlyCap).
 //
 // A follow note (Phase 9 plan 26) is checked again at send time against the
-// follow, the bell, the person's standing, any block or mute and the Reliable
-// reporter tag with the ratings (followHolds), so it stops the moment any of
-// them goes, before a sweep runs. It is about a person and not a place, so a
-// missing home area or the distance never stops it. It goes through the same
-// per device first push check and the same cap order as every other kind.
+// follow, the bell, the person's standing and any block or mute (followHolds),
+// so it stops the moment any of them goes, before a sweep runs. Since 2026-12-02
+// (quick 261202-fal) the reporter tag is not one of them. It is about a person
+// and not a place, so a missing home area or the distance never stops it. It
+// goes through the same per device first push check and the same cap order as
+// every other kind.
 //
 // Delivery is at least once. A crash, or a lost database write, between a push
 // service's 201 and the mark sends the row again once its lease passes. Android
@@ -145,14 +146,12 @@ type PushWorkerQuerier interface {
 	CommentPushStillHolds(ctx context.Context, arg sqlcgen.CommentPushStillHoldsParams) (bool, error)
 	VoteLogForReport(ctx context.Context, reportID int64) ([]sqlcgen.VoteLogForReportRow, error)
 	// Phase 9 plan 26 (D-24): the facts a follow note is checked against at send
-	// time. ReporterHistoryReports and CurrentVotesForReports (through
-	// PushFactsQuerier) make the worker a ReporterTagQuerier for
-	// LoadReporterSignals.
+	// time. Amended 2026-12-02 (quick 261202-fal): the reporter tag is no longer
+	// one of them, so ReporterHistoryReports is gone from this list.
 	ActiveFollowNotify(ctx context.Context, arg sqlcgen.ActiveFollowNotifyParams) (bool, error)
-	FolloweeStanding(ctx context.Context, accountIds []int64) ([]sqlcgen.FolloweeStandingRow, error)
+	FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error)
 	PersonRelation(ctx context.Context, arg sqlcgen.PersonRelationParams) (sqlcgen.PersonRelationRow, error)
 	PersonMuted(ctx context.Context, arg sqlcgen.PersonMutedParams) (bool, error)
-	ReporterHistoryReports(ctx context.Context, arg sqlcgen.ReporterHistoryReportsParams) ([]sqlcgen.ReporterHistoryReportsRow, error)
 	PushSubscriptionsForAccount(ctx context.Context, accountID int64) ([]sqlcgen.PushSubscriptionsForAccountRow, error)
 	MarkPushSubscriptionOK(ctx context.Context, arg sqlcgen.MarkPushSubscriptionOKParams) error
 	DeletePushSubscriptionByID(ctx context.Context, id int64) error
@@ -169,24 +168,10 @@ type PushWorker struct {
 	now      func() time.Time
 	jitter   func() float64
 	interval time.Duration
-	// signals is the source of extra reporter tag inputs (the tapped ratings), so
-	// the send time check of a follow note reads the same tag as every other
-	// surface (plan 09-26, review W8). Nil means outcomes only.
-	signals SignalSource
 }
 
 // PushWorkerOption adjusts a PushWorker at construction.
 type PushWorkerOption func(*PushWorker)
-
-// WithPushWorkerSignals hands the worker the source of extra reporter tag
-// inputs, so a follow note is rechecked against the rated Reliable reporter tag
-// and not the outcomes only one (plan 09-26, D-24, review W8). main.go passes the
-// one rating service, and TestRatingsSourceWiredEverywhere requires it.
-func WithPushWorkerSignals(src SignalSource) PushWorkerOption {
-	return func(w *PushWorker) {
-		w.signals = src
-	}
-}
 
 // WithPushWorkerClock replaces the clock the worker decides with. The database
 // clock still decides which rows are due and when a lease passes.
@@ -474,10 +459,9 @@ func (w *PushWorker) sendRow(ctx context.Context, claim sqlcgen.ClaimDuePushesRo
 
 	// A follow note, and the confirmed update that replaces one, is checked
 	// against the follow facts as they are now, before the predicate (plan 09-26,
-	// D-24, research 5.2 item 3): the follow, the bell, the person's standing, any
-	// block or mute, and the Reliable reporter tag with the ratings. Nothing here
-	// waits for a sweep, so a note whose tag fell away since it was queued is
-	// never sent.
+	// D-24, research 5.2 item 3): the follow, the bell, the person's standing, and
+	// any block or mute. Since 2026-12-02 (quick 261202-fal) the reporter tag is
+	// not read.
 	run.base = run.kind
 	if run.kind == PushKindConfirmedUpdate {
 		// A confirmed update replaces a note that is no longer known when its
@@ -730,11 +714,11 @@ func (w *PushWorker) stillHolds(run *pushRowRun) bool {
 // D-24, research 5.2 item 3): the report has a reporter who is not the reader;
 // an active follow with the Notify me bell on still exists; the reporter is
 // still followable (a live account, a clear username, not deleted); no block stands
-// between the two in either direction; the reader has not muted the reporter;
-// and the reporter still reads Reliable reporter now, through the one tag loader
-// with the worker's ratings source, the same read the feed and the dispatcher
-// make. The report's own state is the predicate's job (stillHolds). The errors
-// are database errors only.
+// between the two in either direction; and the reader has not muted the
+// reporter. The report's own state is the predicate's job (stillHolds). The
+// errors are database errors only. Amended 2026-12-02 (owner, quick
+// 261202-fal: "everything should be there for all accounts"): the reporter's
+// tag is no longer read, so a note from a followed New reporter is sent too.
 func (w *PushWorker) followHolds(ctx context.Context, run *pushRowRun) (bool, error) {
 	if run.facts.ReporterAccountID == nil {
 		return false, nil
@@ -747,7 +731,7 @@ func (w *PushWorker) followHolds(ctx context.Context, run *pushRowRun) (bool, er
 	if err != nil || !bell {
 		return false, err
 	}
-	standing, err := w.q.FolloweeStanding(ctx, []int64{reporter})
+	standing, err := w.q.FolloweeStanding(ctx, sqlcgen.FolloweeStandingParams{AccountIds: []int64{reporter}})
 	if err != nil {
 		return false, err
 	}
@@ -768,11 +752,7 @@ func (w *PushWorker) followHolds(ctx context.Context, run *pushRowRun) (bool, er
 	if err != nil || muted {
 		return false, err
 	}
-	signals, err := LoadReporterSignals(ctx, w.q, w.signals, []int64{reporter}, run.now)
-	if err != nil {
-		return false, err
-	}
-	return signals[reporter].Tag == ReporterReliable, nil
+	return true, nil
 }
 
 // eventStillHolds says whether a report still shows the event a changed row

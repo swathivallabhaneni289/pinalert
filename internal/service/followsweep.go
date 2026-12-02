@@ -1,14 +1,14 @@
 // followsweep.go ends the stored follows of a person who is no longer
 // followable (Phase 9, plan 09-06, SC5, D-12, D-21, D-24).
 //
-// The Reliable reporter tag is never stored (Phase 3 D-14): it is computed on
-// every read from the judged history, so it can fall away by time alone, with
-// no event to hook. Nothing fires when it does. The sweep below, the Reliable
-// check at follow time and evaluate on touch in the profile read (plan 09-04)
-// together end the stored follows softly within one interval; the produce and
-// send time rechecks of the later plans stop follow notes at once (D-24). Later
-// plans of this phase add queued follow notes to what a sweep clears, inside
-// endFollowsOf.
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): every live account can be followed whatever its reporter tag,
+// so the sweep no longer reads the tag and no longer ends follows with reason
+// tag_lost. It still ends the follows of a person who can no longer be followed
+// (a pending username or a deleted account, reason unavailable) and any follow
+// that sits beside a block (reason blocked). Follows that ended with tag_lost
+// before that date stay ended. Later plans of this phase add queued follow notes
+// to what a sweep clears, inside endFollowsOf.
 
 package service
 
@@ -25,12 +25,11 @@ import (
 const FollowSweepInterval = 5 * time.Minute
 
 // FollowSweepQuerier is the slice of the generated queries the sweep uses: the
-// two tag reads, the page of followees, their standing and the ending of
-// follows.
+// page of followees, their standing and the ending of follows. Amended
+// 2026-12-02 (quick 261202-fal): the two tag reads are gone with the tag check.
 type FollowSweepQuerier interface {
-	ReporterTagQuerier
 	FolloweeIDsPage(ctx context.Context, arg sqlcgen.FolloweeIDsPageParams) ([]int64, error)
-	FolloweeStanding(ctx context.Context, accountIds []int64) ([]sqlcgen.FolloweeStandingRow, error)
+	FolloweeStanding(ctx context.Context, arg sqlcgen.FolloweeStandingParams) ([]sqlcgen.FolloweeStandingRow, error)
 	// BlockedActiveFollowPairs finds an active follow beside a block, which a
 	// Follow racing a Block can leave (review IN-S01 and IN-E01).
 	BlockedActiveFollowPairs(ctx context.Context, rowLimit int32) ([]sqlcgen.BlockedActiveFollowPairsRow, error)
@@ -41,9 +40,8 @@ var _ FollowSweepQuerier = (*sqlcgen.Queries)(nil)
 
 // FollowSweep ends the follows of people who stopped being followable.
 type FollowSweep struct {
-	q       FollowSweepQuerier
-	now     func() time.Time
-	signals SignalSource
+	q   FollowSweepQuerier
+	now func() time.Time
 }
 
 // FollowSweepOption configures a FollowSweep.
@@ -56,12 +54,6 @@ func WithFollowSweepClock(now func() time.Time) FollowSweepOption {
 			s.now = now
 		}
 	}
-}
-
-// WithFollowSweepSignals sets the signal source the tag read uses, the same
-// SignalSource every other tag reader gets (plan 09-14 wires it).
-func WithFollowSweepSignals(src SignalSource) FollowSweepOption {
-	return func(s *FollowSweep) { s.signals = src }
 }
 
 // NewFollowSweep builds the sweep over the queries.
@@ -105,11 +97,11 @@ func (s *FollowSweep) sweepAndLog(ctx context.Context) {
 
 // SweepOnce pages through every person who has an active follower, in batches
 // of MaxReporterAccountsPerRead, and ends the follows of each one who is not
-// followable (reason unavailable: a pending username or deleted) or
-// whose computed tag is not Reliable reporter (reason tag_lost). It returns the
-// number of follow rows ended. A failure on one page is logged with the page
-// bounds and the sweep moves on to the next page; only a failure to read the
-// next page of followees stops it. Logs carry ids and counts only.
+// followable (reason unavailable: a pending username or deleted). The tag is
+// not read (quick 261202-fal). It returns the number of follow rows ended. A
+// failure on one page is logged with the page bounds and the sweep moves on to
+// the next page; only a failure to read the next page of followees stops it.
+// Logs carry ids and counts only.
 func (s *FollowSweep) SweepOnce(ctx context.Context) (ended int64, err error) {
 	// First the follows that sit beside a block (review IN-S01 and IN-E01,
 	// 2026-10-30). A failure is logged and the sweep goes on to the tag pages.
@@ -189,7 +181,7 @@ func (s *FollowSweep) endBlockedPairs(ctx context.Context) (int64, error) {
 // followable and returns how many rows it ended.
 func (s *FollowSweep) sweepPage(ctx context.Context, ids []int64) (int64, error) {
 	now := s.now()
-	standing, err := s.q.FolloweeStanding(ctx, ids)
+	standing, err := s.q.FolloweeStanding(ctx, sqlcgen.FolloweeStandingParams{AccountIds: ids})
 	if err != nil {
 		return 0, err
 	}
@@ -197,24 +189,14 @@ func (s *FollowSweep) sweepPage(ctx context.Context, ids []int64) (int64, error)
 	for _, row := range standing {
 		followable[row.ID] = row.Followable
 	}
-	signals, err := LoadReporterSignals(ctx, s.q, s.signals, ids, now)
-	if err != nil {
-		return 0, err
-	}
 
 	var ended int64
 	var firstErr error
 	for _, id := range ids {
-		reason := FollowEndReason("")
-		switch {
-		case !followable[id]:
-			reason = FollowEndUnavailable
-		case signals[id].Tag != ReporterReliable:
-			reason = FollowEndTagLost
-		default:
+		if followable[id] {
 			continue
 		}
-		n, err := endFollowsOf(ctx, s.q, id, reason, now)
+		n, err := endFollowsOf(ctx, s.q, id, FollowEndUnavailable, now)
 		ended += n
 		if err != nil && firstErr == nil {
 			firstErr = err

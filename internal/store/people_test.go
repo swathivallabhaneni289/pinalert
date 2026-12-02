@@ -556,21 +556,40 @@ func TestFolloweeStanding(t *testing.T) {
 	nameless := testutil.SeedReporterAccount(t, pool, "stand-nameless@example.com")
 	testutil.MustExec(t, pool, `UPDATE accounts SET profile_public = true, profile_public_at = now() WHERE id = $1`, nameless)
 
-	rows, err := q.FolloweeStanding(context.Background(), []int64{good, private, pending, deleted, nameless, 999999})
-	if err != nil {
-		t.Fatalf("FolloweeStanding: %v", err)
-	}
-	got := map[int64]bool{}
-	for _, r := range rows {
-		got[r.ID] = r.Followable
-	}
-	want := map[int64]bool{good: true, private: false, pending: false, deleted: false, nameless: false}
-	if len(got) != len(want) {
-		t.Fatalf("standing = %v, want %v (an unknown id has no row)", got, want)
-	}
-	for id, w := range want {
-		if got[id] != w {
-			t.Errorf("account %d followable = %v, want %v", id, got[id], w)
+	// Quick 261202-fal: a listed moderator (email on the list, password set) is
+	// not followable; with no list, or for a listed email with no password, the
+	// account reads as anyone else.
+	moderator := testutil.SeedPerson(t, pool, "stand-mod@example.com", "stand.mod", true)
+	nopass := testutil.SeedPerson(t, pool, "stand-nopass@example.com", "stand.nopass", true)
+	testutil.MustExec(t, pool, `UPDATE accounts SET password_hash = NULL WHERE id = $1`, nopass)
+	ids := []int64{good, private, pending, deleted, nameless, moderator, nopass, 999999}
+	list := []string{"stand-mod@example.com", "stand-nopass@example.com"}
+
+	for _, tc := range []struct {
+		name string
+		mods []string
+		want bool
+	}{
+		{"no list", nil, true},
+		{"empty list", []string{}, true},
+		{"listed", list, false},
+	} {
+		rows, err := q.FolloweeStanding(context.Background(), sqlcgen.FolloweeStandingParams{AccountIds: ids, ModeratorEmails: tc.mods})
+		if err != nil {
+			t.Fatalf("%s: FolloweeStanding: %v", tc.name, err)
+		}
+		got := map[int64]bool{}
+		for _, r := range rows {
+			got[r.ID] = r.Followable
+		}
+		want := map[int64]bool{good: true, private: false, pending: false, deleted: false, nameless: false, moderator: tc.want, nopass: true}
+		if len(got) != len(want) {
+			t.Fatalf("%s: standing = %v, want %v (an unknown id has no row)", tc.name, got, want)
+		}
+		for id, w := range want {
+			if got[id] != w {
+				t.Errorf("%s: account %d followable = %v, want %v", tc.name, id, got[id], w)
+			}
 		}
 	}
 }

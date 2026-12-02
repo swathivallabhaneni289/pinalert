@@ -280,6 +280,8 @@ Requirements for initial release. Each maps to roadmap phases.
       the Name is screened and refused if it uses reserved official words
       (Refreshed at planning 2026-10-27 from 09-CONTEXT D-01, D-05, D-15; replaces the nickname text
       of 2026-10-16)
+      (Amended 2026-12-02, owner, quick 261202-fal: every live account can be followed by any other
+      signed in account, whatever its reporter tag; the tag is still shown)
 
 - [ ] **PROF-02**: A profile shows the username, name, home area, stars with both parts from 5
       raters (half report outcomes, half the tapped average, raters counted by distinct place), the
@@ -296,6 +298,8 @@ Requirements for initial release. Each maps to roadmap phases.
       Switching the profile off, or the Reliable tag falling away, ends all follows and pending notes
       at once, and a reporter can remove all followers in one step
       (Refreshed at planning 2026-10-27 from 09-CONTEXT D-03, D-08 to D-12, D-24 and ROADMAP SC5)
+      (Amended 2026-12-02, owner, quick 261202-fal: the Reliable tag falling away no longer ends
+      follows or pending notes, and a follow note no longer needs the tag)
 
 ### Report Page & Comments
 
