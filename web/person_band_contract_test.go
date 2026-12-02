@@ -106,9 +106,10 @@ func TestPersonProfileCompact(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "person.html.tmpl")
 	// The DOM order is the reading order: the letter, the username, the name, the
 	// edit panel (your own page), the counts group, the tag line, the details line,
-	// the action row, Your rating, then the action error line. Amended 2026-12-01
+	// the action row, then the action error line. Amended 2026-12-01
 	// (owner, quick 261201-jle): every profile is public, so the private line is
-	// gone.
+	// gone. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on
+	// profile pages; rating only in the star box after Mark resolved.
 	fkuIDs(t, "the header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -134,7 +135,6 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-follow"`,
 		`id="person-unfollow"`,
 		`id="person-bell"`,
-		`id="person-rating"`,
 		`id="person-action-error"`,
 		`</header>`,
 	)
@@ -315,23 +315,27 @@ func TestPersonProfileCompact(t *testing.T) {
 	// The details line: one muted line, 10px under the tag line, no icons.
 	fkuWant(t, "details", base, ".person-facts", "color", "var(--color-text-muted)")
 	fkuWant(t, "details", base, ".person-facts", "margin", "10px 0 0")
-	// Your rating is centred (the header centres its text). Amended 2026-12-01
-	// (owner, quick 261201-jle): the private state line and its rule are gone.
+	// Amended 2026-12-01 (owner, quick 261201-jle): the private state line and its
+	// rule are gone. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating
+	// on profile pages, so its .person-rating rules are gone too.
 	if _, ok := fkuDecl(base, ".person-state-line", "color"); ok {
 		t.Errorf("person.css still styles the removed .person-state-line")
 	}
-	fkuWant(t, "rating", base, ".person-rating", "align-items", "center")
-	fkuWant(t, "rating row", base, ".person-rating .stars-control__row", "justify-content", "center")
+	for _, gone := range []string{".person-rating", ".person-rating .stars-control", ".person-rating .stars-control__legend", ".person-rating .stars-control__row", ".person-header--editing > .person-rating"} {
+		if len(p26Find(base, "", gone)) > 0 {
+			t.Errorf("person.css still styles the removed %s", gone)
+		}
+	}
 
 	// The edit panel: a bordered list of three rows and Done, 480px at most, and
-	// while it is open the counts, the tag line, the details, the action row and
-	// Your rating are not drawn.
+	// while it is open the counts, the tag line, the details and the action row
+	// are not drawn.
 	fkuWant(t, "edit panel", base, ".person-edit:not([hidden])", "display", "flex")
 	fkuWant(t, "edit panel", base, ".person-edit:not([hidden])", "flex-direction", "column")
 	fkuWant(t, "edit box", base, ".person-edit__box", "max-width", "480px")
 	fkuWant(t, "edit row", base, ".person-edit .place-row", "min-height", "48px")
 	fkuWant(t, "edit row line", base, ".person-edit .place-box > * + *", "border-top", "1px solid var(--color-border)")
-	for _, part := range []string{".person-stats-row", ".person-tag-line", ".person-facts", ".person-actions", ".person-rating"} {
+	for _, part := range []string{".person-stats-row", ".person-tag-line", ".person-facts", ".person-actions"} {
 		fkuWant(t, "editing", base, ".person-header--editing > "+part, "display", "none")
 	}
 

@@ -33,18 +33,15 @@ const PROFILE_NOT_FOLLOWING = {
 
 // load builds the page of another person's profile and runs person.js on it.
 // route(method, url) answers each call with {status, body} or a promise of one.
-// stars is the shared star control script (plan 09-16). It is run in the same
-// sandbox as person.js when a test asks for it, so the two scripts meet the way
-// they do on the page.
-const starsSource = fs.readFileSync(path.join(here, 'static', 'js', 'stars.js'), 'utf8');
-
-// rating: null draws no rating box (the server said the reader may not rate);
-// {yours: n} draws the box with data-your-rating, as the server does when it
-// says may_rate. withStars: false leaves stars.js out of the sandbox.
-function load({ route, online = true, dialogSupport = true, followsYou = true, rating = null, withStars = true, starsGroup = false } = {}) {
+// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+// pages, so the page draws no rating box and loads no stars.js. spyStars puts a
+// fake window.PinalertStars in the sandbox that counts createControl calls, to
+// prove person.js never asks for the control.
+function load({ route, online = true, dialogSupport = true, followsYou = true, spyStars = false, starsGroup = false } = {}) {
   const sinks = [];
   const state = { active: null };
   const calls = [];
+  const controls = [];
 
   function fakeEl(id, extra = {}) {
     const el = {
@@ -105,16 +102,12 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   const header = add('person-header');
   add('person-reports-section');
   // Amended 2026-11-13 by quick 261113-k9t (owner decision 2026-11-13, the
-  // centred profile): the band wrapper is gone, so the action error line and the
-  // rating box are direct children of the header again, the box right before
-  // the error line.
+  // centred profile): the band wrapper is gone, so the action error line is a
+  // direct child of the header again. Amended 2026-12-02 (quick 261202-nyr): no
+  // rating box before it.
   const actionError = add('person-action-error', { hidden: true });
   header.children.push(actionError);
   actionError.parentNode = header;
-  if (rating) {
-    const box = add('person-rating', { attrs: { 'data-your-rating': String(rating.yours) } });
-    header.insertBefore(box, actionError);
-  }
   // The counts group (the stars group, Followers, Following) is #person-stats, as
   // the page draws it since quick 261113-t4y (owner decision 2026-11-13, the
   // compact profile). A group built by the script is found by id through it, so a
@@ -214,8 +207,13 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   };
   const navigator = { onLine: online };
   const sandbox = vm.createContext({ document, window, fetch, navigator, Promise, JSON, encodeURIComponent, isFinite, Math, Number, parseInt });
-  if (withStars) {
-    vm.runInContext(starsSource, sandbox, { filename: 'stars.js' });
+  if (spyStars) {
+    window.PinalertStars = {
+      createControl(opts) {
+        controls.push(opts);
+        return { el: fakeEl('fieldset'), set() {}, destroy() {} };
+      }
+    };
   }
   vm.runInContext(source, sandbox, { filename: 'person.js' });
   window.PinalertPerson.init();
@@ -234,7 +232,7 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   const pageshow = () => {
     winListeners.filter((l) => l.type === 'pageshow').forEach((l) => l.fn({ persisted: true }));
   };
-  return { els, calls, sinks, asked, reloads, docListeners, click, key, outsideClick, pageshow, api: window.PinalertPerson };
+  return { els, calls, sinks, asked, reloads, docListeners, controls, click, key, outsideClick, pageshow, api: window.PinalertPerson };
 }
 
 const FOLLOW_ROUTE = (profile) => (method, address) => {
@@ -531,154 +529,35 @@ test('no markup sink is ever used, and the script text has none', async () => {
   assert.ok((source.match(/textContent/g) || []).length >= 5);
 });
 
-// ---- plan 09-16: the Your rating control (UI-SPEC 3a) ------------------------
+// ---- Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages
+// Rating happens only in the star box after Yes, mark resolved (votes.js). The
+// JSON route still sends may_rate and your_rating; the profile reads neither.
 
-const RATE_ROUTE = (profile, rate = () => ({ status: 204 })) => (method, address) => {
-  if (method === 'POST') { return rate(address); }
+const RATE_ROUTE = (profile) => (method) => {
+  if (method === 'POST') { return { status: 204 }; }
   return { status: 200, body: profile };
 };
 
-// ratingParts reads the row and its five star buttons out of the box. Amended
-// 2026-12-02 (owner, quick 261202-rub): the row holds the five stars only.
-function ratingParts(m) {
-  const box = m.els['person-rating'];
-  const fieldset = box.children[0];
-  if (!fieldset) { return { box, fieldset: null, row: null, stars: [] }; }
-  const row = fieldset.children[1];
-  return { box, fieldset, row, stars: row.children.slice(0, 5) };
-}
-
-test('the star control mounts when the server drew the rating box, with the server\'s rating', () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 4 } });
-  const parts = ratingParts(m);
-  assert.equal(parts.box.children.length, 1);
-  assert.equal(parts.fieldset.id, 'fieldset');
-  assert.equal(parts.fieldset.children[0].textContent, 'Your rating');
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-label')), ['1 star', '2 stars', '3 stars', '4 stars', '5 stars']);
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false']);
-  assert.equal(parts.row.children.length, 5, 'no Remove my rating (quick 261202-rub)');
-  assert.equal(m.calls.length, 0, 'drawing the control sends nothing');
-});
-
-test('no rating box from the server means no control and nothing explaining why', () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING) });
+test('261202-nyr: no Your rating control, even when the server says may_rate', async () => {
+  const may = { ...PROFILE_FOLLOWING, may_rate: true, your_rating: 4 };
+  const m = load({ route: FOLLOW_ROUTE(may), spyStars: true });
+  assert.equal(m.controls.length, 0, 'init asks for no control');
+  m.click('person-follow');
+  await flush();
+  m.pageshow();
+  await flush();
+  assert.equal(m.controls.length, 0, 'a refetch asks for no control');
   assert.equal(m.els['person-rating'], undefined);
-  // Amended 2026-11-13 by quick 261113-k9t (owner decision 2026-11-13, the
-  // centred profile): the header holds the action error line directly again, so
-  // its children are counted.
-  assert.equal(m.els['person-header'].children.length, 1, 'only the action error line is in the header');
-  assert.equal(m.els['person-action-error'].hidden, true);
-});
-
-test('without stars.js on the page the empty box stays empty and nothing throws', () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 0 }, withStars: false });
-  assert.equal(m.els['person-rating'].children.length, 0);
-});
-
-test('a tap saves, says so in the live line and clears the error line', async () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 0 } });
-  m.els['person-action-error'].textContent = 'old';
-  m.els['person-action-error'].hidden = false;
-  const parts = ratingParts(m);
-  parts.stars[4].fire('click', { target: parts.stars[4] });
-  await flush();
-  // 2026-10-30 (09-REVIEW WR-B03): a saved rating asks for the profile again.
-  assert.deepEqual(m.calls.map((c) => c.method + ' ' + c.address), ['POST /api/people/asha_k/rating', 'GET /api/people/asha_k']);
-  assert.equal(m.calls[0].init.body, '{"stars":5}');
-  assert.equal(m.els['notice-live'].textContent, 'You rated asha_k 5 stars.');
-  assert.equal(m.els['person-action-error'].hidden, true);
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'false', 'false', 'false', 'true']);
-});
-
-test('a refusal shows the server sentence under the box and leaves the rating', async () => {
-  const sentence = 'You can change this rating again tomorrow.';
-  const m = load({
-    route: RATE_ROUTE(PROFILE_FOLLOWING, () => ({ status: 409, body: { error: { field: 'stars', message: sentence } } })),
-    rating: { yours: 2 }
-  });
-  const parts = ratingParts(m);
-  parts.stars[0].fire('click', {});
-  await flush();
-  assert.equal(m.els['person-action-error'].textContent, sentence);
-  assert.equal(m.els['person-action-error'].hidden, false);
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false']);
-});
-
-// Amended 2026-12-02 (owner, quick 261202-rub): no Remove my rating on the
-// profile, before or after a first rating.
-test('261202-rub: the profile rating row is the five stars, before and after a first rating', async () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 0 } });
-  const parts = ratingParts(m);
-  assert.equal(parts.row.children.length, 5);
-  parts.stars[3].fire('click', { target: parts.stars[3] });
-  await flush();
-  assert.equal(parts.row.children.length, 5);
-  assert.equal(m.calls.some((c) => /\/clear$/.test(c.address)), false);
-});
-
-test('a refetch with may_rate false removes the box with no message', async () => {
-  const m = load({ route: FOLLOW_ROUTE({ ...PROFILE_FOLLOWING, may_rate: false, your_rating: 0 }), rating: { yours: 3 } });
-  m.click('person-follow');
-  await flush();
-  const box = m.els['person-rating'];
-  assert.equal(box.children.length, 0, 'the control is taken out');
-  assert.equal(box.hidden, true);
-  assert.equal(m.els['notice-live'].textContent, 'You followed asha_k.', 'no line about the rating');
-  assert.equal(m.els['person-action-error'].hidden, true);
-});
-
-test('a refetch with may_rate true redraws the control with the server\'s your_rating', async () => {
-  const m = load({ route: FOLLOW_ROUTE({ ...PROFILE_FOLLOWING, may_rate: true, your_rating: 2 }), rating: { yours: 3 } });
-  const parts = ratingParts(m);
-  m.click('person-follow');
-  await flush();
-  assert.equal(m.els['person-rating'].children.length, 1, 'still one control, not two');
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false']);
-});
-
-test('a refetch that turns may_rate true on a page with no box builds the box above the error line', async () => {
-  const m = load({ route: FOLLOW_ROUTE({ ...PROFILE_FOLLOWING, may_rate: true, your_rating: 0 }) });
-  m.click('person-follow');
-  await flush();
-  // Amended 2026-11-13 by quick 261113-k9t (owner decision 2026-11-13, the
-  // centred profile): the band wrapper is gone, so the box is built in the
-  // header, right before the action error line.
   const head = m.els['person-header'];
-  assert.equal(head.children.length, 2);
-  const host = head.children[0];
-  assert.equal(host.id, 'person-rating');
-  assert.equal(head.children[1], m.els['person-action-error']);
-  assert.equal(host.children[0].id, 'fieldset');
+  assert.equal(head.children.length, 1, 'only the action error line is in the header');
+  assert.equal(head.children[0], m.els['person-action-error']);
+  assert.equal(/Your rating|createControl|PinalertStars|person-rating|may_rate|your_rating/.test(source), false,
+    'person.js holds nothing of the control');
 });
 
-test('a refetch that says nothing about may_rate leaves the control alone', async () => {
-  const m = load({ route: FOLLOW_ROUTE(PROFILE_FOLLOWING), rating: { yours: 3 } });
-  m.click('person-follow');
-  await flush();
-  assert.equal(m.els['person-rating'].children.length, 1);
-});
-
-test('a 404 on a rating redraws the page from the server', async () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING, () => ({ status: 404, body: {} })), rating: { yours: 0 } });
-  const parts = ratingParts(m);
-  parts.stars[2].fire('click', {});
-  await flush();
-  assert.equal(m.reloads.length, 1);
-});
-
-test('the rating control adds no markup sink and uses only the rating addresses', async () => {
-  const m = load({ route: RATE_ROUTE(PROFILE_FOLLOWING), rating: { yours: 1 } });
-  const parts = ratingParts(m);
-  parts.stars[3].fire('click', {});
-  await flush();
-  assert.deepEqual(m.sinks, []);
-  for (const call of m.calls) {
-    // 2026-10-30 (09-REVIEW WR-B03): the profile read after a rating is allowed.
-    assert.match(call.address, /^\/api\/people\/asha_k(\/rating)?$/);
-  }
-});
-
-// ---- 2026-10-30 (09-REVIEW WR-B03): a rating redraws the stars, the tag and the follow
+// ---- 2026-10-30 (09-REVIEW WR-B03): a refetch redraws the stars, the tag and the follow
+// Amended 2026-12-02 (quick 261202-nyr): the refetch comes from the catch-up
+// (Back or a return to the tab), since the profile has no rating control.
 
 const AFTER_RATING = {
   followers_count: 11, followers_word: 'Followers', followers_text: '11 Followers',
@@ -689,12 +568,11 @@ const AFTER_RATING = {
   tag_word: 'Mixed record', tag_sentence: '4 of their last 9 reports were confirmed.'
 };
 
-test('a saved rating redraws the stars, the tag and the follow from the server', async () => {
-  const m = load({ route: RATE_ROUTE(AFTER_RATING), rating: { yours: 0 }, starsGroup: true });
+test('a refetch redraws the stars, the tag and the follow from the server', async () => {
+  const m = load({ route: RATE_ROUTE(AFTER_RATING), starsGroup: true });
   m.els['person-unfollow'].hidden = false;
   m.els['person-follow'].hidden = true;
-  const parts = ratingParts(m);
-  parts.stars[0].fire('click', {});
+  m.pageshow();
   await flush();
   const group = m.els['person-stats'].children.find((c) => c.id === 'person-stars');
   assert.ok(group, 'the stars group is still drawn');
@@ -715,18 +593,16 @@ test('a saved rating redraws the stars, the tag and the follow from the server',
 // reads No ratings; it is still built when the page lacks it.
 test('the stars group says No ratings when the server sends no number and is built when one arrives', async () => {
   const none = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_from_reports: '', stars_from_ratings: '' };
-  const m = load({ route: RATE_ROUTE(none), rating: { yours: 0 }, starsGroup: true });
-  const parts = ratingParts(m);
-  parts.stars[0].fire('click', {});
+  const m = load({ route: RATE_ROUTE(none), starsGroup: true });
+  m.pageshow();
   await flush();
   const wrap = m.els['person-stats'];
   const kept = wrap.children.find((c) => c.id === 'person-stars');
   assert.ok(kept, 'the stars cell stays');
   assert.equal(kept.querySelector('.person-stars__word').textContent, 'No ratings');
 
-  const back = load({ route: RATE_ROUTE(AFTER_RATING), rating: { yours: 0 } });
-  const p2 = ratingParts(back);
-  p2.stars[0].fire('click', {});
+  const back = load({ route: RATE_ROUTE(AFTER_RATING) });
+  back.pageshow();
   await flush();
   const wrap2 = back.els['person-stats'];
   const built = wrap2.children.find((c) => c.id === 'person-stars');
@@ -747,12 +623,11 @@ test('the stars group says No ratings when the server sends no number and is bui
 // Quick 261202-pst (owner 2026-12-02, "the stars should be visible for everyone"):
 // the stars show from the first rating with the count under the number, and a
 // New reporter's "Not rated yet." goes while stars show and comes back with none.
-test('261202-pst: the first rating draws the count, hides the New sentence, and Remove brings it back', async () => {
+test('261202-pst: the first rating draws the count, hides the New sentence, and none brings No ratings', async () => {
   const one = { ...AFTER_RATING, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating',
     stars_from_reports: '', stars_from_ratings: '', tag_word: 'New reporter', tag_sentence: '' };
-  const m = load({ route: RATE_ROUTE(one), rating: { yours: 0 } });
-  const parts = ratingParts(m);
-  parts.stars[3].fire('click', {});
+  const m = load({ route: RATE_ROUTE(one) });
+  m.pageshow();
   await flush();
   const built = m.els['person-stats'].children.find((c) => c.id === 'person-stars');
   assert.ok(built, 'one rating builds the stars group');
@@ -764,9 +639,8 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
   // Amended 2026-12-02 (owner, quick 261202-sap): with no rating left the cell
   // says No ratings and the server sends no "Not rated yet.", so no sentence.
   const none = { ...one, stars_number: '', stars_label: '', stars_count: '', tag_sentence: '' };
-  const r = load({ route: RATE_ROUTE(none), rating: { yours: 4 }, starsGroup: true });
-  const p2 = ratingParts(r);
-  p2.stars[0].fire('click', {});
+  const r = load({ route: RATE_ROUTE(none), starsGroup: true });
+  r.pageshow();
   await flush();
   const cell = r.els['person-stats'].children.find((c) => c.id === 'person-stars');
   assert.ok(cell, 'the cell stays');
@@ -775,7 +649,7 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
 });
 
 // Quick 261202-sap (owner 2026-12-02, "the star line should be under all
-// profiles"): the Stars cell is on every profile. Removing the last rating turns
+// profiles"): the Stars cell is on every profile. Losing the last rating turns
 // it into No ratings in place, and a first rating turns it back, the cell kept
 // as the first of the three.
 const NO_RATINGS = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_count: '',
@@ -815,14 +689,14 @@ function assertOneRating(m, what) {
   assert.equal(cell.querySelector('.person-stars__word').textContent, '1 rating');
 }
 
-test('261202-sap: removing the last rating switches the cell to No ratings, a rating switches it back', async () => {
-  const m = load({ route: RATE_ROUTE(NO_RATINGS), rating: { yours: 4 }, starsGroup: true });
-  ratingParts(m).stars[0].fire('click', {});
+test('261202-sap: a Follow refetch switches the cell to No ratings and back', async () => {
+  const m = load({ route: FOLLOW_ROUTE(NO_RATINGS), starsGroup: true });
+  m.click('person-follow');
   await flush();
   assertNoRatings(m, 'after the last rating went');
 
-  const r = load({ route: RATE_ROUTE(ONE_RATING), rating: { yours: 0 }, starsGroup: 'none' });
-  ratingParts(r).stars[3].fire('click', {});
+  const r = load({ route: FOLLOW_ROUTE(ONE_RATING), starsGroup: 'none' });
+  r.click('person-follow');
   await flush();
   assertOneRating(r, 'after the first rating');
   assert.deepEqual(m.sinks.concat(r.sinks), []);
@@ -845,15 +719,4 @@ test('261202-sap: a page without the cell builds it in the No ratings state', as
   m.pageshow();
   await flush();
   assertNoRatings(m, 'built');
-});
-
-// Quick 261202-pst: your own rating stays drawn, your stars filled. Amended
-// 2026-12-02 (owner, quick 261202-rub): with no Remove my rating beside them.
-test('261202-pst: your rating is drawn with your stars filled and no Remove my rating', () => {
-  const m = load({ rating: { yours: 3 } });
-  const parts = ratingParts(m);
-  assert.equal(parts.stars.length, 5);
-  assert.deepEqual(parts.stars.map((s) => s.getAttribute('data-filled')), ['true', 'true', 'true', 'false', 'false']);
-  assert.equal(parts.stars[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(parts.row.children.length, 5);
 });

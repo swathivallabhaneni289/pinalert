@@ -22,13 +22,18 @@ func TestV8nReadOnlyPagesAndRules(t *testing.T) {
 	for _, sel := range []string{
 		"[data-open-report]", "#low-report", ".vote-controls", ".vote-takeback", ".vote-note", ".vote-error",
 		".flag-control", ".report-page__share", ".composer", ".comment__reply", ".comment__dot", ".comment__like",
-		".comment__more-wrap", "#person-actions", ".person-more-wrap", "#person-rating", `.app-topbar__link[href="/me"]`, `.app-bar__item[href="/me"]`,
+		".comment__more-wrap", "#person-actions", ".person-more-wrap", `.app-topbar__link[href="/me"]`, `.app-bar__item[href="/me"]`,
 		`#settings-activity-box > a[href="/profile"]`,
 		"#settings-alerts-section", `section[aria-labelledby="settings-people-title"]`,
 	} {
 		if !strings.Contains(css, "html[data-read-only] "+sel+":not([hidden])") {
 			t.Errorf("main.css does not hide %s on a read only page", sel)
 		}
+	}
+	// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+	// pages, so its read only rule is gone with it.
+	if strings.Contains(css, "#person-rating") {
+		t.Errorf("main.css still hides the removed #person-rating")
 	}
 	if strings.Contains(css, "!important") {
 		t.Errorf("main.css must not use !important")

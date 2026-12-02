@@ -33,6 +33,8 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 	// line, with Your rating under it.
 	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
 	// private line is gone from the header.
+	// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+	// pages; rating only in the star box after Mark resolved.
 	p421InOrder(t, "the profile header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -53,7 +55,6 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 		`id="person-edit"`,
 		`id="person-follow"`,
 		`id="person-unfollow"`,
-		`id="person-rating"`,
 		`id="person-action-error"`,
 		`id="person-reports-section"`,
 		`id="person-blocked"`,
@@ -420,6 +421,9 @@ func TestPersonChipTintsMatchActivity(t *testing.T) {
 // stylesheet or in person.js; the group keeps its accessible name. The rating box mounts under the
 // action row only when the server says MayRate, and only on another person's
 // page; stars.css and stars.js are linked, the script before person.js.
+// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+// pages; rating only in the star box after Mark resolved. The test now pins that
+// the box, its data and stars.css and stars.js are gone from the profile.
 func TestPersonStarsParts(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "person.html.tmpl")
 	p421InOrder(t, "the stars group", tmpl,
@@ -452,43 +456,34 @@ func TestPersonStarsParts(t *testing.T) {
 	if !strings.Contains(tmpl, `aria-label="{{if .Profile.StarsNumber}}{{.Profile.StarsLabel}}{{else}}No ratings yet.{{end}}"`) {
 		t.Errorf("person-stars no longer takes its aria-label from StarsLabel")
 	}
-	// The rating box: only when MayRate, under the action row, in the branch of
-	// another person's page, above the action error line.
-	// Amended 2026-11-13 (quick 261113-k9t): the mount sits under the details
-	// line, in the else branch of the own page's state line, and the stars group
-	// is the first cell of the counts row.
-	p421InOrder(t, "the rating mount", tmpl,
-		`id="person-more-menu"`,
-		`{{if .Profile.MayRate}}`,
-		`id="person-rating"`,
-		`data-your-rating="{{.Profile.YourRating}}"`,
-		`id="person-action-error"`,
-	)
-	selfStart := strings.Index(tmpl, `id="person-edit"`)
-	selfBranch := tmpl[selfStart : selfStart+strings.Index(tmpl[selfStart:], `{{else}}`)]
-	if strings.Contains(selfBranch, "person-rating") {
-		t.Errorf("the own page branch draws the rating box")
-	}
-	if strings.Count(tmpl, `id="person-rating"`) != 1 {
-		t.Errorf("person.html.tmpl draws the rating mount %d times, want once", strings.Count(tmpl, `id="person-rating"`))
+	// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+	// pages; rating only in the star box after Mark resolved. The page draws no
+	// rating mount on any branch, reads no MayRate or YourRating, and loads
+	// neither stars.css nor stars.js (nothing else on it uses them: it has no
+	// #rate-host). The JSON route keeps may_rate and your_rating.
+	for _, gone := range []string{"person-rating", "Your rating", "{{if .Profile.MayRate}}", ".Profile.YourRating", "data-your-rating", "/static/css/stars.css", "/static/js/stars.js"} {
+		if strings.Contains(tmpl, gone) {
+			t.Errorf("person.html.tmpl still holds %q", gone)
+		}
 	}
 	p421InOrder(t, "the stylesheets and scripts", tmpl,
-		`href="/static/css/stars.css?v={{.AssetVersion}}"`,
 		`href="/static/css/person.css?v={{.AssetVersion}}"`,
-		`src="/static/js/stars.js?v={{.AssetVersion}}"`,
 		`src="/static/js/person.js?v={{.AssetVersion}}"`,
 	)
 	css := p421ReadStatic(t, "css/person.css")
 	if strings.Contains(css, ".person-stars__part") || strings.Contains(css, ".person-reports__line") {
 		t.Errorf("person.css still styles a part or a line the page no longer draws")
 	}
+	if strings.Contains(css, ".person-rating") || strings.Contains(css, ".stars-control") {
+		t.Errorf("person.css still styles the removed rating box")
+	}
 	script := p421ReadStatic(t, "js/person.js")
 	if strings.Contains(script, "drawPart") || strings.Contains(script, "person-stars-from") {
 		t.Errorf("person.js still draws the stars parts")
 	}
-	for _, want := range []string{"PinalertStars", "createControl", "may_rate", "your_rating", "data-your-rating"} {
-		if !strings.Contains(script, want) {
-			t.Errorf("person.js lacks %q", want)
+	for _, gone := range []string{"PinalertStars", "createControl", "may_rate", "your_rating", "data-your-rating", "person-rating", "Your rating", "mountRating", "syncRating"} {
+		if strings.Contains(script, gone) {
+			t.Errorf("person.js still holds %q", gone)
 		}
 	}
 }
