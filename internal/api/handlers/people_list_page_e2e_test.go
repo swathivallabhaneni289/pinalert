@@ -334,6 +334,12 @@ func TestPeopleListPage(t *testing.T) {
 				t.Errorf("GET %s: %s present, want %v", c.path, id, c.removeAll)
 			}
 		}
+		// Amended 2026-12-02 (owner, quick 261202-ral review): someone follows
+		// jp_viewer, so the server draws Remove all held (its place kept, unseen)
+		// rather than hidden, and the search does not move when it shows.
+		if tag, ok := p908Tag(body, "people-page-remove-all"); ok && (!strings.Contains(tag, `class="people-page__remove-all is-held"`) || !p908Shown(body, "people-page-remove-all")) {
+			t.Errorf("GET %s: Remove all is %q, want held and not hidden", c.path, tag)
+		}
 		if strings.Contains(body, `id="people-list-window"`) {
 			t.Errorf("GET %s: the page holds the old list window", c.path)
 		}

@@ -28,7 +28,7 @@ const flush = async () => {
 
 // load builds the page as fake nodes and runs the script. route(method,
 // address) answers each call with {status, body} or a promise of one.
-function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true, historyState = null } = {}) {
+function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true, historyState = null, followers = 12 } = {}) {
   const sinks = [];
   const state = { active: null };
   const calls = [];
@@ -136,7 +136,11 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
   const live = add('div', 'notice-live');
   let confirm = null;
   if (self && kind === 'followers') {
-    add('button', 'people-page-remove-all', { hidden: true });
+    // Amended 2026-12-02 (owner, quick 261202-ral): the server draws Remove all
+    // held (its place kept, unseen) when someone follows you, else hidden.
+    add('button', 'people-page-remove-all', followers > 0
+      ? { hidden: false, className: 'people-page__remove-all is-held' }
+      : { hidden: true, className: 'people-page__remove-all' });
     confirm = add('dialog', 'people-page-confirm', { open: false });
     if (dialogSupport) {
       confirm.showModal = function () { this.open = true; this.shown = (this.shown || 0) + 1; };
@@ -639,6 +643,70 @@ test('Remove all followers asks first, then clears the list, the count and says 
   assert.equal(h.els['people-page-word'].textContent, 'Followers');
   assert.equal(h.els['people-page-other-count'].textContent, '3', 'Remove all leaves the Following cell as it was');
   assert.equal(h.live.textContent, 'No one follows you now.');
+  assert.equal(removeAll.hidden, true, 'with no followers Remove all is gone');
+});
+
+// Amended 2026-12-02 (owner, quick 261202-ral review): Remove all sits after
+// the search, so it keeps its place while the list loads and while a search is
+// typed (held: unseen, out of the tab order), and the search never moves. Only
+// no followers drops it.
+const held = (el) => String(el.className).split(' ').includes('is-held');
+
+test('Remove all keeps its place while loading and searching and goes only with no followers', async () => {
+  let failNext = false;
+  const h = load({
+    self: true,
+    route: (m, a) => {
+      if (failNext) { failNext = false; return { status: 500, body: {} }; }
+      if (a.includes('q=zz')) { return { status: 200, body: { entries: [], others_count: 0, others_text: '', next: '' } }; }
+      return { status: 200, body: a.includes('q=') ? page(['ravi_a']) : ROWS };
+    }
+  });
+  const removeAll = h.els['people-page-remove-all'];
+  assert.equal(removeAll.hidden, false, 'held from the server while the first page loads');
+  assert.equal(held(removeAll), true);
+  await flush();
+  assert.equal(removeAll.hidden, false);
+  assert.equal(held(removeAll), false, 'shown once the list is drawn');
+  const box = h.els['people-page-search'];
+  box.value = 'ra';
+  box.fire('input');
+  h.tick(300);
+  assert.equal(removeAll.hidden, false, 'a search keeps its place');
+  assert.equal(held(removeAll), true);
+  await flush();
+  assert.equal(rowsOf(h).length, 1);
+  assert.equal(removeAll.hidden, false);
+  assert.equal(held(removeAll), true, 'held while a search is shown');
+  box.value = 'zz';
+  box.fire('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(h.els['people-page-none'].hidden, false);
+  assert.equal(removeAll.hidden, false);
+  assert.equal(held(removeAll), true, 'held on No one matches');
+  h.els['people-page-search-clear'].fire('click');
+  await flush();
+  assert.equal(removeAll.hidden, false);
+  assert.equal(held(removeAll), false, 'shown again when the search is cleared');
+  failNext = true;
+  box.value = 'ra';
+  box.fire('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(h.els['people-page-load-error'].hidden, false);
+  assert.equal(removeAll.hidden, false);
+  assert.equal(held(removeAll), true, 'held on the error state');
+});
+
+test('with no followers Remove all stays hidden, and an empty list drops a held one', async () => {
+  const empty = { entries: [], others_count: 0, others_text: '', next: '' };
+  const none = load({ self: true, followers: 0, route: okRoute(empty) });
+  assert.equal(none.els['people-page-remove-all'].hidden, true);
+  await flush();
+  assert.equal(none.els['people-page-remove-all'].hidden, true);
+  const gone = load({ self: true, route: okRoute(empty) });
+  await flush();
+  assert.equal(gone.els['people-page-remove-all'].hidden, true, 'the list found no one, so it goes');
+  assert.equal(gone.els['people-page-empty'].hidden, false);
 });
 
 test('Back goes back in history only for an unmodified click from this profile', async () => {

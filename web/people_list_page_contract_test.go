@@ -58,8 +58,10 @@ func TestPeopleListPageTemplate(t *testing.T) {
 		}
 	}
 	// Amended 2026-12-02 (owner, quick 261202-ral): the button's guard is now
-	// in the head, before the box's, so the first guard holds it.
-	if first := tmpl[strings.Index(tmpl, guard):]; !strings.Contains(first[:strings.Index(first, "{{end}}")], `id="people-page-remove-all"`) {
+	// in the head, before the box's, so the first guard holds it. Amended
+	// again (quick 261202-ral review): the button holds its own {{end}}s for
+	// held or hidden, so the guard must open right before it.
+	if first := tmpl[strings.Index(tmpl, guard):]; !strings.HasPrefix(first, guard+`<button type="button" class="people-page__remove-all`) || !strings.Contains(first[:strings.Index(first, "</button>")], `id="people-page-remove-all"`) {
 		t.Errorf("Remove all followers is not inside the own Followers guard")
 	}
 	for _, banned := range []string{"—", "–", "people-page__whose", "people-page__title", "people-page__cols", "Rating"} {
@@ -102,7 +104,10 @@ func TestPeopleListPageRemoveAllInHead(t *testing.T) {
 		t.Fatal("no head")
 	}
 	head := tmpl[headAt:headEnd]
-	button := `{{if and .IsSelf (eq .Kind "followers")}}<button type="button" class="people-page__remove-all" id="people-page-remove-all" aria-label="Remove all followers" hidden><span class="app-icon app-icon--user-minus" aria-hidden="true"></span><span>Remove all</span></button>{{end}}`
+	// Amended 2026-12-02 (quick 261202-ral review): with someone following you
+	// the server draws it held (its place kept, unseen) so the search never
+	// moves; with no one it is hidden.
+	button := `{{if and .IsSelf (eq .Kind "followers")}}<button type="button" class="people-page__remove-all{{if gt .Count 0}} is-held{{end}}" id="people-page-remove-all" aria-label="Remove all followers"{{if le .Count 0}} hidden{{end}}><span class="app-icon app-icon--user-minus" aria-hidden="true"></span><span>Remove all</span></button>{{end}}`
 	if !strings.Contains(head, button) {
 		t.Errorf("the head lacks the guarded small Remove all %s", button)
 	}
@@ -142,6 +147,9 @@ func TestPeopleListPageRemoveAllInHead(t *testing.T) {
 		"border: 1px solid var(--color-border);\n  border-radius: 8px;\n  background: var(--color-bg);\n  color: var(--color-severity-critical);",
 		".people-page__remove-all:not([hidden]):hover {\n  background: var(--color-surface);\n}",
 		".people-page__remove-all:focus-visible {\n  outline: 2px solid var(--color-focus-ring);",
+		// Held: its place kept while the list loads or a search is typed, unseen
+		// and out of the tab order (quick 261202-ral review).
+		".people-page__remove-all.is-held {\n  visibility: hidden;\n}",
 		".app-icon--user-minus {\n  -webkit-mask-image: url(\"/static/icons/user-minus.svg\");\n  mask-image: url(\"/static/icons/user-minus.svg\");\n}",
 	} {
 		if !strings.Contains(css, want) {
