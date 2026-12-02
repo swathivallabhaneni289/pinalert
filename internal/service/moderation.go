@@ -507,28 +507,41 @@ func NewModerationService(q ModerationQuerier, opts ...ModerationOption) *Modera
 	return s
 }
 
+// errMoreThanOneModerator is the startup error for a MODERATOR_EMAILS that
+// holds more than one item. It names no address (T-04-07).
+var errMoreThanOneModerator = errors.New("only one moderator account is allowed; set a single address")
+
 // ParseModeratorEmails turns the MODERATOR_EMAILS setting into the set of
-// addresses allowed to open the moderator screen (D-08, T-04-07).
+// addresses allowed to open the moderator screen (D-08, T-04-07). Amended
+// 2026-12-02 (owner, quick 261202-one): the setting holds at most one address,
+// so the set has at most one entry.
 //
 // Steps:
 //  1. Split raw on commas.
 //  2. Trim each item and skip it when empty.
-//  3. Normalise it with NormalizeEmail, the rule sign in uses, so a mixed case
-//     entry still matches the stored address of the account.
-//  4. Collect into a set, which drops duplicates.
+//  3. Refuse a second non empty item, even the same address again, so the
+//     setting visibly holds one value.
+//  4. Normalise the item with NormalizeEmail, the rule sign in uses, so a mixed
+//     case entry still matches the stored address of the account.
 //
 // A bad entry returns a nil map and an error that names the entry by its 1
 // based position among the items as written, empty ones included, and never by
-// its value, so a mistyped address cannot reach a log (T-04-07). An empty or
-// all blank setting returns an empty, non nil set and no error: nobody is a
-// moderator.
+// its value, so a mistyped address cannot reach a log (T-04-07). A second item
+// returns a nil map and errMoreThanOneModerator, which names no address. An
+// empty or all blank setting returns an empty, non nil set and no error: nobody
+// is a moderator.
 func ParseModeratorEmails(raw string) (map[string]struct{}, error) {
 	set := make(map[string]struct{})
+	seen := false
 	for i, item := range strings.Split(raw, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
 		}
+		if seen {
+			return nil, errMoreThanOneModerator
+		}
+		seen = true
 		email, err := NormalizeEmail(item)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d is not a bare email address", i+1)

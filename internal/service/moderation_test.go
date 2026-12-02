@@ -16,9 +16,10 @@ import (
 	sqlcgen "pinalert/internal/store/sqlc"
 )
 
-// TestParseModeratorEmails pins the rules of the MODERATOR_EMAILS list parser
-// (D-08, T-04-07): split on commas, trim, skip empty items, normalise with the
-// sign in normaliser, dedupe, and name a bad entry by position only.
+// TestParseModeratorEmails pins the rules of the MODERATOR_EMAILS parser
+// (D-08, T-04-07, quick 261202-one): at most one address, trimmed and
+// normalised with the sign in normaliser, empty items skipped, a bad entry
+// named by position only, and a second address refused without naming either.
 func TestParseModeratorEmails(t *testing.T) {
 	ok := []struct {
 		name string
@@ -27,10 +28,10 @@ func TestParseModeratorEmails(t *testing.T) {
 	}{
 		{"empty string", "", nil},
 		{"only separators and spaces", "  ,  ", nil},
+		{"one address", "mod@example.com", []string{"mod@example.com"}},
 		{"mixed case is lowered", "Mod@Example.COM", []string{"mod@example.com"}},
-		{"spaces around items", "  a@example.com , b@example.com  ", []string{"a@example.com", "b@example.com"}},
-		{"empty items are skipped", "a@example.com,,b@example.com,", []string{"a@example.com", "b@example.com"}},
-		{"duplicates collapse after normalising", "a@example.com,A@EXAMPLE.com", []string{"a@example.com"}},
+		{"spaces around the address", "  Mod@Example.COM  ", []string{"mod@example.com"}},
+		{"empty items are skipped", ",,mod@example.com,", []string{"mod@example.com"}},
 	}
 	for _, tc := range ok {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,8 +59,8 @@ func TestParseModeratorEmails(t *testing.T) {
 		position string
 		secrets  []string
 	}{
-		{"display name form", "a@example.com,Someone <b@example.com>", "2", []string{"b@example.com", "Someone"}},
-		{"not an address", "a@example.com,not an address", "2", []string{"not an address"}},
+		{"display name form", "Someone <b@example.com>", "1", []string{"b@example.com", "Someone"}},
+		{"not an address", "not an address", "1", []string{"not an address"}},
 		{"position counts empty items", ",x", "2", []string{"x@"}},
 	}
 	for _, tc := range bad {
@@ -77,6 +78,41 @@ func TestParseModeratorEmails(t *testing.T) {
 			for _, s := range tc.secrets {
 				if strings.Contains(err.Error(), s) {
 					t.Errorf("error %q leaks the entry text %q", err.Error(), s)
+				}
+			}
+		})
+	}
+}
+
+// TestParseModeratorEmailsOnlyOne pins the owner's rule of 2026-12-02 (quick
+// 261202-one): MODERATOR_EMAILS holds one address. A second item is refused,
+// even the same address again, and the error says why in plain words without
+// naming any address.
+func TestParseModeratorEmailsOnlyOne(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   string
+	}{
+		{"two different addresses", "one-a@example.com,one-b@example.com"},
+		{"two with spaces and blank items", " one-a@example.com ,, one-b@example.com "},
+		{"the same address twice", "one-a@example.com,One-A@Example.COM"},
+		{"three addresses", "one-a@example.com,one-b@example.com,one-c@example.com"},
+		{"a second item that is not an address", "one-a@example.com,not an address"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := service.ParseModeratorEmails(tc.in)
+			if err == nil {
+				t.Fatalf("ParseModeratorEmails(%q) error = nil, want an error", tc.in)
+			}
+			if got != nil {
+				t.Errorf("ParseModeratorEmails(%q) map = %v, want nil on error", tc.in, got)
+			}
+			if !strings.Contains(err.Error(), "only one moderator account is allowed") {
+				t.Errorf("error %q does not say only one moderator account is allowed", err.Error())
+			}
+			for _, s := range []string{"one-a", "One-A", "one-b", "one-c", "@", "not an address"} {
+				if strings.Contains(err.Error(), s) {
+					t.Errorf("error %q leaks %q", err.Error(), s)
 				}
 			}
 		})
