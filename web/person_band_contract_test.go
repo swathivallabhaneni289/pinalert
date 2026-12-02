@@ -300,8 +300,8 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "sheet cancel", base, ".person-menu[data-sheet] .person-menu__cancel:not([hidden])", "margin-top", "var(--space-sm)")
 	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "position", "fixed")
 	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "inset", "0")
-	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "transition", "opacity 240ms ease-out")
-	fkuWant(t, "sheet dim away", base, ".person-sheet-dim[data-sheet-away]:not([hidden])", "opacity", "0")
+	fkuWant(t, "sheet dim", base, ".person-sheet-dim:not([hidden])", "transition", "background-color 240ms ease-out")
+	fkuWant(t, "sheet dim away", base, ".person-sheet-dim[data-sheet-away]:not([hidden])", "background-color", "rgb(0 0 0 / 0%)")
 	fkuWant(t, "sheet lock", base, "html[data-person-sheet] body > .app-content", "overflow", "hidden")
 	// Over the phone bottom bar in stacking order: both layers outrank the bar's
 	// z-index in phone.css.

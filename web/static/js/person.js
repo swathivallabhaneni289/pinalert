@@ -695,18 +695,36 @@ window.PinalertPerson = (function () {
   // and Escape, Cancel, a tap on the dim layer and Tab put focus back on More.
   // The width test is the stylesheet's own (min-width: 900px); a browser with no
   // matchMedia gets the popover.
+  //
+  // Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
+  // make the placement more smooth"): the sheet slides up and the dim fades in;
+  // a close slides it down and puts it home when the slide ends, at once with
+  // reduced motion. data-sheet-away marks the start and end frames (person.css).
+  // A tap open puts focus on the sheet itself (tabindex -1, no ring), so iPhone
+  // Safari draws no ring on Mute; a keyboard open still puts focus on Mute.
 
   var WIDE = '(min-width: 900px)';
+  var REDUCE = '(prefers-reduced-motion: reduce)';
+  var SLIDE_MS = 260; // the 240ms slide in person.css, and a frame to spare
   var sheetOn = false;
   var sheetHome = null;
   var sheetNext = null;
   var sheetDim = null;
+  var sheetClosing = false;
+  var sheetTimer = null;
 
   function phoneWidth() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return false;
     }
     return !window.matchMedia(WIDE).matches;
+  }
+
+  function reducedMotion() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia(REDUCE).matches;
   }
 
   function dimLayer() {
@@ -734,8 +752,11 @@ window.PinalertPerson = (function () {
     var dim = dimLayer();
     body.appendChild(dim);
     body.appendChild(els.menu);
+    dim.setAttribute('data-sheet-away', 'true');
+    els.menu.setAttribute('data-sheet-away', 'true');
     dim.hidden = false;
     els.menu.setAttribute('data-sheet', 'true');
+    els.menu.setAttribute('tabindex', '-1');
     if (els.moreCancel) {
       els.moreCancel.hidden = false;
     }
@@ -750,11 +771,14 @@ window.PinalertPerson = (function () {
     }
     sheetOn = false;
     els.menu.removeAttribute('data-sheet');
+    els.menu.removeAttribute('data-sheet-away');
+    els.menu.removeAttribute('tabindex');
     if (els.moreCancel) {
       els.moreCancel.hidden = true;
     }
     if (sheetDim) {
       sheetDim.hidden = true;
+      sheetDim.removeAttribute('data-sheet-away');
     }
     if (sheetHome) {
       var next = sheetNext && sheetNext.parentNode === sheetHome ? sheetNext : null;
@@ -765,6 +789,28 @@ window.PinalertPerson = (function () {
     if (document.documentElement) {
       document.documentElement.removeAttribute('data-person-sheet');
     }
+  }
+
+  // slideIn runs once the sheet is drawn at its start frame: reading its height
+  // makes the browser lay that frame out, so dropping data-sheet-away starts the
+  // slide up and the fade in.
+  function slideIn() {
+    void els.menu.offsetHeight;
+    els.menu.removeAttribute('data-sheet-away');
+    if (sheetDim) {
+      sheetDim.removeAttribute('data-sheet-away');
+    }
+  }
+
+  // endClose hides the menu and puts it home: after the slide down, or at once.
+  function endClose() {
+    if (sheetTimer !== null) {
+      window.clearTimeout(sheetTimer);
+      sheetTimer = null;
+    }
+    sheetClosing = false;
+    els.menu.hidden = true;
+    closeSheet();
   }
 
   // A turn of the phone or a resized window that crosses 900px closes the menu.
@@ -785,8 +831,9 @@ window.PinalertPerson = (function () {
     }
   }
 
+  // A sheet that is sliding down counts as closed.
   function menuOpen() {
-    return !!els.menu && els.menu.hidden === false;
+    return !!els.menu && els.menu.hidden === false && !sheetClosing;
   }
 
   function menuItems() {
@@ -814,18 +861,29 @@ window.PinalertPerson = (function () {
     closeMenu(sheetOn);
   }
 
-  function openMenu() {
+  // byPointer says a tap or a mouse opened it (quick 261202-shs).
+  function openMenu(byPointer) {
     if (!els.menu || !els.more || menuOpen()) {
       return;
+    }
+    if (sheetClosing) {
+      endClose();
     }
     if (phoneWidth()) {
       openSheet();
     }
     els.menu.hidden = false;
+    if (sheetOn) {
+      slideIn();
+    }
     els.more.setAttribute('aria-expanded', 'true');
     if (!outsideBound) {
       document.addEventListener('click', onOutsideClick, true);
       outsideBound = true;
+    }
+    if (sheetOn && byPointer) {
+      els.menu.focus();
+      return;
     }
     var items = menuItems();
     if (items.length > 0) {
@@ -837,23 +895,32 @@ window.PinalertPerson = (function () {
     if (!els.menu || !els.more || !menuOpen()) {
       return;
     }
-    els.menu.hidden = true;
-    closeSheet();
     els.more.setAttribute('aria-expanded', 'false');
     if (outsideBound) {
       document.removeEventListener('click', onOutsideClick, true);
       outsideBound = false;
+    }
+    if (sheetOn && !reducedMotion()) {
+      sheetClosing = true;
+      els.menu.setAttribute('data-sheet-away', 'true');
+      if (sheetDim) {
+        sheetDim.setAttribute('data-sheet-away', 'true');
+      }
+      sheetTimer = window.setTimeout(endClose, SLIDE_MS);
+    } else {
+      endClose();
     }
     if (restoreFocus) {
       els.more.focus();
     }
   }
 
-  function onMoreClick() {
+  // A click with detail 0 came from Enter or Space; a tap or a mouse sends 1.
+  function onMoreClick(evt) {
     if (menuOpen()) {
       closeMenu(true);
     } else {
-      openMenu();
+      openMenu(!!evt && evt.detail > 0);
     }
   }
 
@@ -920,6 +987,10 @@ window.PinalertPerson = (function () {
   // choose runs the item the person picked. Remove follower and Block ask first;
   // Mute and Unmute take effect at once.
   function choose(item) {
+    // An item pressed while the sheet slides down does nothing.
+    if (sheetClosing) {
+      return;
+    }
     if (item === els.moreCancel) {
       closeMenu(true);
       return;

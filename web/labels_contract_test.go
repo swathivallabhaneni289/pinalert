@@ -391,6 +391,13 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/phone.css" && r.Head == ".sheet__handle > .sheet__grabber" {
 			continue
 		}
+		// Amended 2026-12-02 (owner, quick 261202-shs): the same 40 by 4px grey
+		// handle on the profile's phone sheet is a drawing, an empty pseudo
+		// element that cannot be pressed. person.css is exempted for exactly
+		// this head.
+		if r.File == "static/css/person.css" && r.Head == ".person-menu[data-sheet]:not([hidden])::before" {
+			continue
+		}
 		// Amended 2026-10-17 by Phase 3.4 plan 12 (UI-SPEC Surface 5d item 3,
 		// D-24a): the 36px disc that holds the phone glyph in the Call 112 box
 		// is a drawing, not a control: it is aria-hidden and cannot be pressed,
