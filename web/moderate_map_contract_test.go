@@ -152,7 +152,7 @@ func TestModMapStylesheet(t *testing.T) {
 	want(base, "base", ".mod-map:not([hidden])", "display", "block")
 	want(base, "base", ".mod-map", "margin", "0 calc(-1 * var(--space-md))")
 	want(base, "base", ".mod-map__canvas", "height", "70vh", "min-height", "320px")
-	want(base, "base", ".mod-map__pin:focus-visible", "outline", "2px solid var(--color-focus-ring)")
+	want(base, "base", ".mod-map__pin:focus-visible", "outline", "2px solid var(--color-focus-ring)", "outline-offset", "5px")
 	want(base, "base", ".mod-map__count", "position", "absolute", "background", "var(--color-text)", "color", "var(--color-bg)")
 	// An approximate place (quick 261201-mmp review, 2026-12-02) has a dashed
 	// edge, in forced colours too.
