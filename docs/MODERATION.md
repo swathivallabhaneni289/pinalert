@@ -385,7 +385,7 @@ report, on the moderator routes only, never more precise than what the moderator
 
 - a live report (view active or disputed): the stored point, as View on the map shows it;
 - an ended report the public still sees (view resolved or past): the past view's point, so a
-  Rescue report is the about 1 km cell centre (`CoarsenFinishedRescue`) and every other category
+  Rescue report is the about 1 km cell centre of the past view's own blur and every other category
   is exact;
 - a report the public cannot see (view none: held until the check runs, hidden by flags, removed,
   or ended past the Ended window): the about 1 km cell centre (`CoarsePoint`) for every category

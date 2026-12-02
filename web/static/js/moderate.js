@@ -307,6 +307,17 @@
   // finish, the same words the lists use.
   var HISTORY_SCREEN_MARKS = { 'borderline': NEAR_LINE_WORD, 'unfinished': CHECK_WAITING_WORD };
 
+  // Quick 261201-mmp (owner 2026-12-01: "i think we should add like map option
+  // on the moderator page. if you click the symbol all the flagged reports
+  // will be shown there"): the words of the map button of each list part, and
+  // of a pin's one line label. The address carries the map as show=map.
+  var SHOW_MAP_LABEL = 'Show on the map';
+  var SHOW_LIST_LABEL = 'Show the list';
+  var SHOW_MAP_PARAM = 'map';
+  var PIN_JOINER = ', ';
+  var APPROXIMATE_WORD = 'Approximate place';
+  var NO_PLACES_LINE = 'No places to show.';
+
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
   var refreshError = document.getElementById('mod-refresh-error');
@@ -507,6 +518,30 @@
       };
     }
   }());
+
+  // Quick 261201-mmp: the map of a list part, wired only when its four parts
+  // and mod-map.js are on the page, like the Comments section. toggles maps a
+  // list part to the map button in its head. mapPart is the part whose map is
+  // asked for ('' for none); the address is its only source (route) besides
+  // the button.
+  var mapUi = null;
+  (function () {
+    var parts = {
+      holder: document.getElementById('mod-map'),
+      canvas: document.getElementById('mod-map-canvas'),
+      none: document.getElementById('mod-map-none'),
+      error: document.getElementById('mod-map-error')
+    };
+    if (!parts.holder || !parts.canvas || !parts.none || !parts.error) {
+      return;
+    }
+    parts.toggles = {};
+    Array.prototype.forEach.call(root.querySelectorAll('button[data-mod-map-toggle]'), function (button) {
+      parts.toggles[button.getAttribute('data-mod-map-toggle')] = button;
+    });
+    mapUi = parts;
+  }());
+  var mapPart = '';
 
   // messageFields maps a message textarea's id to its field, so the one input
   // listener of the page finds the counter of the textarea typed in. Amended
@@ -1477,7 +1512,11 @@
   // the closed PARTS list and, for one item, a whole number. It is relative
   // (?part=...), so it keeps the page's own path, and anything else gives the
   // bare page.
-  function viewHref(part, item) {
+  //
+  // Quick 261201-mmp: map true on a list part adds show=map, so a reload, and
+  // Back from an item opened on the map, keep the map. A card's own link
+  // never carries it.
+  function viewHref(part, item, map) {
     if (PARTS.indexOf(part) === -1) {
       return window.location.pathname;
     }
@@ -1485,7 +1524,8 @@
     if (part === 'history') {
       return '?part=history' + (isDay(historyDay) ? '&day=' + historyDay : '') + (isReportId(item) ? '&item=' + item : '');
     }
-    return '?part=' + part + (isReportId(item) ? '&item=' + item : '');
+    var show = map === true && LIST_PARTS.indexOf(part) !== -1 ? '&show=' + SHOW_MAP_PARAM : '';
+    return '?part=' + part + show + (isReportId(item) ? '&item=' + item : '');
   }
 
   function severityWord(severity) {
@@ -3744,11 +3784,15 @@
     // calendar day; a bad day, or a day on another part, is dropped.
     var day = params ? params.get('day') : null;
     var goodDay = day !== null && part === 'history' && isDay(day);
+    // Quick 261201-mmp: show counts only as map and only on a list part.
+    var show = params ? params.get('show') : null;
+    var goodShow = show === SHOW_MAP_PARAM && LIST_PARTS.indexOf(part) !== -1;
     return {
       part: known ? part : '',
       item: good ? Number(item) : null,
       day: goodDay ? day : '',
-      bad: (item !== null && !good) || (part !== null && !known) || (day !== null && !goodDay)
+      map: goodShow,
+      bad: (item !== null && !good) || (part !== null && !known) || (day !== null && !goodDay) || (show !== null && !goodShow)
     };
   }
 
@@ -3768,7 +3812,7 @@
   // one Back can return from to the menu; a replace keeps that mark while the
   // view stays an item (the next item after a decision) or a part.
   function writeAddress(part, item, how) {
-    var url = part === '' ? window.location.pathname : viewHref(part, item);
+    var url = part === '' ? window.location.pathname : viewHref(part, item, mapPart !== '' && mapPart === part);
     var old = window.history.state;
     var state = { mod: true };
     if (how === 'push') {
@@ -3790,7 +3834,7 @@
     if (old && old.mod === true && old.back) {
       state.back = old.back;
     }
-    window.history.replaceState(state, '', viewHref(current.part, null));
+    window.history.replaceState(state, '', viewHref(current.part, null, mapPart !== '' && mapPart === current.part));
     lastCard[current.part] = id;
   }
 
@@ -3837,6 +3881,188 @@
 
   function placeLine(at, total) {
     return (at + 1) + ' of ' + total;
+  }
+
+  // placeOf is a report's place from the server (quick 261201-mmp), or null
+  // when it sent none or one off the map.
+  function placeOf(report) {
+    if (!report || typeof report.lat !== 'number' || typeof report.lon !== 'number' ||
+        !isFinite(report.lat) || !isFinite(report.lon) || Math.abs(report.lat) > 90 || Math.abs(report.lon) > 180) {
+      return null;
+    }
+    return { lat: report.lat, lon: report.lon };
+  }
+
+  // pinLabel is a pin's one line label and name: the type, the severity, the
+  // count when the list has one, and Approximate place for a cell centre.
+  function pinLabel(report, count, part) {
+    var words = [Pinalert.categoryLabel(report.category)];
+    var severity = severityWord(report.severity);
+    if (severity !== '') {
+      words.push(severity);
+    }
+    if (count > 0) {
+      words.push(part === 'comments' ? plural(count, ' flagged comment', ' flagged comments') : plural(count, ' flag', ' flags'));
+    }
+    if (report.approximate === true) {
+      words.push(APPROXIMATE_WORD);
+    }
+    return words.join(PIN_JOINER);
+  }
+
+  function makePin(id, place, report, count, part) {
+    return { id: id, lat: place.lat, lon: place.lon, category: report.category, severity: report.severity, count: count,
+      approximate: report.approximate === true, label: pinLabel(report, count, part) };
+  }
+
+  // mapPins are the pins of a list part in list order: one per report with a
+  // place. Flagged by people counts each report's flags. Flagged comments has
+  // one pin per report, counting its comments on the list, and the pin opens
+  // the first of them. missing counts the reports left off for want of a
+  // place (on Comments, each report once, and each comment with no report).
+  function mapPins(part) {
+    var pins = [];
+    var missing = 0;
+    if (part === 'comments') {
+      var byReport = {};
+      var order = [];
+      var unplaced = {};
+      commentData.forEach(function (comment) {
+        var report = comment.report;
+        var place = placeOf(report);
+        if (!place || !isReportId(report.id)) {
+          var rid = report && isReportId(report.id) ? report.id : comment.report_id;
+          var gone = isReportId(rid) ? String(rid) : 'c' + comment.id;
+          if (!unplaced[gone]) {
+            unplaced[gone] = true;
+            missing += 1;
+          }
+          return;
+        }
+        var key = String(report.id);
+        if (byReport[key]) {
+          byReport[key].count += 1;
+          return;
+        }
+        byReport[key] = { id: comment.id, place: place, report: report, count: 1 };
+        order.push(byReport[key]);
+      });
+      return {
+        pins: order.map(function (p) {
+          return makePin(p.id, p.place, p.report, p.count, part);
+        }),
+        missing: missing
+      };
+    }
+    itemsOf(part).forEach(function (report) {
+      var place = placeOf(report);
+      if (place) {
+        pins.push(makePin(report.id, place, report, part === 'people' ? toCount(report.flags && report.flags.total) : 0, part));
+      } else {
+        missing += 1;
+      }
+    });
+    return { pins: pins, missing: missing };
+  }
+
+  // noPlaceLine is the one line under a map: nothing to place, or how many
+  // reports have no place, or '' when every report is on the map.
+  function noPlaceLine(pins, missing) {
+    if (pins === 0) {
+      return NO_PLACES_LINE;
+    }
+    if (missing > 0) {
+      return plural(missing, ' report has no place.', ' reports have no place.');
+    }
+    return '';
+  }
+
+  // setMapToggle shows a list part's map button only while the list has
+  // items, and turns it into the list button while its map is shown.
+  function setMapToggle(button, mapOn, empty) {
+    var words = mapOn ? SHOW_LIST_LABEL : SHOW_MAP_LABEL;
+    button.hidden = empty;
+    button.setAttribute('aria-label', words);
+    button.setAttribute('title', words);
+    var icon = button.querySelector('.mod-map-toggle__icon');
+    if (icon) {
+      icon.className = 'auth-icon mod-map-toggle__icon ' + (mapOn ? 'mod-map-toggle__icon--list' : 'mod-map-toggle__icon--map');
+    }
+  }
+
+  // onMapState follows the map as it loads: busy while the scripts come, the
+  // error line when Leaflet did not load.
+  function onMapState(state) {
+    if (state === 'loading') {
+      mapUi.canvas.setAttribute('aria-busy', 'true');
+      return;
+    }
+    mapUi.canvas.removeAttribute('aria-busy');
+    mapUi.error.hidden = state !== 'failed';
+  }
+
+  // openFromMap opens the item of a pin, as its card would, while that part's
+  // map is on screen.
+  function openFromMap(part, id) {
+    if (current.part !== part || current.item !== null || mapPart !== part || itemIndex(part, id) === -1) {
+      return;
+    }
+    go(part, Number(id), 'push', 'heading');
+  }
+
+  // renderMap shows the map of the open list part in place of its list, when
+  // the address asks for it and the list has items, and sets every map
+  // button. It answers whether the map is on screen. A list with nothing to
+  // place shows its one line instead, and never loads the map.
+  function renderMap(mode, part) {
+    if (!mapUi) {
+      return false;
+    }
+    var on = mode === 'part' && mapPart !== '' && mapPart === part && itemsOf(part).length > 0;
+    LIST_PARTS.forEach(function (key) {
+      var listEl = listElOf(key);
+      if (listEl) {
+        listEl.hidden = on && key === part;
+      }
+      if (mapUi.toggles[key]) {
+        setMapToggle(mapUi.toggles[key], on && key === part, itemsOf(key).length === 0);
+      }
+    });
+    mapUi.holder.hidden = !on;
+    if (!on) {
+      if (window.PinalertModMap) {
+        window.PinalertModMap.hide();
+      }
+      return false;
+    }
+    var placed = mapPins(part);
+    var pins = placed.pins;
+    var ready = pins.length > 0 && !!window.PinalertModMap;
+    var line = noPlaceLine(pins.length, placed.missing);
+    Pinalert.setText(mapUi.none, line);
+    mapUi.none.hidden = line === '';
+    mapUi.canvas.hidden = !ready;
+    mapUi.error.hidden = pins.length === 0 || ready;
+    if (ready) {
+      var ids = pins.map(function (p) { return p.id; }).join(',');
+      window.PinalertModMap.show(mapUi.canvas, pins, part + ':' + ids, function (id) {
+        openFromMap(part, id);
+      }, onMapState);
+    }
+    return true;
+  }
+
+  // onMapToggle switches the open list part between its list and its map. The
+  // address is replaced, so Back still leaves the part, and focus stays on
+  // the button, whose name now says what it will show.
+  function onMapToggle(button) {
+    var part = button.getAttribute('data-mod-map-toggle');
+    if (LIST_PARTS.indexOf(part) === -1 || current.part !== part || current.item !== null) {
+      return;
+    }
+    mapPart = mapPart === part ? '' : part;
+    writeAddress(part, null, 'replace');
+    render(part, null, { focus: 'keep' });
   }
 
   // drawItem draws one item, with its place in its list, and answers its
@@ -3906,6 +4132,7 @@
       }
     });
     showGone(part, mode === 'part' && opts.gone === true);
+    var onMap = renderMap(mode, part);
     var heading = pageHeading;
     if (mode === 'item') {
       heading = drawItem(part, item) || pageHeading;
@@ -3915,6 +4142,13 @@
     if (opts.focus === 'heading') {
       window.scrollTo(0, 0);
       focusOn(heading, true);
+    } else if (opts.focus === 'back' && onMap) {
+      // Quick 261201-mmp: Back to a map puts focus on the pin the item was
+      // opened from, else on the list button, never on a hidden card.
+      var pin = before.part === part && before.item !== null ? before.item : (opts.card !== undefined ? opts.card : lastCard[part]);
+      if (pin === undefined || pin === null || !window.PinalertModMap || !window.PinalertModMap.focusPin(pin)) {
+        focusOn(mapUi.toggles[part] || heading, false);
+      }
     } else if (opts.focus === 'back') {
       var target = null;
       if (mode === 'menu') {
@@ -3944,6 +4178,10 @@
   // go opens a view from inside the page: it writes the address (push or
   // replace; 'none' leaves it) and draws the view.
   function go(part, item, how, focus) {
+    // Quick 261201-mmp: the map stays only on the part it was asked for.
+    if (part !== mapPart) {
+      mapPart = '';
+    }
     if (how === 'push' && item !== null && current.item === null && current.part === part) {
       rememberList(item);
     }
@@ -4012,6 +4250,8 @@
     var fix = addr.bad;
     var gone = false;
     var state = window.history.state;
+    // Quick 261201-mmp: the map of a list part is asked for by the address.
+    mapPart = addr.map ? part : '';
     if (part === '' && isLaptop() && listsLoaded) {
       part = defaultPart();
       fix = true;
@@ -4184,6 +4424,12 @@
         historyStale = true;
       }
       loadLists(true);
+      return;
+    }
+    // Quick 261201-mmp: the map button of a list part.
+    var mapToggle = mapUi ? target.closest('button[data-mod-map-toggle]') : null;
+    if (mapToggle) {
+      onMapToggle(mapToggle);
       return;
     }
     // Quick 261125-mds: a card opens its item, a menu row its part, and Back

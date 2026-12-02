@@ -154,7 +154,9 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	// its own, so line 1 of a card never breaks inside it.
 	p426WantAll(t, "buildCard", jsFunctionBody(t, js, "buildCard(part, id, category, metaWords, age, hidden, signal)"),
 		"link.setAttribute('href', viewHref(part, id))")
-	p426WantAll(t, "viewHref", jsFunctionBody(t, js, "viewHref(part, item)"), "PARTS.indexOf(part) === -1",
+	// Amended 2026-12-01 (owner, quick 261201-mmp): viewHref takes map, which
+	// adds show=map on a list part; a card never passes it.
+	p426WantAll(t, "viewHref", jsFunctionBody(t, js, "viewHref(part, item, map)"), "PARTS.indexOf(part) === -1",
 		"isReportId(item)", "'?part=' + part", "window.location.pathname")
 	p426WantAll(t, "readAddress", jsFunctionBody(t, js, "readAddress()"), "new URLSearchParams(window.location.search)",
 		"ITEM_PATTERN.test(item)", "PARTS.indexOf(part) !== -1", "Number(item)")

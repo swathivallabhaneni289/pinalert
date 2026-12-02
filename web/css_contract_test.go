@@ -835,6 +835,11 @@ var nonCategoryIcons = map[string]bool{
 	// TestNewIconsAreRegisteredAndUsed checks it through laterIcons, so the
 	// exemption cannot hide an orphan.
 	"static/icons/flag.svg": true,
+	// Quick 261201-mmp (owner 2026-12-01): map and list, the two faces of the
+	// map button of a moderator list, masked by moderate.css with the auth
+	// icon base.
+	"static/icons/map.svg":  true,
+	"static/icons/list.svg": true,
 }
 
 // laterIcons lists the glyphs added after Phase 3.4 (plan 04-30: bell-off).
@@ -864,7 +869,10 @@ var nonCategoryIcons = map[string]bool{
 //
 // Quick 261118-saj: flag.svg joins the list, masked by trust.css for the Being
 // checked mark. No other assertion changed.
-var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg"}
+//
+// Quick 261201-mmp: map.svg and list.svg join the list, masked by moderate.css
+// for the map button of each moderator list. No other assertion changed.
+var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg", "map.svg", "list.svg"}
 
 // phase34Icons lists the ten Phase 3.4 glyph files, all exempted through
 // nonCategoryIcons above.

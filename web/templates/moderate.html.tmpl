@@ -46,9 +46,10 @@
       {{/* One view per part, in menu order. Each wraps the part's section; only the open one is shown. The phone Back button of a part goes to the menu, and the laptop hides it because the menu stays in view. */}}
       <div class="mod-view" data-mod-view-part="people" hidden>
         <section class="mod-section" aria-labelledby="mod-h-people">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-people">Flagged by people <span class="mod-count" id="mod-count-people"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="people" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
             <p class="mod-section__line">Hidden by flags first, then most flags.</p>
           </div>
           <div class="mod-section__body">
@@ -60,9 +61,10 @@
 
       <div class="mod-view" data-mod-view-part="check" hidden>
         <section class="mod-section" aria-labelledby="mod-h-auto">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-auto">Flagged by word check <span class="mod-count" id="mod-count-auto"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="check" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
             <p class="mod-section__line">Scored near the line, newest first.</p>
           </div>
           <div class="mod-section__body">
@@ -75,9 +77,10 @@
       {{/* Phase 8 plan 18: flagged, near the line and unchecked comments. */}}
       <div class="mod-view" data-mod-view-part="comments" hidden>
         <section class="mod-section" aria-labelledby="mod-h-comments">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-comments">Flagged comments <span class="mod-count" id="mod-count-comments"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="comments" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-comments" role="list" aria-labelledby="mod-h-comments"></ol>
@@ -89,9 +92,10 @@
       {{/* Quick 261118-rz6 (owner 2026-11-18): the open asks for review from the authors of removed reports, oldest first. Nothing names who asked. */}}
       <div class="mod-view" data-mod-view-part="asks" hidden>
         <section class="mod-section" aria-labelledby="mod-h-asks">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-asks">Asked to look again <span class="mod-count" id="mod-count-asks"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="asks" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-asks" role="list" aria-labelledby="mod-h-asks"></ol>
@@ -102,9 +106,10 @@
 
       <div class="mod-view" data-mod-view-part="pending" hidden>
         <section class="mod-section" aria-labelledby="mod-h-pending">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-pending">Not checked yet <span class="mod-count" id="mod-count-pending"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="pending" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
             <p class="mod-section__line">Waiting longest first.</p>
           </div>
           <div class="mod-section__body">
@@ -117,9 +122,10 @@
       {{/* Quick 261118-rz6: reports removed in the last 30 days, newest first. */}}
       <div class="mod-view" data-mod-view-part="removed" hidden>
         <section class="mod-section" aria-labelledby="mod-h-removed">
-          <div class="mod-section__head">
+          <div class="mod-section__head mod-section__head--map">
             <button type="button" class="mod-back mod-back--part" data-mod-back aria-label="Back"><span class="auth-icon auth-icon--arrow-left" aria-hidden="true"></span></button>
             <h2 id="mod-h-removed">Removed <span class="mod-count" id="mod-count-removed"></span></h2>
+            <button type="button" class="mod-map-toggle" data-mod-map-toggle="removed" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
           </div>
           <div class="mod-section__body">
             <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
@@ -197,6 +203,13 @@
         </div>
         <div class="mod-item" id="mod-item"></div>
       </div>
+
+      {{/* Quick 261201-mmp (owner 2026-12-01: "i think we should add like map option on the moderator page. if you click the symbol all the flagged reports will be shown there"): the map of the open list part. Each of the six report lists has a map button in its head (hidden while the list is empty); pressing it shows this box in place of that list and the button becomes a list button, and the address carries show=map. mod-map.js loads the main page's map stack only then and draws one pin per report in list order; a pin opens its item. A list with nothing to place shows the line, and a map that did not load the error. */}}
+      <div class="mod-map" id="mod-map" hidden>
+        <div class="mod-map__canvas" id="mod-map-canvas" role="region" aria-label="Map of the list"></div>
+        <p class="mod-empty" id="mod-map-none" hidden>No places to show.</p>
+        <p class="inline-error" id="mod-map-error" role="alert" hidden>Couldn't load the map. Try again.</p>
+      </div>
     </div>
 
     {{/* The box that asks before Remove all by one rater: a native dialog built like the Delete box of Settings (#settings-delete-confirm). The title takes the first focus, no button is outlined on open, there is no close X, and only Cancel and Remove all answer it. It sits inside main so the page script reaches its buttons. */}}
@@ -262,6 +275,7 @@
 
   <script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/trust.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/mod-map.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/moderate.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
 </body>
