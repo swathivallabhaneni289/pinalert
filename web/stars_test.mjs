@@ -3,8 +3,8 @@
 // five buttons named 1 star to 5 stars, a tap saves at once with the five
 // disabled and aria-busy while the call is out, the chosen star carries
 // aria-pressed and the stars up to it are filled, a refusal shows the server's
-// sentence and keeps the old value, Remove my rating shows only with a rating,
-// no arrow key does anything, and no markup sink is used.
+// sentence and keeps the old value, the row is the five stars only (no Remove
+// my rating, quick 261202-rub), no arrow key does anything, and no markup sink is used.
 //
 // Run it with: node --test web/stars_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -86,11 +86,12 @@ function load({ route, current = 0, online = true, extra = {} } = {}) {
   const fieldset = control.el;
   const row = fieldset.children[1];
   const stars = row.children.slice(0, 5);
-  const remove = row.children[5];
+  // Amended 2026-12-02 (owner, quick 261202-rub): the row is the five stars
+  // only, so nothing follows them.
   const tap = (n) => stars[n - 1].fire('click', { target: stars[n - 1] });
   const filled = () => stars.map((s) => s.getAttribute('data-filled') === 'true');
   const pressed = () => stars.map((s) => s.getAttribute('aria-pressed'));
-  return { control, fieldset, stars, remove, calls, status, errors, sinks, tap, filled, pressed, goneCount: () => gone, window };
+  return { control, fieldset, row, stars, calls, status, errors, sinks, tap, filled, pressed, goneCount: () => gone, window };
 }
 
 const OK = () => ({ status: 204 });
@@ -105,19 +106,18 @@ test('five buttons are named 1 star to 5 stars under the legend Your rating', ()
   assert.deepEqual(m.stars.map((s) => s.getAttribute('type')), ['button', 'button', 'button', 'button', 'button']);
 });
 
-test('an unrated control draws five outline stars, none pressed, and no Remove my rating', () => {
+test('an unrated control draws five outline stars, none pressed, and nothing else in the row', () => {
   const m = load({ route: OK, current: 0 });
   assert.deepEqual(m.filled(), [false, false, false, false, false]);
   assert.deepEqual(m.pressed(), ['false', 'false', 'false', 'false', 'false']);
-  assert.equal(m.remove.hidden, true);
-  assert.equal(m.remove.textContent, 'Remove my rating');
+  assert.equal(m.row.children.length, 5);
 });
 
-test('a rating of 4 fills stars 1 to 4, presses the fourth and shows Remove my rating', () => {
+test('a rating of 4 fills stars 1 to 4, presses the fourth and adds no Remove my rating', () => {
   const m = load({ route: OK, current: 4 });
   assert.deepEqual(m.filled(), [true, true, true, true, false]);
   assert.deepEqual(m.pressed(), ['false', 'false', 'false', 'true', 'false']);
-  assert.equal(m.remove.hidden, false);
+  assert.equal(m.row.children.length, 5, 'quick 261202-rub: the five stars only');
 });
 
 test('tapping 4 posts {"stars":4} once, disables all five with aria-busy, then marks the fourth', async () => {
@@ -142,7 +142,7 @@ test('tapping 4 posts {"stars":4} once, disables all five with aria-busy, then m
   assert.deepEqual(m.stars.map((s) => s.getAttribute('aria-busy')), [null, null, null, null, null]);
   assert.deepEqual(m.pressed(), ['false', 'false', 'false', 'true', 'false']);
   assert.deepEqual(m.filled(), [true, true, true, true, false]);
-  assert.equal(m.remove.hidden, false, 'Remove my rating appears once a rating exists');
+  assert.equal(m.row.children.length, 5, 'no button joins the five after a first rating');
   assert.deepEqual(m.status, ['You rated asha_k 4 stars.']);
   assert.equal(m.stars[3].focused, 1, 'focus stays on the star that was tapped');
 });
@@ -208,26 +208,22 @@ test('a network failure says Couldn\'t save, and offline says the built line wit
   assert.equal(off.errors[off.errors.length - 1], 'You\'re offline, so this wasn\'t saved. Try again when you have a signal.');
 });
 
-test('Remove my rating posts clear once and says Your rating was removed.', async () => {
-  const m = load({ route: OK, current: 3 });
-  m.remove.fire('click', { target: m.remove });
-  await flush();
-  assert.equal(m.calls.length, 1);
-  assert.equal(m.calls[0].method + ' ' + m.calls[0].address, 'POST /api/people/asha_k/rating/clear');
-  assert.deepEqual(m.status, ['Your rating was removed.']);
-  assert.deepEqual(m.filled(), [false, false, false, false, false]);
-  assert.deepEqual(m.pressed(), ['false', 'false', 'false', 'false', 'false']);
-  assert.equal(m.remove.hidden, true);
-  assert.equal(m.stars[0].focused, 1, 'focus moves to the first star when Remove goes away');
-});
-
-test('a failed removal says Couldn\'t remove your rating and keeps the rating', async () => {
-  const m = load({ route: () => ({ status: 500, body: {} }), current: 3 });
-  m.remove.fire('click', { target: m.remove });
-  await flush();
-  assert.deepEqual(m.errors, ['', 'Couldn\'t remove your rating. Try again.']);
-  assert.deepEqual(m.pressed(), ['false', 'false', 'true', 'false', 'false']);
-  assert.equal(m.remove.hidden, false);
+// Amended 2026-12-02 (owner, quick 261202-rub): Remove my rating is gone. A
+// rating, first or changed, leaves the row the five stars, and no tap ever sends
+// the clear call.
+test('261202-rub: no Remove my rating, rated or not, and no tap sends /rating/clear', async () => {
+  for (const current of [0, 3]) {
+    const m = load({ route: OK, current });
+    assert.equal(m.row.children.length, 5, 'on load at ' + current);
+    m.tap(4);
+    await flush();
+    m.tap(2);
+    await flush();
+    assert.equal(m.row.children.length, 5, 'after taps from ' + current);
+    assert.equal(m.calls.some((c) => /\/clear$/.test(c.address)), false);
+    assert.deepEqual(m.pressed(), ['false', 'true', 'false', 'false', 'false']);
+  }
+  assert.equal(/Remove my rating|rating\/clear|\/clear/.test(source), false, 'the script has no remove words or call');
 });
 
 test('set redraws from a new server value and destroy takes the control out', () => {
@@ -236,9 +232,8 @@ test('set redraws from a new server value and destroy takes the control out', ()
   parent.appendChild(m.fieldset);
   m.control.set(2);
   assert.deepEqual(m.filled(), [true, true, false, false, false]);
-  assert.equal(m.remove.hidden, false);
   m.control.set(0);
-  assert.equal(m.remove.hidden, true);
+  assert.deepEqual(m.filled(), [false, false, false, false, false]);
   m.control.destroy();
   assert.equal(parent.children.length, 0);
 });
@@ -272,8 +267,6 @@ test('no arrow key changes the value: the star buttons listen for click only', a
 test('the control makes no markup sink and the script text has none', async () => {
   const m = load({ route: OK });
   m.tap(5);
-  await flush();
-  m.remove.fire('click', {});
   await flush();
   assert.deepEqual(m.sinks, []);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(source), false);
