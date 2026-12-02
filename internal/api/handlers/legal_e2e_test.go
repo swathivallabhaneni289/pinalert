@@ -781,7 +781,7 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		// Review fix WR-T04, 2026-10-30: every item Phase 9 stores.
 		// Amended 2026-12-01 (owner, quick 261201-jle): old profile_off rows are
 		// kept, so their reason stays named.
-		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, tag lost, or profile switched off before December 2026) until you delete your account.",
+		"When a follow ends, it is kept with the time it ended and why (unfollowed, removed, blocked, could not be followed, tag lost before 2 December 2026, or profile switched off before December 2026) until you delete your account.",
 		"Follows are public. Blocks, mutes and ended follows are private.",
 		"When your profile became public.",
 		"When you remove your own rating it stops counting, but the rating stays stored and a moderator can still see it.",
