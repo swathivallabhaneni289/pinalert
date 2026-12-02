@@ -144,7 +144,7 @@ func TestPeopleListPageRemoveAllInHead(t *testing.T) {
 	for _, want := range []string{
 		".people-page__tools {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: flex-end;",
 		".people-page__remove-all:not([hidden]) {\n  position: relative;\n  display: inline-flex;\n  flex: none;",
-		"border: 1px solid var(--color-border);\n  border-radius: 8px;\n  background: var(--color-bg);\n  color: var(--color-severity-critical);",
+		"border: 1px solid var(--color-border);\n  border-radius: 8px;\n  background: var(--color-bg);\n  color: var(--color-text);",
 		".people-page__remove-all:not([hidden]):hover {\n  background: var(--color-surface);\n}",
 		".people-page__remove-all:focus-visible {\n  outline: 2px solid var(--color-focus-ring);",
 		// Held: its place kept while the list loads or a search is typed, unseen

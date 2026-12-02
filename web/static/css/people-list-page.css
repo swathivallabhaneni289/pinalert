@@ -22,7 +22,7 @@
 
    Amended 2026-12-02 (owner, quick 261202-ral): "can you place remove all
    followers somewhere else and keep it small". On your own Followers page
-   Remove all is a small red button after the search, in the head. */
+   Remove all is a small button in the page text colour after the search, in the head. */
 
 .people-page {
   box-sizing: border-box;
@@ -248,8 +248,9 @@ a.people-page__cell:focus-visible {
 }
 
 /* Remove all (quick 261202-ral): small and outlined like the profile's
-   ellipsis button, the glyph and the words in the critical red. 44px tall on
-   the phone, beside the 44px search; 32px on the laptop (below). */
+   ellipsis button. 44px tall on the phone, beside the 44px search; 32px on the
+   laptop (below). Amended 2026-12-02 (owner, "make it black instead of red"):
+   the glyph and the words take the page text colour, not the critical red. */
 .people-page__remove-all:not([hidden]) {
   position: relative;
   display: inline-flex;
@@ -263,7 +264,7 @@ a.people-page__cell:focus-visible {
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-bg);
-  color: var(--color-severity-critical);
+  color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
