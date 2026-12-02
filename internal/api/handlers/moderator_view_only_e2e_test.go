@@ -69,13 +69,28 @@ type v8nEnv struct {
 // transaction.
 func v8nServer(t *testing.T, list string) (*httptest.Server, *recordingMailer, *pgxpool.Pool) {
 	t.Helper()
+	return v8nServerSet(t, modAllowList(t, list))
+}
+
+// v8nTwoModerators is the allowed set with both test moderators. It is built
+// as a map on purpose and never goes through MODERATOR_EMAILS, which holds one
+// address since 2026-12-02 (quick 261202-one). The two accounts stand in for
+// two stale screens: the 409 guard and the "by <name>" lines still matter for
+// one moderator account on two devices.
+func v8nTwoModerators() map[string]struct{} {
+	return map[string]struct{}{v8nModOneEmail: {}, v8nModTwoEmail: {}}
+}
+
+// v8nServerSet is v8nServer with the allowed set given directly.
+func v8nServerSet(t *testing.T, set map[string]struct{}) (*httptest.Server, *recordingMailer, *pgxpool.Pool) {
+	t.Helper()
 	scr := &p812Screener{outcome: "clear"}
 	var pool *pgxpool.Pool
 	tx := func(ctx context.Context, fn func(q service.CommentModerationQuerier) error) error {
 		return service.PgxCommentModerationTx(pool)(ctx, fn)
 	}
 	tweak := p20Tweak(newP20Clock(), func(d *api.Deps) {
-		d.ModeratorEmails = modAllowList(t, list)
+		d.ModeratorEmails = set
 		d.CommentModerationTx = tx
 		d.OnboardingGate = true
 	})
@@ -126,7 +141,7 @@ func v8nCount(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 // reader on it.
 func v8nSetup(t *testing.T) *v8nEnv {
 	t.Helper()
-	srv, mailer, pool := v8nServer(t, v8nModOneEmail+","+v8nModTwoEmail)
+	srv, mailer, pool := v8nServerSet(t, v8nTwoModerators())
 	e := &v8nEnv{srv: srv, mailer: mailer, pool: pool}
 	e.mod1 = newVerifiedClient(t, srv, mailer, v8nModOneEmail)
 	e.mod2 = newVerifiedClient(t, srv, mailer, v8nModTwoEmail)
