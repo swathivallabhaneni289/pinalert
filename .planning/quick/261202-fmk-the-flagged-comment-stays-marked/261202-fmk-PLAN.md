@@ -42,3 +42,7 @@ comments.js: applyReveal splits live comments (lasting comment--flagged, tag add
 ## Task 3: gate and live check
 
 go build, go vet, node --test web/*.mjs, go test ./web/, full go test on fresh p9_fmk_gate under env -i. Live check on port 9163 with a p9_fmk_live database in Mac Safari and the iPhone simulator, light, dark, forced colours, reduced motion. Stop the server, drop the databases.
+
+## Task 4: review fix, the mark needs a moderator and an open item
+
+Finding: any reader could put "Flagged" on any comment with a crafted link, and a cleared comment still showed it. Fix in comments.js: a live linked comment gets the brief fill at once; only on a view only (moderator) page is one GET sent to /api/moderation/comments (moderators only, others get 404); a yes for this comment id and report upgrades to the lasting mark. Stale answers (close, another link) are dropped. Tests first: reader sends nothing and gets no mark, cleared or refused or failed gives the brief fill only, confirmed marks, races.
