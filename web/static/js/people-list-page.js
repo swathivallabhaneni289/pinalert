@@ -879,6 +879,17 @@ window.PinalertPeopleListPage = (function () {
     load('');
   }
 
+  // Amended 2026-12-02 (owner, "i had to refresh to see 3 followers"): a list
+  // brought back from the back-forward cache shows the people and counts it
+  // had, so it reads the page again. An ordinary load has persisted false.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pageshow', function (evt) {
+      if (evt && evt.persisted === true && document.getElementById('people-page')) {
+        window.location.reload();
+      }
+    });
+  }
+
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', init);

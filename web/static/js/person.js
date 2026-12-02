@@ -1054,6 +1054,18 @@ window.PinalertPerson = (function () {
     });
   }
 
+  // Amended 2026-12-02 (owner, "i had to refresh to see 3 followers"): a page
+  // the browser brings back from its back-forward cache still shows the
+  // counts and the Follow state it had, so it asks the server again, as the
+  // feed does (feed.js pageshow). An ordinary load has persisted false.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pageshow', function (evt) {
+      if (evt && evt.persisted === true && inited && page) {
+        refresh();
+      }
+    });
+  }
+
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', init);
