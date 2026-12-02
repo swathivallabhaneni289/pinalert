@@ -8,6 +8,7 @@ must_haves:
     - "A live comment a moderator's link names (?report=R&list=comments&comment=C&thread=T) stays marked until the report closes or another report opens: no 2 second fade, a poll keeps it, a list rebuilt after an error marks it again."
     - "The mark is a caution tint (--color-severity-medium-bg), a 3px bar down the row's left side (--color-tone-caution, a real border so forced colours keep it as Highlight), and a small text tag Flagged beside the author name, read by screen readers. Never the red alarm tokens."
     - "Only that comment's own row carries the mark; a root's replies stay unmarked. Only the link path (reveal) sets it: an ordinary open, a post or a reply never adds it."
+    - "Review fix: the lasting mark and the Flagged tag need a moderator's page (data-read-only) and a yes from the moderator only list /api/moderation/comments for this comment of this report. Otherwise the brief soft fill and no tag; a reader sends no moderator request."
     - "The comment is scrolled to the middle of the visible band of the comments column (laptop) or sheet (phone), between the pinned head row and the pinned box; a taller comment starts under the head row. Smooth, or at once with reduced motion. A reply's thread opens first."
     - "Focus is as today: nothing moves focus to the comment."
     - "A removed, deleted or hidden comment keeps today's brief soft fill with no tag; a missing comment keeps today's behaviour (the named thread opens, nothing marked)."
