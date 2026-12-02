@@ -122,6 +122,8 @@ var f3cMaskCovers = map[string]f3cCover{
 	"official.css|.official-chip--neutral .official-chip__icon":                 {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
 	"official.css|.official-badge__icon":                                        {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
 	"person.css|.person-stars__icon":                                            {"person.css", ".person-stars__icon"},
+	// Quick 261202-sap: the No ratings star (outlined) takes GrayText.
+	"person.css|.person-stars--none .person-stars__icon": {"person.css", ".person-stars--none .person-stars__icon"},
 	// Amended 2026-12-02 (owner, quick 261202-pmr): the More chevron is gone;
 	// the ellipsis glyph and the menu item glyphs share the bell's rule.
 	"person.css|.person-more__icon":                                   {"person.css", f3cPersonGlyphs},

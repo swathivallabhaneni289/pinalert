@@ -138,7 +138,7 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-action-error"`,
 		`</header>`,
 	)
-	// The counts group holds the stars group (when present) and the two count
+	// The counts group holds the stars group (on every profile since quick 261202-sap) and the two count
 	// buttons, and nothing else: the reporter tag has its own line under it.
 	statsAt := strings.Index(tmpl, `id="person-stats"`)
 	tagLineAt := strings.Index(tmpl, `id="person-tag-line"`)

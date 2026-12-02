@@ -36,7 +36,7 @@ func TestPersonStarsEllipsisAndBack(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`<span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else}}Stars{{end}}</span>`,
+		`<span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else if .Profile.StarsNumber}}Stars{{else}}No ratings{{end}}</span>`,
 		`<p id="person-tag-sentence" class="person-tag-sentence"{{if not .Profile.TagSentence}} hidden{{end}}>`,
 		`<a id="person-back" class="btn person-page__back" href="/" data-history-back>`,
 	} {

@@ -436,6 +436,8 @@ func TestPersonPageRecentReports(t *testing.T) {
 // fewer words) on the page and the JSON route: a New reporter reads "Not rated yet."
 // alone (the shared trust sentence is untouched), the empty state keeps its
 // heading and nothing else, and the line under Recent reports is gone.
+// Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell says No ratings
+// on every profile without a shown value, so "Not rated yet." is gone.
 func TestPersonPageFewerWords(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	own, _ := p907Person(t, srv, mailer, pool, "n25-own@example.com", "n25_own", false)
@@ -448,8 +450,12 @@ func TestPersonPageFewerWords(t *testing.T) {
 	}
 	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
 	// the private line is gone from your own page and from the JSON route.
+	// Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell is on every
+	// profile and says No ratings here, so "Not rated yet." is not drawn.
 	for _, want := range []string{
-		`<p id="person-tag-sentence" class="person-tag-sentence">Not rated yet.</p>`,
+		`<p id="person-tag-sentence" class="person-tag-sentence" hidden></p>`,
+		`<div id="person-stars" class="person-stars person-stars--none" role="group" aria-label="No ratings yet.">`,
+		`<span class="person-stars__number" hidden></span> <span class="person-stars__word">No ratings</span>`,
 		`<h3>No reports in the last 30 days</h3>`,
 	} {
 		if !strings.Contains(page, want) {
@@ -459,6 +465,7 @@ func TestPersonPageFewerWords(t *testing.T) {
 	for _, banned := range []string{
 		"Only you can see this page.", "person-state-line", "Turn on Let others follow me", "It needs", "Reports you post will show here.",
 		"Reports from the last 30 days", "person-reports__line", "person-stars-from",
+		"Not rated yet.",
 	} {
 		if strings.Contains(page, banned) {
 			t.Errorf("your own page still holds %q", banned)
@@ -479,8 +486,10 @@ func TestPersonPageFewerWords(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &wire); err != nil {
 		t.Fatalf("decoding the profile: %v: %s", err, raw)
 	}
-	if _, ok := wire["state_line"]; ok || wire["tag_sentence"] != "Not rated yet." {
-		t.Errorf("JSON state_line %v and tag_sentence %q, want no state_line and the short tag line", wire["state_line"], wire["tag_sentence"])
+	// Amended 2026-12-02 (owner, quick 261202-sap): the JSON route feeds the page,
+	// so a New reporter's tag_sentence is empty and stars_number stays empty.
+	if _, ok := wire["state_line"]; ok || wire["tag_sentence"] != "" || wire["stars_number"] != "" {
+		t.Errorf("JSON state_line %v, tag_sentence %q and stars_number %q, want no state_line and both empty", wire["state_line"], wire["tag_sentence"], wire["stars_number"])
 	}
 	for _, key := range []string{"stars_from_reports", "stars_from_ratings", "tag_sentence", "stars_label"} {
 		if _, ok := wire[key]; !ok {
@@ -495,6 +504,10 @@ func TestPersonPageFewerWords(t *testing.T) {
 	}
 	if !strings.Contains(other, `<h3>No reports in the last 30 days</h3>`) || strings.Contains(other, "Nothing from n25_other") {
 		t.Errorf("another person's empty state must hold the heading alone")
+	}
+	// Quick 261202-sap: another person's page draws the same No ratings cell.
+	if !strings.Contains(other, `aria-label="No ratings yet."`) || !strings.Contains(other, `<span class="person-stars__word">No ratings</span>`) || strings.Contains(other, "Not rated yet.") {
+		t.Errorf("another person's page lacks the No ratings cell or still says Not rated yet.")
 	}
 }
 

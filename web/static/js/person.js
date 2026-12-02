@@ -302,20 +302,19 @@ window.PinalertPerson = (function () {
 
   // drawStars follows the server's total after a rating: it redraws the number
   // and the label (the two parts are not drawn on the page since quick
-  // 261109-n25, so a rating adds none), and builds the group when
-  // the number turns up for the first time or takes it out when it goes. The
-  // browser computes no number; it writes the strings that came back.
+  // 261109-n25, so a rating adds none), and builds the group
+  // when the page lacks it. The browser computes no number; it writes the
+  // strings that came back.
+  // Amended 2026-12-02 (owner, quick 261202-sap: "the star line should be under
+  // all profiles"): the cell is never taken out. With no number it switches to
+  // the No ratings state (outlined star, the number hidden, "No ratings yet." as
+  // its name) and back when a number comes, in the same place.
   function drawStars(profile) {
     if (typeof profile.stars_number !== 'string') {
       return;
     }
+    var none = profile.stars_number === '';
     var group = byId('person-stars');
-    if (profile.stars_number === '') {
-      if (group && group.parentNode) {
-        group.parentNode.removeChild(group);
-      }
-      return;
-    }
     if (!group) {
       // Quick 261113-t4y (owner decision 2026-11-13, the compact profile): the
       // counts group holds the stars total, Followers and Following, and the
@@ -342,17 +341,29 @@ window.PinalertPerson = (function () {
       // The stars total is the first cell of the counts group, before Followers.
       row.insertBefore(group, row.firstChild);
     }
-    if (typeof profile.stars_label === 'string' && profile.stars_label !== '') {
+    group.className = none ? 'person-stars person-stars--none' : 'person-stars';
+    if (none) {
+      group.setAttribute('aria-label', 'No ratings yet.');
+    } else if (typeof profile.stars_label === 'string' && profile.stars_label !== '') {
       group.setAttribute('aria-label', profile.stars_label);
     }
     var number = typeof group.querySelector === 'function'
       ? group.querySelector('.person-stars__number') : null;
     setText(number, profile.stars_number);
+    if (number) {
+      number.hidden = none;
+    }
     // Quick 261202-pst: under the number, the count ("1 rating") from the first
-    // rating, else the word Stars.
+    // rating, else the word Stars; quick 261202-sap: No ratings with no number.
     var word = typeof group.querySelector === 'function'
       ? group.querySelector('.person-stars__word') : null;
-    setText(word, typeof profile.stars_count === 'string' && profile.stars_count !== '' ? profile.stars_count : 'Stars');
+    var text = 'Stars';
+    if (none) {
+      text = 'No ratings';
+    } else if (typeof profile.stars_count === 'string' && profile.stars_count !== '') {
+      text = profile.stars_count;
+    }
+    setText(word, text);
   }
 
   // drawTag writes the tag word and its sentence from the server's strings.

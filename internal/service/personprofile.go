@@ -192,9 +192,12 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 
 	tagSentence := sig.Sentence
 	if sig.Tag == ReporterNew {
-		// Quick 261109-n25: the profile view model carries the short New line; the
-		// shared trust sentence is unchanged everywhere else.
-		tagSentence = ProfileNewSentence
+		// Quick 261109-n25 gave the profile a short New line, "Not rated yet.".
+		// Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell is on every
+		// profile and says No ratings or shows the stars, so a New reporter's
+		// profile has no sentence (one place says it). The shared trust sentence
+		// is unchanged everywhere else.
+		tagSentence = ""
 	}
 
 	p := PersonProfile{
@@ -225,7 +228,8 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 	}
 	// Amended 2026-12-02 (owner, quick 261202-pst): the shown stars are the
 	// display value, from the first rating, with its count; the tag above keeps
-	// Score. "Not rated yet." stays only while nothing is shown.
+	// Score. Amended 2026-12-02 (owner, quick 261202-sap): "Not rated yet." is
+	// gone, the page draws No ratings in the Stars cell while nothing is shown.
 	display, raters, err := s.displayStars(ctx, person.ID, sig)
 	if err != nil {
 		return PersonProfile{}, err
@@ -236,9 +240,6 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 		p.StarsLabel = StarsGroupLabel(*display)
 		if p.StarsCount != "" {
 			p.StarsLabel += " " + p.StarsCount + "."
-		}
-		if sig.Tag == ReporterNew {
-			p.TagSentence = ""
 		}
 		// The two parts only when the tapped ratings applied to this signal: at
 		// least MinRatersForStars counted raters (cells), so Raters is never

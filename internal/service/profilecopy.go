@@ -113,14 +113,6 @@ func StarsGroupLabelParts(points int, fromReports, fromRatings string) string {
 	return label + " " + fromReports + ". " + fromRatings + "."
 }
 
-// ProfileNewSentence is the line the profile page and its JSON route show
-// beside the New reporter tag (quick 261109-n25, owner decision 2026-11-09:
-// fewer words). It is a profile view model line only: the shared trust
-// sentence for a New reporter ("Not rated yet. It needs 5 reports with a clear
-// result.") stays as it is on the report popups, My activity and everywhere
-// else.
-const ProfileNewSentence = "Not rated yet."
-
 // RatingsCountText is the count drawn under the profile's shown stars, "1
 // rating" or "6 ratings" (amended 2026-12-02, owner, quick 261202-pst), so one
 // rating reads as one person. n counts distinct voter cells (D-21). It is

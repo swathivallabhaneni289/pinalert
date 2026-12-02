@@ -214,6 +214,20 @@ h1.person-username {
   grid-column: 1 / -1;
 }
 
+/* Quick 261202-sap (owner 2026-12-02, "the star line should be under all
+   profiles"): with no shown value the cell keeps its place, one column, an
+   outlined star in the muted colour over the words No ratings. Not a control. */
+.person-stars--none:not([hidden]) {
+  grid-template-columns: auto;
+}
+
+.person-stars--none .person-stars__icon {
+  background-color: var(--color-text-muted);
+  justify-self: center;
+  -webkit-mask-image: url("/static/icons/star.svg");
+  mask-image: url("/static/icons/star.svg");
+}
+
 /* 1b part 6: the Followers and Following buttons are cells of the counts group,
    44px or more tall, with no box of their own (the line between the cells is
    drawn by the rule after them). The group clips, so the focus ring is drawn
@@ -1609,5 +1623,10 @@ button.person-report__body:focus-visible {
   .person-stars__icon {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  /* Quick 261202-sap: the No ratings star takes the system's muted colour. */
+  .person-stars--none .person-stars__icon {
+    background-color: GrayText;
   }
 }
