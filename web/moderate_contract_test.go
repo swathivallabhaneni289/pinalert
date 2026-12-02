@@ -601,7 +601,7 @@ func TestModerateScreenCopy(t *testing.T) {
 	}
 	// Quick 261125-mds: each part's name is a menu row and its heading.
 	// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
-	for _, s := range []string{"Flagged reports", "Flagged by word check", "Flagged comments", "Asked to look again",
+	for _, s := range []string{"Flagged reports", "Flagged by word check", "Flagged comments", "Review",
 		"Not checked yet", "Removed", "History", "Find a report", "Ratings"} {
 		if n := p426CountTemplateText(tmpl, s); n != 2 {
 			t.Errorf("%q appears %d times in the template, want 2 (its menu row and its heading)", s, n)
@@ -830,7 +830,7 @@ func TestModerateViewsMarkup(t *testing.T) {
 	order := []struct{ part, label string }{
 		// Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
 		{"people", "Flagged reports"}, {"check", "Flagged by word check"}, {"comments", "Flagged comments"},
-		{"asks", "Asked to look again"}, {"pending", "Not checked yet"}, {"removed", "Removed"},
+		{"asks", "Review"}, {"pending", "Not checked yet"}, {"removed", "Removed"},
 		// Amended 2026-11-27 (owner, quick 261127-kn7): History after Removed, with
 		// no count, like Find a report and Ratings.
 		{"history", "History"},

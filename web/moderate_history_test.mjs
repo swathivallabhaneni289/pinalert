@@ -141,7 +141,7 @@ function report(id, over = {}) {
 // Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
 const PARTS = [
   ['people', 'people', 'Flagged reports'], ['check', 'auto', 'Flagged by word check'], ['comments', 'comments', 'Flagged comments'],
-  ['asks', 'asks', 'Asked to look again'], ['pending', 'pending', 'Not checked yet'], ['removed', 'removed', 'Removed'], ['history', 'history', 'History'],
+  ['asks', 'asks', 'Review'], ['pending', 'pending', 'Not checked yet'], ['removed', 'removed', 'Removed'], ['history', 'history', 'History'],
   ['find', 'find', 'Find a report'], ['ratings', 'ratings', 'Ratings'],
 ];
 
