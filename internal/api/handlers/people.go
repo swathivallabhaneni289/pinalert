@@ -41,6 +41,10 @@ type PersonProfileResponse struct {
 	Initial      string `json:"initial" example:"A"`
 	StarsNumber  string `json:"stars_number" example:"3.6"`
 	StarsLabel   string `json:"stars_label" example:"3.6 stars"`
+	// StarsNumber shows from the first rating (amended 2026-12-02, owner, quick
+	// 261202-pst), and StarsCount is its count, "1 rating" or "6 ratings", empty
+	// while no rating counts. The tag keeps its own five raters rule.
+	StarsCount string `json:"stars_count" example:"6 ratings"`
 	// StarsFromReports and StarsFromRatings are the two parts of the stars total.
 	// Both are empty until five people have rated (a different place each).
 	StarsFromReports string `json:"stars_from_reports" example:"3.6 from reports"`
@@ -207,6 +211,7 @@ func profileResponse(p service.PersonProfile) PersonProfileResponse {
 		Initial:          p.Initial,
 		StarsNumber:      p.StarsNumber,
 		StarsLabel:       p.StarsLabel,
+		StarsCount:       p.StarsCount,
 		StarsFromReports: p.StarsFromReports,
 		StarsFromRatings: p.StarsFromRatings,
 		TagWord:          p.TagWord,

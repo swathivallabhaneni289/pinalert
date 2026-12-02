@@ -1287,6 +1287,13 @@ definitions:
       reliable:
         example: true
         type: boolean
+      stars_count:
+        description: |-
+          StarsNumber shows from the first rating (amended 2026-12-02, owner, quick
+          261202-pst), and StarsCount is its count, "1 rating" or "6 ratings", empty
+          while no rating counts. The tag keeps its own five raters rule.
+        example: 6 ratings
+        type: string
       stars_from_ratings:
         example: 4.0 from ratings by 12 people
         type: string

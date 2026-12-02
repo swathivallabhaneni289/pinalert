@@ -5706,6 +5706,11 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": true
                 },
+                "stars_count": {
+                    "description": "StarsNumber shows from the first rating (amended 2026-12-02, owner, quick\n261202-pst), and StarsCount is its count, \"1 rating\" or \"6 ratings\", empty\nwhile no rating counts. The tag keeps its own five raters rule.",
+                    "type": "string",
+                    "example": "6 ratings"
+                },
                 "stars_from_ratings": {
                     "type": "string",
                     "example": "4.0 from ratings by 12 people"

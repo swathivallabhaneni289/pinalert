@@ -22,6 +22,9 @@ import (
 type RatingReader interface {
 	MayRate(ctx context.Context, raterID, reporterID int64) (bool, error)
 	YourRating(ctx context.Context, raterID, reporterID int64) (int, bool, error)
+	// Tally is the counted rating tally of the reporter, for the shown stars
+	// only (quick 261202-pst).
+	Tally(ctx context.Context, reporterID int64) (RatingTally, bool, error)
 }
 
 var _ RatingReader = (*RatingService)(nil)
@@ -58,6 +61,9 @@ type PersonProfile struct {
 
 	StarsNumber string
 	StarsLabel  string
+	// StarsCount is the count under the shown stars, "1 rating" or "6
+	// ratings", empty while no rating counts (quick 261202-pst).
+	StarsCount string
 	// StarsFromReports and StarsFromRatings are the two parts of the stars total,
 	// shown only from MinRatersForStars counted raters on (D-02, UI-SPEC 1c), for
 	// example "3.6 from reports" and "4.0 from ratings by 12 people". Both are empty
@@ -225,16 +231,30 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 	if person.HomeAreaName != nil {
 		p.HomeAreaName = *person.HomeAreaName
 	}
-	if sig.Score != nil {
-		p.StarsNumber = StarsText(*sig.Score)
-		p.StarsLabel = StarsGroupLabel(*sig.Score)
+	// Amended 2026-12-02 (owner, quick 261202-pst): the shown stars are the
+	// display value, from the first rating, with its count; the tag above keeps
+	// Score. "Not rated yet." stays only while nothing is shown.
+	display, raters, err := s.displayStars(ctx, person.ID, sig)
+	if err != nil {
+		return PersonProfile{}, err
+	}
+	if display != nil {
+		p.StarsNumber = StarsText(*display)
+		p.StarsCount = RatingsCountText(raters)
+		p.StarsLabel = StarsGroupLabel(*display)
+		if p.StarsCount != "" {
+			p.StarsLabel += " " + p.StarsCount + "."
+		}
+		if sig.Tag == ReporterNew {
+			p.TagSentence = ""
+		}
 		// The two parts only when the tapped ratings applied to this signal: at
 		// least MinRatersForStars counted raters (cells), so Raters is never
 		// below five here (D-02, D-21).
 		if sig.OutcomeScore != nil && sig.TappedHalves != nil && sig.Raters >= MinRatersForStars {
 			p.StarsFromReports = StarsFromReportsText(*sig.OutcomeScore)
 			p.StarsFromRatings = StarsFromRatingsText(*sig.TappedHalves, sig.Raters)
-			p.StarsLabel = StarsGroupLabelParts(*sig.Score, p.StarsFromReports, p.StarsFromRatings)
+			p.StarsLabel = StarsGroupLabelParts(*display, p.StarsFromReports, p.StarsFromRatings)
 		}
 	}
 	if !self {
@@ -305,4 +325,27 @@ func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (Ow
 		state.Username = *row.Username
 	}
 	return state, nil
+}
+
+// displayStars is the profile's shown stars and their counted raters (amended
+// 2026-12-02, owner, quick 261202-pst): DisplayPoints of the outcome score and
+// the tally, from the first rating. The outcome is the signal's OutcomeScore
+// when the ratings applied to it, else its Score. It never feeds the tag.
+func (s *PeopleService) displayStars(ctx context.Context, personID int64, sig ReporterSignal) (*int, int, error) {
+	outcome := sig.Score
+	if sig.OutcomeScore != nil {
+		outcome = sig.OutcomeScore
+	}
+	if s.ratings == nil {
+		return outcome, 0, nil
+	}
+	tally, ok, err := s.ratings.Tally(ctx, personID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("service: Profile: reading the rating tally: %w", err)
+	}
+	display := DisplayPoints(outcome, tally, ok)
+	if display == nil || !ok {
+		return display, 0, nil
+	}
+	return display, tally.Raters, nil
 }
