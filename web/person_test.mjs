@@ -551,7 +551,8 @@ test('261202-nyr: no Your rating control, even when the server says may_rate', a
   const head = m.els['person-header'];
   assert.equal(head.children.length, 1, 'only the action error line is in the header');
   assert.equal(head.children[0], m.els['person-action-error']);
-  assert.equal(/Your rating|createControl|PinalertStars|person-rating|may_rate|your_rating/.test(source), false,
+  const code = source.replace(/^\s*\/\/.*$/gm, '');
+  assert.equal(/Your rating|createControl|PinalertStars|person-rating|may_rate|your_rating/.test(code), false,
     'person.js holds nothing of the control');
 });
 

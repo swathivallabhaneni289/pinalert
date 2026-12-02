@@ -460,9 +460,11 @@ func TestPersonStarsParts(t *testing.T) {
 	// pages; rating only in the star box after Mark resolved. The page draws no
 	// rating mount on any branch, reads no MayRate or YourRating, and loads
 	// neither stars.css nor stars.js (nothing else on it uses them: it has no
-	// #rate-host). The JSON route keeps may_rate and your_rating.
+	// #rate-host). The JSON route keeps may_rate and your_rating. Comments may name
+	// the removed row in their amendment notes, so they are left out of the check.
+	markup := regexp.MustCompile(`(?s)\{\{/\*.*?\*/\}\}`).ReplaceAllString(tmpl, "")
 	for _, gone := range []string{"person-rating", "Your rating", "{{if .Profile.MayRate}}", ".Profile.YourRating", "data-your-rating", "/static/css/stars.css", "/static/js/stars.js"} {
-		if strings.Contains(tmpl, gone) {
+		if strings.Contains(markup, gone) {
 			t.Errorf("person.html.tmpl still holds %q", gone)
 		}
 	}
@@ -478,11 +480,12 @@ func TestPersonStarsParts(t *testing.T) {
 		t.Errorf("person.css still styles the removed rating box")
 	}
 	script := p421ReadStatic(t, "js/person.js")
+	code := regexp.MustCompile(`(?m)^\s*//.*$`).ReplaceAllString(script, "")
 	if strings.Contains(script, "drawPart") || strings.Contains(script, "person-stars-from") {
 		t.Errorf("person.js still draws the stars parts")
 	}
 	for _, gone := range []string{"PinalertStars", "createControl", "may_rate", "your_rating", "data-your-rating", "person-rating", "Your rating", "mountRating", "syncRating"} {
-		if strings.Contains(script, gone) {
+		if strings.Contains(code, gone) {
 			t.Errorf("person.js still holds %q", gone)
 		}
 	}
