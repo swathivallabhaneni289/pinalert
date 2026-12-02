@@ -1310,6 +1310,10 @@ definitions:
         example: "3.6"
         type: string
       tag_sentence:
+        description: |-
+          TagSentence is the line under the tag. It is empty for a New reporter,
+          whose Stars cell says No ratings instead (amended 2026-12-02, owner,
+          quick 261202-sap).
         example: 7 of their last 9 reports were confirmed.
         type: string
       tag_word:

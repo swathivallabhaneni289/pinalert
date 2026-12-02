@@ -127,12 +127,16 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   const tagGroup = fakeEl('tag-line');
   tagGroup.appendChild(add('person-tag', { textContent: 'Reliable reporter' }));
   tagGroup.appendChild(add('person-tag-sentence', { textContent: 'old sentence' }));
+  // Quick 261202-sap (owner 2026-12-02): starsGroup 'none' draws the cell the
+  // page draws with no ratings, the outlined star and "No ratings".
   if (starsGroup) {
-    const group = fakeEl('stars-group', { className: 'person-stars' });
+    const none = starsGroup === 'none';
+    const group = fakeEl('stars-group', { className: none ? 'person-stars person-stars--none' : 'person-stars' });
     group.id = 'person-stars';
-    group.setAttribute('aria-label', '4.0 stars');
+    group.setAttribute('aria-label', none ? 'No ratings yet.' : '4.0 stars');
     const total = fakeEl('total', { className: 'person-stars__total' });
-    total.appendChild(fakeEl('number', { className: 'person-stars__number', textContent: '4.0' }));
+    total.appendChild(fakeEl('number', { className: 'person-stars__number', textContent: none ? '' : '4.0', hidden: none }));
+    total.appendChild(fakeEl('word', { className: 'person-stars__word', textContent: none ? 'No ratings' : 'Stars' }));
     group.appendChild(total);
     body.insertBefore(group, followersCell);
   }
@@ -191,7 +195,9 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
     write(...args) { sinks.push('document.write ' + args.join(' ')); },
     get activeElement() { return state.active; }
   };
+  const winListeners = [];
   const window = {
+    addEventListener(type, fn) { winListeners.push({ type, fn }); },
     setTimeout: () => 1,
     clearTimeout() {},
     confirm(q) { asked.push(q); return false; },
@@ -223,7 +229,12 @@ function load({ route, online = true, dialogSupport = true, followsYou = true, r
   const outsideClick = () => {
     docListeners.filter((l) => l.type === 'click').forEach((l) => l.fn({ target: {} }));
   };
-  return { els, calls, sinks, asked, reloads, docListeners, click, key, outsideClick, api: window.PinalertPerson };
+  // pageshow fires the window listeners, as a page brought back from the
+  // back-forward cache does (persisted true).
+  const pageshow = () => {
+    winListeners.filter((l) => l.type === 'pageshow').forEach((l) => l.fn({ persisted: true }));
+  };
+  return { els, calls, sinks, asked, reloads, docListeners, click, key, outsideClick, pageshow, api: window.PinalertPerson };
 }
 
 const FOLLOW_ROUTE = (profile) => (method, address) => {
@@ -700,14 +711,18 @@ test('a saved rating redraws the stars, the tag and the follow from the server',
   assert.deepEqual(m.sinks, []);
 });
 
-test('the stars group goes when the server sends no number and is built when one arrives', async () => {
+// Amended 2026-12-02 (owner, quick 261202-sap): the cell stays with no number and
+// reads No ratings; it is still built when the page lacks it.
+test('the stars group says No ratings when the server sends no number and is built when one arrives', async () => {
   const none = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_from_reports: '', stars_from_ratings: '' };
   const m = load({ route: RATE_ROUTE(none), rating: { yours: 0 }, starsGroup: true });
   const parts = ratingParts(m);
   parts.stars[0].fire('click', {});
   await flush();
   const wrap = m.els['person-stats'];
-  assert.equal(wrap.children.some((c) => c.id === 'person-stars'), false);
+  const kept = wrap.children.find((c) => c.id === 'person-stars');
+  assert.ok(kept, 'the stars cell stays');
+  assert.equal(kept.querySelector('.person-stars__word').textContent, 'No ratings');
 
   const back = load({ route: RATE_ROUTE(AFTER_RATING), rating: { yours: 0 } });
   const p2 = ratingParts(back);
@@ -746,14 +761,90 @@ test('261202-pst: the first rating draws the count, hides the New sentence, and 
   assert.equal(built.getAttribute('aria-label'), 'Stars: 4.0 out of 5. 1 rating.');
   assert.equal(m.els['person-tag-sentence'].hidden, true, 'no Not rated yet. beside stars');
 
-  const none = { ...one, stars_number: '', stars_label: '', stars_count: '', tag_sentence: 'Not rated yet.' };
-  const r = load({ route: RATE_ROUTE(none), rating: { yours: 4 } });
+  // Amended 2026-12-02 (owner, quick 261202-sap): with no rating left the cell
+  // says No ratings and the server sends no "Not rated yet.", so no sentence.
+  const none = { ...one, stars_number: '', stars_label: '', stars_count: '', tag_sentence: '' };
+  const r = load({ route: RATE_ROUTE(none), rating: { yours: 4 }, starsGroup: true });
   const p2 = ratingParts(r);
   p2.stars[0].fire('click', {});
   await flush();
-  assert.equal(r.els['person-stats'].children.some((c) => c.id === 'person-stars'), false);
-  assert.equal(r.els['person-tag-sentence'].hidden, false);
-  assert.equal(r.els['person-tag-sentence'].textContent, 'Not rated yet.');
+  const cell = r.els['person-stats'].children.find((c) => c.id === 'person-stars');
+  assert.ok(cell, 'the cell stays');
+  assert.equal(cell.querySelector('.person-stars__word').textContent, 'No ratings');
+  assert.equal(r.els['person-tag-sentence'].hidden, true);
+});
+
+// Quick 261202-sap (owner 2026-12-02, "the star line should be under all
+// profiles"): the Stars cell is on every profile. Removing the last rating turns
+// it into No ratings in place, and a first rating turns it back, the cell kept
+// as the first of the three.
+const NO_RATINGS = { ...AFTER_RATING, stars_number: '', stars_label: '', stars_count: '',
+  stars_from_reports: '', stars_from_ratings: '', tag_word: 'New reporter', tag_sentence: '' };
+const ONE_RATING = { ...NO_RATINGS, stars_number: '4.0', stars_label: 'Stars: 4.0 out of 5. 1 rating.', stars_count: '1 rating' };
+
+function starsCell(m) {
+  const wrap = m.els['person-stats'];
+  const cell = wrap.children.find((c) => c.id === 'person-stars');
+  return { wrap, cell };
+}
+
+function assertNoRatings(m, what) {
+  const { wrap, cell } = starsCell(m);
+  assert.ok(cell, what + ': the cell stays');
+  assert.equal(wrap.children.indexOf(cell), 0, what + ': first cell');
+  assert.equal(wrap.children.length, 3, what + ': stars, Followers, Following');
+  assert.ok(String(cell.className).split(' ').includes('person-stars--none'), what + ': none state class');
+  assert.equal(cell.getAttribute('aria-label'), 'No ratings yet.', what + ': accessible name');
+  const number = cell.querySelector('.person-stars__number');
+  assert.equal(number.hidden, true, what + ': number hidden');
+  assert.equal(number.textContent, '', what + ': no 0 or dash');
+  assert.equal(cell.querySelector('.person-stars__word').textContent, 'No ratings');
+  assert.equal(m.els['person-tag-sentence'].hidden, true, what + ': no Not rated yet.');
+}
+
+function assertOneRating(m, what) {
+  const { wrap, cell } = starsCell(m);
+  assert.ok(cell, what + ': the cell stays');
+  assert.equal(wrap.children.indexOf(cell), 0, what + ': first cell');
+  assert.equal(wrap.children.length, 3, what + ': stars, Followers, Following');
+  assert.equal(String(cell.className).split(' ').includes('person-stars--none'), false, what + ': value state');
+  assert.equal(cell.getAttribute('aria-label'), 'Stars: 4.0 out of 5. 1 rating.');
+  const number = cell.querySelector('.person-stars__number');
+  assert.equal(number.hidden, false, what + ': number shown');
+  assert.equal(number.textContent, '4.0');
+  assert.equal(cell.querySelector('.person-stars__word').textContent, '1 rating');
+}
+
+test('261202-sap: removing the last rating switches the cell to No ratings, a rating switches it back', async () => {
+  const m = load({ route: RATE_ROUTE(NO_RATINGS), rating: { yours: 4 }, starsGroup: true });
+  ratingParts(m).stars[0].fire('click', {});
+  await flush();
+  assertNoRatings(m, 'after the last rating went');
+
+  const r = load({ route: RATE_ROUTE(ONE_RATING), rating: { yours: 0 }, starsGroup: 'none' });
+  ratingParts(r).stars[3].fire('click', {});
+  await flush();
+  assertOneRating(r, 'after the first rating');
+  assert.deepEqual(m.sinks.concat(r.sinks), []);
+});
+
+test('261202-sap: the Back catch-up keeps the cell in step both ways', async () => {
+  const m = load({ route: RATE_ROUTE(ONE_RATING), starsGroup: 'none' });
+  m.pageshow();
+  await flush();
+  assertOneRating(m, 'Back after a rating elsewhere');
+
+  const r = load({ route: RATE_ROUTE(NO_RATINGS), starsGroup: true });
+  r.pageshow();
+  await flush();
+  assertNoRatings(r, 'Back after the rating was removed');
+});
+
+test('261202-sap: a page without the cell builds it in the No ratings state', async () => {
+  const m = load({ route: RATE_ROUTE(NO_RATINGS) });
+  m.pageshow();
+  await flush();
+  assertNoRatings(m, 'built');
 });
 
 // Quick 261202-pst: your own rating stays drawn, your stars filled. Amended

@@ -5729,6 +5729,7 @@ const docTemplate = `{
                     "example": "3.6"
                 },
                 "tag_sentence": {
+                    "description": "TagSentence is the line under the tag. It is empty for a New reporter,\nwhose Stars cell says No ratings instead (amended 2026-12-02, owner,\nquick 261202-sap).",
                     "type": "string",
                     "example": "7 of their last 9 reports were confirmed."
                 },

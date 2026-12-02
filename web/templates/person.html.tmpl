@@ -79,17 +79,15 @@
         <button type="button" class="btn btn--primary person-edit__done" id="person-edit-done">Done</button>
       </div>
       {{end}}
-      {{/* The counts group: one bordered group of three cells, Stars first when there is a total, then Followers and Following, each a number with its word under it and a thin line between the cells. The reporter tag is not a cell: it has its own line under the group. */}}
+      {{/* The counts group: one bordered group of three cells, Stars first when there is a total, then Followers and Following, each a number with its word under it and a thin line between the cells. The reporter tag is not a cell: it has its own line under the group. Amended 2026-12-02 (owner, quick 261202-sap: "the star line should be under all profiles"): the Stars cell is drawn on every profile. With no shown value it keeps its place with an outlined muted star and the words No ratings, named "No ratings yet.", and the New reporter sentence is not drawn; person.js switches the two states. */}}
       {{/* Amended 2026-12-02 (owner, quick 261202-pst: "we can move that to beside ... that following and followers box"): the counts group and the ellipsis share one row, a grid of 1fr auto 1fr, so the group stays centred and More sits just to its right on both sizes. Its popover and phone sheet are as before. Your own page has no More. */}}
       <div id="person-stats-row" class="person-stats-row">
       <div id="person-stats" class="person-stats">
-        {{if .Profile.StarsNumber}}
-        <div id="person-stars" class="person-stars" role="group" aria-label="{{.Profile.StarsLabel}}">
+        <div id="person-stars" class="person-stars{{if not .Profile.StarsNumber}} person-stars--none{{end}}" role="group" aria-label="{{if .Profile.StarsNumber}}{{.Profile.StarsLabel}}{{else}}No ratings yet.{{end}}">
           <span class="person-stars__icon" aria-hidden="true"></span>
-          <span class="person-stars__total"><span class="person-stars__number">{{.Profile.StarsNumber}}</span> <span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else}}Stars{{end}}</span></span>
+          <span class="person-stars__total"><span class="person-stars__number"{{if not .Profile.StarsNumber}} hidden{{end}}>{{.Profile.StarsNumber}}</span> <span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else if .Profile.StarsNumber}}Stars{{else}}No ratings{{end}}</span></span>
           {{/* Quick 261109-n25 (owner decision 2026-11-09, fewer words): the page draws the stars total alone. The two parts stay in the JSON route and in the group's accessible name (StarsLabel). */}}
         </div>
-        {{end}}
         {{/* Quick 261201-jma (owner 2026-12-01: "that opens like a small pop-up. What if I have like 100 people that I'm following?"): the two counts are links to the list pages, /u/{username}/followers and /u/{username}/following, with the same ids, spans and accessible names. person.js rewrites both addresses after a rename. */}}
         <a id="person-followers-button" class="person-count" href="/u/{{.Profile.Username}}/followers" aria-label="{{.Profile.FollowersText}}"><span id="person-followers-count" class="person-count__number">{{.Profile.FollowersCount}}</span> <span id="person-followers-word" class="person-count__word">{{.Profile.FollowersWord}}</span></a>
         <a id="person-following-button" class="person-count" href="/u/{{.Profile.Username}}/following" aria-label="{{.Profile.FollowingText}}"><span id="person-following-count" class="person-count__number">{{.Profile.FollowingCount}}</span> <span id="person-following-word" class="person-count__word">{{.Profile.FollowingWord}}</span></a>

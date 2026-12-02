@@ -50,20 +50,23 @@ type PersonProfileResponse struct {
 	StarsFromReports string `json:"stars_from_reports" example:"3.6 from reports"`
 	StarsFromRatings string `json:"stars_from_ratings" example:"4.0 from ratings by 12 people"`
 	TagWord          string `json:"tag_word" example:"Reliable reporter"`
-	TagSentence      string `json:"tag_sentence" example:"7 of their last 9 reports were confirmed."`
-	MemberSince      string `json:"member_since" example:"Member since October 2026"`
-	FollowersCount   int    `json:"followers_count" example:"12"`
-	FollowingCount   int    `json:"following_count" example:"3"`
-	FollowersWord    string `json:"followers_word" example:"Followers"`
-	FollowingWord    string `json:"following_word" example:"Following"`
-	FollowersText    string `json:"followers_text" example:"12 Followers"`
-	FollowingText    string `json:"following_text" example:"3 Following"`
-	IsSelf           bool   `json:"is_self" example:"false"`
-	Reliable         bool   `json:"reliable" example:"true"`
-	CanFollow        bool   `json:"can_follow" example:"true"`
-	Following        bool   `json:"following" example:"false"`
-	FollowsYou       bool   `json:"follows_you" example:"false"`
-	BlockedByYou     bool   `json:"blocked_by_you" example:"false"`
+	// TagSentence is the line under the tag. It is empty for a New reporter,
+	// whose Stars cell says No ratings instead (amended 2026-12-02, owner,
+	// quick 261202-sap).
+	TagSentence    string `json:"tag_sentence" example:"7 of their last 9 reports were confirmed."`
+	MemberSince    string `json:"member_since" example:"Member since October 2026"`
+	FollowersCount int    `json:"followers_count" example:"12"`
+	FollowingCount int    `json:"following_count" example:"3"`
+	FollowersWord  string `json:"followers_word" example:"Followers"`
+	FollowingWord  string `json:"following_word" example:"Following"`
+	FollowersText  string `json:"followers_text" example:"12 Followers"`
+	FollowingText  string `json:"following_text" example:"3 Following"`
+	IsSelf         bool   `json:"is_self" example:"false"`
+	Reliable       bool   `json:"reliable" example:"true"`
+	CanFollow      bool   `json:"can_follow" example:"true"`
+	Following      bool   `json:"following" example:"false"`
+	FollowsYou     bool   `json:"follows_you" example:"false"`
+	BlockedByYou   bool   `json:"blocked_by_you" example:"false"`
 	// Muted says the caller muted this person (D-12). It is the caller's own
 	// state: false on your own page and never revealed to the muted person.
 	Muted bool `json:"muted" example:"false"`

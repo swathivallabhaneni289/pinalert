@@ -143,7 +143,8 @@ func TestPersonPageCopy(t *testing.T) {
 		// the stars number is drawn as the mockup draws it, Stars.
 		// Amended 2026-12-02 (quick 261202-pst): from the first rating the word is
 		// the count, "1 rating", else Stars.
-		`person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else}}Stars{{end}}</span>`,
+		// Amended 2026-12-02 (owner, quick 261202-sap): with no shown value, No ratings.
+		`person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else if .Profile.StarsNumber}}Stars{{else}}No ratings{{end}}</span>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("person.html.tmpl lacks the sentence %q", want)
@@ -446,8 +447,9 @@ func TestPersonStarsParts(t *testing.T) {
 			t.Errorf("the stars group draws the separator %q, UI-SPEC 1c draws none", sep)
 		}
 	}
-	// The group's accessible name stays the server's whole sentence.
-	if !strings.Contains(tmpl, `aria-label="{{.Profile.StarsLabel}}"`) {
+	// The group's accessible name stays the server's whole sentence; amended
+	// 2026-12-02 (owner, quick 261202-sap): "No ratings yet." with no shown value.
+	if !strings.Contains(tmpl, `aria-label="{{if .Profile.StarsNumber}}{{.Profile.StarsLabel}}{{else}}No ratings yet.{{end}}"`) {
 		t.Errorf("person-stars no longer takes its aria-label from StarsLabel")
 	}
 	// The rating box: only when MayRate, under the action row, in the branch of

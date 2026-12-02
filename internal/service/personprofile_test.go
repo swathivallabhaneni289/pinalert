@@ -426,6 +426,11 @@ func TestProfileStarsParts(t *testing.T) {
 		if p.StarsNumber != "" || p.StarsLabel != "" || p.StarsFromReports != "" || p.StarsFromRatings != "" {
 			t.Errorf("a New reporter: %q %q parts %q %q, want no stars at all", p.StarsNumber, p.StarsLabel, p.StarsFromReports, p.StarsFromRatings)
 		}
+		// Quick 261202-sap (owner 2026-12-02): the Stars cell says No ratings, so
+		// the profile has no "Not rated yet." sentence (one place says it).
+		if p.TagWord != "New reporter" || p.TagSentence != "" {
+			t.Errorf("a New reporter: tag %q sentence %q, want New reporter and no sentence", p.TagWord, p.TagSentence)
+		}
 	})
 
 	t.Run("may rate and your rating follow the viewer", func(t *testing.T) {
