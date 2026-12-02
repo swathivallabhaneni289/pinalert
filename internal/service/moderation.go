@@ -519,29 +519,35 @@ var errMoreThanOneModerator = errors.New("only one moderator account is allowed;
 // Steps:
 //  1. Split raw on commas.
 //  2. Trim each item and skip it when empty.
-//  3. Refuse a second non empty item, even the same address again, so the
-//     setting visibly holds one value.
+//  3. Refuse two or more non empty items, even the same address again, before
+//     any item is checked, so the one account rule is the first error the
+//     owner sees and the setting visibly holds one value.
 //  4. Normalise the item with NormalizeEmail, the rule sign in uses, so a mixed
 //     case entry still matches the stored address of the account.
 //
 // A bad entry returns a nil map and an error that names the entry by its 1
 // based position among the items as written, empty ones included, and never by
-// its value, so a mistyped address cannot reach a log (T-04-07). A second item
-// returns a nil map and errMoreThanOneModerator, which names no address. An
+// its value, so a mistyped address cannot reach a log (T-04-07). Two or more
+// items return a nil map and errMoreThanOneModerator, which names no address. An
 // empty or all blank setting returns an empty, non nil set and no error: nobody
 // is a moderator.
 func ParseModeratorEmails(raw string) (map[string]struct{}, error) {
+	items := strings.Split(raw, ",")
+	count := 0
+	for _, item := range items {
+		if strings.TrimSpace(item) != "" {
+			count++
+		}
+	}
+	if count > 1 {
+		return nil, errMoreThanOneModerator
+	}
 	set := make(map[string]struct{})
-	seen := false
-	for i, item := range strings.Split(raw, ",") {
+	for i, item := range items {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
 		}
-		if seen {
-			return nil, errMoreThanOneModerator
-		}
-		seen = true
 		email, err := NormalizeEmail(item)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d is not a bare email address", i+1)

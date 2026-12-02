@@ -98,6 +98,7 @@ func TestParseModeratorEmailsOnlyOne(t *testing.T) {
 		{"the same address twice", "one-a@example.com,One-A@Example.COM"},
 		{"three addresses", "one-a@example.com,one-b@example.com,one-c@example.com"},
 		{"a second item that is not an address", "one-a@example.com,not an address"},
+		{"a first item that is not an address", "not an address,one-b@example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := service.ParseModeratorEmails(tc.in)
