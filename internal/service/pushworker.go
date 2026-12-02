@@ -19,11 +19,12 @@
 // (heldByHourlyCap).
 //
 // A follow note (Phase 9 plan 26) is checked again at send time against the
-// follow, the bell, the person's standing, any block or mute and the Reliable
-// reporter tag with the ratings (followHolds), so it stops the moment any of
-// them goes, before a sweep runs. It is about a person and not a place, so a
-// missing home area or the distance never stops it. It goes through the same
-// per device first push check and the same cap order as every other kind.
+// follow, the bell, the person's standing and any block or mute (followHolds),
+// so it stops the moment any of them goes, before a sweep runs. Since 2026-12-02
+// (quick 261202-fal) the reporter tag is not one of them. It is about a person
+// and not a place, so a missing home area or the distance never stops it. It
+// goes through the same per device first push check and the same cap order as
+// every other kind.
 //
 // Delivery is at least once. A crash, or a lost database write, between a push
 // service's 201 and the mark sends the row again once its lease passes. Android
