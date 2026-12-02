@@ -43,6 +43,10 @@ window.PinalertModMap = (function () {
   // pin from zooming the map to the last level.
   var FIT_PADDING = 48;
   var FIT_MAX_ZOOM = 16;
+  // Z_STEP parts the stacking of one pin from the next in the list. Leaflet
+  // adds a pin's own y pixel to it, and pins that overlap are under 1000
+  // pixels apart, so list order always wins.
+  var Z_STEP = 1000;
 
   // state is 'idle', 'loading' or 'ready'. waiting holds the last show call
   // made while the scripts load, so only the newest draws.
@@ -211,8 +215,13 @@ window.PinalertModMap = (function () {
     markers = [];
   }
 
-  // addPin puts one pin on the map with its name, its label and its keys.
-  function addPin(pin, off, onOpen, reduced) {
+  // addPin puts the pin at rank (0 is the first of total) on the map with its
+  // name, its label and its keys. Leaflet makes a marker's element only once
+  // the map has a view, so the name and the keys go on in the marker's add
+  // event, never straight after addTo (review, 2026-12-02: the first draw
+  // after a load had unnamed pins that Enter did not open). The first in the
+  // list is drawn on top of pins near it, and a hovered pin over all.
+  function addPin(pin, off, onOpen, reduced, rank, total) {
     var icon = L.divIcon({
       html: buildBadge(pin),
       className: 'mod-map__pin',
@@ -220,15 +229,19 @@ window.PinalertModMap = (function () {
       iconAnchor: [HALF - off.x, HALF - off.y],
       tooltipAnchor: [off.x, off.y - HALF]
     });
-    var marker = L.marker([pin.lat, pin.lon], { icon: icon, keyboard: true, riseOnHover: true, autoPanOnFocus: !reduced }).addTo(map);
-    var tip = document.createElement('span');
-    Pinalert.setText(tip, pin.label);
-    marker.bindTooltip(tip, { direction: 'top', className: 'mod-map__tip', opacity: 1 });
-    marker.on('click', function () {
-      onOpen(pin.id);
+    var marker = L.marker([pin.lat, pin.lon], {
+      icon: icon,
+      keyboard: true,
+      riseOnHover: true,
+      riseOffset: (total + 1) * Z_STEP,
+      zIndexOffset: (total - rank) * Z_STEP,
+      autoPanOnFocus: !reduced
     });
-    var el = marker.getElement();
-    if (el) {
+    marker.on('add', function () {
+      var el = marker.getElement();
+      if (!el || el.getAttribute('data-mod-map-pin') !== null) {
+        return;
+      }
       el.setAttribute('aria-label', pin.label);
       el.setAttribute('data-mod-map-pin', String(pin.id));
       el.addEventListener('keydown', function (evt) {
@@ -239,8 +252,15 @@ window.PinalertModMap = (function () {
       });
       el.addEventListener('focus', function () { marker.openTooltip(); });
       el.addEventListener('blur', function () { marker.closeTooltip(); });
-    }
-    markers.push({ id: String(pin.id), marker: marker, el: el });
+    });
+    marker.addTo(map);
+    var tip = document.createElement('span');
+    Pinalert.setText(tip, pin.label);
+    marker.bindTooltip(tip, { direction: 'top', className: 'mod-map__tip', opacity: 1 });
+    marker.on('click', function () {
+      onOpen(pin.id);
+    });
+    markers.push({ id: String(pin.id), marker: marker });
   }
 
   // draw puts the pins on the map. The map fits them, with no animation, when
@@ -254,15 +274,17 @@ window.PinalertModMap = (function () {
       map.invalidateSize({ animate: false, pan: false });
     }
     clearMarkers();
-    var shift = offsets(job.pins);
-    job.pins.forEach(function (pin, i) {
-      addPin(pin, shift[i], job.onOpen, reduced);
-    });
+    // The view is set before any pin goes on, so a new map is loaded and each
+    // pin is on it at once.
     if (job.key !== shownKey && job.pins.length > 0) {
       shownKey = job.key;
       map.fitBounds(L.latLngBounds(job.pins.map(function (pin) { return [pin.lat, pin.lon]; })),
         { padding: [FIT_PADDING, FIT_PADDING], maxZoom: FIT_MAX_ZOOM, animate: false });
     }
+    var shift = offsets(job.pins);
+    job.pins.forEach(function (pin, i) {
+      addPin(pin, shift[i], job.onOpen, reduced, i, job.pins.length);
+    });
     job.onState('ready');
   }
 
@@ -304,8 +326,9 @@ window.PinalertModMap = (function () {
   // focusPin puts focus on the pin of id and answers whether there was one.
   function focusPin(id) {
     for (var i = 0; i < markers.length; i += 1) {
-      if (markers[i].id === String(id) && markers[i].el) {
-        markers[i].el.focus();
+      var el = markers[i].id === String(id) ? markers[i].marker.getElement() : null;
+      if (el) {
+        el.focus();
         return true;
       }
     }

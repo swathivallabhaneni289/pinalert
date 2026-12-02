@@ -431,6 +431,19 @@ test('a list with nothing to place says so and loads no map', async () => {
   assert.equal(env.modMap.shows.length, 0, 'the map is not loaded for it');
 });
 
+test('a map that did not load hides its empty box under the error line, and the next show brings it back', async () => {
+  const env = await load();
+  env.rows.people.click();
+  env.toggles.people.click();
+  env.lastShow().onState('failed');
+  assert.equal(env.error().hidden, false);
+  assert.equal(env.canvas.hidden, true, 'no empty grey box');
+  env.toggles.people.click();
+  env.toggles.people.click();
+  assert.equal(env.canvas.hidden, false);
+  assert.equal(env.error().hidden, true);
+});
+
 test('without mod-map.js the map box shows its error line, and without the box nothing changes', async () => {
   let env = await load({ noModule: true });
   env.rows.people.click();
@@ -457,8 +470,24 @@ function mapEnv(opts = {}) {
       return el;
     },
   };
+  // Like the real Leaflet, a map made with no view is not loaded: a marker
+  // added to it waits, has no element and fires no add, until a view is set
+  // (fitBounds here). Then the waiting markers are added in order.
   const L = {
-    map(el, o) { log.mapEl = el; log.mapOpts = o; log.map = { removeLayer(m) { log.removed.push(m); }, invalidateSize(x) { log.invalidated.push(x); }, fitBounds(b, x) { log.fits.push({ b, x }); }, setMaxZoom(z) { log.maxZoom = z; } }; return log.map; },
+    map(el, o) {
+      log.mapEl = el;
+      log.mapOpts = o;
+      const waiting = [];
+      log.map = {
+        loaded: false,
+        whenReady(fn) { if (log.map.loaded) { fn(); } else { waiting.push(fn); } },
+        removeLayer(m) { log.removed.push(m); },
+        invalidateSize(x) { log.invalidated.push(x); },
+        fitBounds(b, x) { log.fits.push({ b, x }); log.map.loaded = true; waiting.splice(0).forEach((fn) => fn()); },
+        setMaxZoom(z) { log.maxZoom = z; },
+      };
+      return log.map;
+    },
     tileLayer(u, o) { return { options: o, addTo() { log.tiles = u; return this; } }; },
     maplibreGL(o) { return { addTo() { log.vector = o; } }; },
     divIcon(o) { return { options: o }; },
@@ -468,10 +497,14 @@ function mapEnv(opts = {}) {
       el.className = o.icon.options.className;
       el.appendChild(o.icon.options.html);
       const mk = {
-        ll, o, el, on: {}, tipOpen: false,
-        addTo() { log.markers.push(mk); return mk; },
+        ll, o, el, on: {}, tipOpen: false, added: false,
+        addTo(m) {
+          log.markers.push(mk);
+          m.whenReady(() => { mk.added = true; if (mk.onadd) { mk.onadd({ target: mk }); } });
+          return mk;
+        },
         bindTooltip(c, t) { mk.tip = c; mk.tipOpts = t; return mk; },
-        getElement() { return el; },
+        getElement() { return mk.added ? el : undefined; },
         openTooltip() { mk.tipOpen = true; },
         closeTooltip() { mk.tipOpen = false; },
       };
@@ -556,6 +589,44 @@ test('mod-map.js opens a pin on click, Enter and Space, and shows its label on f
   assert.equal(m.api.focusPin(4), true);
   assert.equal(m.doc.activeElement, b.el);
   assert.equal(m.api.focusPin(99), false);
+});
+
+// Quick 261201-mmp review: Leaflet adds no marker to a map with no view, so
+// the first draw after a page load (the first press, or a reload with
+// show=map) gave pins with no name and no keys.
+test('mod-map.js names the pins and opens them on Enter and Space on the first draw after a load', () => {
+  for (const lazy of [false, true]) {
+    const m = mapEnv({ lazy });
+    m.show([pin(3, { label: 'Flood, Critical, 3 flags' }), pin(4, { lat: 17, label: 'Fire, Low' })]);
+    if (lazy) {
+      m.sandbox.L = m.L;
+      m.sandbox.maplibregl = {};
+      m.log.appended[2].onload();
+    }
+    assert.equal(m.log.markers.length, 2, 'lazy ' + lazy);
+    const [a, b] = m.log.markers;
+    assert.equal(a.getElement(), a.el, 'the pin is on the map once drawn, lazy ' + lazy);
+    assert.equal(a.el.getAttribute('aria-label'), 'Flood, Critical, 3 flags', 'lazy ' + lazy);
+    assert.equal(a.el.getAttribute('data-mod-map-pin'), '3', 'lazy ' + lazy);
+    assert.equal(b.el.getAttribute('aria-label'), 'Fire, Low', 'lazy ' + lazy);
+    a.el.fire('keydown', { key: 'Enter' });
+    b.el.fire('keydown', { key: ' ' });
+    deq(m.log.opened, [3, 4], 'lazy ' + lazy);
+    assert.equal(m.api.focusPin(4), true, 'lazy ' + lazy);
+    assert.equal(m.doc.activeElement, b.el, 'lazy ' + lazy);
+  }
+});
+
+test('mod-map.js draws the first pin of the list on top, and a hovered pin over all', () => {
+  const m = mapEnv();
+  m.show([pin(1), pin(2, { lat: 16.501 }), pin(3, { lat: 16.502 })]);
+  const z = m.log.markers.map((mk) => mk.o.zIndexOffset);
+  assert.ok(z[0] > z[1] && z[1] > z[2], 'list order, first on top: ' + z);
+  assert.ok(z[2] > 0);
+  m.log.markers.forEach((mk) => {
+    assert.equal(mk.o.riseOnHover, true);
+    assert.ok(mk.o.riseOffset > z[0], 'a hovered pin rises over the first');
+  });
 });
 
 test('mod-map.js moves pins at one spot apart on the screen, never on the map', () => {
