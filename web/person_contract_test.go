@@ -499,7 +499,7 @@ func TestPersonStarsParts(t *testing.T) {
 func TestStarsControlLook(t *testing.T) {
 	css := p421ReadStatic(t, "css/stars.css")
 	for _, want := range []string{
-		".stars-control__star", ".stars-control__glyph", ".stars-control__remove",
+		".stars-control__star", ".stars-control__glyph",
 		`url("/static/icons/star.svg")`, `url("/static/icons/star-filled.svg")`,
 		"background-color: var(--color-text)", "--touch-target-min", "var(--color-surface)",
 		"Highlight", "forced-colors",
@@ -507,6 +507,13 @@ func TestStarsControlLook(t *testing.T) {
 		if !strings.Contains(css, want) {
 			t.Errorf("stars.css lacks %s", want)
 		}
+	}
+	// Amended 2026-12-02 (owner, quick 261202-rub): no Remove my rating.
+	if strings.Contains(css, ".stars-control__remove") {
+		t.Error("stars.css still styles the removed .stars-control__remove")
+	}
+	if js := p421ReadStatic(t, "js/stars.js"); strings.Contains(js, "Remove my rating") || strings.Contains(js, "/clear") {
+		t.Error("stars.js still draws Remove my rating or sends the clear call")
 	}
 	noComments := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(css, "")
 	// Amended 2026-10-29 by Phase 9 plan 17 (UI-SPEC 3b): the star box after

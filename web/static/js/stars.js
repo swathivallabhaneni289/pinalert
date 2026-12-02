@@ -2,10 +2,12 @@
 // 16, D-02, UI-SPEC Surface 3, 3a and 3b).
 //
 // One control draws the rating a reader gives a person: a fieldset with a
-// legend, five buttons named "1 star" to "5 stars", and Remove my rating when a
-// rating exists. The profile page mounts it today, and the star box that follows
-// "Yes, mark resolved" mounts the same control through the same call, so the
-// names, the saving and the error words are written once.
+// legend and five buttons named "1 star" to "5 stars". Amended 2026-12-02
+// (owner, quick 261202-rub): the remove button is gone; a rating is changed
+// by tapping a star and is not taken back here. The profile page mounts it
+// today, and the star box that follows "Yes, mark resolved" mounts the same
+// control through the same call, so the names, the saving and the error words
+// are written once.
 //
 //   var control = PinalertStars.createControl({
 //     username: 'asha_k',        // whose rating this is; the caller's value
@@ -40,10 +42,7 @@ window.PinalertStars = (function () {
 
   // The words of the UI-SPEC (P9-C8, P9-C10, P9-C13). Each is shown as it is.
   var DEFAULT_LEGEND = 'Your rating';
-  var REMOVE_LABEL = 'Remove my rating';
-  var REMOVED_LINE = 'Your rating was removed.';
   var SAVE_FAILED = 'Couldn\'t save your rating. Try again.';
-  var REMOVE_FAILED = 'Couldn\'t remove your rating. Try again.';
   var OFFLINE = 'You\'re offline, so this wasn\'t saved. Try again when you have a signal.';
 
   function starsWord(n) {
@@ -177,31 +176,20 @@ window.PinalertStars = (function () {
       stars.push(makeStar(i));
     }
 
-    var remove = document.createElement('button');
-    remove.className = 'btn stars-control__remove';
-    remove.setAttribute('type', 'button');
-    remove.textContent = REMOVE_LABEL;
-    remove.addEventListener('click', function () { clearRating(); });
-    row.appendChild(remove);
-
-    // draw shows the stars up to the rating filled, marks the one equal to it
-    // pressed, and shows Remove my rating only when a rating exists.
+    // draw shows the stars up to the rating filled and marks the one equal to
+    // it pressed.
     function draw() {
       for (var n = 1; n <= STAR_COUNT; n++) {
         var star = stars[n - 1];
         star.setAttribute('aria-pressed', n === value ? 'true' : 'false');
         star.setAttribute('data-filled', n <= value ? 'true' : 'false');
       }
-      remove.hidden = value === 0;
     }
 
     function setBusy(on) {
       busy = on;
-      var all = stars.concat([remove]);
-      for (var n = 0; n < all.length; n++) {
-        all[n].disabled = on;
-      }
       for (var s = 0; s < stars.length; s++) {
+        stars[s].disabled = on;
         if (on) {
           stars[s].setAttribute('aria-busy', 'true');
         } else {
@@ -231,8 +219,8 @@ window.PinalertStars = (function () {
     }
 
     // send runs one call with the five buttons disabled and aria-busy while it
-    // is out, then settles. apply runs only on success; focus goes to the button
-    // the person used, or to the first star when that one is gone.
+    // is out, then settles. apply runs only on success; focus goes back to the
+    // star the person used.
     function send(url, init, failed, apply, focusTarget) {
       if (busy || destroyed) {
         return Promise.resolve(false);
@@ -245,7 +233,7 @@ window.PinalertStars = (function () {
       setBusy(true);
       function settle() {
         setBusy(false);
-        var target = focusTarget.hidden === true ? stars[0] : focusTarget;
+        var target = focusTarget;
         if (!destroyed && target && typeof target.focus === 'function') {
           target.focus();
         }
@@ -282,23 +270,12 @@ window.PinalertStars = (function () {
       }, button);
     }
 
-    function clearRating() {
-      return send(peopleUrl('/clear'), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' }
-      }, REMOVE_FAILED, function () {
-        value = 0;
-        tell(opts.onStatus, REMOVED_LINE);
-      }, remove);
-    }
-
     draw();
 
     return {
       el: root,
       set: function (n) {
-        // A save or a removal is out: its own answer sets the value. A profile
+        // A save is out: its own answer sets the value. A profile
         // read that started earlier must not draw the old rating over it
         // (09-REVIEW IN-B02).
         if (busy) {
