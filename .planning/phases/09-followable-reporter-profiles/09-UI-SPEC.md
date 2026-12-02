@@ -268,7 +268,7 @@ Placement: a box under the action row (above the state message area) on both siz
 | Look | unchosen: `star.svg` outline in `--color-text`. Your rating of n: stars 1 to n show `star-filled.svg`, the rest outline; the nth carries `aria-pressed`. No dark border, no ring, no colour. Hover is a `--color-surface` fill. |
 | Saving | a tap saves at once (the server upserts); the five are disabled with `aria-busy="true"` while the call is out. Status: "You rated {username} 4 stars." ("1 star") or "Your rating was removed." |
 | Limit | one rating per reporter, changeable, at most once a day per reporter: a second change inside the day shows "You can change this rating again tomorrow." as an `inline-error` under the box. |
-| Aggregate | the control never shows anyone else's rating. Others' taps appear only as the header's "from ratings" part, with 5 or more raters. |
+| Aggregate | the control never shows anyone else's rating. Others' taps appear only as the header's "from ratings" part, with 5 or more raters. Amended 2026-12-02 (owner, quick 261202-pst): the header total shows from the first rating with its count ("1 rating"); the parts still wait for 5 raters. |
 
 ### 3b. The skippable star box after "Yes, mark resolved"
 
