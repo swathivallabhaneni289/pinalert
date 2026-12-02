@@ -268,7 +268,8 @@ func TestPersonProfileCompact(t *testing.T) {
 		fkuWant(t, "phone more", base, ".person-more:not([hidden])", prop, "var(--touch-target-min)")
 		fkuWant(t, "small more", laptop, ".person-header .person-more:not([hidden])", prop, "32px")
 	}
-	fkuWant(t, "small more target", laptop, ".person-header .person-more:not([hidden])::after", "inset", "calc((32px - var(--touch-target-min)) / 2)")
+	// Amended 2026-12-02 (owner, quick 261202-pmr): 30px, the layer sits inside the 1px border.
+	fkuWant(t, "small more target", laptop, ".person-header .person-more:not([hidden])::after", "inset", "calc((30px - var(--touch-target-min)) / 2)")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "position", "fixed")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "left", "0")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "right", "0")
