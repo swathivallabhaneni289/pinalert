@@ -95,7 +95,7 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
         walk(this);
         return out;
       },
-      focus() { this.focused += 1; state.active = this; },
+      focus(opts) { this.focused += 1; this.focusOpts = opts; state.active = this; },
       fire(type, e = {}) { this.listeners.filter((l) => l.type === type).forEach((l) => l.fn(e)); },
       ...extra
     };
@@ -222,7 +222,7 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
     queries.forEach((q) => q.listeners.forEach((fn) => fn({ matches: q.matches, media: q.media })));
   };
   const dim = () => created.find((n) => String(n.className).includes('person-sheet-dim')) || null;
-  return { els, body, root, wrap, menu, more, click, tap, key, resize, dim, sinks, state, settle, slideTimers };
+  return { els, body, root, wrap, menu, more, click, tap, key, resize, dim, sinks, state, settle, slideTimers, navigator };
 }
 
 // isSheet says the menu is open as the phone sheet: at the body level, marked,
@@ -436,6 +436,105 @@ test('no matchMedia counts as the laptop', () => {
   assert.equal(m.els['person-more-cancel'].hidden, true);
   assert.equal(m.root.getAttribute('data-person-sheet'), null);
   assert.deepEqual(m.sinks, []);
+});
+
+// Review fix (quick 261202-shs): on iPhone a script focus after a tap matched
+// :focus-visible and drew a ring on More. A tap open or close asks for no ring
+// ({ focusVisible: false }); a keyboard open or close keeps the plain ring.
+const NO_RING = { focusVisible: false };
+
+test('phone: a tap open asks for no ring on the sheet', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  assert.deepEqual(m.menu.focusOpts, NO_RING);
+});
+
+test('phone: a tapped Cancel and a tapped dim put focus on More with no ring', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.tap(m.els['person-more-cancel']);
+  assert.equal(m.more.focused, 1);
+  assert.deepEqual(m.more.focusOpts, NO_RING, 'Cancel tap');
+  m.settle();
+  m.tap(m.more);
+  m.click(m.dim());
+  assert.equal(m.more.focused, 2);
+  assert.deepEqual(m.more.focusOpts, NO_RING, 'a dim tap, even with no detail');
+  assertClosedHome(m);
+});
+
+test('phone: Escape, Tab, Enter on Cancel and ArrowDown keep the keyboard ring', () => {
+  const m = load({ width: 390 });
+  m.key(m.more, 'ArrowDown');
+  assert.equal(m.els['person-mute-item'].focusOpts, undefined, 'ArrowDown open');
+  m.key(m.menu, 'Escape');
+  assert.equal(m.more.focusOpts, undefined, 'Escape');
+  m.settle();
+  m.tap(m.more);
+  m.key(m.menu, 'Tab');
+  assert.equal(m.more.focusOpts, undefined, 'Tab, even after a tap open');
+  m.settle();
+  m.click(m.more);
+  m.els['person-more-cancel'].focus();
+  m.key(m.menu, 'Enter');
+  assert.equal(m.more.focusOpts, undefined, 'Enter on Cancel');
+  assertClosedHome(m);
+});
+
+test('phone: a tapped Mute ends with focus on More and no ring', async () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.tap(m.els['person-mute-item']);
+  for (let i = 0; i < 5; i++) { await new Promise((r) => setImmediate(r)); }
+  assert.ok(m.more.focused >= 1, 'focus goes back to More');
+  assert.deepEqual(m.more.focusOpts, NO_RING);
+});
+
+test('phone: a failed Mute by tap also puts focus on More with no ring', async () => {
+  const m = load({ width: 390 });
+  m.navigator.onLine = false;
+  m.tap(m.more);
+  m.tap(m.els['person-mute-item']);
+  await Promise.resolve();
+  assert.equal(m.more.focused, 1);
+  assert.deepEqual(m.more.focusOpts, NO_RING);
+});
+
+test('phone: Enter on Mute keeps the keyboard ring on More', async () => {
+  const m = load({ width: 390 });
+  m.key(m.more, 'ArrowDown');
+  m.key(m.menu, 'Enter');
+  for (let i = 0; i < 5; i++) { await new Promise((r) => setImmediate(r)); }
+  assert.ok(m.more.focused >= 1);
+  assert.equal(m.more.focusOpts, undefined);
+});
+
+test('phone: the sheet is inert while it slides down, and not after', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  assert.equal(m.menu.getAttribute('inert'), null, 'open: not inert');
+  m.tap(m.dim());
+  assert.equal(m.menu.getAttribute('inert'), '', 'sliding down: inert');
+  m.settle();
+  assert.equal(m.menu.getAttribute('inert'), null, 'home: not inert');
+  m.tap(m.more);
+  m.key(m.menu, 'Escape');
+  m.tap(m.more);
+  assert.equal(m.menu.getAttribute('inert'), null, 'reopened during the slide: not inert');
+});
+
+test('the menu has a passive touchstart listener, so iPhone Safari paints the press fill', () => {
+  const m = load({ width: 390 });
+  assert.ok(m.menu.listeners.some((l) => l.type === 'touchstart'));
+});
+
+test('laptop: focus moves stay plain, with no options', () => {
+  const m = load({ width: 1280 });
+  m.tap(m.more);
+  assert.equal(m.els['person-mute-item'].focusOpts, undefined);
+  m.key(m.menu, 'Escape');
+  assert.equal(m.more.focusOpts, undefined);
+  assert.equal(m.menu.getAttribute('inert'), null);
 });
 
 test('the template draws More as a small icon button and each item as an icon and one word', () => {
