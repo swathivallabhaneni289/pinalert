@@ -275,8 +275,8 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "position", "fixed")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "left", "0")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "right", "0")
-	// Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
-	// make the placement more smooth"): the sheet reaches the bottom edge of the
+	// Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+	// make the placement more smooth". The sheet reaches the bottom edge of the
 	// screen over the bottom bar, with the safe area as padding; it has 16px top
 	// corners, a handle, rounded rows and an outlined Cancel; it slides up and
 	// the dim fades in, and with reduced motion it just shows. A tap open puts
@@ -284,6 +284,7 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "bottom", "0")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "padding", "var(--space-sm) var(--space-12) calc(var(--space-sm) + env(safe-area-inset-bottom))")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "border-radius", "16px 16px 0 0")
+	fkuWant(t, "sheet edge", base, ".person-menu[data-sheet]:not([hidden])", "border-top", "1px solid var(--color-border)")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "transform", "none")
 	fkuWant(t, "sheet", base, ".person-menu[data-sheet]:not([hidden])", "transition", "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)")
 	fkuWant(t, "sheet away", base, ".person-menu[data-sheet][data-sheet-away]:not([hidden])", "transform", "translateY(calc(100% + 16px))")

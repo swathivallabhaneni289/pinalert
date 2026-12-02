@@ -593,8 +593,8 @@ h1.person-username {
    width, sits on the bottom bar, and draws 56px rows with a Cancel row under a
    line. The dim layer covers the page and the bars; a tap on it closes the
    sheet.
-   Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
-   make the placement more smooth"): the sheet reaches the bottom edge of the
+   Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+   make the placement more smooth". The sheet reaches the bottom edge of the
    screen over the bottom bar (both layers outrank its z-index 1010), with the
    safe area as padding. It slides up 240ms while the dim fades in, and back
    down on close; person.js sets data-sheet-away for the start and end frames.
@@ -630,6 +630,7 @@ h1.person-username {
   margin: 0;
   padding: var(--space-sm) var(--space-12) calc(var(--space-sm) + env(safe-area-inset-bottom));
   border: 0;
+  border-top: 1px solid var(--color-border);
   border-radius: 16px 16px 0 0;
   box-shadow: var(--shadow-sheet);
   overflow-y: auto;

@@ -10,8 +10,8 @@
 // no matchMedia at all, it stays the small popover under More with Cancel
 // hidden, as before.
 //
-// Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
-// make the placement more smooth"): the sheet slides up and down, so a close
+// Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+// make the placement more smooth". The sheet slides up and down, so a close
 // hides it and puts it home when the slide ends (at once with reduced motion).
 // A tap opens it with focus on the sheet itself, so no ring shows on Mute; a
 // keyboard open still lands on Mute.

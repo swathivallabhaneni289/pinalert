@@ -696,8 +696,8 @@ window.PinalertPerson = (function () {
   // The width test is the stylesheet's own (min-width: 900px); a browser with no
   // matchMedia gets the popover.
   //
-  // Amended 2026-12-02 (owner, quick 261202-shs: "the sheet looks off, can you
-  // make the placement more smooth"): the sheet slides up and the dim fades in;
+  // Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+  // make the placement more smooth". The sheet slides up and the dim fades in;
   // a close slides it down and puts it home when the slide ends, at once with
   // reduced motion. data-sheet-away marks the start and end frames (person.css).
   // A tap open puts focus on the sheet itself (tabindex -1, no ring), so iPhone
