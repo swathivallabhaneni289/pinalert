@@ -1188,7 +1188,7 @@ button.person-report__body:focus-visible {
     white-space: nowrap;
   }
 
-  .person-tag-sentence {
+  .person-tag-sentence:not([hidden]) {
     display: inline;
     margin: 0 0 0 var(--space-xs);
   }

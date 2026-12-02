@@ -310,7 +310,7 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "tag sentence", base, ".person-tag-sentence", "color", "var(--color-text-muted)")
 	fkuWant(t, "tag chip", base, ".person-tag", "overflow-wrap", "anywhere")
 	fkuWant(t, "laptop tag chip", laptop, ".person-tag", "white-space", "nowrap")
-	fkuWant(t, "laptop tag sentence", laptop, ".person-tag-sentence", "display", "inline")
+	fkuWant(t, "laptop tag sentence", laptop, ".person-tag-sentence:not([hidden])", "display", "inline")
 
 	// The details line: one muted line, 10px under the tag line, no icons.
 	fkuWant(t, "details", base, ".person-facts", "color", "var(--color-text-muted)")

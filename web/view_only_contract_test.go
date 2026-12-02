@@ -22,7 +22,7 @@ func TestV8nReadOnlyPagesAndRules(t *testing.T) {
 	for _, sel := range []string{
 		"[data-open-report]", "#low-report", ".vote-controls", ".vote-takeback", ".vote-note", ".vote-error",
 		".flag-control", ".report-page__share", ".composer", ".comment__reply", ".comment__dot", ".comment__like",
-		".comment__more-wrap", "#person-actions", "#person-rating", `.app-topbar__link[href="/me"]`, `.app-bar__item[href="/me"]`,
+		".comment__more-wrap", "#person-actions", ".person-more-wrap", "#person-rating", `.app-topbar__link[href="/me"]`, `.app-bar__item[href="/me"]`,
 		`#settings-activity-box > a[href="/profile"]`,
 		"#settings-alerts-section", `section[aria-labelledby="settings-people-title"]`,
 	} {

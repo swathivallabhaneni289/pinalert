@@ -44,7 +44,8 @@ func WithPeopleRatings(r RatingReader) PeopleOption {
 //
 // StarsNumber is StarsText of the score, for example "3.6", and the template
 // draws the word "stars" after it in its own weight; StarsLabel is the whole
-// accessible sentence. Both are empty for a New reporter. FollowersWord is
+// accessible sentence. Both are empty while no stars show (a New reporter with no
+// rating; quick 261202-pst). FollowersWord is
 // "Follower" or "Followers" and FollowingWord is "Following", drawn after the
 // count in its own weight; FollowersText and FollowingText are the whole
 // phrases for accessible names. The counts include people shown only as a
