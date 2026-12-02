@@ -450,6 +450,9 @@ window.PinalertComments = (function () {
     var flaggedId = '';
     var flaggedLi = null;
     var flaggedTag = null;
+    // Review fix: the open moderator check and its turn (checkFlagged).
+    var checkCall = null;
+    var checkSeq = 0;
 
     seqId += 1;
     var uid = 'comments-' + seqId;
@@ -2770,6 +2773,7 @@ window.PinalertComments = (function () {
       closeMenu(false);
       watchViewport(false);
       pendingReveal = null;
+      stopCheck();
       clearLinked();
     }
 
@@ -2797,9 +2801,15 @@ window.PinalertComments = (function () {
     // its mark, a caution tint, a bar and a small Flagged tag beside the
     // author name, until the comments close (the report closes or another
     // opens), and it is centred in view. A removed, deleted or hidden comment
-    // keeps the brief soft fill. Only this path marks, so nobody who opens a
-    // report without the link sees it.
+    // keeps the brief soft fill.
+    //
+    // Review fix (quick 261202-fmk): a link alone proves nothing, as anyone
+    // can write one. A live comment gets the brief fill at once; the lasting
+    // mark and the word Flagged come only on a moderator's page (VIEW_ONLY)
+    // and only when the moderator only list still holds this comment of this
+    // report (checkFlagged). A reader asks nothing and sees the fill only.
     function reveal(commentId, threadId) {
+      stopCheck();
       var comment = linkId(commentId);
       if (comment === '') {
         pendingReveal = null;
@@ -2825,10 +2835,9 @@ window.PinalertComments = (function () {
           writeThread(rootRec);
         }
         var data = rec.data || {};
-        if (data.deleted === true || data.removed === true || data.hidden === true) {
-          markLinked(rec.li);
-        } else {
-          markFlagged(rec);
+        markLinked(rec.li);
+        if (data.deleted !== true && data.removed !== true && data.hidden !== true) {
+          checkFlagged(rec.id);
         }
         revealLinked(rec);
         return;
@@ -2917,7 +2926,49 @@ window.PinalertComments = (function () {
       linkedTimer = window.setTimeout(clearBrief, LINKED_MARK_MS);
     }
 
-    // markFlagged keeps the live comment marked (quick 261202-fmk).
+    // checkFlagged asks the moderator only comments list (requireModerator
+    // answers anyone else 404) whether comment id of this report is still
+    // waiting for a decision, once per link; polls never ask again. A yes
+    // swaps the brief fill for the lasting mark. A no, a refusal, a failure
+    // or an answer that arrives after close or another link changes nothing.
+    function checkFlagged(id) {
+      var base = apiBase();
+      if (!VIEW_ONLY || base === null) {
+        return;
+      }
+      var mine = ++checkSeq;
+      checkCall = request('GET', base + '/moderation/comments');
+      checkCall.promise.then(function (res) {
+        if (mine !== checkSeq || !active) {
+          return;
+        }
+        checkCall = null;
+        var items = res && res.ok && res.body && Array.isArray(res.body.comments) ? res.body.comments : [];
+        var open = items.some(function (it) {
+          return it && String(it.id) === id && String(it.report_id) === String(reportId);
+        });
+        var rec = open ? ownNode(id) : null;
+        if (rec) {
+          markFlagged(rec);
+        }
+      }).catch(function () {
+        if (mine === checkSeq) {
+          checkCall = null;
+        }
+      });
+    }
+
+    // stopCheck drops an open check, so its answer is ignored.
+    function stopCheck() {
+      checkSeq += 1;
+      if (checkCall !== null) {
+        checkCall.abort();
+        checkCall = null;
+      }
+    }
+
+    // markFlagged keeps the live comment marked (quick 261202-fmk), only after
+    // checkFlagged's yes.
     function markFlagged(rec) {
       clearLinked();
       flaggedId = rec.id;
