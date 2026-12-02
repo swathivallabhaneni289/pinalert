@@ -571,40 +571,88 @@ h1.person-username {
    beside the dim layer and marks it data-sheet only under 900px. It is the full
    width, sits on the bottom bar, and draws 56px rows with a Cancel row under a
    line. The dim layer covers the page and the bars; a tap on it closes the
-   sheet. No slide and no fade. */
+   sheet.
+   Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+   make the placement more smooth". The sheet reaches the bottom edge of the
+   screen over the bottom bar (both layers outrank its z-index 1010), with the
+   safe area as padding. It slides up 240ms while the dim fades in, and back
+   down on close; person.js sets data-sheet-away for the start and end frames.
+   It has 16px top corners, a grey handle, rounded rows and an outlined Cancel.
+   A tap open puts focus on the sheet itself, which draws no ring; a keyboard
+   open puts focus on the first item, whose ring sits inside the side padding. */
 .person-sheet-dim:not([hidden]) {
   position: fixed;
   inset: 0;
   z-index: 1070;
-  background: rgb(0 0 0 / 45%);
+  background-color: rgb(0 0 0 / 45%);
+  transition: background-color 240ms ease-out;
   cursor: pointer;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The fade runs on the dim colour, not on opacity (D-07). */
+.person-sheet-dim[data-sheet-away]:not([hidden]) {
+  background-color: rgb(0 0 0 / 0%);
 }
 
 .person-menu[data-sheet]:not([hidden]) {
   position: fixed;
   top: auto;
   right: 0;
-  bottom: calc(var(--app-bottombar-height) + env(safe-area-inset-bottom));
+  bottom: 0;
   left: 0;
   z-index: 1071;
   min-width: 0;
   max-height: calc(100vh - var(--app-topbar-height));
   max-height: calc(100dvh - var(--app-topbar-height));
   margin: 0;
-  padding: var(--space-sm) 0;
+  padding: var(--space-sm) var(--space-12) calc(var(--space-sm) + env(safe-area-inset-bottom));
   border: 0;
   border-top: 1px solid var(--color-border);
-  border-radius: 12px 12px 0 0;
+  border-radius: 16px 16px 0 0;
   box-shadow: var(--shadow-sheet);
   overflow-y: auto;
   overscroll-behavior: contain;
+  transform: none;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The start and end frames: below the screen, shadow and all. Nothing in it
+   can be pressed while it slides down. */
+.person-menu[data-sheet][data-sheet-away]:not([hidden]) {
+  transform: translateY(calc(100% + 16px));
+  pointer-events: none;
+}
+
+/* The sheet holds focus only after a tap open, set by script, so it draws no
+   ring; the items keep the keyboard ring. */
+.person-menu[data-sheet]:focus {
+  outline: none;
+}
+
+/* The handle: decorative, an empty pseudo element that is never read out. */
+.person-menu[data-sheet]:not([hidden])::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto var(--space-sm);
+  border-radius: 4px;
+  background-color: var(--color-age-stale);
 }
 
 .person-menu[data-sheet] .person-menu__item:not([hidden]) {
   min-height: 56px;
-  padding: 0 var(--space-lg);
+  padding: 0 var(--space-12);
   gap: var(--space-md);
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.person-menu[data-sheet] .person-menu__item:active {
+  background: var(--color-surface);
 }
 
 .person-menu[data-sheet] .person-menu__item--mute::before,
@@ -614,11 +662,19 @@ h1.person-username {
   height: 24px;
 }
 
-.person-menu__cancel:not([hidden]) {
+/* Cancel: an outlined button after a gap, its word centred. */
+.person-menu[data-sheet] .person-menu__cancel:not([hidden]) {
   justify-content: center;
   margin-top: var(--space-sm);
-  border-top: 1px solid var(--color-border);
+  border: 1px solid var(--color-border);
   font-weight: var(--font-weight-semibold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person-sheet-dim:not([hidden]),
+  .person-menu[data-sheet]:not([hidden]) {
+    transition: none;
+  }
 }
 
 /* While the sheet is open the page behind stops scrolling: the root on the
@@ -1583,8 +1639,14 @@ button.person-report__body:focus-visible {
     border: 1px solid CanvasText;
   }
 
-  .person-menu__cancel:not([hidden]) {
-    border-top-color: CanvasText;
+  /* Quick 261202-shs: Cancel's outline and the sheet's handle. */
+  .person-menu[data-sheet] .person-menu__cancel:not([hidden]) {
+    border-color: ButtonText;
+  }
+
+  .person-menu[data-sheet]:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
   }
 
   /* Plan 09-24 (UI-SPEC 1d): the chosen bell adds a Highlight border. */

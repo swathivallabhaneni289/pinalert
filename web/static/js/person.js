@@ -64,6 +64,7 @@ window.PinalertPerson = (function () {
   var username = '';
   var busy = false;
   var asking = '';
+  var boxByTap = false; // the confirm box came from a tap on the phone sheet
   var blockedNow = false;
 
   var els = {};
@@ -561,8 +562,9 @@ window.PinalertPerson = (function () {
   // toggleMute sends mute or unmute at once, with no confirmation, then redraws
   // from the server's profile and says the status line. The person is never told:
   // this sends nothing to them and shows nothing of the muted person's own page.
-  // Focus ends on More, where the menu that held the item was opened from.
-  function toggleMute() {
+  // Focus ends on More, where the menu that held the item was opened from, with
+  // no ring when a tap chose it (byPointer, quick 261202-shs).
+  function toggleMute(byPointer) {
     if (busy || !els.mute) {
       return Promise.resolve(false);
     }
@@ -583,7 +585,7 @@ window.PinalertPerson = (function () {
         showError(text);
       }
       if (els.more) {
-        els.more.focus();
+        focusAfter(els.more, byPointer);
       }
       return false;
     }
@@ -604,7 +606,7 @@ window.PinalertPerson = (function () {
         }
         say(message);
         if (els.more) {
-          els.more.focus();
+          focusAfter(els.more, byPointer);
         }
         return true;
       });
@@ -623,18 +625,47 @@ window.PinalertPerson = (function () {
   // and Escape, Cancel, a tap on the dim layer and Tab put focus back on More.
   // The width test is the stylesheet's own (min-width: 900px); a browser with no
   // matchMedia gets the popover.
+  //
+  // Amended 2026-12-02 (owner, quick 261202-shs): "the sheet looks off, can you
+  // make the placement more smooth". The sheet slides up and the dim fades in;
+  // a close slides it down and puts it home when the slide ends, at once with
+  // reduced motion. data-sheet-away marks the start and end frames (person.css).
+  // A tap open puts focus on the sheet itself (tabindex -1, no ring), so iPhone
+  // Safari draws no ring on Mute; a keyboard open still puts focus on Mute.
 
   var WIDE = '(min-width: 900px)';
+  var REDUCE = '(prefers-reduced-motion: reduce)';
+  var SLIDE_MS = 260; // the 240ms slide in person.css, and a frame to spare
   var sheetOn = false;
   var sheetHome = null;
   var sheetNext = null;
   var sheetDim = null;
+  var sheetClosing = false;
+  var sheetTimer = null;
+
+  // focusAfter moves focus with no ring after a tap: iPhone Safari rings a
+  // script focus that follows another script focus, even after a tap.
+  // A keyboard move keeps the plain focus and its ring.
+  function focusAfter(node, byPointer) {
+    if (byPointer) {
+      node.focus({ focusVisible: false });
+    } else {
+      node.focus();
+    }
+  }
 
   function phoneWidth() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return false;
     }
     return !window.matchMedia(WIDE).matches;
+  }
+
+  function reducedMotion() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia(REDUCE).matches;
   }
 
   function dimLayer() {
@@ -645,7 +676,7 @@ window.PinalertPerson = (function () {
       sheetDim.hidden = true;
       // Its own click handler, so iPhone Safari sends the tap at all.
       sheetDim.addEventListener('click', function () {
-        closeMenu(true);
+        closeMenu(true, true);
       });
     }
     return sheetDim;
@@ -662,8 +693,11 @@ window.PinalertPerson = (function () {
     var dim = dimLayer();
     body.appendChild(dim);
     body.appendChild(els.menu);
+    dim.setAttribute('data-sheet-away', 'true');
+    els.menu.setAttribute('data-sheet-away', 'true');
     dim.hidden = false;
     els.menu.setAttribute('data-sheet', 'true');
+    els.menu.setAttribute('tabindex', '-1');
     if (els.moreCancel) {
       els.moreCancel.hidden = false;
     }
@@ -678,11 +712,14 @@ window.PinalertPerson = (function () {
     }
     sheetOn = false;
     els.menu.removeAttribute('data-sheet');
+    els.menu.removeAttribute('data-sheet-away');
+    els.menu.removeAttribute('tabindex');
     if (els.moreCancel) {
       els.moreCancel.hidden = true;
     }
     if (sheetDim) {
       sheetDim.hidden = true;
+      sheetDim.removeAttribute('data-sheet-away');
     }
     if (sheetHome) {
       var next = sheetNext && sheetNext.parentNode === sheetHome ? sheetNext : null;
@@ -693,6 +730,29 @@ window.PinalertPerson = (function () {
     if (document.documentElement) {
       document.documentElement.removeAttribute('data-person-sheet');
     }
+  }
+
+  // slideIn runs once the sheet is drawn at its start frame: reading its height
+  // makes the browser lay that frame out, so dropping data-sheet-away starts the
+  // slide up and the fade in.
+  function slideIn() {
+    void els.menu.offsetHeight;
+    els.menu.removeAttribute('data-sheet-away');
+    if (sheetDim) {
+      sheetDim.removeAttribute('data-sheet-away');
+    }
+  }
+
+  // endClose hides the menu and puts it home: after the slide down, or at once.
+  function endClose() {
+    if (sheetTimer !== null) {
+      window.clearTimeout(sheetTimer);
+      sheetTimer = null;
+    }
+    sheetClosing = false;
+    els.menu.hidden = true;
+    els.menu.removeAttribute('inert');
+    closeSheet();
   }
 
   // A turn of the phone or a resized window that crosses 900px closes the menu.
@@ -713,8 +773,9 @@ window.PinalertPerson = (function () {
     }
   }
 
+  // A sheet that is sliding down counts as closed.
   function menuOpen() {
-    return !!els.menu && els.menu.hidden === false;
+    return !!els.menu && els.menu.hidden === false && !sheetClosing;
   }
 
   function menuItems() {
@@ -739,21 +800,33 @@ window.PinalertPerson = (function () {
       return;
     }
     // On the phone the tap lands on the dim layer, so focus goes back to More.
-    closeMenu(sheetOn);
+    // Only a tap or a mouse reaches the dim layer.
+    closeMenu(sheetOn, !!evt && (evt.detail > 0 || target === sheetDim));
   }
 
-  function openMenu() {
+  // byPointer says a tap or a mouse opened it (quick 261202-shs).
+  function openMenu(byPointer) {
     if (!els.menu || !els.more || menuOpen()) {
       return;
+    }
+    if (sheetClosing) {
+      endClose();
     }
     if (phoneWidth()) {
       openSheet();
     }
     els.menu.hidden = false;
+    if (sheetOn) {
+      slideIn();
+    }
     els.more.setAttribute('aria-expanded', 'true');
     if (!outsideBound) {
       document.addEventListener('click', onOutsideClick, true);
       outsideBound = true;
+    }
+    if (sheetOn && byPointer) {
+      focusAfter(els.menu, true);
+      return;
     }
     var items = menuItems();
     if (items.length > 0) {
@@ -761,27 +834,41 @@ window.PinalertPerson = (function () {
     }
   }
 
-  function closeMenu(restoreFocus) {
+  // byPointer says a tap or a mouse closed it: on the phone, More then takes
+  // focus with no ring. The laptop popover keeps its plain focus.
+  function closeMenu(restoreFocus, byPointer) {
     if (!els.menu || !els.more || !menuOpen()) {
       return;
     }
-    els.menu.hidden = true;
-    closeSheet();
+    var wasSheet = sheetOn;
     els.more.setAttribute('aria-expanded', 'false');
     if (outsideBound) {
       document.removeEventListener('click', onOutsideClick, true);
       outsideBound = false;
     }
+    if (sheetOn && !reducedMotion()) {
+      sheetClosing = true;
+      // Nothing in it can take focus or a tap while it slides down.
+      els.menu.setAttribute('inert', '');
+      els.menu.setAttribute('data-sheet-away', 'true');
+      if (sheetDim) {
+        sheetDim.setAttribute('data-sheet-away', 'true');
+      }
+      sheetTimer = window.setTimeout(endClose, SLIDE_MS);
+    } else {
+      endClose();
+    }
     if (restoreFocus) {
-      els.more.focus();
+      focusAfter(els.more, wasSheet && !!byPointer);
     }
   }
 
-  function onMoreClick() {
+  // A click with detail 0 came from Enter or Space; a tap or a mouse sends 1.
+  function onMoreClick(evt) {
     if (menuOpen()) {
-      closeMenu(true);
+      closeMenu(true, !!evt && evt.detail > 0);
     } else {
-      openMenu();
+      openMenu(!!evt && evt.detail > 0);
     }
   }
 
@@ -846,19 +933,25 @@ window.PinalertPerson = (function () {
   }
 
   // choose runs the item the person picked. Remove follower and Block ask first;
-  // Mute and Unmute take effect at once.
-  function choose(item) {
+  // Mute and Unmute take effect at once. evt is the click; Enter and Space on
+  // an item send none, so they keep the keyboard ring.
+  function choose(item, evt) {
+    // An item pressed while the sheet slides down does nothing.
+    if (sheetClosing) {
+      return;
+    }
+    var byPointer = sheetOn && !!evt && evt.detail > 0;
     if (item === els.moreCancel) {
-      closeMenu(true);
+      closeMenu(true, byPointer);
       return;
     }
     closeMenu(false);
     if (item === els.mute) {
-      toggleMute();
+      toggleMute(byPointer);
     } else if (item === els.removeFollower) {
-      ask('remove-follower');
+      ask('remove-follower', byPointer);
     } else if (item === els.block) {
-      ask('block');
+      ask('block', byPointer);
     }
   }
 
@@ -868,12 +961,13 @@ window.PinalertPerson = (function () {
     return !!els.confirm && typeof els.confirm.showModal === 'function';
   }
 
-  function ask(kind) {
+  function ask(kind, byPointer) {
     var box = BOX[kind];
     if (!box || busy) {
       return;
     }
     asking = kind;
+    boxByTap = !!byPointer;
     if (!canAskInBox()) {
       if (window.confirm(box.title(username))) {
         runConfirmed();
@@ -1084,14 +1178,22 @@ window.PinalertPerson = (function () {
     on(els.more, 'click', onMoreClick);
     on(els.more, 'keydown', onMoreKeydown);
     on(els.menu, 'keydown', onMenuKeydown);
-    on(els.mute, 'click', function () { choose(els.mute); });
-    on(els.removeFollower, 'click', function () { choose(els.removeFollower); });
-    on(els.block, 'click', function () { choose(els.block); });
-    on(els.moreCancel, 'click', function () { choose(els.moreCancel); });
+    // A touch listener, so iPhone Safari paints the :active press fill.
+    if (els.menu) {
+      els.menu.addEventListener('touchstart', function () {}, { passive: true });
+    }
+    on(els.mute, 'click', function (evt) { choose(els.mute, evt); });
+    on(els.removeFollower, 'click', function (evt) { choose(els.removeFollower, evt); });
+    on(els.block, 'click', function (evt) { choose(els.block, evt); });
+    on(els.moreCancel, 'click', function (evt) { choose(els.moreCancel, evt); });
     watchWidth();
     on(els.unblock, 'click', function () { unblock(); });
-    on(els.confirmGo, 'click', function () { runConfirmed(); });
-    on(els.confirmCancel, 'click', function () {
+    on(els.confirmGo, 'click', function (evt) {
+      boxByTap = boxByTap && !!evt && evt.detail > 0;
+      runConfirmed();
+    });
+    on(els.confirmCancel, 'click', function (evt) {
+      boxByTap = boxByTap && !!evt && evt.detail > 0;
       if (!busy) {
         closeConfirm();
       }
@@ -1099,15 +1201,19 @@ window.PinalertPerson = (function () {
     // Escape is the browser's cancel event, the same as Cancel except while an
     // action is being sent. There is no click handler on the box itself.
     on(els.confirm, 'cancel', function (evt) {
+      boxByTap = false;
       if (busy) {
         evt.preventDefault();
       }
     });
+    // A box opened and closed by taps from the phone sheet puts focus on More
+    // with no ring (quick 261202-shs); a key keeps the ring.
     on(els.confirm, 'close', function () {
       asking = '';
       if (!blockedNow && els.more) {
-        els.more.focus();
+        focusAfter(els.more, boxByTap);
       }
+      boxByTap = false;
     });
   }
 
