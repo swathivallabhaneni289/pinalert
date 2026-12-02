@@ -825,7 +825,8 @@ const vb9Comment = (over = {}) => ({
 });
 
 test('vb9: a comment item shows On the report:, the words, the meta and View on the map', async () => {
-  const env = await load({ search: '?part=comments&item=12', comments: [vb9Comment()] });
+  // Quick 261201-mbu: a poster, so the item has its Posted by line.
+  const env = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ posted_by: 'mbu_author' })] });
   assert.equal(env.view(), 'item');
   const block = onReport(env.item());
   assert.ok(block, 'the report block');
@@ -840,8 +841,15 @@ test('vb9: a comment item shows On the report:, the words, the meta and View on 
   const kids = block.parentNode.children;
   const at = (el) => kids.indexOf(el);
   assert.ok(at(block) > at(kids.find((el) => el.className === 'mod-row__meta')), 'after the facts line');
-  assert.ok(at(link) === at(block) + 1, 'the button right under the block');
-  assert.ok(at(link) < at(kids.find((el) => el.className === 'mod-row__actions')), 'before Keep and Remove');
+  assert.ok(at(block) < at(kids.find((el) => el.className === 'mod-row__actions')), 'before Keep and Remove');
+  // Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
+  // the map to somewhere up?"): the button sits right under the comment's
+  // words, before Posted by, and the report block has none.
+  const lead = env.item().children[0];
+  assert.ok(link.parentNode === lead, 'the button is in the lead');
+  assert.deepEqual(lead.children.map((c) => c.className.split(' ')[0]), ['mod-row__text', 'mod-row__link', 'mod-row__who']);
+  assert.ok(block.querySelector('a.mod-row__link') === null, 'no button in the report block');
+  assert.equal(env.item().querySelectorAll('a.mod-row__link').length, 1, 'one button');
 
   const reply = await load({ search: '?part=comments&item=12', comments: [vb9Comment({ thread_id: 9 })] });
   assert.equal(mainLink(reply.item()).getAttribute('href'), '/?report=3&list=comments&comment=12&thread=9');
@@ -893,7 +901,10 @@ const w3yPeople = (row) => row.querySelectorAll('.mod-row__people').map((el) => 
 const w3yLead = (row) => {
   const lead = row.children[0];
   assert.equal(lead.className, 'mod-row__lead', 'the row starts with its lead group');
-  const [text, who] = lead.children;
+  // Quick 261201-mbu: the map button, when there is one, sits between the
+  // words and who.
+  const [text, ...rest] = lead.children;
+  const who = rest.find((c) => c.className === 'mod-row__who');
   return [text.className + '|' + text.textContent, ...(who ? who.children.map((c) => c.className + '|' + c.textContent) : [])];
 };
 async function w3yOpenFlagged(over) {
@@ -1053,7 +1064,7 @@ async function kcdFind(over, lists) {
 }
 
 // kcdShape checks the slot, the name and the order of the row's groups.
-function kcdShape(env, want, label) {
+function kcdShape(env, want, label, wantLink) {
   const row = env.item();
   const slot = kcdName(env);
   assert.equal(slot.children.length, 1, label + ': the slot holds one name');
@@ -1064,39 +1075,45 @@ function kcdShape(env, want, label) {
   assert.deepEqual(kcdOrder(row), want, label);
   const lead = row.children[0];
   assert.equal(lead.children[0].className.split(' ')[0], 'mod-row__text', label + ': the words come first');
-  lead.children.slice(1).forEach((c) => assert.equal(c.className, 'mod-row__who', label));
+  // Quick 261201-mbu (owner 2026-12-01, "can we move that view on the map to
+  // somewhere up?"): the map button, when there is one, sits right under the
+  // words and before who.
+  const rest = lead.children.slice(1).map((c) => c.className);
+  const link = rest[0] === 'mod-row__link' ? ['mod-row__link'] : [];
+  assert.deepEqual(rest, link.concat(rest.slice(link.length).map(() => 'mod-row__who')), label);
+  assert.equal(link.length === 1, wantLink, label + ': the button is in the lead');
 }
 
-test('kcd: every part draws its item as words, who, evidence, facts, the link, then the buttons', async () => {
+test('kcd: every part draws its item as words, the link, who, evidence, facts, then the buttons', async () => {
   // Amended 2026-11-27 (owner, quick 261127-kn7): the message field sits right
   // before the buttons on every item that has them.
-  // Amended 2026-11-30 (owner, quick 261130-klk): the link comes after the facts.
   // Amended 2026-11-30 (owner, quick 261130-vb9: "we don't have to see it like
   // particularly open all the time"): no item has a message field; the
   // message is typed in the box each decision opens.
-  const full = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__link', 'mod-row__actions'];
-  const noLink = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions'];
-  kcdShape(await kcdOpen('people', 'people', 0), full, 'people');
-  kcdShape(await kcdOpen('check', 'auto', 0), full, 'check');
-  kcdShape(await kcdOpen('pending', 'pending', 0), noLink, 'pending held');
-  kcdShape(await kcdOpen('pending', 'pending', 1), full, 'pending serious');
-  kcdShape(await kcdOpen('asks', 'asks', 0), noLink, 'asks');
-  kcdShape(await kcdOpen('removed', 'removed', 0), noLink, 'removed');
-  kcdShape(await kcdOpen('comments', 'comments', 0), noLink, 'comments');
-  kcdShape(await kcdFind({}, ['flagged']), full, 'find');
+  // Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
+  // the map to somewhere up?"): the link sits in the lead, under the words.
+  const order = ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts', 'mod-row__actions'];
+  kcdShape(await kcdOpen('people', 'people', 0), order, 'people', true);
+  kcdShape(await kcdOpen('check', 'auto', 0), order, 'check', true);
+  kcdShape(await kcdOpen('pending', 'pending', 0), order, 'pending held', false);
+  kcdShape(await kcdOpen('pending', 'pending', 1), order, 'pending serious', true);
+  kcdShape(await kcdOpen('asks', 'asks', 0), order, 'asks', false);
+  kcdShape(await kcdOpen('removed', 'removed', 0), order, 'removed', false);
+  kcdShape(await kcdOpen('comments', 'comments', 0), order, 'comments', false);
+  kcdShape(await kcdFind({}, ['flagged']), order, 'find', true);
   // A found removed report has no buttons and no link, and no sentence.
   // Amended 2026-11-27 (owner, quick 261127-kcd review): it shows its reason
   // label, No reason given when the server sends none, as its card does.
   const gone = await kcdFind({ moderation: 'removed', view: 'none', visibility_word: undefined, decided_action: 'remove', decided_by: 'Asha' }, []);
-  kcdShape(gone, ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts'], 'find removed');
+  kcdShape(gone, ['mod-row__lead', 'mod-row__evidence', 'mod-row__facts'], 'find removed', false);
   assert.deepEqual(kcdTags(gone.item()), ['No reason given']);
   assert.deepEqual(kcdChips(gone.item()), ['Removed']);
   assert.deepEqual(gone.item().querySelectorAll('.mod-row__by').map((l) => l.textContent), ['Removed by Asha']);
-  // The who lines follow the words, in order.
+  // The words, the map button, then the who lines, in order.
   const named = await kcdOpen('people', 'people', 0, { queue: { ...KCD_QUEUE, flagged: [report(3, { posted_by: 'kcd_author', flagged_by: ['kcd_flagger'] })] } });
   const lead = named.item().children[0];
   assert.deepEqual(lead.children.map((c) => c.className + '|' + c.textContent),
-    ['mod-row__text|Water on the road 3', 'mod-row__who|Posted by kcd_authorFlagged by kcd_flagger and 4 more']);
+    ['mod-row__text|Water on the road 3', 'mod-row__link|View on the map', 'mod-row__who|Posted by kcd_authorFlagged by kcd_flagger and 4 more']);
 });
 
 test('kcd: an item shows at most one chip, in the agreed order', async () => {

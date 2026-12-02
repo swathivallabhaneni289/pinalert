@@ -12,6 +12,10 @@
 // Once shown it stays for the life of the page: while reports open and close,
 // the map moves, or the address loses list. It runs once, as soon as it
 // loads; the tag is deferred and comes after app.js and before feed.js.
+//
+// Amended 2026-12-01 (owner, quick 261201-mbu: "when we click the back option
+// it should move us back to the list"): map.js sends the report Back to the
+// same address.
 (function () {
   'use strict';
 
@@ -45,6 +49,8 @@
   button.setAttribute('href', base + '?part=' + word);
   button.hidden = false;
   // For feed.js: a link to a report that ended in between keeps the word
-  // across its redirect to the ended view.
-  window.PinalertModBack = Object.freeze({ word: word });
+  // across its redirect to the ended view. Amended 2026-12-01 (owner, quick
+  // 261201-mbu): href, the button's address, for map.js, whose report Back
+  // goes there too.
+  window.PinalertModBack = Object.freeze({ word: word, href: base + '?part=' + word });
 })();

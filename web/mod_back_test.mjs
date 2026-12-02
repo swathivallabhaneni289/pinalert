@@ -57,6 +57,8 @@ test('each word of the lists shows the button with the base from the element and
     assert.equal(m.el.hidden, false, word);
     assert.equal(m.attrs.href, '/moderate?part=' + word, word);
     assert.equal(m.window.PinalertModBack.word, word);
+    // Quick 261201-mbu: the address too, for the report Back in map.js.
+    assert.equal(m.window.PinalertModBack.href, '/moderate?part=' + word, word);
     assert.ok(Object.isFrozen(m.window.PinalertModBack));
   }
   const ended = load({ search: '?part=ended&report=7&list=check&from=link' });

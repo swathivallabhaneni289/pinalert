@@ -859,7 +859,8 @@
    button look (no_underline_contract_test.go), so it stays, as .btn does.
    Amended 2026-11-30 (owner, quick 261130-klk): the map button sits under
    the facts line, with the pin icon, full width on the phone and at least
-   240px on the laptop. */
+   240px on the laptop. Amended 2026-12-01 (quick 261201-mbu): it sits in
+   the lead group, under the item's words and before who. */
 .mod-row__link:not([hidden]) {
   display: inline-flex;
   align-items: center;

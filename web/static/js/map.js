@@ -949,6 +949,9 @@ window.PinalertMap = (function () {
     container.addEventListener('focusout', onMapFocusOut);
     container.addEventListener('pointerdown', onMapPointerDown);
     container.addEventListener('keydown', onMapKeydown);
+    // The report Back to the moderator list, before Leaflet's own close
+    // (quick 261201-mbu).
+    document.addEventListener('click', onModListBack, true);
     watchMapBox(container);
     // The comments column beside or over the map at 1320px (quick 261130-nrw).
     watchColumnRoom();
@@ -3065,6 +3068,64 @@ window.PinalertMap = (function () {
     }
   }
   // ---- End of the report view (plan 39) ----
+
+  // ---- Back to the moderator list (quick 261201-mbu) ----
+  // Owner, 2026-12-01: "when we click the back option it should move us back
+  // to the list". On a page a moderator's link opened (mod-back.js showed
+  // Back to list and set window.PinalertModBack), the report's own Back, the
+  // phone report page's top row arrow or the laptop panel's Back to the list,
+  // goes to the Back to list address instead of closing the report. One rule
+  // for both sizes. The laptop bubble's X, a Hazard card, Escape, the
+  // browser's back and every page without the list word are as before. The
+  // address is mod-back.js's own, read at the press and checked again here:
+  // a plain path and ?part= with a word of lower case letters.
+  var MOD_LIST_HREF = /^\/(?!\/)[A-Za-z0-9\/_-]*\?part=[a-z]+$/;
+
+  // modListHref is the Back to list address, or null.
+  function modListHref() {
+    var back = window.PinalertModBack;
+    if (!back || typeof back !== 'object' || typeof back.href !== 'string' || !MOD_LIST_HREF.test(back.href)) {
+      return null;
+    }
+    return back.href;
+  }
+
+  // followModListBack goes to the list when the open report's close anchor is
+  // its Back (the phone page or the laptop panel, never a Hazard card), and
+  // says whether it did.
+  function followModListBack() {
+    if (!activePopup || isOfficialPopup(activePopup) || !detailInPane()) {
+      return false;
+    }
+    var href = modListHref();
+    if (href === null) {
+      return false;
+    }
+    window.location.assign(href);
+    return true;
+  }
+
+  // onModListBack is a capture listener on the document, so it runs before
+  // Leaflet's own close on the anchor: a click or Enter on the open report's
+  // Back goes to the list, and the report is not closed first. A click made
+  // by script, like trust.js's Escape pressing the same anchor, is left to
+  // close the report as before.
+  function onModListBack(evt) {
+    if (evt.isTrusted === false) {
+      return;
+    }
+    var target = evt.target;
+    var close = target && target.closest ? target.closest('.leaflet-popup-close-button') : null;
+    var el = activePopup ? activePopup.getElement() : null;
+    if (!close || !el || !el.contains(close)) {
+      return;
+    }
+    if (followModListBack()) {
+      evt.preventDefault();
+      evt.stopPropagation();
+    }
+  }
+  // ---- End of Back to the moderator list (quick 261201-mbu) ----
 
   // ---- Overlays and the GDACS card (plan 05-22) ----
   // official-pins.js draws the GDACS hazard pins on a layer group of its own and

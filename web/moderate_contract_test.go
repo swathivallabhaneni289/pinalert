@@ -148,7 +148,9 @@ func TestModerateUsesSetTextOnly(t *testing.T) {
 	// Amended 2026-11-30 (owner, quick 261130-vb9): the link itself, and its
 	// 'href', are made in buildMapButton, which buildRow and the comment items
 	// call; its href is still only mainPageHref's.
-	p426WantAll(t, "buildRow", row, "buildMapButton(href, report)", "mainPageHref(report, history ? 'history' : (list ? list.part : 'find'))")
+	// Amended 2026-12-01 (owner, quick 261201-mbu): buildRow hands href to
+	// appendMapButton, which puts the button under the words.
+	p426WantAll(t, "buildRow", row, "appendMapButton(lead, href, report)", "mainPageHref(report, history ? 'history' : (list ? list.part : 'find'))")
 	p426WantAll(t, "buildMapButton", jsFunctionBody(t, js, "buildMapButton(href, report)"), "'href'")
 	// Amended 2026-11-25 (review of quick 261125-mds): buildCard takes the age on
 	// its own, so line 1 of a card never breaks inside it.
@@ -420,9 +422,16 @@ func TestModerateRowStructure(t *testing.T) {
 	// Amended 2026-11-30 (owner, quick 261130-vb9: the button says "View on the
 	// map" but opens My activity, Ended): the button is built by
 	// buildMapButton, which holds the two icons and the two words.
-	p426InOrder(t, "buildRow", row, "buildName(", "'mod-row__lead'", "report.description", "appendPeopleLines(",
-		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)", "buildMapButton(",
+	// Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
+	// the map to somewhere up?"): the map button sits right under the words,
+	// before who, drawn by appendMapButton with buildMapButton.
+	p426InOrder(t, "buildRow", row, "buildName(", "mainPageHref(", "'mod-row__lead'", "report.description",
+		"appendMapButton(lead, href, report)", "appendPeopleLines(",
+		"buildWhy(", "buildFacts(reportFacts(report), stateWord(report)",
 		"'aria-haspopup', 'dialog'", "KEEP_LABEL", "REMOVE_LABEL")
+	p426WantNone(t, "buildRow", row, "buildMapButton(")
+	p426InOrder(t, "appendMapButton", jsFunctionBody(t, js, "appendMapButton(lead, href, report)"),
+		"href !== ''", "lead.appendChild(buildMapButton(href, report))")
 	// Amended 2026-11-30 (owner, quick 261130-vb9): Restore, Keep report and
 	// Remove report each open a box, so each says so.
 	if n := strings.Count(row, "setAttribute('aria-haspopup', 'dialog')"); n != 3 {

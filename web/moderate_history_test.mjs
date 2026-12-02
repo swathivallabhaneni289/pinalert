@@ -619,11 +619,13 @@ test('kn7: a report card reads Find, pushes the item, and Remove there sends the
   await flush();
   assert.equal(env.location.search, '?part=history&day=2026-11-27&item=18');
   const item = env.item();
-  // Amended 2026-11-30 (owner, quick 261130-klk): View on the map sits right
-  // after the facts line, before the History decision.
-  const parts = item.children.map((c) => c.className.split(' ')[0]);
-  assert.equal(parts.indexOf('mod-row__link'), parts.indexOf('mod-row__facts') + 1, 'the link follows the facts');
-  assert.ok(parts.indexOf('mod-row__link') < parts.indexOf('mod-history__decision'), 'the link comes before the decision');
+  // Amended 2026-12-01 (owner, quick 261201-mbu: "can we move that view on
+  // the map to somewhere up?"): View on the map sits in the lead, right under
+  // the words and before who, so above the facts and the History decision.
+  const lead = item.children[0];
+  assert.equal(lead.children[0].className, 'mod-row__text');
+  assert.equal(lead.children[1].className, 'mod-row__link', 'the link follows the words');
+  assert.equal(item.children.filter((c) => c.className.split(' ')[0] === 'mod-row__link').length, 0, 'not after the facts');
   const mapLink = item.querySelector('a.mod-row__link');
   assert.equal(mapLink.getAttribute('href'), '/?report=3&list=history');
   assert.equal(mapLink.textContent, 'View on the map');
@@ -731,6 +733,9 @@ test('vb9: a History comment item shows its report and its button after the read
   const link = env.item().querySelector('a.mod-row__link');
   assert.equal(link.getAttribute('href'), '/?report=3&list=history&comment=12');
   assert.equal(link.children[1].textContent, 'View on the map');
+  // Quick 261201-mbu: the button sits right under the comment's words.
+  assert.deepEqual(env.item().children[0].children.map((c) => c.className.split(' ')[0]), ['mod-row__text', 'mod-row__link']);
+  assert.ok(block.querySelector('a.mod-row__link') === null, 'no button in the report block');
 
   const failed = await openHistory({ ...DAY, count: 1, decisions: [decision(15, { item: 'comment', item_id: 12, words: 'Rude words', state: 'clear', action: 'keep' })] });
   failed.card('history', 0).click();
