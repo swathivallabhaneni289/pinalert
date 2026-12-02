@@ -3107,46 +3107,76 @@ function vb9Linked(view) {
 function vb9Comments() {
   return [cm(1, { words: 'w1', replies: [cm(2, { words: 'w2' }), cm(3, { words: 'w3' })] }), cm(4, { words: 'w4' })];
 }
+function fmkFlagged(view) {
+  return findAll(view.el, 'comment--flagged');
+}
+function fmkTags(view) {
+  return findAll(view.el, 'comment__flagged');
+}
+// Review fix (quick 261202-fmk): the lasting mark needs a moderator's page
+// (data-read-only) and a yes from the moderator only comments list. fmkChecks
+// lists the requests to it; fmkConfirm answers the one open check.
+function fmkChecks(env) {
+  return env.fetches.filter((f) => String(f.address).indexOf('/moderation/') >= 0);
+}
+async function fmkConfirm(env, ids, { status = 200, reportId = 'r1' } = {}) {
+  const open = fmkChecks(env).filter((f) => !f.settled);
+  assert.equal(open.length, 1, 'one moderator check is asked');
+  assert.equal(open[0].address, '/api/moderation/comments');
+  assert.equal(open[0].opts.method, 'GET');
+  open[0].reply(status, status === 200 ? { comments: ids.map((id) => ({ id, report_id: reportId, flags: 1 })) } : null);
+  await flush();
+}
 
-test('vb9: reveal before the first answer marks the comment once drawn, and the mark goes after the timer', async () => {
-  const env = load();
+// Amended 2026-12-02 (owner, quick 261202-fmk: "i think you know it should be
+// more signficant of what comment is flagged"): a live comment's mark is
+// comment--flagged and stays; the brief comment--linked fill is left to a
+// removed, deleted or hidden comment (see the fmk tests below).
+test('vb9: reveal before the first answer marks the comment once drawn, and the mark stays after the old timer', async () => {
+  const env = load({ readOnly: true });
   const view = env.Comments.create(report(), new FakeEl(env.doc, 'div'));
   view.open();
   view.reveal('4', null);
-  assert.equal(vb9Linked(view).length, 0, 'nothing yet');
+  assert.equal(fmkFlagged(view).length, 0, 'nothing yet');
+  assert.equal(fmkChecks(env).length, 0, 'no check before the list is drawn');
   lastFetch(env).reply(200, body(vb9Comments()));
   await flush();
+  await fmkConfirm(env, [4]);
   const li = vb9Li(view, 4);
-  assert.ok(li.hasClass('comment--linked'), 'the comment is marked');
-  assert.equal(vb9Linked(view).length, 1);
-  env.advance(1999);
-  assert.ok(li.hasClass('comment--linked'), 'still marked before two seconds');
-  env.advance(1);
-  assert.equal(vb9Linked(view).length, 0, 'the mark is gone');
+  assert.ok(li.hasClass('comment--flagged'), 'the comment is marked');
+  assert.equal(fmkFlagged(view).length, 1);
+  env.advance(2000);
+  assert.ok(li.hasClass('comment--flagged'), 'still marked after two seconds');
+  assert.equal(vb9Linked(view).length, 0, 'a live comment never gets the brief fill');
   assert.ok(li.hasClass('comment'), 'its other classes stay');
 });
 
 test('vb9: a folded reply opens its thread and only the reply is marked; a root marks only the root', async () => {
-  const env = load();
+  const env = load({ readOnly: true });
   const page = await start(env, vb9Comments());
   const toggle = find(page.items()[0], 'comment-thread__toggle');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   page.view.reveal('3', '1');
   assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'the thread opens');
-  assert.deepEqual(vb9Linked(page.view), [vb9Li(page.view, 3)]);
+  await fmkConfirm(env, [3]);
+  assert.deepEqual(fmkFlagged(page.view), [vb9Li(page.view, 3)]);
 
-  const env2 = load();
+  const env2 = load({ readOnly: true });
   const page2 = await start(env2, vb9Comments());
   page2.view.reveal('1', null);
+  await fmkConfirm(env2, [1]);
   const root = vb9Li(page2.view, 1);
-  assert.deepEqual(vb9Linked(page2.view), [root], 'the root alone carries the class');
-  assert.equal(vb9Li(page2.view, 2).hasClass('comment--linked'), false);
+  assert.deepEqual(fmkFlagged(page2.view), [root], 'the root alone carries the class');
+  assert.equal(vb9Li(page2.view, 2).hasClass('comment--flagged'), false);
   const css = fs.readFileSync(path.join(here, 'static', 'css', 'comments.css'), 'utf8');
   const rules = css.split('\n').filter((l) => l.includes('comment--linked'));
   assert.ok(rules.length >= 2);
   rules.forEach((l) => assert.match(l, /\.comment--linked > \.comment__row/, 'every mark rule targets the row: ' + l));
 });
 
+// Amended 2026-12-02 (owner, quick 261202-fmk): the comment is centred in the
+// band between the head row and the box, not put under the head row: 900 -
+// 100 - (500 - 90) / 2 = 595.
 test('vb9: the scroll is smooth, or at once with reduced motion', async () => {
   for (const calm of [false, true]) {
     const env = load();
@@ -3164,7 +3194,7 @@ test('vb9: the scroll is smooth, or at once with reduced motion', async () => {
     const li = vb9Li(page.view, 4);
     li.getBoundingClientRect = () => ({ top: 900, bottom: 990, height: 90 });
     page.view.reveal('4');
-    assert.equal(JSON.stringify(scroller.scrolls), JSON.stringify([{ top: 800, behavior: calm ? 'auto' : 'smooth' }]));
+    assert.equal(JSON.stringify(scroller.scrolls), JSON.stringify([{ top: 595, behavior: calm ? 'auto' : 'smooth' }]));
   }
 });
 
@@ -3183,4 +3213,274 @@ test('vb9: a comment not in the list opens the named thread unmarked; otherwise 
   assert.doesNotThrow(() => page2.view.reveal('4x', null));
   assert.equal(vb9Linked(page2.view).length, 0);
   assert.equal(find(page2.items()[0], 'comment-thread__toggle').getAttribute('aria-expanded'), 'false');
+  // Amended 2026-12-02 (owner, quick 261202-fmk): a missing comment gets no
+  // lasting mark and no tag either.
+  assert.equal(fmkFlagged(page.view).length + fmkFlagged(page2.view).length, 0);
+  assert.equal(fmkTags(page.view).length + fmkTags(page2.view).length, 0);
+});
+
+// ---- Quick 261202-fmk (owner, 2026-12-02: "i think you know it should be
+// more signficant of what comment is flagged"): the comment a moderator's link
+// names stays marked until the report closes, with a caution tint, a bar and
+// a small Flagged tag beside the author name. Only the link path marks. ----
+
+function fmkTagIn(li) {
+  const head = find(li, 'comment__head');
+  return head ? head.children.find((n) => n.hasClass && n.hasClass('comment__flagged')) || null : null;
+}
+
+test('fmk: the linked comment stays marked as time passes and polls come, with one Flagged tag in its head', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  await fmkConfirm(env, [4]);
+  const li = vb9Li(page.view, 4);
+  for (let i = 0; i < 3; i += 1) {
+    env.advance(30000);
+    lastFetch(env).reply(200, body(vb9Comments()));
+    await flush();
+  }
+  assert.ok(li.hasClass('comment--flagged'), 'still marked after a minute and a half and three polls');
+  assert.equal(fmkChecks(env).length, 1, 'polls never ask again');
+  assert.deepEqual(fmkFlagged(page.view), [li]);
+  assert.equal(fmkTags(page.view).length, 1, 'one tag in the whole list');
+  const tag = fmkTagIn(li);
+  assert.ok(tag, 'the tag sits in the comment head');
+  assert.equal(tag.textContent, 'Flagged');
+  assert.equal(tag.tagName, 'SPAN');
+  assert.equal(tag.hidden, false);
+  assert.equal(tag.getAttribute('aria-hidden'), null, 'screen readers hear it');
+  const head = find(li, 'comment__head');
+  assert.ok(head.children.indexOf(tag) > head.children.indexOf(find(li, 'comment__author')), 'after the author name');
+});
+
+test('fmk: a reply keeps the tag in its own head, never the root\'s', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('3', '1');
+  await fmkConfirm(env, [3]);
+  const reply = vb9Li(page.view, 3);
+  const root = vb9Li(page.view, 1);
+  assert.ok(fmkTagIn(reply), 'the reply has the tag');
+  assert.equal(fmkTagIn(root), null, 'the root has none');
+  assert.equal(fmkTags(page.view).length, 1);
+});
+
+test('fmk: close takes off the mark and the tag; another link moves them', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  await fmkConfirm(env, [4]);
+  page.view.reveal('1', null);
+  await fmkConfirm(env, [1, 4]);
+  assert.deepEqual(fmkFlagged(page.view), [vb9Li(page.view, 1)], 'only the newest link is marked');
+  assert.equal(fmkTags(page.view).length, 1);
+  assert.ok(fmkTagIn(vb9Li(page.view, 1)));
+  page.view.close();
+  assert.equal(fmkFlagged(page.view).length, 0);
+  assert.equal(fmkTags(page.view).length, 0);
+});
+
+test('fmk: without a link nothing is marked, not by a post and not by a reply', async () => {
+  const env = load();
+  const page = await start(env, vb9Comments());
+  type(page, 'Water at the second step now');
+  page.input.fire('keydown', { key: 'Enter' });
+  posts(env)[0].reply(201, cm(9, { is_own: true, author: 'me.k', words: 'Water at the second step now' }));
+  await flush();
+  replyButton(vb9Li(page.view, 4)).fire('click');
+  type(page, '@ravi.k yes');
+  page.input.fire('keydown', { key: 'Enter' });
+  posts(env)[1].reply(201, cm(10, { is_own: true, author: 'me.k', words: '@ravi.k yes', reply_to: 4 }));
+  await flush();
+  env.advance(60000);
+  assert.equal(fmkFlagged(page.view).length, 0);
+  assert.equal(fmkTags(page.view).length, 0);
+  assert.equal(vb9Linked(page.view).length, 0);
+  assert.equal(fmkChecks(env).length, 0);
+});
+
+test('fmk: a removed comment keeps today\'s brief soft fill and gets no tag', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, [cm(1, { words: 'w1' }), cm(4, { removed: true })]);
+  page.view.reveal('4', null);
+  const li = page.items()[1];
+  assert.ok(li.hasClass('comment--linked'), 'the brief fill');
+  assert.equal(fmkChecks(env).length, 0, 'a removed comment asks nothing');
+  assert.equal(fmkFlagged(page.view).length, 0, 'no lasting mark');
+  assert.equal(fmkTags(page.view).length, 0, 'no tag');
+  env.advance(1999);
+  assert.ok(li.hasClass('comment--linked'));
+  env.advance(1);
+  assert.equal(vb9Linked(page.view).length, 0, 'gone after two seconds');
+});
+
+test('fmk: a comment that leaves the list and comes back is marked again', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  await fmkConfirm(env, [4]);
+  env.advance(30000);
+  lastFetch(env).reply(200, body([cm(1, { words: 'w1' })]));
+  await flush();
+  env.advance(30000);
+  lastFetch(env).reply(200, body(vb9Comments()));
+  await flush();
+  const li = vb9Li(page.view, 4);
+  assert.ok(li.hasClass('comment--flagged'), 'the new row is marked');
+  assert.equal(fmkFlagged(page.view).length, 1);
+  assert.equal(fmkTags(page.view).length, 1);
+  assert.ok(fmkTagIn(li));
+  assert.equal(fmkChecks(env).length, 1);
+});
+
+// Review fix (quick 261202-fmk): anyone could put Flagged on any comment with a
+// crafted link. The lasting mark now needs a moderator's page and a yes from
+// the moderator only list; everything else gets the brief fill and no tag.
+async function fmkBriefOnly(env, page) {
+  const li = vb9Li(page.view, 4);
+  assert.ok(li.hasClass('comment--linked'), 'the brief fill');
+  assert.equal(fmkFlagged(page.view).length, 0, 'no comment--flagged');
+  assert.equal(fmkTags(page.view).length, 0, 'no comment__flagged');
+  env.advance(2000);
+  assert.equal(vb9Linked(page.view).length, 0, 'the fill goes after two seconds');
+  assert.equal(fmkFlagged(page.view).length + fmkTags(page.view).length, 0);
+}
+
+test('fmk fix: a reader\'s link gets the brief fill, no tag, and asks no moderator list', async () => {
+  const env = load();
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  assert.equal(fmkChecks(env).length, 0, 'a reader sends nothing to the moderator list');
+  await flush();
+  await fmkBriefOnly(env, page);
+});
+
+test('fmk fix: a moderator\'s link to a comment no longer open (after Keep) gets no tag', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  await fmkConfirm(env, [1, 3]);
+  await fmkBriefOnly(env, page);
+});
+
+test('fmk fix: an open item of another report does not count', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  await fmkConfirm(env, [4], { reportId: 'r2' });
+  await fmkBriefOnly(env, page);
+});
+
+test('fmk fix: a refused, failed or empty check gets no tag', async () => {
+  for (const how of ['404', 'fail', 'junk']) {
+    const env = load({ readOnly: true });
+    const page = await start(env, vb9Comments());
+    page.view.reveal('4', null);
+    const check = fmkChecks(env)[0];
+    assert.ok(check, 'one check');
+    if (how === '404') { check.reply(404, null); }
+    if (how === 'fail') { check.fail(); }
+    if (how === 'junk') { check.reply(200, { comments: 'no' }); }
+    await flush();
+    await fmkBriefOnly(env, page);
+  }
+});
+
+test('fmk fix: a confirmed link swaps the brief fill for the lasting mark, even after two seconds', async () => {
+  for (const wait of [0, 5000]) {
+    const env = load({ readOnly: true });
+    const page = await start(env, vb9Comments());
+    page.view.reveal('4', null);
+    const li = vb9Li(page.view, 4);
+    assert.ok(li.hasClass('comment--linked'), 'the brief fill while it asks');
+    assert.equal(fmkFlagged(page.view).length, 0, 'no lasting mark before the yes');
+    env.advance(wait);
+    await fmkConfirm(env, [4]);
+    assert.equal(li.hasClass('comment--linked'), false, 'the brief fill is gone');
+    assert.ok(li.hasClass('comment--flagged'));
+    assert.equal(fmkTags(page.view).length, 1);
+    assert.equal(fmkTagIn(li).textContent, 'Flagged');
+  }
+});
+
+test('fmk fix: a late yes after close or after another link marks nothing old', async () => {
+  const env = load({ readOnly: true });
+  const page = await start(env, vb9Comments());
+  page.view.reveal('4', null);
+  const first = fmkChecks(env)[0];
+  page.view.close();
+  if (!first.settled) { first.reply(200, { comments: [{ id: 4, report_id: 'r1', flags: 1 }] }); }
+  await flush();
+  assert.equal(fmkFlagged(page.view).length + fmkTags(page.view).length, 0, 'closed: nothing');
+
+  const env2 = load({ readOnly: true });
+  const page2 = await start(env2, vb9Comments());
+  page2.view.reveal('4', null);
+  const old = fmkChecks(env2)[0];
+  page2.view.reveal('1', null);
+  if (!old.settled) { old.reply(200, { comments: [{ id: 4, report_id: 'r1', flags: 1 }] }); }
+  await flush();
+  assert.equal(fmkFlagged(page2.view).length, 0, 'the old answer marks nothing');
+  await fmkConfirm(env2, [1, 4]);
+  assert.deepEqual(fmkFlagged(page2.view), [vb9Li(page2.view, 1)]);
+  assert.equal(fmkTags(page2.view).length, 1);
+});
+
+async function fmkBand({ height = 92 } = {}) {
+  const env = load();
+  const mount = new FakeEl(env.doc, 'div');
+  const view = env.Comments.create(report(), mount, { closeLabel: 'Close comments' });
+  view.open();
+  lastFetch(env).reply(200, body(vb9Comments()));
+  await flush();
+  const scroller = view.el;
+  scroller.overflowY = 'auto';
+  scroller.scrollTop = 0;
+  scroller.clientHeight = 744;
+  scroller.scrollHeight = 2000;
+  scroller.scrolls = [];
+  scroller.scrollTo = (o) => { scroller.scrolls.push(o); };
+  scroller.getBoundingClientRect = () => ({ top: 100, bottom: 844, height: 744 });
+  find(view.el, 'comments__head').getBoundingClientRect = () => ({ top: 100, bottom: 144, height: 44 });
+  find(view.el, 'composer').getBoundingClientRect = () => ({ top: 765, bottom: 844, height: 79 });
+  env.sandbox.getComputedStyle = (n) => ({ position: 'static', overflowY: n.overflowY || 'visible' });
+  env.sandbox.matchMedia = () => ({ matches: false });
+  const li = vb9Li(view, 4);
+  li.getBoundingClientRect = () => ({ top: 1000, bottom: 1000 + height, height });
+  view.reveal('4', null);
+  return scroller.scrolls;
+}
+
+test('fmk: the comment is centred between the head row and the box; a tall one starts under the head row', async () => {
+  // Band 144 to 765 (621 tall): 1000 - 144 - (621 - 92) / 2 = 591.5.
+  assert.deepEqual(JSON.parse(JSON.stringify(await fmkBand())), [{ top: 592, behavior: 'smooth' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await fmkBand({ height: 700 }))), [{ top: 856, behavior: 'smooth' }]);
+});
+
+function fmkRule(css, selector, from = 0) {
+  const at = css.indexOf(selector + ' {', from);
+  assert.ok(at >= 0, 'rule for ' + selector);
+  return css.slice(at, css.indexOf('}', at));
+}
+
+test('fmk: the stylesheet gives the row a caution tint and a 3px bar, the tag a frame, never red, and keeps both in forced colours', () => {
+  const css = fs.readFileSync(path.join(here, 'static', 'css', 'comments.css'), 'utf8');
+  assert.ok(css.includes('Amended 2026-12-02 (owner, quick 261202-fmk)'));
+  const P = '.leaflet-container .report-page .comments ';
+  const row = fmkRule(css, P + '.comment--flagged > .comment__row');
+  assert.match(row, /background: var\(--color-severity-medium-bg\);/);
+  assert.match(row, /border-left: 3px solid var\(--color-tone-caution\);/);
+  const tag = fmkRule(css, P + '.comment__flagged:not([hidden])');
+  assert.match(tag, /border: 1px solid var\(--color-tone-caution\);/);
+  assert.match(tag, /color: var\(--color-text\);/);
+  const lines = css.split('\n').filter((l) => l.includes('comment--flagged') || l.includes('comment__flagged'));
+  assert.ok(lines.length >= 4);
+  lines.forEach((l) => assert.match(l, /\.comment--flagged > \.comment__row|\.comment__flagged/, 'every rule targets the row or the tag: ' + l));
+  const marked = css.split('}').filter((b) => b.includes('comment--flagged') || b.includes('comment__flagged')).join('}');
+  assert.doesNotMatch(marked, /critical|tone-bad|alert/, 'never the red alarm tokens');
+  const forced = css.indexOf('@media (forced-colors: active)');
+  assert.ok(forced >= 0);
+  assert.match(fmkRule(css, '  ' + P + '.comment--flagged > .comment__row', forced), /border-left-color: Highlight;/);
+  assert.match(fmkRule(css, '  ' + P + '.comment__flagged', forced), /border-color: CanvasText;/);
 });

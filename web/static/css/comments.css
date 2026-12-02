@@ -763,6 +763,44 @@
   color: var(--color-text);
 }
 
+/* Amended 2026-12-02 (owner, quick 261202-fmk): "i think you know it should be
+   more signficant of what comment is flagged". A live comment the link names
+   keeps its mark until the comments close. The caution tint and a 3px bar
+   down its left side, a real border so forced colours keep it; the negative
+   margins keep the words where they were. The small text takes the text
+   colour on the tint. Never the red alarm colours: a flag is a question, not
+   an emergency. The brief soft fill above stays for a removed comment. */
+.leaflet-container .report-page .comments .comment--flagged > .comment__row {
+  margin: 0 calc(-1 * var(--space-sm));
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) calc(var(--space-sm) - 3px);
+  border-left: 3px solid var(--color-tone-caution);
+  border-radius: 0 4px 4px 0;
+  background: var(--color-severity-medium-bg);
+}
+
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__time,
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__dot,
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__reply,
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__more,
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__like,
+.leaflet-container .report-page .comments .comment--flagged > .comment__row .comment__likes {
+  color: var(--color-text);
+}
+
+/* The Flagged tag, built like the Reporter tag with the caution frame. */
+.leaflet-container .report-page .comments .comment__flagged:not([hidden]) {
+  display: inline-block;
+  margin-right: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-tone-caution);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  line-height: 20px;
+  font-weight: var(--font-weight-semibold);
+}
+
 /* The fill fades out; with reduced motion it simply goes. */
 @media (prefers-reduced-motion: no-preference) {
   .leaflet-container .report-page .comments .comment__row {
@@ -779,6 +817,15 @@
 @media (forced-colors: active) {
   .leaflet-container .report-page .comments .comment--linked > .comment__row {
     outline: 2px solid Highlight;
+  }
+
+  /* Quick 261202-fmk: the bar and the tag frame in system colours. */
+  .leaflet-container .report-page .comments .comment--flagged > .comment__row {
+    border-left-color: Highlight;
+  }
+
+  .leaflet-container .report-page .comments .comment__flagged {
+    border-color: CanvasText;
   }
 
   .leaflet-container .report-page .comments .comment__tag {
