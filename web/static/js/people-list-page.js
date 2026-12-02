@@ -879,13 +879,54 @@ window.PinalertPeopleListPage = (function () {
     load('');
   }
 
-  // Amended 2026-12-02 (owner, "i had to refresh to see 3 followers"): a list
-  // brought back from the back-forward cache shows the people and counts it
-  // had, so it reads the page again. An ordinary load has persisted false.
+  // Amended 2026-12-02 (owner, "i had to refresh to see 3 followers", then "i
+  // had to refresh my followers page to see the change it dint get
+  // automatically update"): the list catches up by itself when it comes back
+  // into view, from the back-forward cache (pageshow with persisted) or when
+  // its tab or window is shown again after a change made elsewhere. It reads
+  // the counts and the rows again, as many rows as are drawn now (at most the
+  // server's fifty), so Show more is not lost.
+  var CATCH_UP_MAX = 50; // the server's PeopleListMaxLimit
+  var hiddenAt = 0;
+
+  function catchUp() {
+    if (!inited) {
+      return;
+    }
+    get(PEOPLE_URL + encodeURIComponent(subject)).then(function (answer) {
+      if (!answer.ok || !answer.body) {
+        return;
+      }
+      var b = answer.body;
+      var followers = [b.followers_count, b.followers_word];
+      var following = [b.following_count, b.following_word];
+      var mine = kind === 'followers' ? followers : following;
+      var theirs = kind === 'followers' ? following : followers;
+      drawCell(els.title, els.count, els.word, mine[0], mine[1]);
+      drawCell(els.other, els.otherCount, els.otherWord, theirs[0], theirs[1]);
+    }, function () {});
+    var drawn = els.rows ? els.rows.children.length : 0;
+    var limit = Math.min(Math.max(drawn, PAGE_SIZE), CATCH_UP_MAX);
+    clearRows();
+    load('', limit);
+  }
+
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('pageshow', function (evt) {
-      if (evt && evt.persisted === true && document.getElementById('people-page')) {
-        window.location.reload();
+      if (evt && evt.persisted === true) {
+        catchUp();
+      }
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt !== 0 && Date.now() - hiddenAt >= 1000) {
+        hiddenAt = 0;
+        catchUp();
       }
     });
   }

@@ -1181,6 +1181,21 @@ window.PinalertPerson = (function () {
       }
     });
   }
+  // The same when its tab or window is shown again after at least a second
+  // away, since a follow or a removal may have been made on another page.
+  var hiddenAt = 0;
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt !== 0 && Date.now() - hiddenAt >= 1000 && inited && page) {
+        hiddenAt = 0;
+        refresh();
+      }
+    });
+  }
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
