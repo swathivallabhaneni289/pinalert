@@ -18,7 +18,11 @@
    phone the whole screen stays: the person, the two cells as full width
    halves, the search, then the rows; the top bar arrow is the Back there.
    Every colour is an app token, so light and dark follow the app; forced
-   colours use system colours. Nothing moves, so there is no motion rule. */
+   colours use system colours. Nothing moves, so there is no motion rule.
+
+   Amended 2026-12-02 (owner, quick 261202-ral): "can you place remove all
+   followers somewhere else and keep it small". On your own Followers page
+   Remove all is a small red button after the search, in the head. */
 
 .people-page {
   box-sizing: border-box;
@@ -163,9 +167,24 @@ a.people-page__cell:focus-visible {
   outline-offset: -2px;
 }
 
-/* Search this list: full width, the clear button inside its end. */
+/* Quick 261202-ral (owner 2026-12-02: "can you place remove all followers
+   somewhere else and keep it small"): the search and, on your own Followers
+   page, Remove all share one row. On a phone too narrow for both (320px) the
+   button wraps under the search, at the end. */
+.people-page__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+/* Search this list: the rest of the row, the clear button inside its end. */
 .people-page__search {
   position: relative;
+  flex: 1 1 176px;
+  min-width: 0;
 }
 
 .people-page__input {
@@ -226,6 +245,50 @@ a.people-page__cell:focus-visible {
 .people-page__clear:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
+}
+
+/* Remove all (quick 261202-ral): small and outlined like the profile's
+   ellipsis button, the glyph and the words in the critical red. 44px tall on
+   the phone, beside the 44px search; 32px on the laptop (below). */
+.people-page__remove-all:not([hidden]) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-12) 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-severity-critical);
+  font-family: var(--font-family);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.people-page__remove-all:not([hidden]):hover {
+  background: var(--color-surface);
+}
+
+.people-page__remove-all:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.people-page__remove-all .app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.app-icon--user-minus {
+  -webkit-mask-image: url("/static/icons/user-minus.svg");
+  mask-image: url("/static/icons/user-minus.svg");
 }
 
 /* ---- The rows ------------------------------------------------------------- */
@@ -379,9 +442,9 @@ a.people-page__cell:focus-visible {
   gap: var(--space-sm);
 }
 
-/* The actions row with both buttons hidden is not drawn, so it leaves no
-   extra gap above the empty state (":empty" never matched: it holds the
-   hidden buttons). */
+/* The actions row with Show more hidden is not drawn, so it leaves no extra
+   gap above the empty state (":empty" never matched: it holds the hidden
+   button). Since quick 261202-ral it holds Show more only. */
 .people-page__actions:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -461,10 +524,33 @@ a.people-page__cell:focus-visible {
     min-width: 120px;
   }
 
+  /* Amended 2026-12-02 (quick 261202-ral): the row of the search and Remove
+     all takes the search's old place and wraps as one piece. The search is
+     240px, growing to 320px; the row fills the rest of the line and keeps
+     both at its end. */
+  .people-page__tools {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+
   .people-page__search {
-    flex: 1 1 240px;
+    flex: 1 1 auto;
+    width: 240px;
     max-width: 320px;
-    margin-left: auto;
+  }
+
+  /* Remove all matches the profile's 32px ellipsis button; a clear layer
+     above and below keeps a 44px target without reaching the search. The
+     layer sits on the padding box, inside the 1px border, so 30px. */
+  .people-page__remove-all:not([hidden]) {
+    height: 32px;
+    min-height: 32px;
+  }
+
+  .people-page__remove-all:not([hidden])::after {
+    content: "";
+    position: absolute;
+    inset: calc((30px - var(--touch-target-min)) / 2) 0;
   }
 
   /* The table: one bordered card, a 12px corner, rows 60px tall with a line
@@ -505,12 +591,6 @@ a.people-page__cell:focus-visible {
   .people-page__none,
   .people-page__others {
     padding: var(--space-md) var(--space-lg);
-  }
-
-  /* Under the card: Show more at the start, Remove all followers at the end,
-     away from the rows' buttons. */
-  .people-page__actions #people-page-remove-all {
-    margin-left: auto;
   }
 
   /* The empty and the error state sit in a box like Recent reports' empty
@@ -582,12 +662,19 @@ a.people-page__cell:focus-visible {
   .people-page__link:focus-visible,
   .people-page__clear:focus-visible,
   .people-page__input:focus-visible,
+  .people-page__remove-all:focus-visible,
   a.people-page__cell:focus-visible {
     outline-color: Highlight;
   }
 
+  /* Quick 261202-ral: Remove all keeps its outline and glyph. */
+  .people-page__remove-all {
+    border-color: ButtonText;
+  }
+
   .people-page__clear .app-icon,
-  .people-page__back .app-icon {
+  .people-page__back .app-icon,
+  .people-page__remove-all .app-icon {
     background-color: ButtonText;
   }
 }

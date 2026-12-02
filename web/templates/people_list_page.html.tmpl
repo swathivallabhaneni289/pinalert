@@ -25,6 +25,7 @@
   <div class="app-content">
   {{/* Quick 261201-jma (owner 2026-12-01: "What if I have like 100 people that I'm following? ... I think we should make sure it does something which will be easy to see"): a Followers or Following list as its own page. On the laptop the full content width under the app bar with its own Back button; on the phone the whole screen, the top bar arrow is the Back. The server writes only the head; people-list-page.js reads the rows from the list API, 30 at a time, and fills them with textContent. Every value below goes through html/template escaping. */}}
   {{/* Amended 2026-12-01 (owner, quick 261201-ppd: "instead of keeping it only in the middle of the page can you design it better", "i think you can show the number of people following better instead of just writing it following 1", and of the picked prototype A "rating is looking off"): the head names whose list it is and shows both counts as two cells, a big number over a small word, Followers always on the left. The cell of this list is the page h1; the other is a link to the other list. Both counts and their singular or plural words are written here by the server, so nothing is fetched to fill the head. The rows sit in one card; the Reliable reporter tag is on each row's name line, so the tag never sits in a column of its own. */}}
+  {{/* Amended 2026-12-02 (owner, quick 261202-ral). The owner: "can you place remove all followers somewhere else and keep it small". On your own Followers page Remove all is a small button at the end of the head, on the search's row, the user-minus glyph and the words Remove all in red, named Remove all followers. It shows and asks first as before. Show more stays under the card. */}}
   <main id="people-page" class="people-page" data-kind="{{.Kind}}" data-username="{{.Username}}" data-self="{{if .IsSelf}}true{{else}}false{{end}}">
     <div class="people-page__head">
       <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
@@ -38,10 +39,13 @@
       <div class="people-page__switch">
         {{if eq .Kind "followers"}}{{template "people_page_current_cell" .}}{{template "people_page_other_cell" .}}{{else}}{{template "people_page_other_cell" .}}{{template "people_page_current_cell" .}}{{end}}
       </div>
-      <div class="people-page__search" role="search">
-        <label for="people-page-search" class="visually-hidden">Search this list</label>
-        <input type="search" id="people-page-search" class="people-page__input" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search this list">
-        <button type="button" id="people-page-search-clear" class="people-page__clear" aria-label="Clear search" hidden><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+      <div class="people-page__tools">
+        <div class="people-page__search" role="search">
+          <label for="people-page-search" class="visually-hidden">Search this list</label>
+          <input type="search" id="people-page-search" class="people-page__input" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search this list">
+          <button type="button" id="people-page-search-clear" class="people-page__clear" aria-label="Clear search" hidden><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+        </div>
+        {{if and .IsSelf (eq .Kind "followers")}}<button type="button" class="people-page__remove-all" id="people-page-remove-all" aria-label="Remove all followers" hidden><span class="app-icon app-icon--user-minus" aria-hidden="true"></span><span>Remove all</span></button>{{end}}
       </div>
     </div>
     <p class="inline-error" id="people-page-error" role="alert" hidden></p>
@@ -58,9 +62,6 @@
     </div>
     <div class="people-page__actions">
       <button type="button" class="btn" id="people-page-more" hidden>Show more</button>
-      {{if and .IsSelf (eq .Kind "followers")}}
-      <button type="button" class="btn" id="people-page-remove-all" hidden>Remove all followers</button>
-      {{end}}
     </div>
     <div id="people-page-empty" hidden>
       <div class="empty-state">
