@@ -7,6 +7,7 @@ files_modified:
   - web/static/js/person.js
   - web/person_more_sheet_test.mjs
   - web/person_band_contract_test.go
+  - web/labels_contract_test.go
 ---
 
 # Quick 261202-shs: a smooth phone sheet

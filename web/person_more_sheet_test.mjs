@@ -441,12 +441,13 @@ test('no matchMedia counts as the laptop', () => {
 // Review fix (quick 261202-shs): on iPhone a script focus after a tap matched
 // :focus-visible and drew a ring on More. A tap open or close asks for no ring
 // ({ focusVisible: false }); a keyboard open or close keeps the plain ring.
+// The options come from the sandbox realm, so the checks copy them first.
 const NO_RING = { focusVisible: false };
 
 test('phone: a tap open asks for no ring on the sheet', () => {
   const m = load({ width: 390 });
   m.tap(m.more);
-  assert.deepEqual(m.menu.focusOpts, NO_RING);
+  assert.deepEqual({ ...m.menu.focusOpts }, NO_RING);
 });
 
 test('phone: a tapped Cancel and a tapped dim put focus on More with no ring', () => {
@@ -454,12 +455,12 @@ test('phone: a tapped Cancel and a tapped dim put focus on More with no ring', (
   m.tap(m.more);
   m.tap(m.els['person-more-cancel']);
   assert.equal(m.more.focused, 1);
-  assert.deepEqual(m.more.focusOpts, NO_RING, 'Cancel tap');
+  assert.deepEqual({ ...m.more.focusOpts }, NO_RING, 'Cancel tap');
   m.settle();
   m.tap(m.more);
   m.click(m.dim());
   assert.equal(m.more.focused, 2);
-  assert.deepEqual(m.more.focusOpts, NO_RING, 'a dim tap, even with no detail');
+  assert.deepEqual({ ...m.more.focusOpts }, NO_RING, 'a dim tap, even with no detail');
   assertClosedHome(m);
 });
 
@@ -487,7 +488,7 @@ test('phone: a tapped Mute ends with focus on More and no ring', async () => {
   m.tap(m.els['person-mute-item']);
   for (let i = 0; i < 5; i++) { await new Promise((r) => setImmediate(r)); }
   assert.ok(m.more.focused >= 1, 'focus goes back to More');
-  assert.deepEqual(m.more.focusOpts, NO_RING);
+  assert.deepEqual({ ...m.more.focusOpts }, NO_RING);
 });
 
 test('phone: a failed Mute by tap also puts focus on More with no ring', async () => {
@@ -497,7 +498,7 @@ test('phone: a failed Mute by tap also puts focus on More with no ring', async (
   m.tap(m.els['person-mute-item']);
   await Promise.resolve();
   assert.equal(m.more.focused, 1);
-  assert.deepEqual(m.more.focusOpts, NO_RING);
+  assert.deepEqual({ ...m.more.focusOpts }, NO_RING);
 });
 
 test('phone: Enter on Mute keeps the keyboard ring on More', async () => {
@@ -526,6 +527,42 @@ test('phone: the sheet is inert while it slides down, and not after', () => {
 test('the menu has a passive touchstart listener, so iPhone Safari paints the press fill', () => {
   const m = load({ width: 390 });
   assert.ok(m.menu.listeners.some((l) => l.type === 'touchstart'));
+});
+
+test('phone: Block by tap, then a tapped box Cancel puts focus on More with no ring', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.tap(m.els['person-block']);
+  assert.equal(m.els['person-confirm'].open, true);
+  m.tap(m.els['person-confirm-cancel']);
+  assert.equal(m.els['person-confirm'].open, false);
+  assert.equal(m.more.focused, 1);
+  assert.deepEqual({ ...m.more.focusOpts }, NO_RING);
+});
+
+test('phone: Escape or Enter on the box Cancel keeps the keyboard ring on More', () => {
+  const m = load({ width: 390 });
+  m.tap(m.more);
+  m.tap(m.els['person-block']);
+  m.els['person-confirm'].fire('cancel', { preventDefault() {} });
+  m.els['person-confirm'].close();
+  assert.equal(m.more.focusOpts, undefined, 'Escape');
+  m.settle();
+  m.tap(m.more);
+  m.tap(m.els['person-block']);
+  m.click(m.els['person-confirm-cancel']);
+  assert.equal(m.more.focusOpts, undefined, 'Enter on the box Cancel');
+});
+
+test('phone: Block chosen by Enter keeps the ring on More after a tapped box Cancel', () => {
+  const m = load({ width: 390 });
+  m.key(m.more, 'ArrowDown');
+  m.key(m.menu, 'End');
+  m.key(m.menu, 'ArrowUp');
+  assert.equal(m.state.active, m.els['person-block']);
+  m.key(m.menu, 'Enter');
+  m.tap(m.els['person-confirm-cancel']);
+  assert.equal(m.more.focusOpts, undefined);
 });
 
 test('laptop: focus moves stay plain, with no options', () => {
