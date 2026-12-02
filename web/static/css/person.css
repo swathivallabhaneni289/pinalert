@@ -12,8 +12,9 @@
  * counts (Stars, Followers, Following), the reporter tag with its sentence on
  * one line, Member since and the home area on one line joined by a dot, then the
  * action row (Edit profile on your own
- * page; Follow, the bell and More on someone else's) and Your rating on someone
- * else's. A line under the header separates it from Recent reports, which stays
+ * page; Follow, the bell and More on someone else's). Amended 2026-12-02 (owner,
+ * quick 261202-nyr): no Your rating on profile pages; rating only in the star
+ * box after Mark resolved. A line under the header separates it from Recent reports, which stays
  * a full width section. On your own page Edit profile swaps the counts, the tag,
  * the details and the action row for an edit panel of three rows and Done. This
  * replaces the spacing of quick 261113-k9t (the centred profile, which stays
@@ -42,8 +43,8 @@
 
 /* The header: one centred column, the same on both sizes. The DOM order is the
    drawn order (the letter, the username, the name, the edit panel, the counts,
-   the tag line, the details, the action row, Your rating, then
-   the error line), so Tab and a screen reader follow what the eye sees. No CSS
+   the tag line, the details, the action row, then the error line; amended
+   2026-12-02, quick 261202-nyr: no Your rating), so Tab and a screen reader follow what the eye sees. No CSS
    order property is used. Centred text is only for these short lines. The gaps
    between the lines are the top margins of each part, 4 to 12px; the header ends
    16px under its last line, with a 1px line across the page. */
@@ -317,27 +318,6 @@ h1.person-username {
   margin: 0;
 }
 
-/* Your rating on someone else's page: its heading and the five stars, centred.
-   The shared stars.css box is left as it is for the other pages that use it. */
-.person-rating {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: var(--space-12);
-}
-
-.person-rating .stars-control {
-  text-align: center;
-}
-
-.person-rating .stars-control__legend {
-  margin-inline: auto;
-}
-
-.person-rating .stars-control__row {
-  justify-content: center;
-}
-
 /* Quick 261113-t4y: the edit panel of your own page, three rows like the
    Settings rows (the label, the value, a chevron) and a primary Done under them,
    in place of the counts, the tag line, the details and the action row while it
@@ -374,8 +354,7 @@ h1.person-username {
 .person-header--editing > .person-stats-row,
 .person-header--editing > .person-tag-line,
 .person-header--editing > .person-facts,
-.person-header--editing > .person-actions,
-.person-header--editing > .person-rating {
+.person-header--editing > .person-actions {
   display: none;
 }
 

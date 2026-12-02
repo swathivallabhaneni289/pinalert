@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pinalert/internal/account"
+	"pinalert/internal/api"
 	"pinalert/internal/api/handlers"
 	"pinalert/internal/service"
 	sqlcgen "pinalert/internal/store/sqlc"
@@ -646,7 +647,9 @@ func TestPersonPageServerErrorIsAFramedState(t *testing.T) {
 // cell), the details line, then the state line on your own page or Your rating
 // on someone else's, then the action error line, and nothing else. Amended
 // 2026-12-02 (owner, quick 261202-sap): the stars cell is on every profile,
-// first in the counts row, so both reading orders require it.
+// first in the counts row, so both reading orders require it. Amended 2026-12-02
+// (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the
+// star box after Mark resolved.
 func TestPersonPageCentred(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, _ := p907Person(t, srv, mailer, pool, "ctr-viewer@example.com", "ctr_viewer", false)
@@ -801,6 +804,53 @@ func TestPersonPageFinishedRowOlderThanTheCommentsRead(t *testing.T) {
 		}
 		if err := json.Unmarshal([]byte(raw), &list); err != nil || list.CommentsOpen == nil || *list.CommentsOpen {
 			t.Errorf("comments of a report that ended %s: comments_open = %v (err %v), want false", c.label, list.CommentsOpen, err)
+		}
+	}
+}
+
+// TestPersonPageNoYourRating pins quick 261202-nyr (owner 2026-12-02: "no need
+// to keep the star rating on pages"): no Your rating on profile pages; rating
+// only in the star box after Mark resolved. A reader the server lets rate (a
+// confirm on one of the reporter's reports) still reads may_rate true from the
+// JSON route, which keeps the field, yet the profile page draws no rating box,
+// no Your rating and no star control script or sheet. The Stars cell stays.
+func TestPersonPageNoYourRating(t *testing.T) {
+	srv, mailer, pool := newE2EServerWith(t, func(d *api.Deps, _ *sqlcgen.Queries) {
+		d.RateLimits.PeopleRead = e2eGenerousBucket
+		d.RateLimits.PeopleAction = e2eGenerousBucket
+		d.RateLimits.Rate = e2eGenerousBucket
+	})
+	reporter, _ := p907Reporter(t, srv, mailer, pool, "nyr-reporter@example.com", "nyr.reporter")
+	report := testutil.SeedHistoryReport(t, pool, "sess-nyr.reporter", "low", "flood", time.Now().UTC().Add(time.Hour))
+	rater := newVerifiedClient(t, srv, mailer, "nyr-rater@example.com")
+	if status, raw, err := p07PostVoteRaw(rater, srv.URL, report, "confirm", p07ReportLat, p07ReportLon); err != nil || status != http.StatusOK {
+		t.Fatalf("the rater's confirm: status %d, err %v, body %s", status, err, raw)
+	}
+	if may, yours := p914rProfile(t, rater, srv, "nyr.reporter"); !may || yours != 0 {
+		t.Fatalf("the JSON route: may_rate %v your_rating %d, want true and 0", may, yours)
+	}
+	if status, raw := p914rRate(t, rater, srv, "nyr.reporter", `{"stars":4}`); status != http.StatusNoContent {
+		t.Fatalf("rating 4: status %d, body %s", status, raw)
+	}
+	if may, yours := p914rProfile(t, rater, srv, "nyr.reporter"); !may || yours != 4 {
+		t.Fatalf("the JSON route after rating: may_rate %v your_rating %d, want true and 4", may, yours)
+	}
+
+	for _, c := range []struct {
+		label  string
+		client *http.Client
+	}{{"a reader who may rate", rater}, {"the reporter's own page", reporter}} {
+		status, body, _ := p907Do(t, c.client, http.MethodGet, srv.URL+"/u/nyr.reporter", "")
+		if status != http.StatusOK {
+			t.Fatalf("%s: GET /u/nyr.reporter: status = %d, body %s", c.label, status, body)
+		}
+		for _, gone := range []string{`id="person-rating"`, "Your rating", "data-your-rating", "/static/js/stars.js", "/static/css/stars.css", "stars-control"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s: the profile page still holds %q", c.label, gone)
+			}
+		}
+		if !strings.Contains(body, `id="person-stars"`) {
+			t.Errorf("%s: the Stars cell is gone, want it kept", c.label)
 		}
 	}
 }

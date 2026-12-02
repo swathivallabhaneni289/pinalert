@@ -4,6 +4,8 @@
  * The five star control that stars.js draws. The profile page uses it for Your
  * rating, and the star box after "Yes, mark resolved" uses the same markup, so
  * the look lives here once. Tokens only, no new token.
+ * Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
+ * pages; rating only in the star box after Mark resolved.
  *
  * Every star is drawn in --color-text and is never coloured: a rating is not an
  * emergency colour. An unchosen star is the outline glyph, and the stars from 1

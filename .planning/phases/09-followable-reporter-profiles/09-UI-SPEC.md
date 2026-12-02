@@ -259,6 +259,8 @@ The device switch "On this device" (Settings, Notifications) still governs every
 
 ### 3a. The rating control on a profile
 
+**Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved.** The control below lives on only inside the star box of 3b.
+
 Drawn **only when the server says this viewer may rate** (a verified account that has voted on one of this reporter's reports, who is not the reporter, on a profile that is opted in). When it is not drawn, **nothing explains why** and nothing is left blank. It is never drawn on your own page.
 
 Placement: a box under the action row (above the state message area) on both sizes. `fieldset` with a `legend` "Your rating" (Body 600); inside, a row of five buttons, gap 4px, each 44 by 44 with its star glyph 24px, and nothing else. Amended 2026-12-02 (owner, quick 261202-rub): "Remove my rating" is gone; a rating is changed by tapping a star, not removed.
@@ -278,7 +280,7 @@ Shown only when the server's resolve response carries a rate prompt (an eligible
 | Part | Value |
 |------|-------|
 | Title | "Rate {username}" (Body 600) |
-| Control | the same five buttons as 3a (same names, same saving), starting unrated |
+| Control | the same five buttons as 3a (same names, same saving), starting unrated (3a is no longer drawn on a profile, quick 261202-nyr; its control definition stands for this box) |
 | Skip | an outlined `btn` "Skip" (44px). It dismisses the box and is the box's only way out. |
 | After a tap | the box collapses in place to one line (Body, `role="status"`): "You rated {username} 4 stars." It stays until the report view closes. |
 | Undo | taking back the resolve with Undo removes the box. |
@@ -436,7 +438,7 @@ Every string this phase introduces. No dash of any kind. Written against `BANNED
 | P9-C7 | Options menu | "Mute", "Unmute", "Remove follower", "Block" |
 | P9-C8 | Status lines (`#notice-live`) | "You followed {username}."; "You unfollowed {username}."; "You will be notified when {username} posts."; "You will not be notified when {username} posts."; "{username} is muted. Their reports still show."; "{username} is unmuted."; "{username} is unblocked."; "{username} no longer follows you."; "You rated {username} 4 stars." ("1 star"); "Your rating was removed." (dropped 2026-12-02, owner, quick 261202-rub); "Your profile is on. People can follow you while you hold the Reliable reporter tag."; "Your profile is off." |
 | P9-C9 | Own page state lines | "People can follow you while you hold the Reliable reporter tag."; "People can follow you once you hold the Reliable reporter tag."; "Only you can see this page. Turn on Let others follow me in Settings." |
-| P9-C10 | Rating control | legend "Your rating"; buttons "1 star", "2 stars" to "5 stars"; box title "Rate {username}"; "Skip". Amended 2026-12-02 (owner, quick 261202-rub): "Remove my rating" removed |
+| P9-C10 | Rating control | legend "Your rating"; buttons "1 star", "2 stars" to "5 stars"; box title "Rate {username}"; "Skip". Amended 2026-12-02 (owner, quick 261202-rub): "Remove my rating" removed. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved. |
 | P9-C11 | Empty states | lists: see Surface 4c (seven pairs); reports: "No reports in the last 30 days" with "Reports you post will show here." or "Nothing from {username} in the last 30 days." |
 | P9-C12 | Error states | "Couldn't load this profile" / "Check your connection and try again." / "Try again"; "Couldn't load this list" / same line / "Try again"; "Couldn't load reports" / same line / "Try again". Each says what went wrong and what to do. |
 | P9-C13 | Action errors (`inline-error`) | "Couldn't follow. Try again."; "Couldn't unfollow. Try again."; "Couldn't change this. Try again." (bell); "Couldn't mute. Try again."; "Couldn't unmute. Try again."; "Couldn't block. Try again."; "Couldn't unblock. Try again."; "Couldn't remove this follower. Try again."; "Couldn't save your rating. Try again."; "Couldn't remove your rating. Try again." (dropped 2026-12-02, owner, quick 261202-rub); "You can't follow this person right now."; "You can't rate this person right now."; "You can change this rating again tomorrow."; "Too many tries. Wait {N} minutes and try again."; offline: "You're offline, so this wasn't saved. Try again when you have a signal." (the built line) |
@@ -460,7 +462,7 @@ Each reachable at 320, 360, 390 and 1280, light and dark.
 |---------|------|------|--------|-------|-------|-------|
 | Profile header | server rendered, no loading state | buttons disabled with `aria-busy`, labels unchanged | all lines | lines not drawn when the server sends none | `inline-error` under the buttons | New reporter (no stars; amended 2026-12-02, owner, quick 261202-pst: stars and count from the first rating), no tag (no Follow), switched off (own only), blocked by you, not found. Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell is on every profile, No ratings with no shown value; no New reporter sentence on the profile. |
 | Follow, bell, More | Follow | disabled while out | Following plus bell | none | action errors (P9-C13) | muted (no bell), tag lost (no Follow) |
-| Rating control | five outline stars | five disabled | stars 1 to n filled | not drawn when not eligible | `inline-error` | the day limit message |
+| Rating control (on a profile until quick 261202-nyr; not drawn there now) | five outline stars | five disabled | stars 1 to n filled | not drawn when not eligible | `inline-error` | the day limit message |
 | Star box after resolve | five stars and Skip | disabled | one line "You rated..." | not drawn | `inline-error` | removed by Undo |
 | Lists (4) | window open | 4 skeleton rows | rows, "and N others", Show more | per list (4c) | `.error-state` | action error above the list |
 | Recent reports | rows or cards | skeleton | live and finished rows | per owner (5e) | `.error-state` | cut line |
@@ -500,7 +502,7 @@ Each reachable at 320, 360, 390 and 1280, light and dark.
 - Icons: `star.svg`, `star-filled.svg`.
 - Go: routes `/u/{username}` and `/me`, the view model, the follow note builder in the 3.2 updates copy and the 3.3 push copy.
 
-**Check at:** 320 by 568, 360, 390 and 1280 by 800, light and dark: your page (private, public with the tag, public without it), another person's page (Follow, Following with the bell on, muted, no tag, 5 or more raters, fewer than 5, a New reporter), the four lists with named rows and "others", the options menu, the three confirm boxes, the rating control on a profile and the box after resolve, the not found page, the blocked state, Settings People and reports, the laptop person menu. Use a scratch server on a port 87NN, never 8080 or 8090, and a disposable database; the viewing needs at least one opted in Reliable reporter with 5 or more raters (a `go run` seed on a scratch copy only).
+**Check at:** 320 by 568, 360, 390 and 1280 by 800, light and dark: your page (private, public with the tag, public without it), another person's page (Follow, Following with the bell on, muted, no tag, 5 or more raters, fewer than 5, a New reporter), the four lists with named rows and "others", the options menu, the three confirm boxes, the box after resolve (no rating control on a profile since quick 261202-nyr), the not found page, the blocked state, Settings People and reports, the laptop person menu. Use a scratch server on a port 87NN, never 8080 or 8090, and a disposable database; the viewing needs at least one opted in Reliable reporter with 5 or more raters (a `go run` seed on a scratch copy only).
 
 **Facts the planner must verify rather than assume:** (1) the exact tag words and counts sentence the server sends (`reporterSentence`); (2) that 03.3's fixed order of kinds takes Follow second; (3) the marked resolve response and where the star box mounts in the Phase 8 host; (4) which Phase 7.1 and Phase 8 outputs this page relies on (the username column and charset, the reserved word check for the Name, the comment visibility hook that block uses).
 
@@ -539,7 +541,7 @@ Each has a default so the build is not blocked. None was asked; the owner judges
 9. **Remove all followers** is one button at the end of your own Followers list (ROADMAP SC5), with a confirm box; your profile stays on. Switching off Let others follow me also ends every follow, and Remove follower is on each follower's page. Amended 2026-12-02 (owner, quick 261202-ral): on the Followers page it is a small red button in the head, after the search.
 10. **Confirmations:** Block, Remove follower, and switching the profile off (only while someone follows you) ask first, in the small system style box. Everything else is undone by the same control.
 11. **Two bells on one phone screen.** The top bar's Updates bell and the profile's Notify me bell use the same icon. The profile bell has no text; its name is read out as "Notify me when {username} posts". Say if you want the words "Notify me" beside it.
-12. **The star control** is five buttons you tap through (no arrow keys), saves at once, can be changed once a day, and has no remove button (amended 2026-12-02, owner, quick 261202-rub). It is drawn only when you are allowed to rate, with no explanation when you are not.
+12. **The star control** is five buttons you tap through (no arrow keys), saves at once, can be changed once a day, and has no remove button (amended 2026-12-02, owner, quick 261202-rub). It is drawn only when you are allowed to rate, with no explanation when you are not. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved.
 13. **The star box after "Yes, mark resolved"** sits under the resolve message and its Undo and has one button, Skip. Where it mounts on a laptop depends on Phase 8's open host question.
 14. **Finished reports on a profile are plain rows**: no description, a coarse area, "About N km", not tappable, so a profile never leads to an exact place for a finished report. Only live reports open.
 15. **The lock screen note has no username**: "From someone you follow." (a bystander can read a lock screen). The in app bell row does name the person.

@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="/static/css/window.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
-  <link rel="stylesheet" href="/static/css/stars.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/person.css?v={{.AssetVersion}}">
   <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
 </head>
@@ -49,7 +48,7 @@
     {{end}}
     {{if not .BlockedByYou}}
     <header id="person-header" class="person-header">
-      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the action row, Your rating on someone else's, and the action error line. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. Amended 2026-12-02 (quick 261202-pst): the counts row (.person-stats-row, the counts group and More) is one more wrapper, and More now comes after the counts and before the action row. */}}
+      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the action row and the action error line. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. Amended 2026-12-02 (quick 261202-pst): the counts row (.person-stats-row, the counts group and More) is one more wrapper, and More now comes after the counts and before the action row. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved. */}}
       <span id="person-disc" class="person-disc" aria-hidden="true">{{.Profile.Initial}}</span>
       <h1 id="person-username" class="person-username">{{.Profile.Username}}</h1>
       {{/* Review fix IN-T02: under 900px the top bar title is the page's h1, so the username there is this plain line; person.css shows one of the two at each size. */}}
@@ -125,10 +124,6 @@
         {{/* Plan 09-24 (D-08, UI-SPEC 1d and 1e): the Notify me bell, after Following (amended 2026-12-02, quick 261202-pst: More moved to the counts row, so the bell ends the action row). It is drawn always on another person's page and shown only while you follow them and have not muted them; the script toggles the hidden flag from the refetched profile. aria-pressed is the server's Notify flag (off by default). The icon (bell-off or bell) follows aria-pressed in person.css. The name is visually hidden text, so the username only goes through html/template escaping. */}}
         <button type="button" id="person-bell" class="person-bell" aria-pressed="{{if .Profile.Notify}}true{{else}}false{{end}}"{{if or (not .Profile.Following) .Profile.Muted}} hidden{{end}}><span class="person-bell__icon" aria-hidden="true"></span><span class="visually-hidden">Notify me when {{.Profile.Username}} posts</span></button>
       </div>
-      {{if .Profile.MayRate}}
-      {{/* Plan 09-16 (D-02, UI-SPEC 3a): the mount of the Your rating control. It is drawn only when the server says this reader may rate, and never on your own page. stars.js fills it. data-your-rating is the server's number, 0 when unrated. */}}
-      <div id="person-rating" class="person-rating" data-your-rating="{{.Profile.YourRating}}"></div>
-      {{end}}
       {{end}}
       <p id="person-action-error" class="inline-error" role="alert" hidden></p>
     </header>
@@ -270,7 +265,6 @@
   <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/position.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/person-reports.js?v={{.AssetVersion}}" defer></script>
-  <script src="/static/js/stars.js?v={{.AssetVersion}}" defer></script>
   {{if and (not .NotFound) (not .LoadFailed) .Profile.IsSelf}}
   <script src="/static/js/username-check.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/profile-edit.js?v={{.AssetVersion}}" defer></script>
