@@ -158,7 +158,7 @@ function report(id, over = {}) {
 
 // Amended 2026-11-27 (owner, quick 261127-kn7): the owner's names.
 const PARTS = [
-  ['people', 'people', 'Flagged by people'], ['check', 'auto', 'Flagged by word check'], ['comments', 'comments', 'Flagged comments'],
+  ['people', 'people', 'Flagged reports'], ['check', 'auto', 'Flagged by word check'], ['comments', 'comments', 'Flagged comments'],
   ['asks', 'asks', 'Asked to look again'], ['pending', 'pending', 'Not checked yet'], ['removed', 'removed', 'Removed'],
   ['find', 'find', 'Find a report'], ['ratings', 'ratings', 'Ratings'],
 ];
@@ -364,7 +364,7 @@ test('the menu shows a count beside a list only when it is above 0, read with it
   const env = await load();
   const count = (part) => env.doc.byId['mod-menu-count-' + part];
   assert.equal(count('people').hidden, false);
-  assert.equal(count('people').textContent, ', 3', 'a hidden comma, then the number, so the row reads "Flagged by people, 3"');
+  assert.equal(count('people').textContent, ', 3', 'a hidden comma, then the number, so the row reads "Flagged reports, 3"');
   assert.equal(count('people').children[0].className, 'visually-hidden');
   assert.equal(count('check').textContent, ', 1');
   assert.equal(count('comments').textContent, ', 2');
@@ -630,10 +630,10 @@ test('a reload on an item opens it once the lists are in', async () => {
 test('the laptop opens the first part with items and writes it in the address', async () => {
   const env = await load({ laptop: true, queue: { ...QUEUE, flagged: [], counts: { ...QUEUE.counts, flagged: 0 } } });
   assert.equal(env.view(), 'part');
-  assert.equal(env.location.search, '?part=check', 'Flagged by people is empty, so the next part in menu order');
+  assert.equal(env.location.search, '?part=check', 'Flagged reports is empty, so the next part in menu order');
   assert.equal(env.entries().length, 1, 'replaced, not pushed');
   const empty = await load({ laptop: true, queue: { asks: [], review: [], flagged: [], pending: [], removed: [], counts: {} }, comments: [] });
-  assert.equal(empty.location.search, '?part=people', 'with every list empty, Flagged by people');
+  assert.equal(empty.location.search, '?part=people', 'with every list empty, Flagged reports');
 });
 
 test('Find a report opens the found report as an item, and Back returns to the Find view', async () => {

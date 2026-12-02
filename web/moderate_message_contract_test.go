@@ -132,7 +132,7 @@ func TestKn7PrefixIsOneLiteral(t *testing.T) {
 
 func TestKn7OwnerListNames(t *testing.T) {
 	tmpl := p426ReadTemplate(t)
-	for _, name := range []string{"Flagged by people", "Flagged by word check", "Flagged comments", "Asked to look again",
+	for _, name := range []string{"Flagged reports", "Flagged by word check", "Flagged comments", "Asked to look again",
 		"Not checked yet", "Removed", "Find a report", "Ratings"} {
 		if n := p426CountTemplateText(tmpl, name); n != 2 {
 			t.Errorf("%q appears %d times as text, want 2 (its menu row and its heading)", name, n)
