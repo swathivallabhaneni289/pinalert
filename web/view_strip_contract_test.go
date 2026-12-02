@@ -105,6 +105,10 @@ func TestViewStripMarkup(t *testing.T) {
 	// the phone bottom bar is the four item app bar, drawn from the one list of
 	// places by the app_bottombar block (a range over .Nav.Items plus the Report
 	// link), so the page includes the block instead of holding two tabs.
+	// Amended 2026-12-02 (owner, quick 261202-bor): the block ranges the one
+	// list split around Report (.Nav.PlacesBeforeReport, the Report link, then
+	// .Nav.PlacesAfterReport), so the bar reads Nearby, Official alerts, Report,
+	// Profile; the page still includes the one block.
 	if n := strings.Count(index, `{{template "app_bottombar" .}}`); n != 1 {
 		t.Errorf("index.html.tmpl includes the bottom bar %d times, want exactly 1", n)
 	}

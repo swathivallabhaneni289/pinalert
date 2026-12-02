@@ -66,6 +66,34 @@ func (v NavView) ShowGear() bool {
 	return v.Current != NavSettings
 }
 
+// The phone bottom bar draws Report among the places (quick 261202-bor, owner
+// 2026-12-02: "move the report to where profile is and keep profile to the
+// corner"). With three or more places the last one, the personal place (Profile,
+// or My activity in the Demo), goes after Report in the corner; with fewer,
+// Report goes last. The template ranges the two halves around the Report link,
+// so the DOM order is the visual order and Tab follows it. The laptop top bar
+// still ranges Items whole. Both halves are slices of Items, so Current carries
+// through and no word is written here.
+
+// reportAt is the index in Items where the bottom bar draws Report.
+func (v NavView) reportAt() int {
+	if n := len(v.Items); n >= 3 {
+		return n - 1
+	}
+	return len(v.Items)
+}
+
+// PlacesBeforeReport are the places the phone bottom bar draws before Report.
+func (v NavView) PlacesBeforeReport() []NavItem {
+	return v.Items[:v.reportAt()]
+}
+
+// PlacesAfterReport are the places the phone bottom bar draws after Report:
+// the personal place in the corner, or none when there are fewer than three.
+func (v NavView) PlacesAfterReport() []NavItem {
+	return v.Items[v.reportAt():]
+}
+
 // mainNavItems is the one ordered list of the main places. It is copied by
 // navFor and never changed, so a request cannot alter it. Amended 2026-11-17
 // (quick 261117-lq0): the third place is Profile, your own profile; /me goes on

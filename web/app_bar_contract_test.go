@@ -26,10 +26,20 @@ var appBarPlaceLabels = []string{"Nearby", "Official alerts", "My activity"}
 // .Nav.Items, one range for the bottom bar and one for the top bar, and holds
 // no place name of its own, so a place added or renamed in the Go list appears
 // on both sizes.
+//
+// Amended 2026-12-02 (owner, quick 261202-bor): the bottom bar ranges the one
+// list split around Report, .Nav.PlacesBeforeReport then .Nav.PlacesAfterReport
+// (both slices of .Nav.Items, nav.go), so .Nav.Items is ranged once, by the top
+// bar, and each half once, by the bottom bar.
 func TestAppBarFromOneList(t *testing.T) {
 	bar := p13ReadTemplate(t, appBarTemplate)
-	if n := strings.Count(bar, "range .Nav.Items"); n != 2 {
-		t.Errorf("%s ranges over .Nav.Items %d times, want exactly 2 (the top bar and the bottom bar)", appBarTemplate, n)
+	if n := strings.Count(bar, "range .Nav.Items"); n != 1 {
+		t.Errorf("%s ranges over .Nav.Items %d times, want exactly 1 (the top bar)", appBarTemplate, n)
+	}
+	for _, half := range []string{"{{range .Nav.PlacesBeforeReport}}", "{{range .Nav.PlacesAfterReport}}"} {
+		if n := strings.Count(bar, half); n != 1 {
+			t.Errorf("%s holds %s %d times, want exactly 1 (the bottom bar)", appBarTemplate, half, n)
+		}
 	}
 	// Outside template comments, no place label may be written.
 	comment := regexp.MustCompile(`(?s)\{\{/\*.*?\*/\}\}`)
@@ -148,10 +158,26 @@ func TestAppBarLabelsNoWrap(t *testing.T) {
 		"font-size": "min(var(--font-size-caption), 20px)",
 	})
 	// Four equal items: three places and Report.
+	//
+	// Amended 2026-12-02 (owner, quick 261202-bor): the place anchor lives in
+	// the one app_bar_item block, which both halves of the bottom bar call, and
+	// Report sits between the halves. The bottom bar part of the file (the
+	// app_bottombar block and the app_bar_item block after it) writes two item
+	// anchors, the place one and Report, still four items rendered.
 	bar := p13ReadTemplate(t, appBarTemplate)
 	_, bottom, _ := strings.Cut(bar, `{{define "app_bottombar"}}`)
 	if n := strings.Count(bottom, `class="app-bar__item`); n != 2 {
-		t.Errorf("the bottom bar block writes %d item anchors, want the ranged one and Report (four items rendered)", n)
+		t.Errorf("the bottom bar blocks write %d item anchors, want the place one and Report (four items rendered)", n)
+	}
+	if n := strings.Count(bar, `{{template "app_bar_item" .}}`); n != 2 {
+		t.Errorf("%s calls app_bar_item %d times, want 2 (the places before and after Report)", appBarTemplate, n)
+	}
+	for _, css := range []string{"static/css/phone.css", "static/css/app-bar.css"} {
+		for _, r := range p16ParseCSS(css, p16ReadStatic(t, css)) {
+			if _, set := r.Decls["order"]; set && strings.Contains(r.Head, ".app-bar") && !strings.Contains(r.Head, ".app-bar__label") {
+				t.Errorf("%s sets order on %q; the bottom bar's DOM order must be its visual order", css, r.Head)
+			}
+		}
 	}
 }
 

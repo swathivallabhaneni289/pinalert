@@ -430,6 +430,62 @@ func TestNavForMarksOnlyTheCurrentPlace(t *testing.T) {
 	}
 }
 
+// TestNavViewSplitsAroundReport pins the phone bottom bar order (quick
+// 261202-bor, owner 2026-12-02: "move the report to where profile is and keep
+// profile to the corner"): with three or more places the last one goes after
+// Report and the rest before it; with fewer, every place goes before Report,
+// which is then last. Both halves are the view's own places, so Current and the
+// Demo addresses carry through.
+func TestNavViewSplitsAroundReport(t *testing.T) {
+	describe := func(items []NavItem) string {
+		parts := make([]string, 0, len(items))
+		for _, item := range items {
+			part := item.Label + " " + item.Href
+			if item.Current {
+				part += " current"
+			}
+			parts = append(parts, part)
+		}
+		return strings.Join(parts, ", ")
+	}
+	nearby := mainNavItems[0]
+	alerts := mainNavItems[1]
+	for _, tc := range []struct {
+		name          string
+		view          NavView
+		before, after string
+	}{
+		{"the real bar on Profile", navFor(NavProfile),
+			"Nearby /, Official alerts /alerts", "Profile /me current"},
+		{"the real bar on Nearby", navFor(NavNearby),
+			"Nearby / current, Official alerts /alerts", "Profile /me"},
+		{"the Demo bar on My activity", demoNavFor(NavActivity, "", ""),
+			"Nearby /demo, Official alerts /demo/alerts", "My activity /demo/activity current"},
+		{"two places", NavView{Items: []NavItem{nearby, alerts}},
+			"Nearby /, Official alerts /alerts", ""},
+		{"no places", NavView{}, "", ""},
+	} {
+		if got := describe(tc.view.PlacesBeforeReport()); got != tc.before {
+			t.Errorf("%s: places before Report = %q, want %q", tc.name, got, tc.before)
+		}
+		if got := describe(tc.view.PlacesAfterReport()); got != tc.after {
+			t.Errorf("%s: places after Report = %q, want %q", tc.name, got, tc.after)
+		}
+		if n := len(tc.view.PlacesBeforeReport()) + len(tc.view.PlacesAfterReport()); n != len(tc.view.Items) {
+			t.Errorf("%s: the halves hold %d places, want all %d", tc.name, n, len(tc.view.Items))
+		}
+	}
+
+	// A fourth place would go before Report too; only the last is in the corner.
+	four := NavView{Items: []NavItem{nearby, alerts, nearby, mainNavItems[2]}}
+	if got := len(four.PlacesBeforeReport()); got != 3 {
+		t.Errorf("four places: %d before Report, want 3", got)
+	}
+	if got := describe(four.PlacesAfterReport()); got != "Profile /me" {
+		t.Errorf("four places: after Report = %q, want Profile /me", got)
+	}
+}
+
 // TestPageRedirectsPastViewToEndedNearby pins the retirement of the Past tab
 // (Phase 3.4, D-18, orchestrator decision 6): an address that asks for view
 // past or view resolved is answered with a redirect to the constant

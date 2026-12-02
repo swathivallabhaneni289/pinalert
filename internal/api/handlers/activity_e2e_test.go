@@ -1139,7 +1139,7 @@ func TestProfileRendersLogoutAndBottomNav(t *testing.T) {
 	for i, want := range []struct {
 		href, label string
 		current     bool
-	}{{"/", "Nearby", false}, {"/alerts", "Official alerts", false}, {"/me", "Profile", false}, {"/?post=1", "Report", false}} {
+	}{{"/", "Nearby", false}, {"/alerts", "Official alerts", false}, {"/?post=1", "Report", false}, {"/me", "Profile", false}} { // Amended 2026-12-02 (owner, quick 261202-bor): Report before Profile
 		got := tabs[i]
 		if got[1] != want.href || got[3] != want.label || strings.Contains(got[2], "aria-current") != want.current {
 			t.Errorf("item %d is href %q label %q attrs %q, want %q %q current=%v", i, got[1], got[3], got[2], want.href, want.label, want.current)
