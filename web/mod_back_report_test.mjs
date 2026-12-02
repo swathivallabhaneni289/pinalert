@@ -13,8 +13,9 @@
 //   - without it, with an address of the wrong shape, in the laptop bubble,
 //     on a Hazard card or on anything but the open report's Back, nothing
 //     changes;
-//   - Space on Back follows the same rule, and the click listener is a
-//     capture listener on the document, so it runs before Leaflet's.
+//   - a click made by script (trust.js's Escape presses the same anchor)
+//     closes as before, and the click listener is a capture listener on the
+//     document, so it runs before Leaflet's.
 //
 // Run it with: node --test web/mod_back_report_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -82,8 +83,8 @@ function run({ phone = false, panel = true, official = false, back, open = true 
     '\nthis.api = { onModListBack: onModListBack, followModListBack: followModListBack };\n';
   vm.runInContext(code, sandbox);
   // click fires a click on target and answers what the listener did.
-  function click(target) {
-    const evt = { target, prevented: 0, stopped: 0, preventDefault() { this.prevented += 1; }, stopPropagation() { this.stopped += 1; } };
+  function click(target, isTrusted) {
+    const evt = { target, isTrusted, prevented: 0, stopped: 0, preventDefault() { this.prevented += 1; }, stopPropagation() { this.stopped += 1; } };
     sandbox.api.onModListBack(evt);
     return evt;
   }
@@ -146,10 +147,23 @@ test('a click anywhere else, or on another popup close, is left alone', () => {
   assert.deepEqual(t.went, []);
 });
 
-test('map.js wires the rule before Leaflet: a capture click on the document, and Space on Back', () => {
+test('a click made by script on Back, like trust.js Escape, closes as before', () => {
+  for (const opts of [{}, { phone: true, panel: false }]) {
+    const t = run({ back: BACK, ...opts });
+    const evt = t.click(t.close, false);
+    assert.deepEqual(t.went, [], JSON.stringify(opts));
+    assert.equal(evt.prevented + evt.stopped, 0, JSON.stringify(opts));
+    // A real click, tap or Enter is trusted and still goes to the list.
+    t.click(t.close, true);
+    assert.deepEqual(t.went, ['/moderate?part=comments'], JSON.stringify(opts));
+  }
+});
+
+test('map.js wires the rule before Leaflet: a capture click on the document, and Space keeps closing', () => {
   assert.match(mapSource, /document\.addEventListener\('click', onModListBack, true\);/);
   const keydown = between(mapSource, '  function onMapKeydown(evt) {', '\n  }\n');
-  assert.match(keydown, /if \(target\.classList\.contains\('leaflet-popup-close-button'\)\) \{\n\s+evt\.preventDefault\(\);\n(?:\s*\/\/[^\n]*\n)*\s+if \(!followModListBack\(\)\) \{\n\s+map\.closePopup\(\);/);
+  assert.doesNotMatch(keydown, /followModListBack/);
+  assert.match(keydown, /if \(target\.classList\.contains\('leaflet-popup-close-button'\)\) \{\n\s+evt\.preventDefault\(\);\n\s+map\.closePopup\(\);/);
 });
 
 test('the Back to list address map.js reads is the one mod-back.js writes', () => {

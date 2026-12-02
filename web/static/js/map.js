@@ -1934,10 +1934,7 @@ window.PinalertMap = (function () {
     }
     if (target.classList.contains('leaflet-popup-close-button')) {
       evt.preventDefault();
-      // Quick 261201-mbu: Back to the moderator list when the page has one.
-      if (!followModListBack()) {
-        map.closePopup();
-      }
+      map.closePopup();
       return;
     }
     if (target.classList.contains('leaflet-marker-icon')) {
@@ -3110,8 +3107,13 @@ window.PinalertMap = (function () {
 
   // onModListBack is a capture listener on the document, so it runs before
   // Leaflet's own close on the anchor: a click or Enter on the open report's
-  // Back goes to the list, and the report is not closed first.
+  // Back goes to the list, and the report is not closed first. A click made
+  // by script, like trust.js's Escape pressing the same anchor, is left to
+  // close the report as before.
   function onModListBack(evt) {
+    if (evt.isTrusted === false) {
+      return;
+    }
     var target = evt.target;
     var close = target && target.closest ? target.closest('.leaflet-popup-close-button') : null;
     var el = activePopup ? activePopup.getElement() : null;
