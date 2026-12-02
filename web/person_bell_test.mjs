@@ -364,14 +364,14 @@ test('a hidden bell sends nothing when it is tapped', async () => {
   assert.equal(m.calls.length, 0);
 });
 
-test('the bell is the button after Following and before More, named and pressed', () => {
+test('the bell is the button after Following; More sits beside the counts above (quick 261202-pst), named and pressed', () => {
   const at = (needle) => {
     const i = template.indexOf(needle);
     assert.ok(i >= 0, 'template lacks ' + needle);
     return i;
   };
   assert.ok(at('id="person-unfollow"') < at('id="person-bell"'));
-  assert.ok(at('id="person-bell"') < at('id="person-more"'));
+  assert.ok(at('id="person-more"') < at('id="person-actions"'), 'More is beside the counts, before the action row');
   assert.match(template, /id="person-bell"[^>]*aria-pressed=/);
   assert.match(template, /Notify me when \{\{\.Profile\.Username\}\} posts/);
 });

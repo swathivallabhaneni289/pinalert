@@ -116,10 +116,13 @@ func TestPersonProfileCompact(t *testing.T) {
 		`class="person-username person-username--phone"`,
 		`id="person-name"`,
 		`id="person-edit-panel"`,
+		`id="person-stats-row" class="person-stats-row"`,
 		`id="person-stats" class="person-stats"`,
 		`id="person-stars"`,
 		`id="person-followers-button"`,
 		`id="person-following-button"`,
+		`id="person-more"`,
+		`id="person-more-menu"`,
 		`id="person-tag-line" class="person-tag-line"`,
 		`id="person-tag"`,
 		`id="person-tag-sentence"`,
@@ -131,8 +134,6 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-follow"`,
 		`id="person-unfollow"`,
 		`id="person-bell"`,
-		`id="person-more"`,
-		`id="person-more-menu"`,
 		`id="person-rating"`,
 		`id="person-action-error"`,
 		`</header>`,
@@ -330,7 +331,7 @@ func TestPersonProfileCompact(t *testing.T) {
 	fkuWant(t, "edit box", base, ".person-edit__box", "max-width", "480px")
 	fkuWant(t, "edit row", base, ".person-edit .place-row", "min-height", "48px")
 	fkuWant(t, "edit row line", base, ".person-edit .place-box > * + *", "border-top", "1px solid var(--color-border)")
-	for _, part := range []string{".person-stats", ".person-tag-line", ".person-facts", ".person-actions", ".person-rating"} {
+	for _, part := range []string{".person-stats-row", ".person-tag-line", ".person-facts", ".person-actions", ".person-rating"} {
 		fkuWant(t, "editing", base, ".person-header--editing > "+part, "display", "none")
 	}
 

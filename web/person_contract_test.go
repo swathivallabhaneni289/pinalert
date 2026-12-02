@@ -43,6 +43,8 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 		`id="person-stars"`,
 		`id="person-followers-button"`,
 		`id="person-following-button"`,
+		`id="person-more"`,
+		`id="person-more-menu"`,
 		`id="person-tag"`,
 		`id="person-tag-sentence"`,
 		`id="person-member-since"`,
@@ -51,8 +53,6 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 		`id="person-edit"`,
 		`id="person-follow"`,
 		`id="person-unfollow"`,
-		`id="person-more"`,
-		`id="person-more-menu"`,
 		`id="person-rating"`,
 		`id="person-action-error"`,
 		`id="person-reports-section"`,
@@ -141,7 +141,9 @@ func TestPersonPageCopy(t *testing.T) {
 		"Recent reports",
 		// Amended 2026-11-13 (quick 261113-k9t, the centred profile): the word under
 		// the stars number is drawn as the mockup draws it, Stars.
-		`person-stars__word">Stars</span>`,
+		// Amended 2026-12-02 (quick 261202-pst): from the first rating the word is
+		// the count, "1 rating", else Stars.
+		`person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else}}Stars{{end}}</span>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("person.html.tmpl lacks the sentence %q", want)
@@ -434,9 +436,10 @@ func TestPersonStarsParts(t *testing.T) {
 	}
 	// Amended 2026-11-13 (quick 261113-t4y): the tag chip is no longer a cell of the
 	// counts group, so the closing divs before it are the stars group and the counts
-	// group.
-	if strings.Count(group, "</div>") != 2 {
-		t.Errorf("the stars group holds %d closing divs before the tag chip, want 2", strings.Count(group, "</div>"))
+	// group. Amended 2026-12-02 (quick 261202-pst): More's wrapper and menu and the
+	// counts row close there too, so five.
+	if strings.Count(group, "</div>") != 5 {
+		t.Errorf("the stars group holds %d closing divs before the tag chip, want 5", strings.Count(group, "</div>"))
 	}
 	for _, sep := range []string{"&middot;", string(rune(0xb7)), "&bull;", string(rune(0x2022)), "|"} {
 		if strings.Contains(group, sep) {
@@ -573,8 +576,9 @@ func TestStarsControlLook(t *testing.T) {
 // sentence promises a sound or a vibration.
 func TestPersonBellMarkup(t *testing.T) {
 	tmpl := p421ReadTemplate(t, "person.html.tmpl")
-	p421InOrder(t, "the bell sits in the action row after Following and before More", tmpl,
-		`id="person-actions"`, `id="person-follow"`, `id="person-unfollow"`, `id="person-bell"`, `id="person-more"`)
+	// Amended 2026-12-02 (quick 261202-pst): More sits beside the counts, before the action row.
+	p421InOrder(t, "the bell sits in the action row after Following; More is beside the counts above it", tmpl,
+		`id="person-stats-row"`, `id="person-more"`, `id="person-actions"`, `id="person-follow"`, `id="person-unfollow"`, `id="person-bell"`)
 
 	bell := regexp.MustCompile(`(?s)<button[^>]*id="person-bell".*?</button>`).FindString(tmpl)
 	if bell == "" {

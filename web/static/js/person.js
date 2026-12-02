@@ -349,6 +349,11 @@ window.PinalertPerson = (function () {
     var number = typeof group.querySelector === 'function'
       ? group.querySelector('.person-stars__number') : null;
     setText(number, profile.stars_number);
+    // Quick 261202-pst: under the number, the count ("1 rating") from the first
+    // rating, else the word Stars.
+    var word = typeof group.querySelector === 'function'
+      ? group.querySelector('.person-stars__word') : null;
+    setText(word, typeof profile.stars_count === 'string' && profile.stars_count !== '' ? profile.stars_count : 'Stars');
   }
 
   // drawTag writes the tag word and its sentence from the server's strings.
@@ -357,7 +362,12 @@ window.PinalertPerson = (function () {
       setText(byId('person-tag'), profile.tag_word);
     }
     if (typeof profile.tag_sentence === 'string') {
-      setText(byId('person-tag-sentence'), profile.tag_sentence);
+      var sentence = byId('person-tag-sentence');
+      setText(sentence, profile.tag_sentence);
+      // Quick 261202-pst: a New reporter with stars has no sentence.
+      if (sentence) {
+        sentence.hidden = profile.tag_sentence === '';
+      }
     }
   }
 

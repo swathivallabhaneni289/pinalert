@@ -105,3 +105,42 @@ test('a modified click keeps the link\'s own meaning', () => {
     assert.deepEqual(m.backCalls, []);
   }
 });
+
+// Quick 261202-pst (owner 2026-12-02: "there's no back option when you opened
+// someone profile"): the laptop Back of another person's profile,
+// a[data-history-back], follows the same rule as the top bar arrow.
+function loadLaptopBack({ referrer = 'https://pinalert.example/', length = 3 } = {}) {
+  let click = null;
+  const backCalls = [];
+  const link = { addEventListener(type, fn) { if (type === 'click') { click = fn; } } };
+  const doc = {
+    referrer,
+    querySelector(selector) { return selector === 'a[data-history-back]' ? link : null; },
+    getElementById() { return null; },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const sandbox = { document: doc, URL, URLSearchParams, window: null };
+  sandbox.window = {
+    location: { origin: 'https://pinalert.example', search: '', pathname: '/u/asha' },
+    history: { length, back() { backCalls.push('back'); } }
+  };
+  sandbox.location = sandbox.window.location;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'app-bar.js' });
+  assert.ok(click, 'app-bar.js listens on the laptop Back');
+  const event = { defaultPrevented: false, button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, prevented: false, preventDefault() { this.prevented = true; } };
+  click(event);
+  return { event, backCalls };
+}
+
+test('261202-pst: the laptop Back goes back in history from this site, else opens its link', () => {
+  const same = loadLaptopBack();
+  assert.equal(same.event.prevented, true);
+  assert.deepEqual(same.backCalls, ['back']);
+  for (const options of [{ referrer: '' }, { referrer: 'https://other.example/x' }, { length: 1 }]) {
+    const m = loadLaptopBack(options);
+    assert.equal(m.event.prevented, false, JSON.stringify(options));
+    assert.deepEqual(m.backCalls, []);
+  }
+});
