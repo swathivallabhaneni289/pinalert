@@ -508,10 +508,12 @@ func TestFollowBellFollowWinsEvenWhenTheCeilingStopsIt(t *testing.T) {
 	}
 }
 
-// TestFollowBellSkipsOwnAndLowerTagsAndMuted is the step with a fake: the
-// reader's own report, a person who lost the Reliable tag, a muted person and a
-// person who is not followable get no note.
-func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
+// TestFollowBellSkipsOwnAndMuted was TestFollowBellSkipsOwnAndLowerTagsAndMuted:
+// the step with a fake. The reader's own report, a muted person and a person
+// who is not followable get no note. Amended 2026-12-02 (owner, quick
+// 261202-fal): a person whose tag is below Reliable (Mixed record here) now
+// gets the note.
+func TestFollowBellSkipsOwnAndMuted(t *testing.T) {
 	f := newFollowFake(7, 8, 9, 10)
 	f.muted = []int64{9}
 	f.notFollow = map[int64]bool{10: true}
@@ -532,7 +534,7 @@ func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
 		t.Fatalf("Refresh: %v", err)
 	}
 	// Muted and not followable people never reach the report read, and the
-	// remaining checks leave one note.
+	// remaining checks leave two notes.
 	if len(n.queries2) != 1 {
 		t.Fatalf("follow reads = %d, want 1", len(n.queries2))
 	}
@@ -546,8 +548,8 @@ func TestFollowBellSkipsOwnAndLowerTagsAndMuted(t *testing.T) {
 	if len(since) != 2 || n.queries2[0].ViewerAccountID != 5 {
 		t.Errorf("read for %v as viewer %d, want people 7 and 8 as viewer 5", since, n.queries2[0].ViewerAccountID)
 	}
-	if !sameIDs(f.noted, []int64{104}) {
-		t.Errorf("notes written for %v, want only [104]", f.noted)
+	if !sameIDs(f.noted, []int64{101, 104}) {
+		t.Errorf("notes written for %v, want [101 104]", f.noted)
 	}
 }
 

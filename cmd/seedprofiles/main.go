@@ -353,7 +353,8 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 		}
 	}
 
-	// Follows through PeopleService.Follow: both people must be Reliable now.
+	// Follows through PeopleService.Follow (since 2026-12-02, quick 261202-fal,
+	// any live account can be followed; these followees are Reliable anyway).
 	for _, f := range [][2]person{
 		{anitaR, raviK},
 		{newReporter, raviK},

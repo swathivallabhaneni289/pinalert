@@ -32,9 +32,10 @@
 //     dispatcher asks the updates service to Refresh each follower of the
 //     reporter who has the bell on, and pushes exactly the followed_posted rows
 //     that step wrote. There is no second rule; the bell step applies
-//     MayNotifyAboutReport(UpdateFollowedPosted, ...), the Reliable reporter
-//     check and every mute, block and privacy rule. A follow note is not about
-//     distance, so a follower needs no home area.
+//     MayNotifyAboutReport(UpdateFollowedPosted, ...) and every mute, block and
+//     privacy rule (since 2026-12-02, quick 261202-fal, no reporter tag check:
+//     every account can be followed). A follow note is not about distance, so a
+//     follower needs no home area.
 //   - Changed (kind 3, and the comment notes) is a bell refresh only. After a
 //     vote the report's posters, voters and commenters are refreshed, so the
 //     bell rows exist early. No phone note is queued (D3); the bell poll stays

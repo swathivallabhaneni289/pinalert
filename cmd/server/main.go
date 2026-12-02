@@ -689,18 +689,18 @@ func main() {
 	// process at once instead of being swallowed (skeptic IN-01).
 	context.AfterFunc(runCtx, stopSignals)
 	// The follow sweep (plan 09-06, SC5) ends the stored follows of a person who
-	// stops being a Reliable reporter or followable. It runs whether or not phone
-	// alerts are configured, on the same runCtx, so it stops with the others. It reads the tag
-	// through the ratings source, like every other surface (plan 09-14).
-	followSweep := service.NewFollowSweep(queries, service.WithFollowSweepSignals(ratingService))
+	// stops being followable, and any follow beside a block. It runs whether or
+	// not phone alerts are configured, on the same runCtx, so it stops with the
+	// others. Amended 2026-12-02 (owner, quick 261202-fal): every account can be
+	// followed whatever its tag, so the sweep reads no tag.
+	followSweep := service.NewFollowSweep(queries)
 	runners := []func(context.Context){followSweep.Run}
 	if pushOn {
 		pushPolicy := push.DefaultEndpointPolicy()
 		pushSender := push.NewWebPushSender(pushCfg, push.NewGuardedClient(), pushPolicy)
-		// The worker rechecks a follow note against the Reliable reporter tag at
-		// send time, so it reads the tag through the ratings source like every
-		// other surface (plan 09-26, review W8).
-		pushWorker := service.NewPushWorker(queries, pushSender, service.WithPushWorkerPolicy(pushPolicy), service.WithPushWorkerSignals(ratingService))
+		// The worker rechecks a follow note at send time (plan 09-26); since
+		// 2026-12-02 (quick 261202-fal) it reads no reporter tag for it.
+		pushWorker := service.NewPushWorker(queries, pushSender, service.WithPushWorkerPolicy(pushPolicy))
 		// The official lane of the phone channel (plan 05-16, D-11): it sends
 		// what plan 05-11 queued for Severe and Extreme official alerts, from the
 		// same sender and policy values, with one sweep at boot. It is a runner

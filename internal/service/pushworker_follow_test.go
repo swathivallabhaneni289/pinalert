@@ -63,13 +63,12 @@ func (q *pwQuerier) ReporterHistoryReports(_ context.Context, _ sqlcgen.Reporter
 	return nil, nil
 }
 
-// pwFollowWorker is the worker of these tests: the rig's clock and the one
-// ratings source, like main.go builds it.
+// pwFollowWorker is the worker of these tests: the rig's clock, like main.go
+// builds it (no ratings source since quick 261202-fal: no tag is read).
 func pwFollowWorker(r *followRig, sender push.Sender) *PushWorker {
 	return NewPushWorker(r.q, sender,
 		WithPushWorkerClock(func() time.Time { return r.cur }),
-		WithPushWorkerJitter(func() float64 { return 0.5 }),
-		WithPushWorkerSignals(NewRatingService(r.q)))
+		WithPushWorkerJitter(func() float64 { return 0.5 }))
 }
 
 // followSession returns a session name for a device that is unique in the rig.
@@ -213,11 +212,14 @@ func TestFollowPushSentAfterTheTagFell(t *testing.T) {
 	if sig := r.tagOf(person); sig == ReporterReliable {
 		t.Fatalf("the reporter still reads %s at the second sweep; the fixture must let the tag fall", sig)
 	}
-	if state, skip := r.followRowState(second, report2); state != "sent" {
-		t.Errorf("follow row is %q (%q), want sent after the tag fell", state, skip)
+	// Both followers have the bell on, so the second report reaches both.
+	for _, f := range []int64{kept, second} {
+		if state, skip := r.followRowState(f, report2); state != "sent" {
+			t.Errorf("follower %d: follow row is %q (%q), want sent after the tag fell", f, state, skip)
+		}
 	}
-	if got := len(sender.messages()); got != 2 {
-		t.Errorf("messages = %d, want 2", got)
+	if got := len(sender.messages()); got != 3 {
+		t.Errorf("messages = %d, want 3", got)
 	}
 	if n := r.count(`SELECT COUNT(*) FROM account_follows WHERE follower_id = $1 AND followee_id = $2 AND ended_at IS NULL`, second, person); n != 1 {
 		t.Errorf("active follows = %d, want 1", n)
@@ -310,47 +312,31 @@ func TestFollowPushSkipsMutedOrBlocked(t *testing.T) {
 	}
 }
 
-// TestFollowPushReadsRatedTag: the worker reads the tag through the ratings
-// source (review W8). A person whom raters pulled below the Reliable reporter
-// line after the note was queued gets no note when the worker has the source,
-// and would still get one from a worker without it, which is the drift the
-// wiring test guards against.
-func TestFollowPushReadsRatedTag(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		withSignals bool
-		wantSent    bool
-	}{
-		{"with the ratings source", true, false},
-		{"without the ratings source", false, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := newFollowPushRig(t)
-			ctx := context.Background()
-			person, session := r.person("w26.rated")
-			follower := r.followerWithDevice("rated", person)
-			report := r.postedByPerson(session)
-			if !outboxKindsEqual(r.outbox(report)[follower], "follow") {
-				t.Fatalf("outbox = %v, want a queued follow row", r.outbox(report))
-			}
-			r.ratedDown(person, session)
+// TestFollowPushSentAfterARatingDrop was TestFollowPushReadsRatedTag (review
+// W8). Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there
+// for all accounts"): the worker no longer reads the tag, so a person whom
+// raters pulled below the Reliable reporter line after the note was queued
+// still gets the note sent.
+func TestFollowPushSentAfterARatingDrop(t *testing.T) {
+	r := newFollowPushRig(t)
+	ctx := context.Background()
+	person, session := r.person("w26.rated")
+	follower := r.followerWithDevice("rated", person)
+	report := r.postedByPerson(session)
+	if !outboxKindsEqual(r.outbox(report)[follower], "follow") {
+		t.Fatalf("outbox = %v, want a queued follow row", r.outbox(report))
+	}
+	r.ratedDown(person, session)
+	if sig := r.tagOf(person); sig == ReporterReliable {
+		t.Fatalf("the rated down person still reads %s; the fixture must pull the tag down", sig)
+	}
 
-			sender := &pwSender{answers: map[string]pwAnswer{}}
-			worker := pwDBWorker(r.pushDBRig, sender)
-			if tc.withSignals {
-				worker = pwFollowWorker(r, sender)
-			}
-			if err := worker.SweepOnce(ctx); err != nil {
-				t.Fatalf("sweep: %v", err)
-			}
-			state, skip := r.followRowState(follower, report)
-			if tc.wantSent && state != "sent" {
-				t.Errorf("follow row is %q (%q), want sent", state, skip)
-			}
-			if !tc.wantSent && (state != "skipped" || skip != "not_eligible") {
-				t.Errorf("follow row is %q (%q), want skipped as not_eligible", state, skip)
-			}
-		})
+	sender := &pwSender{answers: map[string]pwAnswer{}}
+	if err := pwFollowWorker(r, sender).SweepOnce(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if state, skip := r.followRowState(follower, report); state != "sent" {
+		t.Errorf("follow row is %q (%q), want sent", state, skip)
 	}
 }
 
@@ -371,7 +357,8 @@ func (r *followRig) confirmByNearbyPeople(report int64, tag string) {
 // follow note is replaced in place under the same tag, with no second alert
 // (normal urgency) and no count toward the hourly cap; the follow note itself
 // counted. The replacement also goes through the send time check: when the
-// person lost the tag before it was sent, nothing is sent.
+// follower muted the person before it was sent, nothing is sent (it was a tag
+// loss until 2026-12-02; quick 261202-fal took the tag out of the check).
 func TestFollowPushConfirmedInPlace(t *testing.T) {
 	r := newFollowPushRig(t)
 	ctx := context.Background()
@@ -418,8 +405,9 @@ func TestFollowPushConfirmedInPlace(t *testing.T) {
 		t.Errorf("pushes counted = %d (err %v), want 1: the follow note counts, the replacement does not", n, err)
 	}
 
-	// The replacement is checked at send time too: a person who lost the tag
-	// before it was sent gets nothing.
+	// The replacement is checked at send time too: a follower who muted the
+	// person before it was sent gets nothing. The mute is seeded straight into
+	// the table, so no cleanup ran and only the send time check stops it.
 	person2, session2 := r.person("w26.confirm2")
 	f2 := r.followerWithDevice("confirm2", person2)
 	report2 := r.postedByPerson(session2)
@@ -427,13 +415,13 @@ func TestFollowPushConfirmedInPlace(t *testing.T) {
 		t.Fatalf("third sweep: %v", err)
 	}
 	r.confirmByNearbyPeople(report2, "confirm2")
-	r.ratedDown(person2, session2)
+	testutil.SeedMute(t, r.pool, f2, person2)
 	before := len(sender.messages())
 	if err := worker.SweepOnce(ctx); err != nil {
 		t.Fatalf("fourth sweep: %v", err)
 	}
 	if state, skip, _ := pwOutboxRow(t, r.pushDBRig, f2, report2, "confirmed_update"); state != "skipped" || skip != "not_eligible" {
-		t.Errorf("confirmed update after the tag fell is %q (%q), want skipped as not_eligible", state, skip)
+		t.Errorf("confirmed update after the mute is %q (%q), want skipped as not_eligible", state, skip)
 	}
 	if got := len(sender.messages()); got != before {
 		t.Errorf("messages = %d, want still %d", got, before)

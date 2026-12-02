@@ -223,7 +223,7 @@ window.PinalertPeopleListPage = (function () {
 
   // followButton is the reader's own button for one row. The visually hidden
   // username names the button for a screen reader.
-  function followButton(entry, li, link) {
+  function followButton(entry) {
     var name = entry.username;
     var button = document.createElement('button');
     button.type = 'button';
@@ -231,7 +231,7 @@ window.PinalertPeopleListPage = (function () {
     button.appendChild(span('visually-hidden', ' ' + name));
     drawButton(button, entry.following === true);
     button.addEventListener('click', function () {
-      toggleFollow(name, entry.reliable === true, button, li, link);
+      toggleFollow(name, button);
     });
     return button;
   }
@@ -267,7 +267,7 @@ window.PinalertPeopleListPage = (function () {
     });
     li.appendChild(link);
     if (entry.is_you !== true && (entry.following === true || entry.can_follow === true)) {
-      li.appendChild(followButton(entry, li, link));
+      li.appendChild(followButton(entry));
     }
     return li;
   }
@@ -512,7 +512,7 @@ window.PinalertPeopleListPage = (function () {
     }, function () {});
   }
 
-  function toggleFollow(name, reliable, button, li, link) {
+  function toggleFollow(name, button) {
     if (button.disabled) {
       return Promise.resolve(false);
     }
@@ -538,14 +538,10 @@ window.PinalertPeopleListPage = (function () {
       }
       if (following) {
         say('You unfollowed ' + name + '.');
-        if (reliable) {
-          drawButton(button, false);
-          button.focus();
-        } else {
-          // A person who is not Reliable cannot be followed again from here.
-          li.removeChild(button);
-          link.focus();
-        }
+        // Amended 2026-12-02 (owner, quick 261202-fal): every account can be
+        // followed, so the button stays and reads Follow again whatever the tag.
+        drawButton(button, false);
+        button.focus();
       } else {
         say('You followed ' + name + '.');
         drawButton(button, true);

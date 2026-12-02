@@ -61,9 +61,10 @@ type followStep struct {
 //     followable now: a pending username or deleted (D-01).
 //  3. Read their listable live reports through the shared pipeline, only those
 //     posted after the bell was turned on, at most FollowedPostsCap.
-//  4. Oldest report first, skip the reader's own, skip unless the one predicate
-//     allows an announcement, and skip unless the reporter still reads Reliable
-//     reporter now (the tag the trust object carries, ratings included, D-12).
+//  4. Oldest report first, skip the reader's own, and skip unless the one
+//     predicate allows an announcement. Amended 2026-12-02 (owner, quick
+//     261202-fal: "everything should be there for all accounts"): the reporter's
+//     tag is no longer checked, so a followed New reporter's post makes a note.
 //  5. Write the note. pgx.ErrNoRows is the normal answer when the account
 //     already holds a first alert for the report or is over the hourly ceiling;
 //     the report stays eligible for a later poll while it lasts.
@@ -135,9 +136,6 @@ func (s *UpdatesService) refreshFollowedPosts(ctx context.Context, accountID int
 			continue
 		}
 		if !MayNotifyAboutReport(UpdateFollowedPosted, v.Visibility, v.ExpiresAt, now) {
-			continue
-		}
-		if v.Trust.Reporter.Tag != ReporterReliable {
 			continue
 		}
 		_, err := s.q.InsertFollowedPostedAlert(ctx, sqlcgen.InsertFollowedPostedAlertParams{

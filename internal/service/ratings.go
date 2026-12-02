@@ -52,8 +52,9 @@ const (
 )
 
 // RatingQuerier is the narrow store surface of RatingService: the rating
-// queries, the person reads that decide visibility, and the two reads and the
-// follow end a tag evaluation needs.
+// queries and the person reads that decide visibility. Amended 2026-12-02
+// (owner, quick 261202-fal): a rating no longer ends or restores a follow, so
+// the tag reads, the follow end and the tag_lost restore are no longer here.
 type RatingQuerier interface {
 	RaterMayRate(ctx context.Context, arg sqlcgen.RaterMayRateParams) (bool, error)
 	GetRating(ctx context.Context, arg sqlcgen.GetRatingParams) (sqlcgen.GetRatingRow, error)
@@ -63,15 +64,11 @@ type RatingQuerier interface {
 	ModeratorRatingsForReporter(ctx context.Context, arg sqlcgen.ModeratorRatingsForReporterParams) ([]sqlcgen.ModeratorRatingsForReporterRow, error)
 	RemoveRating(ctx context.Context, arg sqlcgen.RemoveRatingParams) (time.Time, error)
 	RemoveRatingsByRater(ctx context.Context, arg sqlcgen.RemoveRatingsByRaterParams) ([]sqlcgen.RemoveRatingsByRaterRow, error)
-	RemovedRatingsByRater(ctx context.Context, raterID int64) ([]sqlcgen.RemovedRatingsByRaterRow, error)
 	MarkRaterRemoved(ctx context.Context, arg sqlcgen.MarkRaterRemovedParams) (int64, error)
-	RestoreTagLostFollows(ctx context.Context, arg sqlcgen.RestoreTagLostFollowsParams) (int64, error)
 	GetPersonByUsername(ctx context.Context, arg sqlcgen.GetPersonByUsernameParams) (sqlcgen.GetPersonByUsernameRow, error)
 	GetPersonByID(ctx context.Context, id int64) (sqlcgen.GetPersonByIDRow, error)
 	GetAccountIDByUsername(ctx context.Context, username string) (int64, error)
 	PersonRelation(ctx context.Context, arg sqlcgen.PersonRelationParams) (sqlcgen.PersonRelationRow, error)
-	ReporterTagQuerier
-	followEnder
 }
 
 // The generated Queries value satisfies the narrow querier.
@@ -186,9 +183,9 @@ func (s *RatingService) YourRating(ctx context.Context, raterID, reporterID int6
 // their reports, a rater a moderator removed, or a rating a moderator removed is
 // ErrRatingNotAllowed; a different value inside RatingChangeGap of the last
 // change is ErrRatingTooSoon. The same value again succeeds and changes
-// nothing, including its time. After a write the reporter's tag is read again,
-// and when it is no longer Reliable reporter every follow of the reporter ends
-// softly with reason tag_lost (D-21, review W1).
+// nothing, including its time. Amended 2026-12-02 (owner, quick 261202-fal):
+// a rating no longer ends any follow, whatever it does to the tag (it used to
+// end them with reason tag_lost, D-21).
 func (s *RatingService) Rate(ctx context.Context, raterID int64, username string, stars int) error {
 	if stars < 1 || stars > 5 {
 		return ValidationError{Field: "stars", Message: RatingStarsMessage}
@@ -246,7 +243,7 @@ func (s *RatingService) Rate(ctx context.Context, raterID int64, username string
 		}
 		return ErrRatingTooSoon
 	}
-	return s.reevaluate(ctx, person.ID, now)
+	return nil
 }
 
 // Clear removes the rater's own rating of the person with this username (Remove
@@ -255,8 +252,8 @@ func (s *RatingService) Rate(ctx context.Context, raterID int64, username string
 // rating that does not exist, one already cleared and one a moderator removed
 // all succeed and change nothing, and only a malformed username is
 // ErrPersonNotFound. It follows the same once a day rule as a change: inside
-// RatingChangeGap of the last change it is ErrRatingTooSoon. The reporter's tag
-// is read again afterwards, exactly as after Rate.
+// RatingChangeGap of the last change it is ErrRatingTooSoon. Like Rate, it ends
+// no follow (quick 261202-fal).
 func (s *RatingService) Clear(ctx context.Context, raterID int64, username string) error {
 	name, ok := canonicalUsername(username)
 	if !ok {
@@ -292,66 +289,6 @@ func (s *RatingService) Clear(ctx context.Context, raterID int64, username strin
 			return nil
 		}
 		return ErrRatingTooSoon
-	}
-	return s.reevaluate(ctx, reporterID, now)
-}
-
-// reporterTag reads the reporter's tag now, through the one loader with this
-// service as the source, so the answer is the one every surface shows.
-func (s *RatingService) reporterTag(ctx context.Context, reporterID int64, now time.Time) (ReporterTag, error) {
-	signals, err := LoadReporterSignals(ctx, s.q, s, []int64{reporterID}, now)
-	if err != nil {
-		return "", fmt.Errorf("service: reading the tag: %w", err)
-	}
-	return signals[reporterID].Tag, nil
-}
-
-// reevaluate ends the reporter's follows softly with reason tag_lost when their
-// tag is not Reliable reporter after a rating write (D-21, review W1).
-func (s *RatingService) reevaluate(ctx context.Context, reporterID int64, now time.Time) error {
-	tag, err := s.reporterTag(ctx, reporterID, now)
-	if err != nil {
-		return err
-	}
-	if tag == ReporterReliable {
-		return nil
-	}
-	ended, err := endFollowsOf(ctx, s.q, reporterID, FollowEndTagLost, now)
-	if err != nil {
-		return fmt.Errorf("service: ending the follows of account %d after a rating: %w", reporterID, err)
-	}
-	logTagLost(reporterID, ended)
-	return nil
-}
-
-// reevaluateAfterRemoval reads the reporter's tag after a moderator removed
-// ratings. When it is Reliable reporter, the follows that ended with reason
-// tag_lost at or after since (the time the earliest removed rating was first written, WR-S01)
-// come back, up to each follower's following cap; otherwise the follows end, as
-// after any rating write (D-21, review W1).
-func (s *RatingService) reevaluateAfterRemoval(ctx context.Context, reporterID int64, since, now time.Time) error {
-	tag, err := s.reporterTag(ctx, reporterID, now)
-	if err != nil {
-		return err
-	}
-	if tag != ReporterReliable {
-		ended, err := endFollowsOf(ctx, s.q, reporterID, FollowEndTagLost, now)
-		if err != nil {
-			return fmt.Errorf("service: ending the follows of account %d after a removal: %w", reporterID, err)
-		}
-		logTagLost(reporterID, ended)
-		return nil
-	}
-	restored, err := s.q.RestoreTagLostFollows(ctx, sqlcgen.RestoreTagLostFollowsParams{
-		FolloweeID:   reporterID,
-		Since:        since,
-		FollowingCap: FollowingCap,
-	})
-	if err != nil {
-		return fmt.Errorf("service: restoring the follows of account %d: %w", reporterID, err)
-	}
-	if restored > 0 {
-		log.Printf("service: ratings: restored %d follows of account %d after a moderator removal", restored, reporterID)
 	}
 	return nil
 }
@@ -414,11 +351,14 @@ func (s *RatingService) ModeratorList(ctx context.Context, reporterUsername stri
 
 // ModeratorRemove removes one rating (D-14, G2): the row stays with the
 // moderator's id and the time, it stops counting, and the rater cannot write it
-// back. The reporter's tag is then read again: when it is Reliable reporter the
-// tag_lost follows ended since the rating was written come back, otherwise the
-// follows end. Removing a rating that is not there, or is already removed,
-// succeeds and changes nothing. The caller has already checked that the account
-// is a moderator, and passes its id.
+// back. Removing a rating that is not there, or is already removed, succeeds and
+// changes nothing. The caller has already checked that the account is a
+// moderator, and passes its id.
+//
+// Amended 2026-12-02 (owner, quick 261202-fal: "everything should be there for
+// all accounts"): a rating no longer ends a follow, so a removal has no follow
+// to end or restore; the tag_lost follows that ended before that date stay
+// ended.
 func (s *RatingService) ModeratorRemove(ctx context.Context, moderatorID int64, reporterUsername, raterUsername string) error {
 	reporterID, err := s.accountByUsername(ctx, reporterUsername)
 	if err != nil {
@@ -429,39 +369,25 @@ func (s *RatingService) ModeratorRemove(ctx context.Context, moderatorID int64, 
 		return err
 	}
 	now := s.now().UTC()
-	since, err := s.q.RemoveRating(ctx, sqlcgen.RemoveRatingParams{
+	if _, err := s.q.RemoveRating(ctx, sqlcgen.RemoveRatingParams{
 		Now: now, ModeratorID: moderatorID, RaterID: raterID, ReporterID: reporterID,
-	})
-	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("service: ModeratorRemove: removing the rating: %w", err)
-		}
-		// Nothing left to remove. When the rating is already removed, an
-		// earlier call may have failed after the removal committed, so the
-		// re-evaluation runs again (WR-S02, review 2026-10-30). A missing or
-		// live rating changes nothing.
-		row, gerr := s.q.GetRating(ctx, sqlcgen.GetRatingParams{RaterID: raterID, ReporterID: reporterID})
-		if gerr != nil {
-			if errors.Is(gerr, pgx.ErrNoRows) {
-				return nil
-			}
-			return fmt.Errorf("service: ModeratorRemove: reading the rating: %w", gerr)
-		}
-		if !row.RemovedAt.Valid {
+	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Nothing left to remove: a missing, live or already removed rating.
 			return nil
 		}
-		return s.reevaluateAfterRemoval(ctx, reporterID, row.CreatedAt, now)
+		return fmt.Errorf("service: ModeratorRemove: removing the rating: %w", err)
 	}
 	log.Printf("service: ratings: moderator %d removed a rating of account %d", moderatorID, reporterID)
-	return s.reevaluateAfterRemoval(ctx, reporterID, since, now)
+	return nil
 }
 
 // ModeratorRemoveRater removes every rating one rater gave and marks the rater
 // removed, so they can never rate again (D-14, G2, W4). The rater is marked
-// first, so their ratings stop counting at once even if a later step fails. Each
-// reporter they rated is then read again, ending or restoring follows as after
-// ModeratorRemove. It returns how many ratings it removed. The caller has
-// already checked that the account is a moderator, and passes its id.
+// first, so their ratings stop counting at once even if a later step fails. It
+// returns how many ratings it removed; a repeat removes 0 and succeeds. The
+// caller has already checked that the account is a moderator, and passes its
+// id. Amended 2026-12-02 (quick 261202-fal): no follow is ended or restored.
 func (s *RatingService) ModeratorRemoveRater(ctx context.Context, moderatorID int64, raterUsername string) (int64, error) {
 	raterID, err := s.accountByUsername(ctx, raterUsername)
 	if err != nil {
@@ -476,19 +402,5 @@ func (s *RatingService) ModeratorRemoveRater(ctx context.Context, moderatorID in
 		return 0, fmt.Errorf("service: ModeratorRemoveRater: removing the ratings: %w", err)
 	}
 	log.Printf("service: ratings: moderator %d removed %d ratings of one rater", moderatorID, len(removed))
-	// Re-evaluate every reporter this rater's removed ratings touch, not only the
-	// ones removed just now, so a repeat after a failed run finishes the work
-	// (WR-S02). A failure on one reporter does not stop the others; the errors
-	// come back joined.
-	all, err := s.q.RemovedRatingsByRater(ctx, raterID)
-	if err != nil {
-		return int64(len(removed)), fmt.Errorf("service: ModeratorRemoveRater: reading the removed ratings: %w", err)
-	}
-	var errs []error
-	for _, r := range all {
-		if err := s.reevaluateAfterRemoval(ctx, r.ReporterID, r.CreatedAt, now); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return int64(len(removed)), errors.Join(errs...)
+	return int64(len(removed)), nil
 }
