@@ -835,6 +835,12 @@ var nonCategoryIcons = map[string]bool{
 	// TestNewIconsAreRegisteredAndUsed checks it through laterIcons, so the
 	// exemption cannot hide an orphan.
 	"static/icons/flag.svg": true,
+	// Amended 2026-12-02 (owner, quick 261202-pmr): user-minus, the Lucide glyph
+	// of the Remove item of a profile's More menu, drawn by a literal
+	// url("/static/icons/user-minus.svg") mask rule in person.css, same
+	// exemption reasoning as search.svg. TestNewIconsAreRegisteredAndUsed checks
+	// it through laterIcons, so the exemption cannot hide an orphan.
+	"static/icons/user-minus.svg": true,
 }
 
 // laterIcons lists the glyphs added after Phase 3.4 (plan 04-30: bell-off).
@@ -864,7 +870,7 @@ var nonCategoryIcons = map[string]bool{
 //
 // Quick 261118-saj: flag.svg joins the list, masked by trust.css for the Being
 // checked mark. No other assertion changed.
-var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg"}
+var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg", "user-minus.svg"}
 
 // phase34Icons lists the ten Phase 3.4 glyph files, all exempted through
 // nonCategoryIcons above.

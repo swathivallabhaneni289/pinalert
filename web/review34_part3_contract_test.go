@@ -65,7 +65,10 @@ func TestForcedColoursShowsTheMaskGlyphs(t *testing.T) {
 		// Phase 9 review fix WR-T01 (2026-10-30): the profile's bell, More
 		// chevron and stars total, and the shared five star control.
 		{"person.css", ".person-bell__icon"},
-		{"person.css", ".person-more__chevron"},
+		// Amended 2026-12-02 (owner, quick 261202-pmr): the chevron gave way to
+		// the ellipsis glyph, and the menu items draw their own glyphs.
+		{"person.css", ".person-more__icon"},
+		{"person.css", ".person-menu__item::before"},
 		{"person.css", ".person-stars__icon"},
 		{"stars.css", ".stars-control__glyph"},
 	}

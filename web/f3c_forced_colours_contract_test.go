@@ -23,6 +23,8 @@ var (
 	f3cAuthIcon = f3cCover{"auth.css", ".auth-icon"}
 	f3cGlyph    = f3cCover{"main.css", ".icon-glyph"}
 	f3cComments = ".leaflet-container .report-page .comments "
+	// Amended 2026-12-02 (owner, quick 261202-pmr): the profile's glyph rule.
+	f3cPersonGlyphs = ".person-bell__icon, .person-more__icon, .person-menu__item::before"
 )
 
 // f3cMaskCovers maps every mask icon head (file and head) to its cover. The
@@ -101,25 +103,31 @@ var f3cMaskCovers = map[string]f3cCover{
 	// The official pin opts out and paints itself CanvasText with Canvas as its
 	// colour; forced-color-adjust is inherited, so the glyph inside it paints
 	// Canvas on the pin.
-	"official-pins.css|.official-glyph--earthquake":                                                                       {"official-pins.css", ".official-pin"},
-	"official-pins.css|.official-glyph--cyclone":                                                                          {"official-pins.css", ".official-pin"},
-	"official-pins.css|.official-glyph--flood":                                                                            {"official-pins.css", ".official-pin"},
-	"official-pins.css|.official-glyph--wildfire":                                                                         {"official-pins.css", ".official-pin"},
-	"official-pins.css|.official-glyph--volcano":                                                                          {"official-pins.css", ".official-pin"},
-	"official-pins.css|.official-card__chip--extreme .official-card__chip-icon":                                           {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
-	"official-pins.css|.official-card__chip--severe .official-card__chip-icon":                                            {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
-	"official-pins.css|.official-card__chip--neutral .official-card__chip-icon":                                           {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
-	"official.css|.official-notice__icon":                                                                                 {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"official.css|.official-row__chevron":                                                                                 {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"official.css|.official-chip--extreme .official-chip__icon":                                                           {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"official.css|.official-chip--severe .official-chip__icon":                                                            {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"official.css|.official-chip--neutral .official-chip__icon":                                                           {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"official.css|.official-badge__icon":                                                                                  {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
-	"person.css|.person-stars__icon":                                                                                      {"person.css", ".person-stars__icon"},
-	"person.css|.person-more__chevron":                                                                                    {"person.css", ".person-bell__icon, .person-more__chevron"},
-	"person.css|.person-bell__icon":                                                                                       {"person.css", ".person-bell__icon, .person-more__chevron"},
-	`person.css|.person-bell[aria-pressed="true"] .person-bell__icon`:                                                     {"person.css", ".person-bell__icon, .person-more__chevron"},
-	"person.css|.person-report__check-glyph":                                                                              {"person.css", ".person-report__check-glyph"},
+	"official-pins.css|.official-glyph--earthquake":                             {"official-pins.css", ".official-pin"},
+	"official-pins.css|.official-glyph--cyclone":                                {"official-pins.css", ".official-pin"},
+	"official-pins.css|.official-glyph--flood":                                  {"official-pins.css", ".official-pin"},
+	"official-pins.css|.official-glyph--wildfire":                               {"official-pins.css", ".official-pin"},
+	"official-pins.css|.official-glyph--volcano":                                {"official-pins.css", ".official-pin"},
+	"official-pins.css|.official-card__chip--extreme .official-card__chip-icon": {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
+	"official-pins.css|.official-card__chip--severe .official-card__chip-icon":  {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
+	"official-pins.css|.official-card__chip--neutral .official-card__chip-icon": {"official-pins.css", ".official-card__glyph, .official-card__chip-icon"},
+	"official.css|.official-notice__icon":                                       {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"official.css|.official-row__chevron":                                       {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"official.css|.official-chip--extreme .official-chip__icon":                 {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"official.css|.official-chip--severe .official-chip__icon":                  {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"official.css|.official-chip--neutral .official-chip__icon":                 {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"official.css|.official-badge__icon":                                        {"official.css", ".official-chip__icon, .official-badge__icon, .official-notice__icon, .official-row__chevron"},
+	"person.css|.person-stars__icon":                                            {"person.css", ".person-stars__icon"},
+	// Amended 2026-12-02 (owner, quick 261202-pmr): the More chevron is gone;
+	// the ellipsis glyph and the menu item glyphs share the bell's rule.
+	"person.css|.person-more__icon":                                   {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--mute::before":                     {"person.css", f3cPersonGlyphs},
+	`person.css|.person-menu__item--mute[data-muted="true"]::before`:  {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--remove::before":                   {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--block::before":                    {"person.css", f3cPersonGlyphs},
+	"person.css|.person-bell__icon":                                   {"person.css", f3cPersonGlyphs},
+	`person.css|.person-bell[aria-pressed="true"] .person-bell__icon`: {"person.css", f3cPersonGlyphs},
+	"person.css|.person-report__check-glyph":                          {"person.css", ".person-report__check-glyph"},
 	"phone.css|.leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
 	"report-page.css|.popup-card__actions .report-page__share:not([hidden])::before":                                      {"report-page.css", ".popup-card__actions .report-page__share:not([hidden])::before"},
 	// Added 2026-11-28 (owner, quick 261128-0cw): the Comments button glyph.
