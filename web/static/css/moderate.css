@@ -1222,9 +1222,13 @@
   /* Quick 261201-mmp: the head with a map button is a grid again, the
      heading and its line on the left and the button on the right (Back is
      not drawn here), and the map is a framed box in the main area. */
+  /* Amended 2026-12-02 (owner, "the map is not aligned properlu"): the
+     button sits right after the heading, not at the far edge by the account
+     button. */
   .mod-section__head--map:not([hidden]) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, max-content) max-content;
+    justify-content: start;
     column-gap: var(--space-md);
     align-items: center;
   }

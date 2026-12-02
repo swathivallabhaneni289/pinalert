@@ -174,7 +174,7 @@ func TestModMapStylesheet(t *testing.T) {
 	// edge, in forced colours too.
 	want(base, "base", ".mod-map__badge--approximate", "outline", "2px dashed var(--color-map-ink)")
 	lap := parseCSSRules(p426MediaBlock(css, laptop))
-	want(lap, "laptop", ".mod-section__head--map:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, 1fr) max-content")
+	want(lap, "laptop", ".mod-section__head--map:not([hidden])", "display", "grid", "grid-template-columns", "minmax(0, max-content) max-content", "justify-content", "start") // Amended 2026-12-02 (owner): the button sits right after the heading
 	want(lap, "laptop", ".mod-section__head--map > .mod-map-toggle", "grid-column", "2", "grid-row", "1")
 	want(lap, "laptop", ".mod-map", "margin", "0")
 	want(lap, "laptop", ".mod-map__canvas", "border", "1px solid var(--color-border)", "border-radius", "8px")
