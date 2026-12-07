@@ -60,7 +60,7 @@ WITH moved AS (
     SELECT COUNT(*)::bigint AS n
     FROM updates
     WHERE account_id = $3::bigint
-      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby')
+      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower')
       AND created_at > $7::timestamptz
 ), ins AS (
     INSERT INTO updates (account_id, report_id, kind, created_at)
@@ -103,7 +103,10 @@ type AdvanceCursorAndInsertUpdateParams struct {
 // per report per hour rule), so of two concurrent callers the second waits for
 // the row lock, re-reads the new state and moves nothing. recent counts the
 // account's stored updates after hour_edge, not counting the rolled up kind and
-// the Reliable reporter row, which has its own cap (WR-01, quick 261103-jal).
+// the Reliable reporter row, which has its own cap (WR-01, quick 261103-jal),
+// and not the follower row (quick 261207-imq): like the comment rows, a burst
+// of new followers never counts toward the ceiling, so it cannot push report
+// changes into the rollup.
 // Under the ceiling one normal row is inserted. At or over it the event is
 // rolled into one row per account per clock hour (bucket_start) whose count
 // grows and which becomes unread again, so a blocked event is never announced
@@ -173,19 +176,40 @@ func (q *Queries) CountMutedReports(ctx context.Context, accountID int64) (int64
 
 const countUpdatesForAccount = `-- name: CountUpdatesForAccount :one
 SELECT COUNT(*)::bigint
-FROM updates
-WHERE account_id = $1::bigint
-  AND created_at > $2::timestamptz
+FROM updates u
+WHERE u.account_id = $1::bigint
+  AND u.created_at > $2::timestamptz
+  AND (u.kind <> 'new_follower' OR EXISTS (
+      SELECT 1
+      FROM account_follows f
+      JOIN accounts fa ON fa.id = f.follower_id
+      WHERE f.follower_id = u.actor_id
+        AND f.followee_id = u.account_id
+        AND f.ended_at IS NULL
+        AND fa.profile_public
+        AND fa.deleted_at IS NULL
+        AND fa.username IS NOT NULL
+        AND fa.username_screen = 'clear'
+        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM person_blocks b
+            WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
+               OR (b.blocker_id = u.actor_id AND b.blocked_id = u.account_id))
+        AND NOT EXISTS (
+            SELECT 1 FROM person_mutes m
+            WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
 `
 
 type CountUpdatesForAccountParams struct {
-	AccountID int64
-	Since     time.Time
+	AccountID       int64
+	Since           time.Time
+	ModeratorEmails []string
 }
 
-// How many updates the account has since a time, for the page count.
+// How many updates the account has since a time, for the page count. Carries
+// the follower row rule of UpdatesForAccount (quick 261207-imq).
 func (q *Queries) CountUpdatesForAccount(ctx context.Context, arg CountUpdatesForAccountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUpdatesForAccount, arg.AccountID, arg.Since)
+	row := q.db.QueryRow(ctx, countUpdatesForAccount, arg.AccountID, arg.Since, arg.ModeratorEmails)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -489,7 +513,7 @@ WITH moved AS (
     SELECT COUNT(*)::bigint AS n
     FROM updates
     WHERE account_id = $3::bigint
-      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby')
+      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower')
       AND created_at > $6::timestamptz
 ), existing AS (
     SELECT id
@@ -554,7 +578,9 @@ type MarkFadingAndInsertUpdateParams struct {
 // instead of writing another. The phone note is keyed on the update row's id
 // (EnqueueChangedFromUpdates), so the refreshed row sends no second note: the
 // "fades in about an hour" note goes out at most once per account and report.
-// The ceiling and the roll up apply to a refresh like to a new row.
+// The ceiling and the roll up apply to a refresh like to a new row. The count
+// behind the ceiling leaves out the follower row (quick 261207-imq), like the
+// comment rows.
 func (q *Queries) MarkFadingAndInsertUpdate(ctx context.Context, arg MarkFadingAndInsertUpdateParams) (int64, error) {
 	row := q.db.QueryRow(ctx, markFadingAndInsertUpdate,
 		arg.ExpiresAt,
@@ -847,25 +873,51 @@ const unreadUpdateCount = `-- name: UnreadUpdateCount :one
 SELECT COUNT(*)::bigint
 FROM (
     SELECT 1
-    FROM updates
-    WHERE account_id = $1::bigint
-      AND read_at IS NULL
-      AND created_at > $2::timestamptz
-    LIMIT $3::int
+    FROM updates u
+    WHERE u.account_id = $1::bigint
+      AND u.read_at IS NULL
+      AND u.created_at > $2::timestamptz
+      AND (u.kind <> 'new_follower' OR EXISTS (
+          SELECT 1
+          FROM account_follows f
+          JOIN accounts fa ON fa.id = f.follower_id
+          WHERE f.follower_id = u.actor_id
+            AND f.followee_id = u.account_id
+            AND f.ended_at IS NULL
+            AND fa.profile_public
+            AND fa.deleted_at IS NULL
+            AND fa.username IS NOT NULL
+            AND fa.username_screen = 'clear'
+            AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+            AND NOT EXISTS (
+                SELECT 1 FROM person_blocks b
+                WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
+                   OR (b.blocker_id = u.actor_id AND b.blocked_id = u.account_id))
+            AND NOT EXISTS (
+                SELECT 1 FROM person_mutes m
+                WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
+    LIMIT $4::int
 ) AS unread
 `
 
 type UnreadUpdateCountParams struct {
-	AccountID int64
-	Since     time.Time
-	Cap       int32
+	AccountID       int64
+	Since           time.Time
+	ModeratorEmails []string
+	Cap             int32
 }
 
 // The bell number (D-06). The inner LIMIT stops the count at cap, so a very
 // large backlog costs at most cap index entries. Served by
-// idx_updates_account_unread.
+// idx_updates_account_unread. Carries the follower row rule of
+// UpdatesForAccount (quick 261207-imq).
 func (q *Queries) UnreadUpdateCount(ctx context.Context, arg UnreadUpdateCountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, unreadUpdateCount, arg.AccountID, arg.Since, arg.Cap)
+	row := q.db.QueryRow(ctx, unreadUpdateCount,
+		arg.AccountID,
+		arg.Since,
+		arg.ModeratorEmails,
+		arg.Cap,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -920,34 +972,72 @@ func (q *Queries) UpdateCursorsForReports(ctx context.Context, arg UpdateCursors
 }
 
 const updatesForAccount = `-- name: UpdatesForAccount :many
-SELECT id, report_id, kind, created_at, read_at, more_count
-FROM updates
-WHERE account_id = $1::bigint
-  AND created_at > $2::timestamptz
-ORDER BY created_at DESC, id DESC
-LIMIT $3::int
+SELECT u.id, u.report_id, u.kind, u.created_at, u.read_at, u.more_count,
+       u.actor_id, actor.username AS actor_username
+FROM updates u
+LEFT JOIN accounts actor ON actor.id = u.actor_id
+WHERE u.account_id = $1::bigint
+  AND u.created_at > $2::timestamptz
+  AND (u.kind <> 'new_follower' OR EXISTS (
+      SELECT 1
+      FROM account_follows f
+      JOIN accounts fa ON fa.id = f.follower_id
+      WHERE f.follower_id = u.actor_id
+        AND f.followee_id = u.account_id
+        AND f.ended_at IS NULL
+        AND fa.profile_public
+        AND fa.deleted_at IS NULL
+        AND fa.username IS NOT NULL
+        AND fa.username_screen = 'clear'
+        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM person_blocks b
+            WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
+               OR (b.blocker_id = u.actor_id AND b.blocked_id = u.account_id))
+        AND NOT EXISTS (
+            SELECT 1 FROM person_mutes m
+            WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
+ORDER BY u.created_at DESC, u.id DESC
+LIMIT $4::int
 `
 
 type UpdatesForAccountParams struct {
-	AccountID int64
-	Since     time.Time
-	RowLimit  int32
+	AccountID       int64
+	Since           time.Time
+	ModeratorEmails []string
+	RowLimit        int32
 }
 
 type UpdatesForAccountRow struct {
-	ID        int64
-	ReportID  *int64
-	Kind      string
-	CreatedAt time.Time
-	ReadAt    pgtype.Timestamptz
-	MoreCount int32
+	ID            int64
+	ReportID      *int64
+	Kind          string
+	CreatedAt     time.Time
+	ReadAt        pgtype.Timestamptz
+	MoreCount     int32
+	ActorID       *int64
+	ActorUsername *string
 }
 
 // The account's updates since a time, newest first (NOTIF-01, D-06). Served by
 // idx_updates_account_created. Kind and report id only: the words are written
 // from the report's current facts at read time.
+// Quick 261207-imq: a new_follower row (the bell row "started following you")
+// holds the follower's account id instead of a report id, and the list also
+// returns the follower's username so the words come from the same statement
+// that decides whether the row shows. All three bell reads (this one,
+// CountUpdatesForAccount and UnreadUpdateCount) carry the same follower row
+// rule word for word, so the red number always equals the drawn rows: the row
+// shows only while the follow is active, neither blocked the other, the reader
+// has not muted the follower, and the follower's profile can be opened (live,
+// clear username, not a listed moderator).
 func (q *Queries) UpdatesForAccount(ctx context.Context, arg UpdatesForAccountParams) ([]UpdatesForAccountRow, error) {
-	rows, err := q.db.Query(ctx, updatesForAccount, arg.AccountID, arg.Since, arg.RowLimit)
+	rows, err := q.db.Query(ctx, updatesForAccount,
+		arg.AccountID,
+		arg.Since,
+		arg.ModeratorEmails,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -962,6 +1052,8 @@ func (q *Queries) UpdatesForAccount(ctx context.Context, arg UpdatesForAccountPa
 			&i.CreatedAt,
 			&i.ReadAt,
 			&i.MoreCount,
+			&i.ActorID,
+			&i.ActorUsername,
 		); err != nil {
 			return nil, err
 		}

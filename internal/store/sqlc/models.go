@@ -389,6 +389,7 @@ type Update struct {
 	ReadAt      pgtype.Timestamptz
 	BucketStart pgtype.Timestamptz
 	MoreCount   int32
+	ActorID     *int64
 }
 
 type UpdateCursor struct {

@@ -37,8 +37,10 @@ func TestUpdateKindsClosed(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-kn7): three more rows written only
 	// with a moderator's message, own_looked_at (the seventh own report row)
 	// and the two own comment rows, appended last, so the count is 18.
-	if len(UpdateKinds) != 18 {
-		t.Errorf("UpdateKinds has %d entries, want 18", len(UpdateKinds))
+	//
+	// Amended 2026-12-07 (quick 261207-imq): new_follower appended last, so the count is 19.
+	if len(UpdateKinds) != 19 {
+		t.Errorf("UpdateKinds has %d entries, want 19", len(UpdateKinds))
 	}
 	if len(UpdateEventKinds) != 8 {
 		t.Errorf("UpdateEventKinds has %d entries, want 8", len(UpdateEventKinds))

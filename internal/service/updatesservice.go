@@ -388,6 +388,10 @@ type UpdateItem struct {
 	// rows and own_comment_kept never carry it. Like ModeratorMessage it is for
 	// the comment's writer only, names no moderator and is never pushed.
 	Why string
+	// ProfilePath is set only on a new_follower row (quick 261207-imq): "/u/"
+	// plus the follower's public username, the page the row opens instead of a
+	// report. Every other row leaves it empty.
+	ProfilePath string
 }
 
 // UpdatesPage is one list read: the newest rows, the unread count capped at
@@ -409,6 +413,10 @@ type UpdatesPage struct {
 // held, removed or missing reads as unavailable with no detail (D-05), decided
 // by the same Resolve the feed uses, with the moderation state set in this
 // function body.
+//
+// Amended 2026-12-07 (quick 261207-imq): the follower row holds the
+// follower's account id and no report; List reads its name in the same
+// statement.
 //
 // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check): the
 // rows about the reader's own report are the exception. They show the report's
@@ -531,6 +539,24 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 			item.Available = true
 			item.MoreCount = int(row.MoreCount)
 			item.Event = MoreLine(int(row.MoreCount))
+			page.Items = append(page.Items, item)
+			continue
+		}
+		if kind == UpdateNewFollower {
+			// The follower row (quick 261207-imq) holds the follower's account id,
+			// not a report. The SQL rule shows it only while the follow is active
+			// and the follower's profile can be opened, so an empty name cannot
+			// happen; skip the row if it ever does.
+			name := ""
+			if row.ActorUsername != nil {
+				name = *row.ActorUsername
+			}
+			if name == "" {
+				continue
+			}
+			item.Available = true
+			item.Event = NewFollowerLine(name)
+			item.ProfilePath = "/u/" + name
 			page.Items = append(page.Items, item)
 			continue
 		}

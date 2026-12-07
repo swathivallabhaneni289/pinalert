@@ -84,8 +84,10 @@ DELETE FROM email_cooldowns WHERE email = sqlc.arg(email);
 
 -- name: DeleteAccountUpdates :exec
 -- Delete my account: the person's bell rows. They hold only a kind and a report
--- id and are read by nobody else.
-DELETE FROM updates WHERE account_id = sqlc.arg(account_id);
+-- id and are read by nobody else. Quick 261207-imq: the follower rows in other
+-- people's bells that name this account (actor_id) go too, so the deleted
+-- person's id leaves every other bell at once.
+DELETE FROM updates WHERE account_id = sqlc.arg(account_id) OR actor_id = sqlc.arg(account_id);
 
 -- name: DeleteAccountCursors :exec
 -- Delete my account: the bookkeeping behind the person's bell.

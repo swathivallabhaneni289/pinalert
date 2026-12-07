@@ -365,26 +365,35 @@ func (q *Queries) EndFollowsOf(ctx context.Context, arg EndFollowsOfParams) (int
 	return result.RowsAffected(), nil
 }
 
-const followAccount = `-- name: FollowAccount :execrows
-INSERT INTO account_follows (follower_id, followee_id, created_at)
-SELECT $1::bigint, a.id, $2::timestamptz
-FROM accounts a
-WHERE a.id = $3::bigint
-  AND a.profile_public
-  AND a.deleted_at IS NULL
-  AND a.username IS NOT NULL
-  AND a.username_screen = 'clear'
-  AND NOT EXISTS (
-      SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
-ON CONFLICT (follower_id, followee_id) DO UPDATE
-SET created_at = EXCLUDED.created_at,
-    ended_at = NULL,
-    end_reason = NULL,
-    notify = false,
-    notify_since = NULL
-WHERE account_follows.ended_at IS NOT NULL
+const followAccount = `-- name: FollowAccount :one
+WITH ins AS (
+    INSERT INTO account_follows (follower_id, followee_id, created_at)
+    SELECT $1::bigint, a.id, $2::timestamptz
+    FROM accounts a
+    WHERE a.id = $3::bigint
+      AND a.profile_public
+      AND a.deleted_at IS NULL
+      AND a.username IS NOT NULL
+      AND a.username_screen = 'clear'
+      AND NOT EXISTS (
+          SELECT 1 FROM person_blocks b
+          WHERE (b.blocker_id = $1::bigint AND b.blocked_id = a.id)
+             OR (b.blocker_id = a.id AND b.blocked_id = $1::bigint))
+    ON CONFLICT (follower_id, followee_id) DO UPDATE
+    SET created_at = EXCLUDED.created_at,
+        ended_at = NULL,
+        end_reason = NULL,
+        notify = false,
+        notify_since = NULL
+    WHERE account_follows.ended_at IS NOT NULL
+    RETURNING follower_id, followee_id
+), bell AS (
+    INSERT INTO updates (account_id, actor_id, kind, created_at)
+    SELECT followee_id, follower_id, 'new_follower', $2::timestamptz
+    FROM ins
+    ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO NOTHING
+)
+SELECT COUNT(*)::bigint FROM ins
 `
 
 type FollowAccountParams struct {
@@ -397,15 +406,22 @@ type FollowAccountParams struct {
 // the followee is a live account (profile_public, true for every live account
 // since 2026-12-01), not deleted, has a username whose screen is clear,
 // and no block exists between the two in either direction. A new pair inserts a
-// row; an ended pair is reactivated with a fresh created_at and no end. Zero
-// rows means already following or refused; the service tells them apart with
-// PersonRelation. A follow of yourself fails with SQLSTATE 23514.
+// row; an ended pair is reactivated with a fresh created_at and no end. The
+// answer is how many follow rows were written: zero means already following or
+// refused; the service tells them apart with PersonRelation. A follow of
+// yourself fails with SQLSTATE 23514.
+// Quick 261207-imq (owner, 2026-12-07: "yes add it, bell only"): the bell row
+// "started following you" for the followed person is written in this same
+// statement, only for a follow row actually written, so a follow and its row
+// can never disagree. One row per pair for as long as the row lives: the
+// unique index uq_updates_new_follower with DO NOTHING means a follow after an
+// unfollow brings the same row back and never raises it again. The row is
+// never queued for a phone.
 func (q *Queries) FollowAccount(ctx context.Context, arg FollowAccountParams) (int64, error) {
-	result, err := q.db.Exec(ctx, followAccount, arg.FollowerID, arg.Now, arg.FolloweeID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, followAccount, arg.FollowerID, arg.Now, arg.FolloweeID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const followCounts = `-- name: FollowCounts :one

@@ -6,7 +6,8 @@
 // or Following list and never gets a /u/ link, so its username is never shown.
 //
 // The rule lives in SQL as one argument, moderator_emails, on the seven queries
-// that name a person, and on FolloweeStanding, so a listed moderator's old
+// that name a person, on the three bell reads that name a new follower (quick
+// 261207-imq), and on FolloweeStanding, so a listed moderator's old
 // follows end and their posts make no follow note (quick 261202-fal). The
 // argument is NULL safe: a nil or empty list hides nobody. PublicFaceQueries
 // fills it in on every call, so a service built over it never has to pass the
@@ -83,6 +84,26 @@ func (q *PublicFaceQueries) CountNamedFollowing(ctx context.Context, arg sqlcgen
 func (q *PublicFaceQueries) PublicProfilePathsForViewer(ctx context.Context, arg sqlcgen.PublicProfilePathsForViewerParams) ([]sqlcgen.PublicProfilePathsForViewerRow, error) {
 	arg.ModeratorEmails = q.moderators
 	return q.Queries.PublicProfilePathsForViewer(ctx, arg)
+}
+
+// UpdatesForAccount never names a listed moderator in a follower row (quick
+// 261207-imq).
+func (q *PublicFaceQueries) UpdatesForAccount(ctx context.Context, arg sqlcgen.UpdatesForAccountParams) ([]sqlcgen.UpdatesForAccountRow, error) {
+	arg.ModeratorEmails = q.moderators
+	return q.Queries.UpdatesForAccount(ctx, arg)
+}
+
+// CountUpdatesForAccount counts the rows UpdatesForAccount can show.
+func (q *PublicFaceQueries) CountUpdatesForAccount(ctx context.Context, arg sqlcgen.CountUpdatesForAccountParams) (int64, error) {
+	arg.ModeratorEmails = q.moderators
+	return q.Queries.CountUpdatesForAccount(ctx, arg)
+}
+
+// UnreadUpdateCount counts the unread rows UpdatesForAccount can show, so the
+// bell number never counts a follower row that is hidden.
+func (q *PublicFaceQueries) UnreadUpdateCount(ctx context.Context, arg sqlcgen.UnreadUpdateCountParams) (int64, error) {
+	arg.ModeratorEmails = q.moderators
+	return q.Queries.UnreadUpdateCount(ctx, arg)
 }
 
 // FolloweeStanding says a listed moderator is no longer followable, so the

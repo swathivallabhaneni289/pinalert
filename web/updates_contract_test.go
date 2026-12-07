@@ -358,4 +358,9 @@ func TestUpdatesScriptContract(t *testing.T) {
 	if !strings.Contains(code, `'/?report='`) || !strings.Contains(code, "ID_PATTERN") {
 		t.Errorf("updates.js must build the row address from '/?report=' and the checked id")
 	}
+	// Amended 2026-12-07 (quick 261207-imq): the follower row opens a profile, so
+	// a row address is a checked id or a checked profile path, nothing else.
+	if !strings.Contains(code, "PROFILE_PATH") {
+		t.Errorf("updates.js must check a follower row's profile path against PROFILE_PATH")
+	}
 }
