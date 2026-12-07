@@ -165,25 +165,31 @@
    word Comments and the count as plain words in the text colour, at least
    44px tall, with no outline and no fill; Open full report is the right end.
    It is not a vote button (that class belongs to votes.js), so it states its
-   own font and has no generic hover to outrank; hover and press draw nothing. */
+   own font and has no generic hover to outrank; hover and press draw nothing.
+   Amended 2026-12-07 (owner, on the bubble: "the comment and like open the
+   full report thing is like just a random line", "make it a little bit more
+   specific"): Comments and Open full report are two buttons of one size side
+   by side at the end of the card, under Mark resolved, and drawn like it:
+   the surface fill, the hairline border, 8px corners, the body size in
+   semibold, glyph and words centred. */
 .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
   display: inline-flex;
-  flex: none;
+  flex: 1 1 0;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: var(--space-sm);
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--touch-target-min);
   margin: 0;
-  padding: 0 var(--space-xs);
-  border: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-family);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
   text-align: left;
   cursor: pointer;
@@ -206,6 +212,24 @@
 
 .leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
   outline-offset: -2px;
+}
+
+/* Open full report, the right one of the two (owner, 2026-12-07: "make it a
+   little bit more specific"): the same button as Comments beside it. The
+   word takes its own width so the word and the chevron sit centred. */
+.leaflet-container .popup-card__end-row > .popup-card__open-report:not([hidden]) {
+  flex: 1 1 0;
+  justify-content: center;
+  margin: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-label {
+  flex: none;
+  font-size: var(--font-size-body);
 }
 
 /* ---- The comments host (quick 261128-0cw) ----

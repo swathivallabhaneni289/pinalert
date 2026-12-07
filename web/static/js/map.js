@@ -303,17 +303,15 @@ window.PinalertMap = (function () {
       put(body, actions, trust);
       put(body, fade, actions);
     } else {
-      // Amended 2026-12-07 (owner: "middle", then "this is looking off"): in
-      // the bubble the Comments and Open full report row sits under the trust
-      // block, before the fade line and the actions. The puts run from the
-      // actions backwards, so a card the phone arranged is put right and a
-      // card already in place moves nothing.
-      var endRowEl = card.endRow && card.endRow.parentNode === body ? card.endRow : null;
-      put(body, fade, actions);
-      if (endRowEl) {
-        put(body, endRowEl, fade);
-      }
-      put(body, trust, endRowEl || fade);
+      // Amended 2026-12-07 (owner, on the bubble: "Fades in 1 hour. That line
+      // is like, should be closer to whatever the top option is"): in the
+      // bubble the fade line sits under the time line, above the trust block,
+      // and the actions follow the trust block. The puts run from the actions
+      // backwards, so a card the phone arranged is put right and a card
+      // already in place moves nothing. The Comments and Open full report row
+      // stays after the actions, where the card builds it.
+      put(body, trust, actions);
+      put(body, fade, trust);
     }
     // Amended 2026-11-28 (owner, quick 261128-0cw: "move the flag this report
     // to top or something when we open the full report", "i wamt smaller ver
@@ -363,11 +361,11 @@ window.PinalertMap = (function () {
     }
     if (mute && mute.error) {
       var titleEl = card.title && card.title.parentNode === body ? card.title : null;
-      // Amended 2026-12-07 (owner: "middle", then "this is looking off"): in
-      // the bubble the error line sits above the trust block, near More at
-      // the top where Stop updates is pressed, so every placement after the
-      // first moves nothing.
-      put(body, mute.error, pills ? titleEl : trust);
+      // Amended 2026-12-07 (owner: "middle", then "this is looking off", then
+      // the fade line moved under the time line): in the bubble the error
+      // line sits above the fade line, near More at the top where Stop
+      // updates is pressed, so every placement after the first moves nothing.
+      put(body, mute.error, pills ? titleEl : fade);
     }
   }
 
@@ -1878,14 +1876,13 @@ window.PinalertMap = (function () {
     if (openReport) {
       endRow.appendChild(openReport.el);
     }
-    // Amended 2026-12-07 (owner, the bubble being cut off at the bottom on a
-    // laptop: "move the comment and the open the full report", "You can place
-    // it in the", "middle", then "this is looking off"): the row sits in the
-    // middle of the card, under the trust block and before the fade line and
-    // the actions (arrangeCard keeps that order).
-    body.appendChild(endRow);
+    // Amended 2026-12-07 (owner: "the comment and like open the full report
+    // thing is like just a random line", "make it a little bit more
+    // specific"): the row is the last part of the card, two buttons under
+    // Mark resolved; arrangeCard puts the fade line under the time line.
     body.appendChild(fade);
     body.appendChild(actions);
+    body.appendChild(endRow);
     if (page) {
       body.appendChild(page.el);
     }
