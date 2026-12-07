@@ -53,7 +53,9 @@ WHERE id = sqlc.arg(id)::bigint
 -- to follow right now, it's saying 12 minutes ago when I click the follow"): a
 -- follow after an unfollow brings that same row back new, with the time of
 -- this follow; a repeat while still following writes nothing. The row is
--- never queued for a phone.
+-- never queued for a phone. Quick 261207-mbh: a row the followed person removed
+-- from the bell comes back when it is raised again here (it also clears
+-- dismissed_at).
 WITH ins AS (
     INSERT INTO account_follows (follower_id, followee_id, created_at)
     SELECT sqlc.arg(follower_id)::bigint, a.id, sqlc.arg(now)::timestamptz
@@ -81,7 +83,7 @@ WITH ins AS (
     FROM ins
     ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO UPDATE
     SET created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
 )
 SELECT COUNT(*)::bigint FROM ins;
 

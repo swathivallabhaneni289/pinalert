@@ -480,10 +480,13 @@ func TestV8nMenuAndSettingsForAModerator(t *testing.T) {
 
 // v8nOpenWrites mirrors api.viewOnlyOpenWrites: the writes of the gated group
 // a moderator account may still make.
+// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): /api/updates/dismiss
+// joins the list, removing one of the bell's own rows.
 var v8nOpenWrites = map[string]bool{
 	"/api/me/consent": true, "/api/me/first-run-done": true, "/api/me/profile": true,
 	"/auth/logout": true, "/api/me/logout-all": true, "/api/me/delete": true,
 	"/api/updates/read": true, "/api/me/push/status": true, "/api/me/push/unsubscribe": true,
+	"/api/updates/dismiss": true,
 }
 
 // v8nEndsSession are the open writes that end the session (Log out, Log out of

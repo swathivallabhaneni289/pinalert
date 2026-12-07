@@ -4,6 +4,15 @@
 // updates and marks updates read. It makes the only two requests of the bell:
 // GET /api/updates and POST /api/updates/read.
 //
+// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): every row also has a
+// small x that removes just that row, with a third request, POST
+// /api/updates/dismiss. The row leaves the screen at once; while a remove is on
+// its way a poll answer asked before it finished is dropped whole (drawFrom,
+// like freshFrom for the count), so the row is never drawn back from an older
+// answer. A failed remove puts the row back with a short line. The script
+// sends the row's created_at back exactly as the server wrote it and never
+// parses a time: a parsed time loses microseconds and would miss the row.
+//
 // Why this is its own file. app-bar.js opens and closes the list and must stay
 // request free (Phase 3.4 pins that). app.js is pinned at two network calls,
 // and its refresh timer runs on Nearby only, while the bell is on four pages
@@ -43,6 +52,8 @@
 
   var LIST_URL = '/api/updates';
   var READ_URL = '/api/updates/read';
+  var DISMISS_URL = '/api/updates/dismiss';
+  var REMOVE_LABEL_PREFIX = 'Remove ';
   var DEFAULT_INTERVAL_MS = 30000;
   var REQUEST_TIMEOUT_MS = 10000;
   var MAX_ROWS = 10;
@@ -59,6 +70,10 @@
   // about the reader's own report or comment is shown after this mark. The
   // server holds the same words once (service.ModeratorMessagePrefix).
   var MODERATOR_MESSAGE_PREFIX = 'From a moderator: ';
+
+  // The name rowTarget gives focus on a row's x (quick 261207-mbh); an address
+  // never starts with it.
+  var REMOVE_TARGET = 'remove:';
 
   var REVIEW_ASK_PREFIX = '/api/reports/';
   var REVIEW_ASK_SUFFIX = '/review-ask';
@@ -82,6 +97,7 @@
   var staleEl = document.getElementById('bell-stale');
   var rowsEl = document.getElementById('bell-rows');
   var emptyEl = panel.querySelector('.bell-list__empty');
+  var removeErrorEl = document.getElementById('bell-remove-error');
 
   var last = null; // the last good answer: { unread, updates }
   var lastFailed = false; // the most recent poll failed
@@ -98,6 +114,8 @@
   var freshFrom = 0; // only an answer to a poll with a number from here sets the count
   var readsInFlight = 0;
   var readUpTo = 0; // the largest id this page has asked the server to mark read
+  var drawFrom = 0; // only an answer to a poll with a number from here may change the rows
+  var writesInFlight = 0; // removes on their way; while any, no answer may change the rows
 
   // ---- Words --------------------------------------------------------------
 
@@ -348,7 +366,33 @@
     }
     el.appendChild(span('bell-row__when', text(u.when)));
     li.appendChild(el);
+    // Quick 261207-mbh: the x is its own button after the row element, never
+    // inside the anchor or the box button. It needs an id that passes the
+    // digits check and the server's created_at, which it sends back verbatim.
+    if (ID_PATTERN.test(String(u.id)) && text(u.created_at) !== '') {
+      li.appendChild(buildRemove(u));
+    }
     return li;
+  }
+
+  // removeLabel is the x's name: Remove plus the row's words, with the leading
+  // New. of an unread row dropped; the event words when the row has no label.
+  function removeLabel(u) {
+    var words = text(u.label) !== '' ? u.label.replace(/^New\. /, '') : text(u.event);
+    return (REMOVE_LABEL_PREFIX + words).replace(/\s+$/, '');
+  }
+
+  function buildRemove(u) {
+    var button = document.createElement('button');
+    button.setAttribute('type', 'button');
+    button.setAttribute('class', 'bell-row__remove');
+    button.setAttribute('data-remove', String(u.id));
+    button.setAttribute('aria-label', removeLabel(u));
+    var icon = document.createElement('span');
+    icon.setAttribute('class', 'app-icon app-icon--x');
+    icon.setAttribute('aria-hidden', 'true');
+    button.appendChild(icon);
+    return button;
   }
 
   // showOnly shows one of the four bodies of the list and hides the rest. The
@@ -441,6 +485,154 @@
     });
   }
 
+  // ---- Removing one row (quick 261207-mbh) --------------------------------
+
+  function hideRemoveError() {
+    if (removeErrorEl) {
+      removeErrorEl.hidden = true;
+      removeErrorEl.textContent = '';
+    }
+  }
+
+  function showRemoveError() {
+    if (removeErrorEl) {
+      removeErrorEl.textContent = text(removeErrorEl.getAttribute('data-failed'));
+      removeErrorEl.hidden = false;
+    }
+  }
+
+  // removeButtonOf is the x of a drawn row (the second child of its li).
+  function removeButtonOf(li) {
+    return li && li.children ? li.children[1] || null : null;
+  }
+
+  // removeRow takes one row off the screen at once and tells the server. The
+  // row's created_at goes back exactly as the server wrote it (never parsed),
+  // so a row raised again since then is left and shows new on the next poll.
+  // While any remove is on its way drawFrom is Infinity, so a poll answer asked
+  // before it finished never draws the row back; when the last one ends the
+  // script polls and the server's truth is drawn next. A failed remove puts the
+  // row back where it was and shows a short line.
+  function removeRow(id, evt) {
+    if (!last || !rowsEl) {
+      return;
+    }
+    var index = -1;
+    for (var i = 0; i < last.updates.length; i++) {
+      if (last.updates[i] && String(last.updates[i].id) === id) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) {
+      return;
+    }
+    var saved = last.updates[index];
+    var shownAt = text(saved.created_at);
+    if (shownAt === '') {
+      return;
+    }
+    var lis = rowsEl.children;
+    var li = null;
+    var at = -1;
+    for (var j = 0; j < lis.length; j++) {
+      var x = removeButtonOf(lis[j]);
+      if (x && x.getAttribute('data-remove') === id) {
+        li = lis[j];
+        at = j;
+        break;
+      }
+    }
+    if (li === null) {
+      return;
+    }
+    hideRemoveError();
+
+    // Where focus goes if it was inside the row: the next row's x, else the
+    // previous row's, else the list's close X.
+    var active = document.activeElement;
+    var hadFocus = !!active && li.contains(active);
+    var focusTo = null;
+    if (hadFocus) {
+      focusTo = removeButtonOf(lis[at + 1]) || removeButtonOf(lis[at - 1]) || panel.querySelector('.bell-list__close');
+    }
+
+    last.updates.splice(index, 1);
+    rowsEl.removeChild(li);
+    shownKey = rowsKey(last.updates);
+    if (firstLink !== null && li.contains(firstLink)) {
+      firstLink = null;
+      for (var k = 0; k < rowsEl.children.length; k++) {
+        var el = rowsEl.children[k].children[0];
+        if (el && (el.tagName === 'A' || el.tagName === 'BUTTON')) {
+          firstLink = el;
+          break;
+        }
+      }
+    }
+    if (last.updates.length === 0) {
+      showOnly('empty');
+    }
+    if (hadFocus && focusTo) {
+      if (evt && evt.detail > 0) {
+        focusTo.focus({ focusVisible: false });
+      } else {
+        focusTo.focus();
+      }
+    }
+
+    writesInFlight += 1;
+    drawFrom = Infinity;
+    function done(ok) {
+      writesInFlight -= 1;
+      if (!ok && last !== null) {
+        last.updates.splice(Math.min(index, last.updates.length), 0, saved);
+        if (open) {
+          var target = rowTarget();
+          render(last.updates, sessionNew);
+          shownKey = rowsKey(last.updates);
+          if (target !== '') {
+            refocus(target);
+          }
+          showRemoveError();
+        }
+      }
+      if (writesInFlight === 0) {
+        drawFrom = pollSeq + 1;
+      }
+      poll();
+    }
+    request(DISMISS_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: Number(id), created_at: shownAt })
+    }, REQUEST_TIMEOUT_MS).then(function (answer) {
+      done(answer.ok === true);
+    }, function () {
+      done(false);
+    });
+  }
+
+  // onRowsClick finds the x that was pressed. The id is checked before any
+  // request is built.
+  function onRowsClick(e) {
+    var t = e.target;
+    var button = t && typeof t.closest === 'function' ? t.closest('[data-remove]') : null;
+    if (!button) {
+      return;
+    }
+    var id = text(button.getAttribute('data-remove'));
+    if (!ID_PATTERN.test(id)) {
+      return;
+    }
+    removeRow(id, e);
+  }
+
+  if (rowsEl) {
+    rowsEl.addEventListener('click', onRowsClick);
+  }
+
   // ---- Opening and closing ------------------------------------------------
 
   // rowsKey is what the rows say, without the read flag, the time words and
@@ -459,14 +651,29 @@
     if (!el || !rowsEl || el === rowsEl || !rowsEl.contains(el)) {
       return '';
     }
+    // Quick 261207-mbh: focus on a row's x is named by that row's id.
+    var removeKey = text(el.getAttribute('data-remove'));
+    if (removeKey !== '') {
+      return REMOVE_TARGET + removeKey;
+    }
     return text(el.getAttribute('href')) || text(el.getAttribute('data-review-ask'));
   }
 
-  // refocus puts focus back on the row with that address or box, if it is
-  // still drawn; otherwise on the first row, so focus never falls to the page.
+  // refocus puts focus back on the row with that address or box, or the x of
+  // that row, if it is still drawn; otherwise on the first row, so focus never
+  // falls to the page.
   function refocus(target) {
     var rows = rowsEl ? rowsEl.children : [];
+    var byRemove = target.indexOf(REMOVE_TARGET) === 0 ? target.slice(REMOVE_TARGET.length) : '';
     for (var i = 0; i < rows.length; i++) {
+      if (byRemove !== '') {
+        var x = rows[i].children[1];
+        if (x && x.getAttribute('data-remove') === byRemove) {
+          x.focus();
+          return;
+        }
+        continue;
+      }
       var el = rows[i].children[0];
       if (el && (el.getAttribute('href') === target || el.getAttribute('data-review-ask') === target)) {
         el.focus();
@@ -557,6 +764,7 @@
     shownRows = false;
     shownKey = '';
     sessionNew = {};
+    hideRemoveError();
   }
 
   // syncOpenState compares the panel with what this script last saw and runs
@@ -606,6 +814,13 @@
     var data = answer.body;
     if (answer.ok !== true || !data || !Array.isArray(data.updates)) {
       onFailure();
+      return;
+    }
+    // Quick 261207-mbh: an answer to a poll asked before a remove finished may
+    // still hold the removed row, so it is dropped whole. This mirrors
+    // freshFrom, which does the same for the count. drawFrom is Infinity while
+    // a remove is on its way and the next poll number once the last one ends.
+    if (seq < drawFrom) {
       return;
     }
     var updates = data.updates.slice(0, MAX_ROWS);

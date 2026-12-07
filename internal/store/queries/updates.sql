@@ -92,6 +92,8 @@ WHERE account_id = sqlc.arg(account_id)::bigint
 -- ceiling is soft: two concurrent polls on different reports can each see
 -- ceiling minus one and both insert, so one account can exceed it by one. Only
 -- the per report rule is exact.
+-- Quick 261207-mbh: a rolled up row the reader removed from the bell comes
+-- back when it is raised again here (it also clears dismissed_at).
 WITH moved AS (
     UPDATE update_cursors
     SET last_state = sqlc.arg(new_state)::text,
@@ -121,7 +123,7 @@ WITH moved AS (
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
     SET more_count = updates.more_count + 1,
         created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     RETURNING id
 )
 SELECT id FROM ins
@@ -144,6 +146,9 @@ SELECT id FROM more;
 -- The ceiling and the roll up apply to a refresh like to a new row. The count
 -- behind the ceiling leaves out the follower row (quick 261207-imq), like the
 -- comment rows.
+-- Quick 261207-mbh: a fading row, or a rolled up row, that the reader removed
+-- from the bell comes back unread when it is refreshed or raised here (the two
+-- re-raise lines also clear dismissed_at).
 WITH moved AS (
     UPDATE update_cursors
     SET fading_for = sqlc.arg(expires_at)::timestamptz,
@@ -177,7 +182,7 @@ WITH moved AS (
 ), refreshed AS (
     UPDATE updates
     SET created_at = sqlc.arg(now)::timestamptz,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     WHERE id = (SELECT id FROM existing)
       AND EXISTS (SELECT 1 FROM moved m, recent WHERE recent.n < sqlc.arg(ceiling)::bigint)
     RETURNING id
@@ -189,7 +194,7 @@ WITH moved AS (
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
     SET more_count = updates.more_count + 1,
         created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     RETURNING id
 )
 SELECT id FROM ins
@@ -299,12 +304,16 @@ WHERE u.account_id = sqlc.arg(recipient_id)::bigint
 -- shows only while the follow is active, neither blocked the other, the reader
 -- has not muted the follower, and the follower's profile can be opened (live,
 -- clear username, not a listed moderator).
+-- Quick 261207-mbh: a row the reader removed (the x) or cleared (Clear all)
+-- never shows, in any of the three reads, so the red number still equals the
+-- drawn rows. A row raised again later clears its own dismissed_at and shows.
 SELECT u.id, u.report_id, u.kind, u.created_at, u.read_at, u.more_count,
        u.actor_id, actor.username AS actor_username
 FROM updates u
 LEFT JOIN accounts actor ON actor.id = u.actor_id
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
+  AND u.dismissed_at IS NULL
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -329,11 +338,13 @@ LIMIT sqlc.arg(row_limit)::int;
 
 -- name: CountUpdatesForAccount :one
 -- How many updates the account has since a time, for the page count. Carries
--- the follower row rule of UpdatesForAccount (quick 261207-imq).
+-- the follower row rule of UpdatesForAccount (quick 261207-imq) and its
+-- removed row rule (quick 261207-mbh).
 SELECT COUNT(*)::bigint
 FROM updates u
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
+  AND u.dismissed_at IS NULL
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -358,7 +369,8 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
 -- The bell number (D-06). The inner LIMIT stops the count at cap, so a very
 -- large backlog costs at most cap index entries. Served by
 -- idx_updates_account_unread. Carries the follower row rule of
--- UpdatesForAccount (quick 261207-imq).
+-- UpdatesForAccount (quick 261207-imq) and its removed row rule (quick
+-- 261207-mbh).
 SELECT COUNT(*)::bigint
 FROM (
     SELECT 1
@@ -366,6 +378,7 @@ FROM (
     WHERE u.account_id = sqlc.arg(account_id)::bigint
       AND u.read_at IS NULL
       AND u.created_at > sqlc.arg(since)::timestamptz
+      AND u.dismissed_at IS NULL
       AND (u.kind <> 'new_follower' OR EXISTS (
           SELECT 1
           FROM account_follows f
@@ -391,12 +404,35 @@ FROM (
 -- name: MarkUpdatesRead :execrows
 -- Marks the account's own unread updates up to and including up_to as read.
 -- Scoped by account_id, so another account's rows are never touched. Returns
--- the affected count.
+-- the affected count. A removed row (quick 261207-mbh) is already read and is
+-- left alone.
 UPDATE updates
 SET read_at = sqlc.arg(now)::timestamptz
 WHERE account_id = sqlc.arg(account_id)::bigint
   AND id <= sqlc.arg(up_to)::bigint
-  AND read_at IS NULL;
+  AND read_at IS NULL
+  AND dismissed_at IS NULL;
+
+-- name: DismissUpdate :execrows
+-- Quick 261207-mbh (owner, 2026-12-07: "both", the small x beside a bell row).
+-- Hides one of the account's own rows from the bell, its number and My
+-- activity. A soft hide, never a delete: the first alert index and the follower
+-- index keep seeing the row, and the hourly limits keep counting it. The row is
+-- also marked read, because a dismissed row is always read (the check
+-- updates_dismissed_is_read), which keeps an unread comment row from blocking
+-- the next one through uq_updates_comment_unread.
+-- Only a row at or below shown_at is touched: shown_at is the created_at the
+-- list showed. A row raised again in place keeps its id but gets a newer
+-- created_at, so a stale tap misses it and the next poll shows it new. The
+-- count is 0 for a row that is not the account's, does not exist, is already
+-- removed or was raised again; the caller answers the same for all of them.
+UPDATE updates
+SET dismissed_at = sqlc.arg(now)::timestamptz,
+    read_at = COALESCE(read_at, sqlc.arg(now)::timestamptz)
+WHERE account_id = sqlc.arg(account_id)::bigint
+  AND id = sqlc.arg(id)::bigint
+  AND created_at <= sqlc.arg(shown_at)::timestamptz
+  AND dismissed_at IS NULL;
 
 -- name: PruneUpdates :exec
 -- Deletes the account's updates created at or before edge (the 7 day window).

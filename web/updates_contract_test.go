@@ -54,6 +54,9 @@ func TestBellCountMarkup(t *testing.T) {
 
 	p421InOrder(t, "bell list body", bar,
 		`id="bell-list"`, `bell-list__head`, `aria-label="Close"`,
+		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the line a failed
+		// x shows sits between the head and the body.
+		`id="bell-remove-error"`,
 		`id="bell-body" class="bell-list__body"`,
 		`id="bell-loading" class="bell-list__loading" hidden`,
 		`id="bell-error" class="bell-list__state" hidden`,
@@ -68,8 +71,10 @@ func TestBellCountMarkup(t *testing.T) {
 	if n := strings.Count(bar, `class="bell-list__retry"`); n != 2 {
 		t.Errorf("the list has %d Try again buttons, want 2 (error and stale)", n)
 	}
-	if n := strings.Count(bar, "Try again"); n != 2 {
-		t.Errorf("Try again appears %d times in the bar, want 2", n)
+	// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the failed x line
+	// says Couldn't remove. Try again., a third place for the words.
+	if n := strings.Count(bar, "Try again"); n != 3 {
+		t.Errorf("Try again appears %d times in the bar, want 3", n)
 	}
 	for _, dash := range []string{"\u2013", "\u2014"} {
 		if strings.Contains(bar, dash) {
@@ -80,9 +85,11 @@ func TestBellCountMarkup(t *testing.T) {
 
 // updatesHiddenCapable are the classes of elements that carry the hidden
 // attribute at some point, so any display rule naming them needs the guard.
+// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): bell-list__error, the
+// failed x line, carries hidden.
 var updatesHiddenCapable = []string{
 	"bell-list__loading", "bell-list__state", "bell-list__stale", "bell-list__rows", "bell-list__empty",
-	"app-topbar__count", "mute-control", "muted-row", "activity-hub__new",
+	"app-topbar__count", "mute-control", "muted-row", "activity-hub__new", "bell-list__error",
 }
 
 // updatesAlertFillHeads are the only heads allowed to paint --color-alert-fill:
@@ -177,8 +184,10 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 
 // updatesTouchControls are the controls of this plan and the ones it styles for
 // later plans; each must reach 44px through a rule of updates.css that names it.
+// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): .bell-row__remove, the
+// x on each row, is 44px.
 var updatesTouchControls = []string{
-	".bell-row", ".bell-list__retry", ".urow__link", ".mute-control", ".place-select",
+	".bell-row", ".bell-list__retry", ".urow__link", ".mute-control", ".place-select", ".bell-row__remove",
 }
 
 // TestUpdatesControlsMeetTouchTarget pins UI-SPEC Spacing: every row that is a
@@ -328,8 +337,10 @@ func TestUpdatesScriptContract(t *testing.T) {
 	if n := strings.Count(stripJSComments(p421ReadStatic(t, "js/app-bar.js")), "fetch("); n != 0 {
 		t.Errorf("app-bar.js holds %d fetch( calls, want none", n)
 	}
+	// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the x sends
+	// POST /api/updates/dismiss through the same one helper.
 	for _, want := range []string{
-		"/api/updates", "/api/updates/read", "pinalert:updates-refresh", "textContent",
+		"/api/updates", "/api/updates/read", "/api/updates/dismiss", "pinalert:updates-refresh", "textContent",
 		"visibilitychange", "pageshow", "data-poll-interval-ms", "setAttribute", "createElement",
 	} {
 		if !strings.Contains(code, want) {

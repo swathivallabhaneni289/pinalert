@@ -543,6 +543,9 @@ func TestUpdatesRoutesNeedAnAccount(t *testing.T) {
 	cases := []struct{ method, path, body string }{
 		{http.MethodGet, "/api/updates", ""},
 		{http.MethodPost, "/api/updates/read", `{"up_to":1}`},
+		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the x on a bell
+		// row needs an account like the read mark.
+		{http.MethodPost, "/api/updates/dismiss", `{"id":1,"created_at":"2026-12-07T10:00:00Z"}`},
 		{http.MethodPost, "/api/reports/1/mute", ""},
 		{http.MethodPost, "/api/reports/1/unmute", ""},
 		{http.MethodGet, "/api/me/muted-reports", ""},

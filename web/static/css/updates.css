@@ -75,6 +75,52 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* Quick 261207-mbh (owner 2026-12-07: "small x beside all the notifications"):
+   each row's li holds the row and its own x side by side. The row takes the
+   width, the x keeps its 44px square at the top right. */
+.bell-list__rows:not([hidden]) > li {
+  display: flex;
+  align-items: flex-start;
+}
+
+.bell-list__rows > li > .bell-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Quick 261207-mbh: the x that removes one row. A separate button beside the
+   row, never inside it. 44px square on every size, muted, no border or fill. */
+.bell-row__remove {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: var(--space-xs) var(--space-xs) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.bell-row__remove:hover {
+  color: var(--color-text);
+}
+
+.bell-row__remove .app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Quick 261207-mbh: the line a failed x shows under the list head. Three
+   classes outrank chrome.css's .inline-error:not([hidden]) margin. */
+.bell-list .bell-list__error:not([hidden]) {
+  margin: var(--space-sm) var(--space-12);
+}
+
 /* One row. A link or, for the "and N more" and "no longer available" shapes, a
    plain block. The whole row is pressable and at least 44px. No hover fill, so
    no muted line ever sits on grey. */

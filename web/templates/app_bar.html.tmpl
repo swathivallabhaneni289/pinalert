@@ -50,6 +50,8 @@
       <p class="bell-list__title">Updates</p>
       <button type="button" class="bell-list__close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
     </div>
+    {{/* Quick 261207-mbh (owner 2026-12-07: "both"): the line a failed x shows. updates.js sets its words from data-failed. */}}
+    <p id="bell-remove-error" class="inline-error bell-list__error" role="alert" data-failed="Couldn't remove. Try again." hidden></p>
     <div id="bell-body" class="bell-list__body">
       <div id="bell-loading" class="bell-list__loading" hidden>
         <div class="skeleton-row"></div>

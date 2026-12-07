@@ -1,6 +1,6 @@
 // updatesservice.go is UpdatesService (plan 03.2-03): the lazy producer of in
 // app updates (Refresh), the reader that writes every word at read time (List)
-// and the read marks (MarkRead). It owns no rule of its own. Whether a report is
+// and the read marks (MarkRead, and Dismiss for the x on a bell row). It owns no rule of its own. Whether a report is
 // Live, Hidden or withheld is the resolver's answer, and whether that answer is
 // news is DecideUpdate's. Every call here is keyed by the account id passed in
 // and nothing reads a request context, so Phase 3.3's write time trigger can
@@ -40,6 +40,8 @@ type UpdatesQuerier interface {
 	CountUpdatesForAccount(ctx context.Context, arg sqlcgen.CountUpdatesForAccountParams) (int64, error)
 	UnreadUpdateCount(ctx context.Context, arg sqlcgen.UnreadUpdateCountParams) (int64, error)
 	MarkUpdatesRead(ctx context.Context, arg sqlcgen.MarkUpdatesReadParams) (int64, error)
+	// DismissUpdate hides one of the account's own rows (quick 261207-mbh).
+	DismissUpdate(ctx context.Context, arg sqlcgen.DismissUpdateParams) (int64, error)
 	ReportsForUpdates(ctx context.Context, reportIds []int64) ([]sqlcgen.ReportsForUpdatesRow, error)
 	CurrentVotesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.CurrentVotesForReportsRow, error)
 	ReporterAccountsForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ReporterAccountsForReportsRow, error)
@@ -332,6 +334,14 @@ func timePtr(t pgtype.Timestamptz) *time.Time {
 // UpToMessage is the API message for a mark read call whose up_to is not a
 // positive id. It is for the API only and is never shown on a screen.
 const UpToMessage = "Send the id of the newest update shown."
+
+// RemoveIDMessage is the API message for a remove call whose id is not a
+// positive id (quick 261207-mbh). API only, never shown on a screen.
+const RemoveIDMessage = "Send the id of the update to remove."
+
+// ShownAtMessage is the API message for a remove or clear call with no
+// created_at (quick 261207-mbh). API only, never shown on a screen.
+const ShownAtMessage = "Send created_at exactly as the list showed it."
 
 // UpdateItem is one row of an updates list. It has no field for a description
 // beyond ReportLine, a coordinate, a session id, a voter cell or an account id,
@@ -829,6 +839,29 @@ func (s *UpdatesService) MarkRead(ctx context.Context, accountID, upTo int64) (i
 	n, err := s.q.MarkUpdatesRead(ctx, sqlcgen.MarkUpdatesReadParams{Now: s.now().UTC(), AccountID: accountID, UpTo: upTo})
 	if err != nil {
 		return 0, fmt.Errorf("service: MarkRead: %w", err)
+	}
+	return n, nil
+}
+
+// Dismiss hides one of the account's own rows from the bell, its number and My
+// activity (quick 261207-mbh, owner 2026-12-07: "both"). The row is marked read
+// at the same time and never deleted (design calls 1 and 2). shownAt is the
+// row's created_at exactly as the list showed it: a row raised again in place
+// has a newer created_at and is left, so a stale tap never hides news (design
+// call 6). A count of 0 is not an error: an id that is not the caller's, no
+// longer exists, is already removed or was raised again all read the same.
+func (s *UpdatesService) Dismiss(ctx context.Context, accountID, updateID int64, shownAt time.Time) (int64, error) {
+	if updateID < 1 {
+		return 0, ValidationError{Field: "id", Message: RemoveIDMessage}
+	}
+	if shownAt.IsZero() {
+		return 0, ValidationError{Field: "created_at", Message: ShownAtMessage}
+	}
+	n, err := s.q.DismissUpdate(ctx, sqlcgen.DismissUpdateParams{
+		Now: s.now().UTC(), AccountID: accountID, ID: updateID, ShownAt: shownAt,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("service: Dismiss: %w", err)
 	}
 	return n, nil
 }

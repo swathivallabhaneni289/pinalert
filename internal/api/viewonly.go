@@ -18,6 +18,8 @@ import (
 //   - /auth/logout, /api/me/logout-all and /api/me/delete: Log out, Log out of
 //     all devices and Delete account.
 //   - /api/updates/read: marking the bell's own rows read, part of reading.
+//   - /api/updates/dismiss: removing one of the bell's own rows (the x), the same
+//     kind of housekeeping, seen by nobody else (quick 261207-mbh).
 //   - /api/me/push/status and /api/me/push/unsubscribe: asking whether this
 //     device is registered, and taking it off. Neither adds anything; push
 //     subscribe and the alert distance stay refused.
@@ -33,6 +35,7 @@ var viewOnlyOpenWrites = map[string]struct{}{
 	"/api/me/logout-all":       {},
 	"/api/me/delete":           {},
 	"/api/updates/read":        {},
+	"/api/updates/dismiss":     {},
 	"/api/me/push/status":      {},
 	"/api/me/push/unsubscribe": {},
 }

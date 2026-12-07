@@ -67,6 +67,13 @@ class FakeEl {
   hasAttribute(n) { return Object.hasOwn(this.attrs, n); }
   removeAttribute(n) { delete this.attrs[n]; }
   appendChild(node) { this.children.push(node); node.parentNode = this; return node; }
+  // removeChild (quick 261207-mbh): the x takes one li out of the list.
+  removeChild(node) {
+    const at = this.children.indexOf(node);
+    if (at >= 0) { this.children.splice(at, 1); }
+    node.parentNode = null;
+    return node;
+  }
   contains(node) {
     for (let n = node; n; n = n.parentNode) { if (n === this) { return true; } }
     return false;
@@ -178,14 +185,20 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
   empty.setAttribute('class', 'bell-list__empty');
   empty.hidden = false;
   [loading, errorBox, stale, rows, empty].forEach((el) => body.appendChild(el));
+  // Quick 261207-mbh: the line a failed x shows, between the head and the body.
+  const removeError = new FakeEl(doc, 'p', 'bell-remove-error');
+  removeError.setAttribute('data-failed', "Couldn't remove. Try again.");
+  removeError.hidden = true;
   panel.appendChild(closeButton);
+  panel.appendChild(removeError);
   panel.appendChild(body);
   panel.queries['.bell-list__close'] = closeButton;
   panel.queries['.bell-list__empty'] = empty;
   panel.queries['button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])[]'] = [closeButton];
   doc.byId = {
     'bell-trigger': trigger, 'bell-list': panel, 'bell-count': count, 'bell-body': body,
-    'bell-loading': loading, 'bell-error': errorBox, 'bell-stale': stale, 'bell-rows': rows
+    'bell-loading': loading, 'bell-error': errorBox, 'bell-stale': stale, 'bell-rows': rows,
+    'bell-remove-error': removeError
   };
 
   // The reader's box (quick 261118-rz6): a dialog with the template's parts.
@@ -285,7 +298,7 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
 
   return {
     doc, window, trigger, count, panel, closeButton, body, loading, errorBox, errorRetry,
-    stale, staleRetry, rows, empty, fetches, timeouts, intervals, api: sandbox.window.PinalertUpdates, askBox,
+    stale, staleRetry, rows, empty, removeError, fetches, timeouts, intervals, api: sandbox.window.PinalertUpdates, askBox,
     // answer resolves the oldest unanswered request with a JSON body.
     answer(body, status = 200) {
       const f = fetches.find((x) => !x.done);
@@ -316,7 +329,10 @@ function row(over = {}) {
     id: 1, kind: 'reached_live', report_id: 17, available: true, unread: true,
     event: 'Now confirmed', report_line: 'Water over the bridge', category: 'Flood', severity: 'Critical',
     severity_level: 'critical', trust: 'Confirmed by 3 people at different spots.', when: '12 min ago',
-    label: 'New. Now confirmed. Flood, Critical. 12 minutes ago', ...over
+    label: 'New. Now confirmed. Flood, Critical. 12 minutes ago',
+    // Quick 261207-mbh: the server's own string, with microseconds, that the x
+    // sends back verbatim.
+    created_at: '2026-12-07T10:00:00.123456Z', ...over
   };
 }
 
@@ -1286,4 +1302,204 @@ test('a follower row that carries a report id never links to a report', async ()
   env.clickBell();
   await flush();
   assert.equal(env.rows.children[0].children[0].getAttribute('href'), null);
+});
+
+// ---- The x on each row (quick 261207-mbh, owner 2026-12-07: "both") ---------------
+
+// openList opens the bell on read rows, so no read mark is pending.
+async function openList(updates, opts) {
+  const env = load(opts);
+  env.answer({ unread: 0, updates });
+  await flush();
+  env.clickBell();
+  await flush();
+  return env;
+}
+
+const dismissPosts = (env) => env.fetches.filter((f) => f.url === '/api/updates/dismiss');
+const xOf = (env, index) => env.rows.children[index].children[1];
+
+test('mbh: every row gets one x, a separate button after the row element', async () => {
+  const env = await openList([
+    row({ id: 5, unread: true }),
+    row({ id: 6, unread: false, label: 'Now disputed. Flood, Critical. 3 minutes ago' }),
+    row({ id: 7, unread: false, label: '', event: 'Now confirmed' })
+  ]);
+  const [first, second, third] = [0, 1, 2].map((i) => env.rows.children[i]);
+  for (const li of [first, second, third]) {
+    assert.equal(li.children.length, 2, 'the row element and its x');
+    const x = li.children[1];
+    assert.equal(x.tagName, 'BUTTON');
+    assert.equal(x.getAttribute('type'), 'button');
+    assert.equal(x.getAttribute('class'), 'bell-row__remove');
+    assert.equal(li.children[0].contains(x), false, 'the x is never inside the row element');
+    const icon = x.children[0];
+    assert.equal(icon.getAttribute('class'), 'app-icon app-icon--x');
+    assert.equal(icon.getAttribute('aria-hidden'), 'true');
+    assert.equal(x.textContent, '', 'the x holds no words of its own');
+  }
+  assert.equal(first.children[1].getAttribute('data-remove'), '5');
+  assert.equal(first.children[1].getAttribute('aria-label'), 'Remove Now confirmed. Flood, Critical. 12 minutes ago', 'a leading New. is dropped');
+  assert.equal(second.children[1].getAttribute('aria-label'), 'Remove Now disputed. Flood, Critical. 3 minutes ago');
+  assert.equal(third.children[1].getAttribute('aria-label'), 'Remove Now confirmed', 'the event words when there is no label');
+});
+
+test('mbh: a row with no created_at or a bad id gets no x', async () => {
+  const env = await openList([
+    row({ id: 5, unread: false, created_at: undefined }),
+    row({ id: 6, unread: false, created_at: '' }),
+    row({ id: 0, unread: false }),
+    row({ id: 'abc', unread: false }),
+    row({ id: 7, unread: false })
+  ]);
+  const counts = env.rows.children.map((li) => li.children.length);
+  assert.deepEqual(counts, [1, 1, 1, 1, 2]);
+});
+
+test('mbh: pressing an x removes that row at once and sends one POST with the server strings', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  xOf(env, 0).fire('click', { detail: 1 });
+  assert.equal(env.rows.children.length, 1, 'the row is gone before the server answers');
+  assert.equal(env.rows.children[0].children[1].getAttribute('data-remove'), '6');
+  const posts = dismissPosts(env);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.method, 'POST');
+  assert.equal(posts[0].init.body, '{"id":5,"created_at":"2026-12-07T10:00:00.123456Z"}');
+  assert.equal(env.removeError.hidden, true);
+});
+
+test('mbh: focus moves to the next row x, else the previous one, else the close X', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false }), row({ id: 7, unread: false })]);
+  xOf(env, 1).focus();
+  xOf(env, 1).fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement, xOf(env, 1), 'the next row x (row 7)');
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '7');
+  env.doc.activeElement.fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '5', 'no next row, so the previous x');
+  env.doc.activeElement.fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement, env.closeButton, 'no row left, so the close X');
+  assert.equal(env.empty.hidden, false, 'No updates yet shows');
+  assert.equal(env.rows.hidden, true);
+});
+
+test('mbh: a pointer press moves focus with no ring, a key keeps it', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  const calls = [];
+  xOf(env, 1).focus = function (opts) { calls.push(opts || null); env.doc.activeElement = this; };
+  xOf(env, 0).focus();
+  xOf(env, 0).fire('click', { detail: 1 });
+  assert.equal(JSON.stringify(calls), '[{"focusVisible":false}]');
+  const env2 = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  const calls2 = [];
+  xOf(env2, 1).focus = function (opts) { calls2.push(opts || null); env2.doc.activeElement = this; };
+  xOf(env2, 0).focus();
+  xOf(env2, 0).fire('click', { detail: 0 });
+  assert.deepEqual(calls2, [null]);
+});
+
+test('mbh: a poll answer asked before the remove finished never draws the row back', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  env.api.refresh(); // a poll asked before the remove
+  xOf(env, 0).fire('click', { detail: 1 });
+  // The old poll answers, still holding both rows: dropped whole.
+  env.answer({ unread: 0, updates: [row({ id: 5, unread: false }), row({ id: 6, unread: false })] });
+  await flush();
+  assert.equal(env.rows.children.length, 1, 'the old answer did not bring the row back');
+  // The remove answers: the bell polls again and that answer is drawn.
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.pending().length, 1, 'a new poll runs after the remove');
+  env.answer({ unread: 0, updates: [row({ id: 6, unread: false })] });
+  await flush();
+  assert.equal(env.rows.children.length, 1);
+  assert.equal(env.rows.children[0].children[1].getAttribute('data-remove'), '6');
+});
+
+test('mbh: after the remove the next poll draws a row raised again with the same id and a newer time', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  xOf(env, 0).fire('click', { detail: 1 });
+  env.answer({}, 204);
+  await flush();
+  env.answer({
+    unread: 1,
+    updates: [row({ id: 5, unread: true, created_at: '2026-12-07T10:05:00.000001Z' }), row({ id: 6, unread: false })]
+  });
+  await flush();
+  assert.equal(env.rows.children.length, 2, 'the raised row is drawn again');
+  assert.equal(env.rows.children[0].children[1].getAttribute('data-remove'), '5');
+});
+
+test('mbh: a failed remove (500) puts the row back in place and shows the line; the next x hides it', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  xOf(env, 0).fire('click', { detail: 1 });
+  env.answer({}, 500);
+  await flush();
+  assert.equal(env.rows.children.length, 2);
+  assert.equal(xOf(env, 0).getAttribute('data-remove'), '5', 'back where it was');
+  assert.equal(env.removeError.hidden, false);
+  assert.equal(env.removeError.textContent, "Couldn't remove. Try again.");
+  // The poll after the failure draws the server's list, which still has both.
+  env.answer({ unread: 0, updates: [row({ id: 5, unread: false }), row({ id: 6, unread: false })] });
+  await flush();
+  assert.equal(env.rows.children.length, 2);
+  xOf(env, 1).fire('click', { detail: 1 });
+  assert.equal(env.removeError.hidden, true, 'the next x hides the line');
+});
+
+test('mbh: a network failure puts the row back too', async () => {
+  const env = await openList([row({ id: 5, unread: false })]);
+  xOf(env, 0).fire('click', { detail: 1 });
+  assert.equal(env.empty.hidden, false);
+  env.fail();
+  await flush();
+  assert.equal(env.rows.children.length, 1);
+  assert.equal(env.rows.hidden, false);
+  assert.equal(env.empty.hidden, true);
+  assert.equal(env.removeError.hidden, false);
+});
+
+test('mbh: after a failed remove that moved focus, focus is still on an x in the list', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  xOf(env, 0).focus();
+  xOf(env, 0).fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '6');
+  env.answer({}, 500);
+  await flush();
+  const active = env.doc.activeElement;
+  assert.equal(active.getAttribute('data-remove'), '6', 'focus is on the x of row 6');
+  assert.ok(env.rows.contains(active), 'and that x is in the redrawn list, not a removed one');
+});
+
+test('mbh: a redraw while focus is on an x keeps focus on the x of the same row', async () => {
+  const env = await openList([row({ id: 5, unread: false }), row({ id: 6, unread: false })]);
+  xOf(env, 1).focus();
+  env.api.refresh();
+  env.answer({
+    unread: 0,
+    updates: [row({ id: 7, unread: false, report_id: 18 }), row({ id: 5, unread: false }), row({ id: 6, unread: false })]
+  });
+  await flush();
+  assert.equal(env.rows.children.length, 3);
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '6');
+  assert.ok(env.rows.contains(env.doc.activeElement));
+});
+
+test('mbh: removing the last row shows No updates yet', async () => {
+  const env = await openList([row({ id: 5, unread: false })]);
+  xOf(env, 0).fire('click', { detail: 1 });
+  assert.equal(env.rows.hidden, true);
+  assert.equal(env.empty.hidden, false);
+  env.answer({}, 204);
+  await flush();
+  env.answer({ unread: 0, updates: [] });
+  await flush();
+  assert.equal(env.empty.hidden, false);
+});
+
+test('mbh: a bad data-remove never sends a request', async () => {
+  const env = await openList([row({ id: 5, unread: false })]);
+  xOf(env, 0).setAttribute('data-remove', '../x');
+  xOf(env, 0).fire('click', { detail: 1 });
+  assert.equal(dismissPosts(env).length, 0);
+  assert.equal(env.rows.children.length, 1);
 });
