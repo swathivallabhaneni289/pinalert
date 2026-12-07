@@ -297,6 +297,18 @@ WHERE u.account_id = sqlc.arg(recipient_id)::bigint
 -- The account's updates since a time, newest first (NOTIF-01, D-06). Served by
 -- idx_updates_account_created. Kind and report id only: the words are written
 -- from the report's current facts at read time.
+-- Quick 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're
+-- no longer available they should disappear"): a row about a report that has
+-- ended leaves the list. All three reads carry the ended report rule word for
+-- word, right after the removed row line: a row with no report (the rolled up
+-- row, the follower row) and the nine rows about the reader's own report or
+-- comment always pass; any other row shows only while List found its report
+-- live (live_report_ids), and a resolved row also while its report is resolved
+-- (resolved_report_ids). List decides both lists in Go with Resolve and ViewOf,
+-- exactly as the feed does, over BellReportsToCheck, so this SQL decides no
+-- visibility (TRUST-02). The hide is at read time and never a delete, so a
+-- report that comes back brings its rows back. No report join here: the lists
+-- are a row filter on the rows the same index already selects.
 -- Quick 261207-imq: a new_follower row (the bell row "started following you")
 -- holds the follower's account id instead of a report id, and the list also
 -- returns the follower's username so the words come from the same statement
@@ -316,6 +328,11 @@ LEFT JOIN accounts actor ON actor.id = u.actor_id
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
   AND u.dismissed_at IS NULL
+  -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+  AND (u.report_id IS NULL
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
+       OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -347,6 +364,11 @@ FROM updates u
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
   AND u.dismissed_at IS NULL
+  -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+  AND (u.report_id IS NULL
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
+       OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -381,6 +403,11 @@ FROM (
       AND u.read_at IS NULL
       AND u.created_at > sqlc.arg(since)::timestamptz
       AND u.dismissed_at IS NULL
+      -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+      AND (u.report_id IS NULL
+           OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+           OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
+           OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
       AND (u.kind <> 'new_follower' OR EXISTS (
           SELECT 1
           FROM account_follows f
@@ -471,6 +498,33 @@ USING reports r
 WHERE r.id = c.report_id
   AND c.account_id = sqlc.arg(account_id)::bigint
   AND r.expires_at <= sqlc.arg(edge)::timestamptz;
+
+-- name: BellReportsToCheck :many
+-- Quick 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're
+-- no longer available they should disappear"). The reports behind the
+-- account's bell rows that leave the bell once their report has ended: every
+-- report a row of the window names, except a row already removed (the x or
+-- Clear all) and the nine rows about the reader's own report or comment, which
+-- always show. List resolves each one in Go exactly as the feed does and hands
+-- the live ones and the resolved ones to the three bell reads, so this query
+-- decides no visibility (TRUST-02); expiry is the read time predicate kept
+-- apart from the resolver, fed with List's own now. An expired report is never
+-- live, so it is left out here unless a resolved row names it: a report
+-- resolved and then expired is still resolved. The reports of the newest rows
+-- come first, so the drawn rows are always checked, and row_cap bounds the
+-- answer. The rows come through idx_updates_account_created and the join
+-- through reports_pkey.
+SELECT r.id
+FROM updates u
+JOIN reports r ON r.id = u.report_id
+WHERE u.account_id = sqlc.arg(account_id)::bigint
+  AND u.created_at > sqlc.arg(since)::timestamptz
+  AND u.dismissed_at IS NULL
+  AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+  AND (r.expires_at > sqlc.arg(now)::timestamptz OR u.kind = 'resolved')
+GROUP BY r.id
+ORDER BY max(u.created_at) DESC, r.id DESC
+LIMIT sqlc.arg(row_cap)::int;
 
 -- name: ReportsForUpdates :many
 -- The reports behind a page of updates, in one batch, at any expiry. The

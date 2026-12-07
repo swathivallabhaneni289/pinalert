@@ -24,6 +24,11 @@ import (
 // updatesCeilingWindow is the window the hourly ceiling counts over (D-16).
 const updatesCeilingWindow = time.Hour
 
+// bellReportsToCheckCap bounds BellReportsToCheck (quick 261207-sz9): the most
+// reports one List checks for having ended. The reports of the oldest rows past
+// it are not checked and their rows are left out.
+const bellReportsToCheckCap = 200
+
 // UpdatesQuerier is the store surface of UpdatesService. Small enough to fake
 // without a database. The last four methods belong to the Reliable alert step
 // that plan 13 adds to Refresh; they are listed now so the fake and the
@@ -49,6 +54,9 @@ type UpdatesQuerier interface {
 	ReportsForUpdates(ctx context.Context, reportIds []int64) ([]sqlcgen.ReportsForUpdatesRow, error)
 	CurrentVotesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.CurrentVotesForReportsRow, error)
 	ReporterAccountsForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ReporterAccountsForReportsRow, error)
+	// BellReportsToCheck is the reports behind the account's bell rows that
+	// leave the bell once the report has ended (quick 261207-sz9).
+	BellReportsToCheck(ctx context.Context, arg sqlcgen.BellReportsToCheckParams) ([]int64, error)
 	GetAccountHomeCell(ctx context.Context, id int64) (*string, error)
 	GetAlertSettings(ctx context.Context, accountID int64) (sqlcgen.GetAlertSettingsRow, error)
 	AlertsFromReporterInWindow(ctx context.Context, arg sqlcgen.AlertsFromReporterInWindowParams) (int64, error)
@@ -335,6 +343,103 @@ func timePtr(t pgtype.Timestamptz) *time.Time {
 	return &v
 }
 
+// bellReportFacts holds the facts of the reports one List reads (quick
+// 261207-sz9): each report is read once per request, the candidates first and
+// then only the page reports the first round did not cover.
+type bellReportFacts struct {
+	reports   map[int64]sqlcgen.ReportsForUpdatesRow
+	votes     map[int64][]sqlcgen.CurrentVotesForReportsRow
+	reporters map[int64]*int64
+	asked     map[int64]struct{}
+}
+
+func newBellReportFacts() *bellReportFacts {
+	return &bellReportFacts{
+		reports:   make(map[int64]sqlcgen.ReportsForUpdatesRow),
+		votes:     make(map[int64][]sqlcgen.CurrentVotesForReportsRow),
+		reporters: make(map[int64]*int64),
+		asked:     make(map[int64]struct{}),
+	}
+}
+
+// load reads the reports, votes and reporters of the ids not asked before and
+// merges them in. It makes no call when every id was asked already.
+func (f *bellReportFacts) load(ctx context.Context, q UpdatesQuerier, ids []int64) error {
+	var fresh []int64
+	for _, id := range ids {
+		if _, done := f.asked[id]; done {
+			continue
+		}
+		f.asked[id] = struct{}{}
+		fresh = append(fresh, id)
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	reportRows, err := q.ReportsForUpdates(ctx, fresh)
+	if err != nil {
+		return fmt.Errorf("service: List: reading reports: %w", err)
+	}
+	for _, r := range reportRows {
+		f.reports[r.ID] = r
+	}
+	voteRows, err := q.CurrentVotesForReports(ctx, fresh)
+	if err != nil {
+		return fmt.Errorf("service: List: reading votes: %w", err)
+	}
+	for id, rows := range voteRowsByReport(voteRows) {
+		f.votes[id] = rows
+	}
+	reporterRows, err := q.ReporterAccountsForReports(ctx, fresh)
+	if err != nil {
+		return fmt.Errorf("service: List: reading reporters: %w", err)
+	}
+	for _, rr := range reporterRows {
+		f.reporters[rr.ReportID] = rr.ReporterAccountID
+	}
+	return nil
+}
+
+// bellReportStates works out which of the reports behind the account's bell
+// rows are live and which are resolved (quick 261207-sz9, owner 2026-12-07:
+// "i think the notifications if they're no longer available they should
+// disappear"). Each report is resolved with Resolve and ViewOf exactly as the
+// feed does, so no SQL decides a report's visibility (TRUST-02). Live is the
+// feed's Active or Disputed, resolved is its Resolved; a held, removed, past or
+// missing report is in neither list. Both slices are never nil.
+func (s *UpdatesService) bellReportStates(ctx context.Context, accountID int64, since, now time.Time, facts *bellReportFacts) (live, resolved []int64, err error) {
+	live = []int64{}
+	resolved = []int64{}
+	ids, err := s.q.BellReportsToCheck(ctx, sqlcgen.BellReportsToCheckParams{
+		AccountID: accountID,
+		Since:     since,
+		Now:       now,
+		RowCap:    bellReportsToCheckCap,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("service: List: reading the reports to check: %w", err)
+	}
+	if err := facts.load(ctx, s.q, ids); err != nil {
+		return nil, nil, err
+	}
+	for _, id := range ids {
+		rep, ok := facts.reports[id]
+		if !ok {
+			continue
+		}
+		meta := ReportMeta{Severity: Severity(rep.Severity), Category: Category(rep.Category), Moderation: ModerationState(rep.ModerationState)}
+		tally := BuildVoteTally(facts.votes[id], id, facts.reporters[id])
+		vis, _ := Resolve(meta, tally, now)
+		switch ViewOf(vis, rep.ExpiresAt, now) {
+		case FeedViewActive, FeedViewDisputed:
+			live = append(live, id)
+		case FeedViewResolved:
+			resolved = append(resolved, id)
+		}
+	}
+	return live, resolved, nil
+}
+
 // UpToMessage is the API message for a mark read call whose up_to is not a
 // positive id. It is for the API only and is never shown on a screen.
 const UpToMessage = "Send the id of the newest update shown."
@@ -446,15 +551,25 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		limit = ActivityUpdatesListSize
 	}
 
-	rows, err := s.q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: accountID, Since: since, RowLimit: int32(limit)})
+	// Quick 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're
+	// no longer available they should disappear"): one resolution per read. The
+	// three reads below leave out rows about an ended report with these two
+	// lists, so the drawn rows, the total and the red number always agree.
+	facts := newBellReportFacts()
+	live, resolved, err := s.bellReportStates(ctx, accountID, since, now, facts)
+	if err != nil {
+		return UpdatesPage{}, err
+	}
+
+	rows, err := s.q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: accountID, Since: since, RowLimit: int32(limit), LiveReportIds: live, ResolvedReportIds: resolved})
 	if err != nil {
 		return UpdatesPage{}, fmt.Errorf("service: List: reading updates: %w", err)
 	}
-	unread, err := s.q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: accountID, Since: since, Cap: UnreadCountCap})
+	unread, err := s.q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: accountID, Since: since, Cap: UnreadCountCap, LiveReportIds: live, ResolvedReportIds: resolved})
 	if err != nil {
 		return UpdatesPage{}, fmt.Errorf("service: List: counting unread: %w", err)
 	}
-	total, err := s.q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: accountID, Since: since})
+	total, err := s.q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: accountID, Since: since, LiveReportIds: live, ResolvedReportIds: resolved})
 	if err != nil {
 		return UpdatesPage{}, fmt.Errorf("service: List: counting updates: %w", err)
 	}
@@ -472,30 +587,10 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		}
 	}
 
-	reportByID := make(map[int64]sqlcgen.ReportsForUpdatesRow, len(ids))
-	var votesByReport map[int64][]sqlcgen.CurrentVotesForReportsRow
-	reporterByReport := make(map[int64]*int64, len(ids))
-	if len(ids) > 0 {
-		reportRows, err := s.q.ReportsForUpdates(ctx, ids)
-		if err != nil {
-			return UpdatesPage{}, fmt.Errorf("service: List: reading reports: %w", err)
-		}
-		for _, r := range reportRows {
-			reportByID[r.ID] = r
-		}
-		voteRows, err := s.q.CurrentVotesForReports(ctx, ids)
-		if err != nil {
-			return UpdatesPage{}, fmt.Errorf("service: List: reading votes: %w", err)
-		}
-		votesByReport = voteRowsByReport(voteRows)
-		reporterRows, err := s.q.ReporterAccountsForReports(ctx, ids)
-		if err != nil {
-			return UpdatesPage{}, fmt.Errorf("service: List: reading reporters: %w", err)
-		}
-		for _, rr := range reporterRows {
-			reporterByReport[rr.ReportID] = rr.ReporterAccountID
-		}
+	if err := facts.load(ctx, s.q, ids); err != nil {
+		return UpdatesPage{}, err
 	}
+	reportByID, votesByReport, reporterByReport := facts.reports, facts.votes, facts.reporters
 
 	// The names of the follow notes (plan 09-22, D-09, D-20, research Q9). One
 	// read of the reporters' public usernames and one of the reader's active
@@ -723,7 +818,11 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		// live (Active or Disputed, so a Resolved or expired report never carries
 		// its reporter's name or a way to its exact point, D-20), the person is
 		// public with a clear username, and the reader still follows them. The row
-		// itself stays as history (research Q9).
+		// itself stays as history (research Q9). Amended 2026-12-07 (owner: "i think
+		// the notifications if they're no longer available they should disappear",
+		// quick 261207-sz9): a follow note whose report has ended now leaves the
+		// list in the three reads, so here only a follow that ended or a person who
+		// can no longer be named reads as gone.
 		var followName string
 		if kind == UpdateFollowedPosted {
 			live := view == FeedViewActive || view == FeedViewDisputed

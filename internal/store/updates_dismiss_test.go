@@ -19,11 +19,35 @@ import (
 	"pinalert/internal/testutil"
 )
 
+// dismissLive is what List works out for these tests: the reports behind the
+// account's rows, all clear, unvoted and unexpired at updNow, so each one is
+// live.
+//
+// Amended 2026-12-07 (owner: "i think the notifications if they're no longer
+// available they should disappear", quick 261207-sz9): the three reads show a
+// report row only when the caller names its report live, so these tests ask the
+// candidate read for the list, as List does.
+func dismissLive(t *testing.T, q *sqlcgen.Queries, account int64, since time.Time) []int64 {
+	t.Helper()
+	live, err := q.BellReportsToCheck(context.Background(), sqlcgen.BellReportsToCheckParams{
+		AccountID: account, Since: since, Now: updNow, RowCap: 200,
+	})
+	if err != nil {
+		t.Fatalf("BellReportsToCheck: %v", err)
+	}
+	if live == nil {
+		live = []int64{}
+	}
+	return live
+}
+
 // dismissRows reads the account's bell list, newest first.
 func dismissRows(t *testing.T, q *sqlcgen.Queries, account int64) []sqlcgen.UpdatesForAccountRow {
 	t.Helper()
+	since := updNow.Add(-7 * 24 * time.Hour)
 	rows, err := q.UpdatesForAccount(context.Background(), sqlcgen.UpdatesForAccountParams{
-		AccountID: account, Since: updNow.Add(-7 * 24 * time.Hour), ModeratorEmails: []string{}, RowLimit: 50,
+		AccountID: account, Since: since, ModeratorEmails: []string{}, RowLimit: 50,
+		LiveReportIds: dismissLive(t, q, account, since), ResolvedReportIds: []int64{},
 	})
 	if err != nil {
 		t.Fatalf("UpdatesForAccount: %v", err)
@@ -35,14 +59,17 @@ func dismissCounts(t *testing.T, q *sqlcgen.Queries, account int64) (total, unre
 	t.Helper()
 	ctx := context.Background()
 	since := updNow.Add(-7 * 24 * time.Hour)
+	live := dismissLive(t, q, account, since)
 	total, err := q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{
 		AccountID: account, Since: since, ModeratorEmails: []string{},
+		LiveReportIds: live, ResolvedReportIds: []int64{},
 	})
 	if err != nil {
 		t.Fatalf("CountUpdatesForAccount: %v", err)
 	}
 	unread, err = q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{
 		AccountID: account, Since: since, ModeratorEmails: []string{}, Cap: 100,
+		LiveReportIds: live, ResolvedReportIds: []int64{},
 	})
 	if err != nil {
 		t.Fatalf("UnreadUpdateCount: %v", err)

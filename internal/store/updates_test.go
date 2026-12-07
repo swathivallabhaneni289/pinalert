@@ -711,6 +711,10 @@ func TestAlertSettingsRadiusAndStamp(t *testing.T) {
 	}
 }
 
+// Amended 2026-12-07 (owner: "i think the notifications if they're no longer
+// available they should disappear", quick 261207-sz9): the four reads now show
+// a report row only when the caller names its report live, so each call passes
+// the one report as live (it is clear, unvoted and unexpired at updNow).
 func TestUnreadCountCapped(t *testing.T) {
 	pool := testutil.NewTestDB(t)
 	ctx := context.Background()
@@ -724,22 +728,22 @@ func TestUnreadCountCapped(t *testing.T) {
 		a, r, updNow)
 
 	since := updNow.Add(-24 * time.Hour)
-	n, err := q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: a, Since: since, Cap: 99})
+	n, err := q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: a, Since: since, Cap: 99, LiveReportIds: []int64{r}, ResolvedReportIds: []int64{}})
 	if err != nil {
 		t.Fatalf("UnreadUpdateCount: %v", err)
 	}
 	if n != 99 {
 		t.Errorf("unread count = %d, want 99 (capped)", n)
 	}
-	n, err = q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: a, Since: since, Cap: 500})
+	n, err = q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: a, Since: since, Cap: 500, LiveReportIds: []int64{r}, ResolvedReportIds: []int64{}})
 	if err != nil || n != 120 {
 		t.Errorf("unread count with a high cap = %d (err %v), want 120", n, err)
 	}
-	total, err := q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: a, Since: since})
+	total, err := q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: a, Since: since, LiveReportIds: []int64{r}, ResolvedReportIds: []int64{}})
 	if err != nil || total != 120 {
 		t.Errorf("CountUpdatesForAccount = %d (err %v), want 120", total, err)
 	}
-	list, err := q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: a, Since: since, RowLimit: 50})
+	list, err := q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: a, Since: since, RowLimit: 50, LiveReportIds: []int64{r}, ResolvedReportIds: []int64{}})
 	if err != nil || len(list) != 50 {
 		t.Fatalf("UpdatesForAccount = %d rows (err %v), want 50", len(list), err)
 	}

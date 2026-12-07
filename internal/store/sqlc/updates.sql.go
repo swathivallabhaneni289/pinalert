@@ -164,6 +164,66 @@ func (q *Queries) AlertsFromReporterInWindow(ctx context.Context, arg AlertsFrom
 	return column_1, err
 }
 
+const bellReportsToCheck = `-- name: BellReportsToCheck :many
+SELECT r.id
+FROM updates u
+JOIN reports r ON r.id = u.report_id
+WHERE u.account_id = $1::bigint
+  AND u.created_at > $2::timestamptz
+  AND u.dismissed_at IS NULL
+  AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+  AND (r.expires_at > $3::timestamptz OR u.kind = 'resolved')
+GROUP BY r.id
+ORDER BY max(u.created_at) DESC, r.id DESC
+LIMIT $4::int
+`
+
+type BellReportsToCheckParams struct {
+	AccountID int64
+	Since     time.Time
+	Now       time.Time
+	RowCap    int32
+}
+
+// Quick 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're
+// no longer available they should disappear"). The reports behind the
+// account's bell rows that leave the bell once their report has ended: every
+// report a row of the window names, except a row already removed (the x or
+// Clear all) and the nine rows about the reader's own report or comment, which
+// always show. List resolves each one in Go exactly as the feed does and hands
+// the live ones and the resolved ones to the three bell reads, so this query
+// decides no visibility (TRUST-02); expiry is the read time predicate kept
+// apart from the resolver, fed with List's own now. An expired report is never
+// live, so it is left out here unless a resolved row names it: a report
+// resolved and then expired is still resolved. The reports of the newest rows
+// come first, so the drawn rows are always checked, and row_cap bounds the
+// answer. The rows come through idx_updates_account_created and the join
+// through reports_pkey.
+func (q *Queries) BellReportsToCheck(ctx context.Context, arg BellReportsToCheckParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, bellReportsToCheck,
+		arg.AccountID,
+		arg.Since,
+		arg.Now,
+		arg.RowCap,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearUpdates = `-- name: ClearUpdates :execrows
 UPDATE updates
 SET dismissed_at = $1::timestamptz,
@@ -225,6 +285,11 @@ FROM updates u
 WHERE u.account_id = $1::bigint
   AND u.created_at > $2::timestamptz
   AND u.dismissed_at IS NULL
+  -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+  AND (u.report_id IS NULL
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.report_id = ANY($3::bigint[])
+       OR (u.kind = 'resolved' AND u.report_id = ANY($4::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -236,7 +301,7 @@ WHERE u.account_id = $1::bigint
         AND fa.deleted_at IS NULL
         AND fa.username IS NOT NULL
         AND fa.username_screen = 'clear'
-        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($5::text[])) IS NOT TRUE
         AND NOT EXISTS (
             SELECT 1 FROM person_blocks b
             WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
@@ -247,16 +312,24 @@ WHERE u.account_id = $1::bigint
 `
 
 type CountUpdatesForAccountParams struct {
-	AccountID       int64
-	Since           time.Time
-	ModeratorEmails []string
+	AccountID         int64
+	Since             time.Time
+	LiveReportIds     []int64
+	ResolvedReportIds []int64
+	ModeratorEmails   []string
 }
 
 // How many updates the account has since a time, for the page count. Carries
 // the follower row rule of UpdatesForAccount (quick 261207-imq) and its
 // removed row rule (quick 261207-mbh).
 func (q *Queries) CountUpdatesForAccount(ctx context.Context, arg CountUpdatesForAccountParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUpdatesForAccount, arg.AccountID, arg.Since, arg.ModeratorEmails)
+	row := q.db.QueryRow(ctx, countUpdatesForAccount,
+		arg.AccountID,
+		arg.Since,
+		arg.LiveReportIds,
+		arg.ResolvedReportIds,
+		arg.ModeratorEmails,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -973,6 +1046,11 @@ FROM (
       AND u.read_at IS NULL
       AND u.created_at > $2::timestamptz
       AND u.dismissed_at IS NULL
+      -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+      AND (u.report_id IS NULL
+           OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+           OR u.report_id = ANY($3::bigint[])
+           OR (u.kind = 'resolved' AND u.report_id = ANY($4::bigint[])))
       AND (u.kind <> 'new_follower' OR EXISTS (
           SELECT 1
           FROM account_follows f
@@ -984,7 +1062,7 @@ FROM (
             AND fa.deleted_at IS NULL
             AND fa.username IS NOT NULL
             AND fa.username_screen = 'clear'
-            AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+            AND (fa.password_hash IS NOT NULL AND fa.email = ANY($5::text[])) IS NOT TRUE
             AND NOT EXISTS (
                 SELECT 1 FROM person_blocks b
                 WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
@@ -992,15 +1070,17 @@ FROM (
             AND NOT EXISTS (
                 SELECT 1 FROM person_mutes m
                 WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
-    LIMIT $4::int
+    LIMIT $6::int
 ) AS unread
 `
 
 type UnreadUpdateCountParams struct {
-	AccountID       int64
-	Since           time.Time
-	ModeratorEmails []string
-	Cap             int32
+	AccountID         int64
+	Since             time.Time
+	LiveReportIds     []int64
+	ResolvedReportIds []int64
+	ModeratorEmails   []string
+	Cap               int32
 }
 
 // The bell number (D-06). The inner LIMIT stops the count at cap, so a very
@@ -1012,6 +1092,8 @@ func (q *Queries) UnreadUpdateCount(ctx context.Context, arg UnreadUpdateCountPa
 	row := q.db.QueryRow(ctx, unreadUpdateCount,
 		arg.AccountID,
 		arg.Since,
+		arg.LiveReportIds,
+		arg.ResolvedReportIds,
 		arg.ModeratorEmails,
 		arg.Cap,
 	)
@@ -1076,6 +1158,11 @@ LEFT JOIN accounts actor ON actor.id = u.actor_id
 WHERE u.account_id = $1::bigint
   AND u.created_at > $2::timestamptz
   AND u.dismissed_at IS NULL
+  -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
+  AND (u.report_id IS NULL
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.report_id = ANY($3::bigint[])
+       OR (u.kind = 'resolved' AND u.report_id = ANY($4::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -1087,7 +1174,7 @@ WHERE u.account_id = $1::bigint
         AND fa.deleted_at IS NULL
         AND fa.username IS NOT NULL
         AND fa.username_screen = 'clear'
-        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($3::text[])) IS NOT TRUE
+        AND (fa.password_hash IS NOT NULL AND fa.email = ANY($5::text[])) IS NOT TRUE
         AND NOT EXISTS (
             SELECT 1 FROM person_blocks b
             WHERE (b.blocker_id = u.account_id AND b.blocked_id = u.actor_id)
@@ -1096,14 +1183,16 @@ WHERE u.account_id = $1::bigint
             SELECT 1 FROM person_mutes m
             WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
 ORDER BY u.created_at DESC, u.id DESC
-LIMIT $4::int
+LIMIT $6::int
 `
 
 type UpdatesForAccountParams struct {
-	AccountID       int64
-	Since           time.Time
-	ModeratorEmails []string
-	RowLimit        int32
+	AccountID         int64
+	Since             time.Time
+	LiveReportIds     []int64
+	ResolvedReportIds []int64
+	ModeratorEmails   []string
+	RowLimit          int32
 }
 
 type UpdatesForAccountRow struct {
@@ -1120,6 +1209,18 @@ type UpdatesForAccountRow struct {
 // The account's updates since a time, newest first (NOTIF-01, D-06). Served by
 // idx_updates_account_created. Kind and report id only: the words are written
 // from the report's current facts at read time.
+// Quick 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're
+// no longer available they should disappear"): a row about a report that has
+// ended leaves the list. All three reads carry the ended report rule word for
+// word, right after the removed row line: a row with no report (the rolled up
+// row, the follower row) and the nine rows about the reader's own report or
+// comment always pass; any other row shows only while List found its report
+// live (live_report_ids), and a resolved row also while its report is resolved
+// (resolved_report_ids). List decides both lists in Go with Resolve and ViewOf,
+// exactly as the feed does, over BellReportsToCheck, so this SQL decides no
+// visibility (TRUST-02). The hide is at read time and never a delete, so a
+// report that comes back brings its rows back. No report join here: the lists
+// are a row filter on the rows the same index already selects.
 // Quick 261207-imq: a new_follower row (the bell row "started following you")
 // holds the follower's account id instead of a report id, and the list also
 // returns the follower's username so the words come from the same statement
@@ -1136,6 +1237,8 @@ func (q *Queries) UpdatesForAccount(ctx context.Context, arg UpdatesForAccountPa
 	rows, err := q.db.Query(ctx, updatesForAccount,
 		arg.AccountID,
 		arg.Since,
+		arg.LiveReportIds,
+		arg.ResolvedReportIds,
 		arg.ModeratorEmails,
 		arg.RowLimit,
 	)
