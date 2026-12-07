@@ -164,6 +164,130 @@ func (q *Queries) AlertsFromReporterInWindow(ctx context.Context, arg AlertsFrom
 	return column_1, err
 }
 
+const bellRowPeople = `-- name: BellRowPeople :many
+WITH page AS (
+    SELECT u.id, u.account_id, u.report_id, u.kind, u.read_at,
+           COALESCE((
+               SELECT max(p.read_at)
+               FROM updates p
+               WHERE p.account_id = u.account_id
+                 AND p.report_id = u.report_id
+                 AND p.kind = u.kind
+                 AND p.id < u.id
+                 AND p.read_at IS NOT NULL
+           ), '-infinity'::timestamptz) AS floor_at
+    FROM updates u
+    WHERE u.account_id = $1::bigint
+      AND u.id = ANY($2::bigint[])
+      AND u.kind IN ('comment_on_yours', 'reply_to_yours')
+),
+behind AS (
+    SELECT pg.id AS update_id, c.account_id AS person_id,
+           GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) AS seen_at
+    FROM page pg
+    JOIN comments c ON c.report_id = pg.report_id
+    LEFT JOIN comments t ON t.id = c.reply_to_id
+    WHERE pg.kind IN ('comment_on_yours', 'reply_to_yours')
+      AND c.deleted_at IS NULL
+      AND c.moderation_state = 'clear'
+      AND (CASE WHEN pg.kind = 'reply_to_yours'
+                THEN t.account_id IS NOT DISTINCT FROM pg.account_id
+                ELSE c.reply_to_id IS NULL END)
+      AND GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) > pg.floor_at
+      AND (pg.read_at IS NULL OR GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) <= pg.read_at)
+),
+named AS (
+    SELECT b.update_id, b.person_id, a.username::text AS username, max(b.seen_at) AS seen_at
+    FROM behind b
+    JOIN page pg ON pg.id = b.update_id
+    JOIN accounts a ON a.id = b.person_id
+    WHERE b.person_id <> pg.account_id
+      AND a.profile_public
+      AND a.deleted_at IS NULL
+      AND a.username IS NOT NULL
+      AND a.username_screen = 'clear'
+      AND (a.password_hash IS NOT NULL AND a.email = ANY($3::text[])) IS NOT TRUE
+      AND NOT EXISTS (
+          SELECT 1 FROM person_blocks pb
+          WHERE (pb.blocker_id = pg.account_id AND pb.blocked_id = b.person_id)
+             OR (pb.blocker_id = b.person_id AND pb.blocked_id = pg.account_id))
+      AND NOT EXISTS (
+          SELECT 1 FROM person_mutes m
+          WHERE m.muter_id = pg.account_id AND m.muted_id = b.person_id)
+    GROUP BY b.update_id, b.person_id, a.username
+)
+SELECT DISTINCT ON (n.update_id)
+       n.update_id::bigint AS update_id,
+       n.username::text AS username,
+       (COUNT(*) OVER (PARTITION BY n.update_id))::bigint AS people
+FROM named n
+ORDER BY n.update_id, n.seen_at DESC, n.person_id DESC
+`
+
+type BellRowPeopleParams struct {
+	AccountID       int64
+	UpdateIds       []int64
+	ModeratorEmails []string
+}
+
+type BellRowPeopleRow struct {
+	UpdateID int64
+	Username string
+	People   int64
+}
+
+// Quick 261207-niy (owner, 2026-12-07, on the bell row "New comment on your
+// report": "I think instead of saying new comment, it should just keep it
+// simple and maybe say this user commented. like how Instagram deals with
+// these"). For each comment and reply row of one page, the newest person the
+// reader may see named behind it and how many such people stand behind it, so
+// the list can say "carol commented on your report" or "carol and 2 others
+// commented on your report". One read answers the whole page, and the list
+// calls it only when the page holds such a row. The three bell reads above
+// and their rules are untouched.
+// Who stands behind a row: the clear, not deleted comments on the row's report
+// (top level for a comment row, answering one of the reader's own comments for
+// a reply row, exactly the split of CommentPushStillHolds), by other people,
+// seen by the server (the later of written and checked, so a held comment
+// counts from when it cleared) after the largest read time of an EARLIER row of
+// the same account, report and kind, and, when the row itself was read, no
+// later than its own read time. It is not "since the row was raised", because a
+// comment is written in its own statement before its row (a held comment much
+// earlier), so the comment that raised the row would be missed, and a read row
+// would keep growing with comments that belong to the next row. Accepted edge:
+// a comment written in the same instant as a read mark can count on the older
+// row and leave the newer one with nobody to name, which then keeps its old
+// words; never a wrong name. A row with no earlier row of its kind has no lower
+// bound, so comments written while the reader had muted the report can raise the
+// count on the first row after the unmute; the name is never wrong.
+// Who may be named: the rule of PublicProfilePathsForViewer. A live account
+// with a public profile, a username that is set and clear, not a listed
+// moderator, no block either way with the reader, and not muted by the reader.
+// The count counts only people who may be named, each once, so a line never
+// hints at someone the reader may not see. The newest is the latest seen time,
+// ties broken by the larger account id. Bounded: at most the page's update ids,
+// all the reader's own; comments through idx_comments_report; earlier rows
+// through idx_updates_account_created.
+func (q *Queries) BellRowPeople(ctx context.Context, arg BellRowPeopleParams) ([]BellRowPeopleRow, error) {
+	rows, err := q.db.Query(ctx, bellRowPeople, arg.AccountID, arg.UpdateIds, arg.ModeratorEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BellRowPeopleRow
+	for rows.Next() {
+		var i BellRowPeopleRow
+		if err := rows.Scan(&i.UpdateID, &i.Username, &i.People); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearUpdates = `-- name: ClearUpdates :execrows
 UPDATE updates
 SET dismissed_at = $1::timestamptz,

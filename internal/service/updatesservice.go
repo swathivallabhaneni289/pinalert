@@ -77,6 +77,10 @@ type UpdatesQuerier interface {
 	// Quick 261127-kn7: the moderator decisions behind the reader's own rows,
 	// with their messages, one batched read each per page and only when the
 	// page holds a row of that sort (moderatorMessagesForPage).
+	// BellRowPeople names the people behind the comment and reply rows of one
+	// page (quick 261207-niy). List reads it once per page, and only when the
+	// page holds such a row.
+	BellRowPeople(ctx context.Context, arg sqlcgen.BellRowPeopleParams) ([]sqlcgen.BellRowPeopleRow, error)
 	ModeratorMessagesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ModeratorMessagesForReportsRow, error)
 	CommentModeratorMessagesForAccount(ctx context.Context, arg sqlcgen.CommentModeratorMessagesForAccountParams) ([]sqlcgen.CommentModeratorMessagesForAccountRow, error)
 }
@@ -432,6 +436,15 @@ type UpdatesPage struct {
 // follower's account id and no report; List reads its name in the same
 // statement.
 //
+// Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram
+// deals with these"; quick 261207-niy): a comment or reply row names the newest
+// person behind it whom the reader may see named, with "and 1 other" or "and N
+// others" when more people stand behind it. The names come from one batched
+// read per page (BellRowPeople), made only when the page holds such a row, and
+// nothing is stored. When nobody may be named, or the report is a finished
+// Rescue report (it lists no comments), the row keeps its old words and still
+// shows.
+//
 // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check): the
 // rows about the reader's own report are the exception. They show the report's
 // first line, category, severity and area to its author in every moderation
@@ -505,6 +518,13 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 	// still follows them; the words are built here at read time and nothing is
 	// stored.
 	followNames, activeFollows, err := s.followNoteNames(ctx, accountID, rows, reporterByReport)
+	if err != nil {
+		return UpdatesPage{}, err
+	}
+
+	// Quick 261207-niy: the people behind the comment and reply rows of this
+	// page, read only when the page holds such a row.
+	rowNames, err := s.commentRowPeople(ctx, accountID, rows)
 	if err != nil {
 		return UpdatesPage{}, err
 	}
@@ -758,6 +778,16 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		item.Category = meta.Category
 		item.Severity = meta.Severity
 		item.Event = EventLine(kind)
+		if kind == UpdateCommentOnYours || kind == UpdateReplyToYours {
+			// Quick 261207-niy: the newest person behind the row, when the reader
+			// may see one named and the report is not a finished Rescue report
+			// (it lists no comments). Otherwise the old words stay.
+			if p, named := rowNames[row.ID]; named && !finishedRescue {
+				if line := NamedCommentLine(kind, p.Username, p.People-1); line != "" {
+					item.Event = line
+				}
+			}
+		}
 		item.Trust = UpdateTrustLine(kind, trust, view, confirmed)
 		item.Area = areaOf(rep, finishedRescue)
 		if kind == UpdateFollowedPosted {
@@ -782,6 +812,37 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		page.Items = append(page.Items, item)
 	}
 	return page, nil
+}
+
+// rowPeople is the answer of BellRowPeople for one row: the newest person who
+// may be named and how many people may be named behind the row.
+type rowPeople struct {
+	Username string
+	People   int
+}
+
+// commentRowPeople reads, for the comment and reply rows of one page, the
+// people behind each row (quick 261207-niy). The map is keyed by update id. It
+// is nil, and no read is made, when the page holds no such row.
+func (s *UpdatesService) commentRowPeople(ctx context.Context, accountID int64, rows []sqlcgen.UpdatesForAccountRow) (map[int64]rowPeople, error) {
+	var ids []int64
+	for _, row := range rows {
+		if k := UpdateKind(row.Kind); k == UpdateCommentOnYours || k == UpdateReplyToYours {
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	got, err := s.q.BellRowPeople(ctx, sqlcgen.BellRowPeopleParams{AccountID: accountID, UpdateIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("service: List: reading the people behind comment rows: %w", err)
+	}
+	out := make(map[int64]rowPeople, len(got))
+	for _, g := range got {
+		out[g.UpdateID] = rowPeople{Username: g.Username, People: int(g.People)}
+	}
+	return out, nil
 }
 
 // followNoteNames reads, for the follow notes of one page, which reporters the

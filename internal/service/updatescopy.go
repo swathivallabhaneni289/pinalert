@@ -7,6 +7,12 @@
 // built from the constants in this file and integers, so no report text enters
 // an event line, and no line is built from a time, so two reads a moment apart
 // stay equal.
+//
+// Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram
+// deals with these"; quick 261207-niy): the first line of a comment or reply
+// row may now name a person. The name is read at read time from the accounts
+// table (BellRowPeople), never stored, and only for a person the reader may see
+// named (NamedCommentLine).
 
 package service
 
@@ -31,6 +37,10 @@ const (
 // The disputed line replaces D-15's older Hidden by disputes wording: since Phase 3.4 a
 // disputed report is not hidden, it sits at the bottom of All marked Disputed.
 // The rolled up marker and any unknown kind have no event line.
+//
+// Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram
+// deals with these"; quick 261207-niy): the two comment lines are now the
+// fallback, used when nobody behind the row may be named (NamedCommentLine).
 func EventLine(k UpdateKind) string {
 	switch k {
 	case UpdateReachedLive:
@@ -127,6 +137,38 @@ func OwnCommentLine(k UpdateKind) string {
 // passes a username only when its screen is clear.
 func NewFollowerLine(username string) string {
 	return username + " started following you"
+}
+
+// NamedCommentLine is line 1 of a comment or reply row that names a person
+// (quick 261207-niy, owner 2026-12-07: "maybe say this user commented. like how
+// Instagram deals with these"). The locked words, with no trailing period:
+// "{username} commented on your report", "{username} replied to your comment",
+// and with more than one person "{username} and 1 other ..." or "{username} and
+// N others ...". others is the number of people besides the one named; a
+// negative number counts as 0. It answers "" for an empty username or any other
+// kind, so the caller keeps EventLine's words then. The caller passes a username
+// only when the reader may see that person named.
+func NamedCommentLine(k UpdateKind, username string, others int) string {
+	var verb string
+	switch k {
+	case UpdateCommentOnYours:
+		verb = "commented on your report"
+	case UpdateReplyToYours:
+		verb = "replied to your comment"
+	default:
+		return ""
+	}
+	if username == "" {
+		return ""
+	}
+	switch {
+	case others <= 0:
+	case others == 1:
+		username += " and 1 other"
+	default:
+		username += " and " + strconv.Itoa(others) + " others"
+	}
+	return username + " " + verb
 }
 
 // FollowedPostedLine is line 1 of a follow note: "{username} posted a report."

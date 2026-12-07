@@ -313,3 +313,39 @@ func TestReportFirstLine(t *testing.T) {
 		})
 	}
 }
+
+// TestNamedCommentLineIsTheLockedWording pins the words of quick 261207-niy
+// (owner, 2026-12-07: "maybe say this user commented. like how Instagram deals
+// with these"): one person, one other, N others, for the comment and the reply
+// row, no long dash and no trailing period.
+func TestNamedCommentLineIsTheLockedWording(t *testing.T) {
+	cases := []struct {
+		kind   UpdateKind
+		others int
+		want   string
+	}{
+		{UpdateCommentOnYours, 0, "carol_c commented on your report"},
+		{UpdateCommentOnYours, 1, "carol_c and 1 other commented on your report"},
+		{UpdateCommentOnYours, 2, "carol_c and 2 others commented on your report"},
+		{UpdateCommentOnYours, 11, "carol_c and 11 others commented on your report"},
+		{UpdateCommentOnYours, -1, "carol_c commented on your report"},
+		{UpdateReplyToYours, 0, "carol_c replied to your comment"},
+		{UpdateReplyToYours, 1, "carol_c and 1 other replied to your comment"},
+		{UpdateReplyToYours, 2, "carol_c and 2 others replied to your comment"},
+	}
+	for _, c := range cases {
+		got := NamedCommentLine(c.kind, "carol_c", c.others)
+		if got != c.want {
+			t.Errorf("NamedCommentLine(%q, carol_c, %d) = %q, want %q", c.kind, c.others, got, c.want)
+		}
+		if strings.HasSuffix(got, ".") || strings.ContainsRune(got, rune(0x2013)) || strings.ContainsRune(got, rune(0x2014)) {
+			t.Errorf("NamedCommentLine(%q, %d) = %q holds a trailing period or a long dash", c.kind, c.others, got)
+		}
+	}
+	if got := NamedCommentLine(UpdateCommentOnYours, "", 2); got != "" {
+		t.Errorf("an empty username answered %q, want nothing", got)
+	}
+	if got := NamedCommentLine(UpdateReachedLive, "carol_c", 0); got != "" {
+		t.Errorf("another kind answered %q, want nothing", got)
+	}
+}

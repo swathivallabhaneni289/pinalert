@@ -316,8 +316,9 @@ func TestCommentUpdateCarriesNoText(t *testing.T) {
 		t.Fatalf("reporter rows = %d, want 1", len(page.Items))
 	}
 	item := page.Items[0]
-	if item.Kind != service.UpdateCommentOnYours || item.Event != "New comment on your report" || !item.Available {
-		t.Errorf("item = %+v, want an available comment_on_yours row reading %q", item, "New comment on your report")
+	// Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram deals with these"; quick 261207-niy): the row now names its commenter.
+	if item.Kind != service.UpdateCommentOnYours || item.Event != "alice_w commented on your report" || !item.Available {
+		t.Errorf("item = %+v, want an available comment_on_yours row reading %q", item, "alice_w commented on your report")
 	}
 	if item.Trust == "" {
 		t.Error("the row has no trust line")
@@ -335,10 +336,14 @@ func TestCommentUpdateCarriesNoText(t *testing.T) {
 			t.Fatalf("marshal: %v", err)
 		}
 		text := strings.ToLower(string(raw))
-		for _, leak := range []string{"zebra", "quokka", "secret flood", "alice_w", "bobby_p", "carol_c"} {
+		// Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram deals with these"; quick 261207-niy): alice_w now appears, only in the reporter's Event line.
+		for _, leak := range []string{"zebra", "quokka", "secret flood", "bobby_p", "carol_c"} {
 			if strings.Contains(text, leak) {
 				t.Errorf("the updates page holds %q: %s", leak, raw)
 			}
+		}
+		if got := strings.Count(text, "alice_w"); got > 1 || (got == 1 && !strings.Contains(text, "alice_w commented on your report")) {
+			t.Errorf("alice_w appears %d times, want only inside the reporter's Event line: %s", got, raw)
 		}
 	}
 }
