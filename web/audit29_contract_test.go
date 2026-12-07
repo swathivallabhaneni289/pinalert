@@ -27,7 +27,8 @@ func TestAudit29PopupFitsTheMapBelowTheTopBar(t *testing.T) {
 // report the Flag this report button sits 16px under the vote block. The Low
 // data rows keep the chrome.css margin.
 func TestAudit29FlagSitsOneMediumSpaceUnderMarkResolved(t *testing.T) {
-	r := p31mRule(t, "static/css/trust.css", "", ".leaflet-container .popup-card__actions .flag-control:not([hidden])")
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the row that holds Flag is the bubble's bottom row, which sits one medium space under the actions.
+	r := p31mRule(t, "static/css/trust.css", "", ".leaflet-container .popup-card__end-row:not([hidden])")
 	if got := r.Decls["margin-top"]; got != "var(--space-md)" {
 		t.Errorf("popup Flag margin-top is %q, want var(--space-md)", got)
 	}

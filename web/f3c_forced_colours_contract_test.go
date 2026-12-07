@@ -149,23 +149,26 @@ var f3cMaskCovers = map[string]f3cCover{
 	// Amended 2026-12-01 (owner, "instead of text it should just show the
 	// stars"): the star box's rated line reuses .stars-control__glyph, so the
 	// control's forced colours rule covers its filled stars.
-	`stars.css|.rate-box__star[data-filled="true"]`:                                         {"stars.css", ".stars-control__glyph"},
-	"trust.css|.vote-btn__icon--check":                                                      {"trust.css", ".vote-btn__icon"},
-	"trust.css|.vote-btn__icon--ban":                                                        {"trust.css", ".vote-btn__icon"},
-	"trust.css|.vote-btn__icon--shield-check":                                               {"trust.css", ".vote-btn__icon"},
-	"trust.css|.vote-btn__icon--rotate-ccw":                                                 {"trust.css", ".vote-btn__icon"},
-	"trust.css|.vote-error:not([hidden])::before":                                           {"trust.css", ".vote-error:not([hidden])::before"},
-	"trust.css|.trust-block__chevron:not([hidden])":                                         {"trust.css", ".trust-block__chevron:not([hidden])"},
-	"trust.css|.trust-icon--clock":                                                          {"trust.css", ".trust-icon:not([hidden])"},
-	"trust.css|.trust-panel__profile-chevron":                                               {"trust.css", ".trust-panel__profile-chevron"},
-	"trust.css|.leaflet-container .popup-card__actions .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card .flag-control:not([hidden])::before"},
+	`stars.css|.rate-box__star[data-filled="true"]`: {"stars.css", ".stars-control__glyph"},
+	"trust.css|.vote-btn__icon--check":              {"trust.css", ".vote-btn__icon"},
+	"trust.css|.vote-btn__icon--ban":                {"trust.css", ".vote-btn__icon"},
+	"trust.css|.vote-btn__icon--shield-check":       {"trust.css", ".vote-btn__icon"},
+	"trust.css|.vote-btn__icon--rotate-ccw":         {"trust.css", ".vote-btn__icon"},
+	"trust.css|.vote-error:not([hidden])::before":   {"trust.css", ".vote-error:not([hidden])::before"},
+	"trust.css|.trust-block__chevron:not([hidden])": {"trust.css", ".trust-block__chevron:not([hidden])"},
+	"trust.css|.trust-icon--clock":                  {"trust.css", ".trust-icon:not([hidden])"},
+	"trust.css|.trust-panel__profile-chevron":       {"trust.css", ".trust-panel__profile-chevron"},
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bubble's long Flag row glyph rule is gone; Flag is the small symbol in the bottom row.
+	"trust.css|.leaflet-container .popup-card__end-row > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card .flag-control:not([hidden])::before"},
 	// Amended 2026-11-28 (owner, quick 261128-0cw): the full report's Flag
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
-	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden])":                 {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
-	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":              {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
-	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before":             {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
+	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's glyph in the bubble's bottom row.
+	"trust.css|.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before"},
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
+	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
+	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
 	"trust.css|.check-mark__glyph":                    {"trust.css", ".check-mark__glyph"},
 	"updates.css|.mute-control:not([hidden])::before": {"updates.css", ".mute-control:not([hidden])::before"},
 	"welcome.css|.welcome .app-icon--check":           f3cAppIcon,

@@ -171,7 +171,8 @@ func TestMuteMountedBeforeFlag(t *testing.T) {
 	arrange := jsFunctionBody(t, mapjs, "arrangeCard(card, phone)")
 	p424Ordered(t, "arrangeCard", arrange,
 		"var lastParent = phone ? body : actions;",
-		"put(pills, flag, null);", "put(actions, flag, null);", "end = flag;",
+		// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): Flag goes into the bubble's bottom row before Open full report, so it no longer ends the actions block and Mute and its error line end lastParent alone.
+		"put(pills, flag, null);", "put(card.endRow, flag, card.openRow || null);",
 		"put(lastParent, mute.error, end);", "end = mute.error;", "put(lastParent, mute.el, end);")
 
 	// The list rows and the Past cards never build the control: it lives in the

@@ -1,6 +1,8 @@
 // flag.js owns the Flag this report control and the one Flag dialog.
 //
-// The control is one quiet text button per report. It lives in the opened
+// The control is one quiet button per report (amended 2026-12-07, owner, quick
+// 261207-ne9: "reduce the flag this report to smothing small": a small flag
+// symbol in the bubble and the full report). It lives in the opened
 // report (the popup card, which is the map popup on a laptop and the full
 // screen sheet on a phone) and on the Low data row, never on a main page list
 // row (D-09, P4-A7 amended). Its two listeners stop propagation so a tap or a
@@ -147,10 +149,10 @@ window.PinalertFlag = (function () {
     }
   }
 
-  // setFlagShort switches a control between the short word, Flag, in the full
-  // report's badge row, and the long row, Flag this report, in the laptop
-  // bubble. map.js calls it on every placement. A flagged control keeps
-  // reading Flagged either way.
+  // setFlagShort switches a control between the short word, Flag, and the long
+  // row, Flag this report (Low data view). map.js passes true on every
+  // placement (amended 2026-12-07, owner, quick 261207-ne9). A flagged control
+  // keeps reading Flagged either way.
   function setFlagShort(control, on) {
     var el = control && control.el ? control.el : control;
     if (!el || typeof el.setAttribute !== 'function') {
