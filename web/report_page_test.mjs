@@ -648,7 +648,8 @@ test('child order across a resize', () => {
   // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): in the full report Stop updates then Flag end the badge row and the Stop updates error line sits under the header; in the bubble both are rows of the More menu (role menuitem), the error line sits just above the bottom row, and the short form is asked for in the full report only.
   const pane = ['header', 'mute-error', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page'];
   // Amended 2026-12-07 (owner: "middle", then "this is looking off"): the bubble row sits under the trust block, and the Stop updates error line above the trust block.
-  const bubble = ['header', 'title', 'meta', 'mute-error', 'trust', 'end-row', 'fade', 'actions', 'page'];
+  // Amended 2026-12-07 (owner: "Fades in 1 hour. That line is like, should be closer to whatever the top option is", "make it a little bit more specific"): the fade line under the time line, the actions after the trust block, the two buttons last.
+  const bubble = ['header', 'title', 'meta', 'mute-error', 'fade', 'trust', 'actions', 'end-row', 'page'];
   const menuNames = () => fixture.menu.children.map((n) => n.className);
   const pillNames = () => fixture.pills.children.map((n) => n.className);
   const actionNames = () => fixture.card.actions.children.map((n) => n.className);

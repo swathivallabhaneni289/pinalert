@@ -42,7 +42,7 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 		t.Errorf("the middle row margin-top is %q, want var(--space-sm)", got)
 	}
 	// Amended 2026-12-07 (owner: "middle"): the row sits in the middle of the
-	// card under the trust block, with a small gap and no line.
+	// card, then at its end under Mark resolved, with a small gap and no line.
 	if got, ok := endRow.Decls["border-top"]; ok {
 		t.Errorf("the middle row border-top is %q, want none", got)
 	}
@@ -53,12 +53,24 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
 	}
+	// Amended 2026-12-07 (owner, on the bubble: "the comment and like open the
+	// full report thing is like just a random line", "make it a little bit more
+	// specific"): Comments and Open full report are two buttons drawn like Mark
+	// resolved, side by side at the end of the card.
 	button := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])")
 	for prop, want := range map[string]string{
-		"border": "0", "background": "transparent", "min-height": "var(--touch-target-min)", "justify-content": "flex-start",
+		"border": "1px solid var(--color-border)", "background": "var(--color-surface)", "min-height": "var(--touch-target-min)", "justify-content": "center", "flex": "1 1 0",
 	} {
 		if got := button.Decls[prop]; got != want {
 			t.Errorf("the Comments button %s is %q, want %q", prop, got, want)
+		}
+	}
+	openBtn := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__open-report:not([hidden])")
+	for prop, want := range map[string]string{
+		"border": "1px solid var(--color-border)", "background": "var(--color-surface)", "justify-content": "center", "flex": "1 1 0",
+	} {
+		if got := openBtn.Decls[prop]; got != want {
+			t.Errorf("the Open full report button %s is %q, want %q", prop, got, want)
 		}
 	}
 	for _, r := range trust {
