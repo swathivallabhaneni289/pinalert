@@ -629,6 +629,98 @@ test('vb9: on a phone the link is used at once with no history entry; other repo
   assert.equal(vb9Link({ start: '/?report=7&comment=12&thread=9z', phone: true }).pending().thread, null);
 });
 
+// ---- Amended 2026-12-07 (owner: "refresh the after clicking the full
+// report option, it's disappearing. So I think we should fix that."): on a
+// laptop the full report is in the address as open=full, written and taken out
+// by replace only, and an address with a report and open=full opens that report
+// straight in the full report, once. The same part of map.js runs here with
+// the map's parts faked. ----
+
+function fullLink({ start, phone }) {
+  const u = new URL(start, 'http://x');
+  const log = [];
+  const timers = [];
+  const state = { panelOpen: false };
+  const hist = { state: { keep: 1 }, pushes: 0, replaceState(s, t, addr) { log.push('replace ' + addr); const n = new URL(addr, 'http://x'); u.search = n.search; }, pushState() { hist.pushes += 1; } };
+  const sandbox = {
+    URLSearchParams,
+    window: null,
+    history: hist,
+    location: u,
+    log,
+    timers,
+    state,
+    cards: {},
+    phoneDetail: () => phone,
+    hostSwitching: false,
+    enterPanel: (id) => { log.push('enterPanel ' + id); state.panelOpen = true; sandbox.onOpen(id); }
+  };
+  sandbox.window = sandbox;
+  sandbox.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+  vm.createContext(sandbox);
+  const code = [
+    "var REPORT_PARAM = 'report';",
+    'var REPORT_ID_TEXT = /^[1-9][0-9]{0,17}$/;',
+    between(mapSource, '  function currentReportParam() {', '  // Quick 261130-vb9'),
+    "Object.defineProperty(this, 'panelOpen', { get: function () { return state.panelOpen; } });",
+    between(mapSource, "  var COMMENT_PARAM = 'comment';", '  // writeReportAddress puts id'),
+    // The lines onPopupOpen runs after the report page opens.
+    'function onOpen(id) { if (pendingFull === String(id)) { useFullLink(String(id)); } if (panelOpen) { writeFullAddress(true); } }',
+    'this.onOpen = onOpen; this.pending = function () { return pendingFull; }; this.writeFull = writeFullAddress;'
+  ].join('\n');
+  vm.runInContext(code, sandbox);
+  return sandbox;
+}
+
+test('full: on a laptop an address with open=full opens the report in the full report one turn later and keeps open=full', () => {
+  const t = fullLink({ start: '/?report=7&open=full', phone: false });
+  t.onOpen('8');
+  assert.deepEqual(t.log, [], 'another report does not take it');
+  t.onOpen('7');
+  assert.deepEqual(t.log, [], 'nothing until one turn later');
+  t.timers.shift()();
+  assert.deepEqual(t.log, ['enterPanel 7'], 'the address already says open=full, so it is not written again');
+  assert.equal(t.location.search, '?report=7&open=full');
+  assert.equal(t.pending(), null);
+  assert.equal(t.history.pushes, 0);
+});
+
+test('full: opening and closing the full report writes and takes out open=full by replace only', () => {
+  const t = fullLink({ start: '/?report=7&list=x', phone: false });
+  assert.equal(t.pending(), null);
+  t.writeFull(true);
+  t.writeFull(true);
+  assert.deepEqual(t.log, ['replace /?report=7&list=x&open=full'], 'written once');
+  t.writeFull(false);
+  t.writeFull(false);
+  assert.deepEqual(t.log, ['replace /?report=7&list=x&open=full', 'replace /?report=7&list=x'], 'taken out once');
+  const none = fullLink({ start: '/', phone: false });
+  none.writeFull(true);
+  assert.deepEqual(none.log, [], 'never without a report in the address');
+  assert.equal(t.history.pushes + none.history.pushes, 0);
+});
+
+test('full: a phone only tidies open=full away; bad values and no report are ignored', () => {
+  const t = fullLink({ start: '/?report=7&open=full', phone: true });
+  t.onOpen('7');
+  assert.deepEqual(t.log, ['replace /?report=7']);
+  assert.equal(t.timers.length, 0);
+  for (const start of ['/?open=full', '/?report=7&open=1', '/?report=abc&open=full', '/?report=7&open=']) {
+    assert.equal(fullLink({ start, phone: false }).pending(), null, start);
+  }
+});
+
+test('full: map.js writes open=full on every report open in the panel, takes it out on the panel exit and a closed report, and back or forward reads it', () => {
+  const popup = between(mapSource, '  function onPopupOpen(evt) {', "    container.setAttribute('role', 'dialog');");
+  assert.match(popup, /useCommentLink\(String\(id\)\);\n\s+\}\n\s+if \(pendingFull === String\(id\)\) \{\n\s+useFullLink\(String\(id\)\);\n\s+\}\n\s+if \(panelOpen\) \{\n\s+writeFullAddress\(true\);/);
+  const exit = between(mapSource, '  function exitPanel() {', '  // panelNoteClose runs');
+  assert.match(exit, /panelOpen = false;\n\s+if \(typeof writeFullAddress === 'function'\) \{\n\s+writeFullAddress\(false\);/);
+  const address = between(mapSource, '  function writeReportAddress(id, how) {', '  // rememberNearbyView');
+  assert.match(address, /params\.delete\(REPORT_PARAM\);\n\s+params\.delete\(FULL_PARAM\);/);
+  const pop = between(mapSource, '  function onReportPopState() {', '  // noteSheetChange follows');
+  assert.match(pop, /pendingFull = readFullLink\(\);\n\s+historyOpenId = key;\n\s+Pinalert\.openReport\(key\);/);
+});
+
 test('vb9: map.js wires the link into the popup open and recentres the column on a link open', () => {
   const popup = between(mapSource, '  function onPopupOpen(evt) {', "    container.setAttribute('role', 'dialog');");
   assert.match(popup, /cards\[id\]\.page\.open\(\);\n\s+if \(pendingComment && pendingComment\.report === String\(id\)\) \{\n\s+useCommentLink\(String\(id\)\);/);

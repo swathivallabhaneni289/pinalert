@@ -801,6 +801,9 @@ window.PinalertMap = (function () {
       return;
     }
     panelOpen = false;
+    if (typeof writeFullAddress === 'function') {
+      writeFullAddress(false);
+    }
     document.documentElement.removeAttribute(PANEL_ATTRIBUTE);
     if (typeof syncColumnRoom === 'function') {
       syncColumnRoom();
@@ -2071,6 +2074,12 @@ window.PinalertMap = (function () {
       if (pendingComment && pendingComment.report === String(id)) {
         useCommentLink(String(id));
       }
+      if (pendingFull === String(id)) {
+        useFullLink(String(id));
+      }
+      if (panelOpen) {
+        writeFullAddress(true);
+      }
     }
 
     container.setAttribute('role', 'dialog');
@@ -3068,6 +3077,56 @@ window.PinalertMap = (function () {
     }
   }
 
+  // Amended 2026-12-07 (owner: "refresh the after clicking the full report
+  // option, it's disappearing. So I think we should fix that."): on a laptop
+  // the full report is in the address as open=full, so a refresh opens it again.
+  // (Not full=1: the server keeps that address for leaving Low data.)
+  // It is written whenever a report opens in the panel and taken out when
+  // the panel closes or the report leaves the address, always by replace, so
+  // no history entry is added. An address that arrives (or that back or
+  // forward brings) with a report and open=full opens that report straight in
+  // the full report, once. A phone has no panel and only tidies it away.
+  var FULL_PARAM = 'open';
+  var FULL_VALUE = 'full';
+  var pendingFull = readFullLink();
+
+  function readFullLink() {
+    var report = currentReportParam();
+    return report !== null && new URLSearchParams(window.location.search).get(FULL_PARAM) === FULL_VALUE ? report : null;
+  }
+
+  function useFullLink(id) {
+    pendingFull = null;
+    if (phoneDetail()) {
+      writeFullAddress(false);
+      return;
+    }
+    if (panelOpen || hostSwitching) {
+      return;
+    }
+    window.setTimeout(function () {
+      enterPanel(id);
+    }, 0);
+  }
+
+  function writeFullAddress(on) {
+    var history = window.history;
+    if (!history || typeof history.replaceState !== 'function') {
+      return;
+    }
+    var params = new URLSearchParams(window.location.search);
+    if (on === (params.get(FULL_PARAM) === FULL_VALUE) || (on && params.get(REPORT_PARAM) === null)) {
+      return;
+    }
+    if (on) {
+      params.set(FULL_PARAM, FULL_VALUE);
+    } else {
+      params.delete(FULL_PARAM);
+    }
+    var query = params.toString();
+    history.replaceState(history.state, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+  }
+
   // writeReportAddress puts id in the address (or takes it out for null),
   // keeping every other parameter. how is 'push' for a new entry; anything else
   // replaces the current one. An entry this script made carries HISTORY_KEY.
@@ -3079,6 +3138,7 @@ window.PinalertMap = (function () {
     var params = new URLSearchParams(window.location.search);
     if (id === null) {
       params.delete(REPORT_PARAM);
+      params.delete(FULL_PARAM);
     } else {
       params.set(REPORT_PARAM, id);
     }
@@ -3234,6 +3294,7 @@ window.PinalertMap = (function () {
     if (activePopup && reportIdForPopup(activePopup) === key) {
       return;
     }
+    pendingFull = readFullLink();
     historyOpenId = key;
     Pinalert.openReport(key);
   }
