@@ -3,8 +3,10 @@ package official
 // The SACHET client. SACHET is NDMA's Common Alerting Protocol service for
 // India. The only hosts this package ever calls are the constant sachetBaseURL
 // in production and, in this package's tests, the base the unexported seam
-// constructor is given. It never follows a URL it finds in the feed: the RSS
-// item is a pointer, and the CAP message behind it is the alert (research G2).
+// constructor is given. It never follows a URL it finds in the list: the list
+// arrives as RSS or, since 2026-12-03, as an HTML page; the body picks the
+// reader and the Content-Type must name xml or html. Either way an item is a
+// pointer, and the CAP message behind it is the alert (research G2).
 // A CAP address is built from a guid that passed ValidGUID, on the fixed host,
 // and nothing else in an item is ever requested. Redirects are refused.
 //
@@ -28,7 +30,7 @@ import (
 )
 
 // sachetBaseURL is the only host production code ever calls.
-const sachetBaseURL = "https://sachet.ndma.gov.in"
+const sachetBaseURL = "https://" + sachetHost
 
 const (
 	sachetRSSPath = "/cap_public_website/rss/rss_india.xml"
@@ -200,8 +202,10 @@ type response struct {
 
 // get makes one bounded GET. A 304 comes back as a response with no body; any
 // other status but 200 is a status error. The body is read through a limit of
-// maxBytes plus one byte so an oversize body is detected, not truncated.
-func (c *SachetClient) get(ctx context.Context, target string, timeout time.Duration, maxBytes int, headers map[string]string) (*response, error) {
+// maxBytes plus one byte so an oversize body is detected, not truncated. The
+// Content-Type must contain one of the words in types (lowercase), or the body
+// is refused before it is read.
+func (c *SachetClient) get(ctx context.Context, target string, timeout time.Duration, maxBytes int, headers map[string]string, types []string) (*response, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -227,7 +231,15 @@ func (c *SachetClient) get(ctx context.Context, target string, timeout time.Dura
 	if resp.StatusCode != http.StatusOK {
 		return nil, &fetchError{class: "status", status: resp.StatusCode, msg: fmt.Sprintf("status %d", resp.StatusCode)}
 	}
-	if !strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "xml") {
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	typeOK := false
+	for _, word := range types {
+		if strings.Contains(ct, word) {
+			typeOK = true
+			break
+		}
+	}
+	if !typeOK {
 		return nil, parseError("unexpected content type")
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
@@ -240,8 +252,9 @@ func (c *SachetClient) get(ctx context.Context, target string, timeout time.Dura
 	return &response{status: resp.StatusCode, header: resp.Header, body: body}, nil
 }
 
-// ListResult is the answer to the RSS list request. On a 304, NotModified is
-// true, Items is empty and the validators are the ones that were sent.
+// ListResult is the answer to the list request, whether it came as RSS or as
+// the HTML page. On a 304, NotModified is true, Items is empty and the
+// validators are the ones that were sent.
 type ListResult struct {
 	Items        []Item
 	ETag         string
@@ -249,13 +262,20 @@ type ListResult struct {
 	NotModified  bool
 }
 
-// FetchList reads the India RSS list. etag and lastModified are the validators
-// stored from the last success; empty ones are not sent.
+// FetchList reads the India list. It may arrive as RSS or, since 2026-12-03, as
+// an HTML page; the body picks the reader (an rss root goes to ParseRSS, an
+// html root to ParseListPage) and the Content-Type must name xml or html. Any
+// other type is refused before parsing and any other root is an unknown format.
+// The link in either format is never followed. etag and lastModified are the
+// validators stored from the last success; empty ones are not sent.
 func (c *SachetClient) FetchList(ctx context.Context, etag, lastModified string) (ListResult, error) {
 	resp, err := c.get(ctx, c.base+sachetRSSPath, c.rssTimeout, RSSMaxBytes, map[string]string{
 		"If-None-Match":     etag,
 		"If-Modified-Since": lastModified,
-	})
+		// The server ignores Accept and labels the list itself, but one that
+		// negotiates still prefers RSS while the page is honestly accepted.
+		"Accept": "application/rss+xml, application/xml, text/xml, text/html;q=0.5",
+	}, []string{"xml", "html"})
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -270,7 +290,15 @@ func (c *SachetClient) FetchList(ctx context.Context, etag, lastModified string)
 		res.NotModified = true
 		return res, nil
 	}
-	items, err := ParseRSS(bytes.NewReader(resp.body))
+	var items []Item
+	switch listRoot(resp.body) {
+	case "rss":
+		items, err = ParseRSS(bytes.NewReader(resp.body))
+	case "html":
+		items, err = ParseListPage(bytes.NewReader(resp.body))
+	default:
+		return ListResult{}, parseError("unknown list format")
+	}
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -355,7 +383,7 @@ func (c *SachetClient) fetchCAP(ctx context.Context, it Item) CAPResult {
 }
 
 func (c *SachetClient) fetchCAPOnce(ctx context.Context, target string, it Item) (Version, error) {
-	resp, err := c.get(ctx, target, c.capTimeout, CAPMaxBytes, nil)
+	resp, err := c.get(ctx, target, c.capTimeout, CAPMaxBytes, nil, []string{"xml"})
 	if err != nil {
 		return Version{}, err
 	}
