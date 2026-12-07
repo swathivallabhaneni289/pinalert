@@ -2064,6 +2064,7 @@ definitions:
         - own_looked_at
         - own_comment_kept
         - own_comment_removed
+        - new_follower
         example: reached_live
         type: string
       label:
@@ -2087,6 +2088,13 @@ definitions:
           carries it.
         example: 4
         type: integer
+      profile_path:
+        description: |-
+          ProfilePath is set only on a new_follower row (quick 261207-imq): the
+          follower's profile, "/u/" plus their public username. The row opens it
+          instead of a report. Absent on every other row.
+        example: /u/testingg
+        type: string
       report_id:
         description: |-
           ReportID is the report the row opens. It is absent for the rolled up row

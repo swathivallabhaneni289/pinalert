@@ -66,6 +66,12 @@
   // The plain row that says the reader's own report is hidden for review.
   var KIND_OWN_REVIEW = 'own_review';
 
+  // The follower row (quick 261207-imq): "{username} started following you".
+  // It opens the follower's profile, never a report. PROFILE_PATH is the same
+  // expression trust.js uses for a profile address.
+  var KIND_NEW_FOLLOWER = 'new_follower';
+  var PROFILE_PATH = /^\/u\/[a-z\d_][a-z\d_.][a-z\d_.]+$/;
+
   // The only severity classes a dot can get. Anything else gets none.
   var SEVERITY_CLASS = { low: 'sev-low', medium: 'sev-medium', critical: 'sev-critical' };
 
@@ -203,6 +209,14 @@
   // row or a box row.
   function rowHref(u) {
     if (boxId(u) !== '') {
+      return '';
+    }
+    // A follower row opens the follower's profile only when the server's path
+    // has the shape of a profile address, and never falls through to a report.
+    if (u.kind === KIND_NEW_FOLLOWER) {
+      if (u.available === true && typeof u.profile_path === 'string' && PROFILE_PATH.test(u.profile_path)) {
+        return u.profile_path;
+      }
       return '';
     }
     if (u.available === true && u.kind !== 'more' && ID_PATTERN.test(String(u.report_id))) {

@@ -594,7 +594,13 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 			// Amended 2026-11-27 (owner, quick 261127-kn7): three rows written only
 			// with a moderator's message follow, in the order of service.UpdateKinds.
 			"own_looked_at", "own_comment_kept", "own_comment_removed",
+			// Amended 2026-12-07 (quick 261207-imq): the follower row, last, in the
+			// order of service.UpdateKinds; the row also documents profile_path.
+			"new_follower",
 		})
+		if pp := p14SwaggerProp(t, props, "handlers.UpdateWire", "profile_path"); pp["type"] != "string" {
+			t.Errorf("handlers.UpdateWire profile_path = %v, want a string", pp)
+		}
 		if _, ok := props["handlers.UpdateWire"]["link"]; ok {
 			t.Error("handlers.UpdateWire still documents link")
 		}

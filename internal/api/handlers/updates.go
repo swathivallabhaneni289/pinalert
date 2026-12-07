@@ -45,7 +45,7 @@ type UpdateWire struct {
 	// ID orders the list and is what the read mark sends back as up_to.
 	ID int64 `json:"id" example:"41"`
 	// Kind is the closed kind of the row.
-	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed,own_looked_at,own_comment_kept,own_comment_removed" example:"reached_live"`
+	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed,own_looked_at,own_comment_kept,own_comment_removed,new_follower" example:"reached_live"`
 	// ReportID is the report the row opens. It is absent for the rolled up row
 	// and for a report that is no longer available, so a row never links to a
 	// report the reader may not open.
@@ -103,6 +103,10 @@ type UpdateWire struct {
 	// only to the comment's writer, never carries a moderator's name and is
 	// never in a phone note. Absent on every other row.
 	Why string `json:"why,omitempty" example:"Why: Spam"`
+	// ProfilePath is set only on a new_follower row (quick 261207-imq): the
+	// follower's profile, "/u/" plus their public username. The row opens it
+	// instead of a report. Absent on every other row.
+	ProfilePath string `json:"profile_path,omitempty" example:"/u/testingg"`
 }
 
 // UpdatesResponse is the answer of GET /updates: the unread count capped at 99
@@ -285,6 +289,7 @@ func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 		MoreCount:        item.MoreCount,
 		ModeratorMessage: item.ModeratorMessage,
 		Why:              item.Why,
+		ProfilePath:      item.ProfilePath,
 	}
 }
 

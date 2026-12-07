@@ -121,6 +121,14 @@ func OwnCommentLine(k UpdateKind) string {
 	return ""
 }
 
+// NewFollowerLine is the one line of the follower row: the follower's public
+// username, a space and the locked words, with no trailing period (quick
+// 261207-imq, owner 2026-12-07: "testingg started following you"). The caller
+// passes a username only when its screen is clear.
+func NewFollowerLine(username string) string {
+	return username + " started following you"
+}
+
 // FollowedPostedLine is line 1 of a follow note: "{username} posted a report."
 // (Phase 9, D-09, UI-SPEC 2a). The caller passes a username only when its
 // screen is clear.

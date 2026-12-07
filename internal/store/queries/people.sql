@@ -36,33 +36,50 @@ WHERE id = sqlc.arg(id)::bigint
   AND username_screen = 'pending'
   AND deleted_at IS NULL;
 
--- name: FollowAccount :execrows
+-- name: FollowAccount :one
 -- Follow a person (D-01, D-12, D-21). One statement checks every precondition:
 -- the followee is a live account (profile_public, true for every live account
 -- since 2026-12-01), not deleted, has a username whose screen is clear,
 -- and no block exists between the two in either direction. A new pair inserts a
--- row; an ended pair is reactivated with a fresh created_at and no end. Zero
--- rows means already following or refused; the service tells them apart with
--- PersonRelation. A follow of yourself fails with SQLSTATE 23514.
-INSERT INTO account_follows (follower_id, followee_id, created_at)
-SELECT sqlc.arg(follower_id)::bigint, a.id, sqlc.arg(now)::timestamptz
-FROM accounts a
-WHERE a.id = sqlc.arg(followee_id)::bigint
-  AND a.profile_public
-  AND a.deleted_at IS NULL
-  AND a.username IS NOT NULL
-  AND a.username_screen = 'clear'
-  AND NOT EXISTS (
-      SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = sqlc.arg(follower_id)::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(follower_id)::bigint))
-ON CONFLICT (follower_id, followee_id) DO UPDATE
-SET created_at = EXCLUDED.created_at,
-    ended_at = NULL,
-    end_reason = NULL,
-    notify = false,
-    notify_since = NULL
-WHERE account_follows.ended_at IS NOT NULL;
+-- row; an ended pair is reactivated with a fresh created_at and no end. The
+-- answer is how many follow rows were written: zero means already following or
+-- refused; the service tells them apart with PersonRelation. A follow of
+-- yourself fails with SQLSTATE 23514.
+-- Quick 261207-imq (owner, 2026-12-07: "yes add it, bell only"): the bell row
+-- "started following you" for the followed person is written in this same
+-- statement, only for a follow row actually written, so a follow and its row
+-- can never disagree. One row per pair for as long as the row lives: the
+-- unique index uq_updates_new_follower with DO NOTHING means a follow after an
+-- unfollow brings the same row back and never raises it again. The row is
+-- never queued for a phone.
+WITH ins AS (
+    INSERT INTO account_follows (follower_id, followee_id, created_at)
+    SELECT sqlc.arg(follower_id)::bigint, a.id, sqlc.arg(now)::timestamptz
+    FROM accounts a
+    WHERE a.id = sqlc.arg(followee_id)::bigint
+      AND a.profile_public
+      AND a.deleted_at IS NULL
+      AND a.username IS NOT NULL
+      AND a.username_screen = 'clear'
+      AND NOT EXISTS (
+          SELECT 1 FROM person_blocks b
+          WHERE (b.blocker_id = sqlc.arg(follower_id)::bigint AND b.blocked_id = a.id)
+             OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(follower_id)::bigint))
+    ON CONFLICT (follower_id, followee_id) DO UPDATE
+    SET created_at = EXCLUDED.created_at,
+        ended_at = NULL,
+        end_reason = NULL,
+        notify = false,
+        notify_since = NULL
+    WHERE account_follows.ended_at IS NOT NULL
+    RETURNING follower_id, followee_id
+), bell AS (
+    INSERT INTO updates (account_id, actor_id, kind, created_at)
+    SELECT followee_id, follower_id, 'new_follower', sqlc.arg(now)::timestamptz
+    FROM ins
+    ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO NOTHING
+)
+SELECT COUNT(*)::bigint FROM ins;
 
 -- name: EndFollowPair :execrows
 -- Ends one active follow with a reason (D-21). The row stays. Services call it

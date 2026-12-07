@@ -6631,7 +6631,8 @@ const docTemplate = `{
                         "own_stays_removed",
                         "own_looked_at",
                         "own_comment_kept",
-                        "own_comment_removed"
+                        "own_comment_removed",
+                        "new_follower"
                     ],
                     "example": "reached_live"
                 },
@@ -6649,6 +6650,11 @@ const docTemplate = `{
                     "description": "MoreCount is how many changes the rolled up row stands for. Only that row\ncarries it.",
                     "type": "integer",
                     "example": 4
+                },
+                "profile_path": {
+                    "description": "ProfilePath is set only on a new_follower row (quick 261207-imq): the\nfollower's profile, \"/u/\" plus their public username. The row opens it\ninstead of a report. Absent on every other row.",
+                    "type": "string",
+                    "example": "/u/testingg"
                 },
                 "report_id": {
                     "description": "ReportID is the report the row opens. It is absent for the rolled up row\nand for a report that is no longer available, so a row never links to a\nreport the reader may not open.",

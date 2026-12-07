@@ -91,11 +91,13 @@ func (q *Queries) DeleteAccountMutes(ctx context.Context, accountID int64) error
 }
 
 const deleteAccountUpdates = `-- name: DeleteAccountUpdates :exec
-DELETE FROM updates WHERE account_id = $1
+DELETE FROM updates WHERE account_id = $1 OR actor_id = $1
 `
 
 // Delete my account: the person's bell rows. They hold only a kind and a report
-// id and are read by nobody else.
+// id and are read by nobody else. Quick 261207-imq: the follower rows in other
+// people's bells that name this account (actor_id) go too, so the deleted
+// person's id leaves every other bell at once.
 func (q *Queries) DeleteAccountUpdates(ctx context.Context, accountID int64) error {
 	_, err := q.db.Exec(ctx, deleteAccountUpdates, accountID)
 	return err

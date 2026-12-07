@@ -1216,3 +1216,57 @@ test('qub: the bell row draws the why line after the type line and before the me
   await flush();
   assert.equal(plain.rows.children[0].children[0].find('bell-row__why'), null, 'no line without a why');
 });
+
+// Quick 261207-imq (owner, 2026-12-07: "yes add it, bell only"): the follower
+// row "testingg started following you" opens the follower's profile, and only
+// a path of the profile address shape is ever used as an href.
+function followerRow(over = {}) {
+  return row({
+    id: 5, kind: 'new_follower', report_id: undefined, profile_path: '/u/testingg', available: true, unread: true,
+    event: 'testingg started following you', report_line: '', category: '', severity: '', severity_level: '', trust: '',
+    label: 'New. testingg started following you. 5 minutes ago', ...over
+  });
+}
+
+test('a follower row links to the follower profile, carries the new mark and takes focus', async () => {
+  const env = load();
+  env.answer({ unread: 1, updates: [followerRow()] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const link = env.rows.children[0].children[0];
+  assert.equal(link.tagName, 'A');
+  assert.equal(link.getAttribute('href'), '/u/testingg');
+  assert.equal(link.find('bell-row__event').textContent, 'testingg started following you');
+  assert.equal(link.find('bell-row__what'), null, 'a follower row has no type line');
+  assert.ok(link.getAttribute('class').split(' ').includes('bell-row--new'));
+  assert.equal(env.doc.activeElement, link, 'focus moves to the follower row link');
+});
+
+test('a follower row with a hostile or missing path is a plain row with no href', async () => {
+  const paths = ['/u/../x', 'https://example.com/u/abc', 'javascript:alert(1)', undefined];
+  for (const p of paths) {
+    const env = load();
+    env.answer({ unread: 0, updates: [followerRow({ unread: false, profile_path: p })] });
+    await flush();
+    env.clickBell();
+    await flush();
+    const el = env.rows.children[0].children[0];
+    assert.equal(el.getAttribute('href'), null, `no href for ${String(p)}`);
+  }
+  const env = load();
+  env.answer({ unread: 0, updates: [followerRow({ unread: false, available: false })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.rows.children[0].children[0].getAttribute('href'), null, 'unavailable draws a plain row');
+});
+
+test('a follower row that carries a report id never links to a report', async () => {
+  const env = load();
+  env.answer({ unread: 0, updates: [followerRow({ unread: false, report_id: 17, profile_path: undefined })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.rows.children[0].children[0].getAttribute('href'), null);
+});
