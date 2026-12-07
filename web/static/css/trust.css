@@ -1892,18 +1892,24 @@
    the word footer.
    Amended 2026-11-19 (owner: "could've displayed them better", then "yes do
    just that"): the row is drawn like the See this reporter row, inside the
-   card's padding with room below, instead of bleeding to the card edges. */
+   card's padding with room below, instead of bleeding to the card edges.
+   Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments
+   option like a symbol on this will look better"): the row is now the right
+   end of the bubble's bottom row (.popup-card__end-row). Its own line and the
+   count moved: the row carries the one line, and the count is on the Comments
+   symbol. */
 .leaflet-container .popup-card__open-report:not([hidden]) {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--space-sm);
   box-sizing: border-box;
-  width: 100%;
+  width: auto;
+  min-width: 0;
   min-height: var(--touch-target-min);
-  margin: var(--space-sm) 0 0;
-  padding: var(--space-sm) var(--space-xs);
+  margin: 0 0 0 auto;
+  padding: 0 var(--space-xs) 0 var(--space-sm);
   border: 0;
-  border-top: 1px solid var(--color-border);
   border-radius: 0;
   background: var(--color-bg);
   color: var(--color-text);
@@ -1911,13 +1917,6 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-}
-
-/* Owner 2026-11-28 ("theres a gap between flag this report and the line"):
-   when Flag ends the buttons, the row's hairline sits right under it, so Flag
-   has the same space above and below. Without Flag the gap above stays. */
-.leaflet-container .popup-card__actions:has(> .flag-control:not([hidden]):last-child) + .popup-card__open-report:not([hidden]) {
-  margin-top: 0;
 }
 
 .leaflet-container .popup-card__open-report:not([hidden]):hover,
@@ -1963,18 +1962,87 @@
   color: var(--color-text);
 }
 
-.leaflet-container .popup-card__open-report .popup-card__open-count:not([hidden]) {
+/* The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "but showing
+   the comments option like a symbol on this will look better and maybe we can
+   reduce the flag this report to smothing small. instead giving it a whole
+   line"): the Comments symbol and Flag on the left, Open full report on the
+   right, under the one line the Flag row used to carry (the muted token, 3 to
+   1, plan 04-30). The margin is where the Flag line sat (audit 03.4-29
+   finding 6). The row is hidden in the detail pane, so the display rules keep
+   :not([hidden]). */
+.leaflet-container .popup-card__end-row:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-text-muted);
+}
+
+/* The Comments symbol: drawn like the full report's Comments button, an
+   outlined box with the message glyph and the count digits. With no comments
+   it is a 44px square with the glyph alone. */
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  min-width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   font-weight: var(--font-weight-regular);
-  color: var(--color-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden]) {
+  display: inline;
   font-variant-numeric: tabular-nums;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]):hover,
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]):active {
+  background: var(--color-border);
+}
+
+/* The ring is drawn inside, because the popup clips an outset one. */
+.leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
   .leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]),
   .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
+    border-color: ButtonText;
+  }
+
+  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

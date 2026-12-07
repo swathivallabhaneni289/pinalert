@@ -72,7 +72,9 @@ function load(demo) {
     onCommentsChange() {},
     closedLineText() { return ''; },
     buildOpenReportRow() { return null; },
-    writeOpenReportRow() {},
+    // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the count moved to the Comments symbol, written by writeCommentsButton.
+    buildCommentsButton() { return null; },
+    writeCommentsButton() {},
     Pinalert: {
       setText(el, value) { el.textContent = String(value); },
       iconClass(category) { return 'icon-glyph icon-glyph--' + category; },

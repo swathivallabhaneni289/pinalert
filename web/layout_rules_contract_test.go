@@ -363,6 +363,8 @@ var touchControls = []string{
 	// report row of the laptop bubble, 44px through --touch-target-min in trust.css.
 	// No other entry changed.
 	".popup-card__open-report",
+	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol of the bubble's bottom row, 44px through --touch-target-min in trust.css.
+	".popup-card__comments",
 	// Amended 2026-10-29 by Phase 8 plan 16 (D-02, UI-SPEC Surface 7 and the
 	// 44px list of Interaction and Accessibility): Reply, View N replies, Show
 	// more comments, Post, Cancel reply and the comments Try again button, each

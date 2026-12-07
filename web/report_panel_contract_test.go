@@ -30,15 +30,27 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 			t.Errorf("the Open report row %s is %q, want %q", prop, got, want)
 		}
 	}
-	if !strings.Contains(row.Decls["border-top"], "var(--color-border)") {
-		t.Errorf("the Open report row border-top is %q, want the border token hairline", row.Decls["border-top"])
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Open report row has no line of its own any more (the bottom row carries the one line).
+	if got := row.Decls["border"]; got != "0" {
+		t.Errorf("the Open report row border is %q, want 0 (the end row carries the line)", got)
 	}
-	count := p16Rule(t, trust, "", ".leaflet-container .popup-card__open-report .popup-card__open-count:not([hidden])")
+	endRow := p16Rule(t, trust, "", ".leaflet-container .popup-card__end-row:not([hidden])")
+	if got := endRow.Decls["display"]; got != "flex" {
+		t.Errorf("the bottom row display is %q, want flex", got)
+	}
+	if got := endRow.Decls["margin-top"]; got != "var(--space-md)" {
+		t.Errorf("the bottom row margin-top is %q, want var(--space-md)", got)
+	}
+	if !strings.Contains(endRow.Decls["border-top"], "var(--color-text-muted)") {
+		t.Errorf("the bottom row border-top is %q, want the muted token line", endRow.Decls["border-top"])
+	}
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the tabular numbers moved from the Open report count to the Comments symbol's count.
+	count := p16Rule(t, trust, "", ".leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden])")
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
 	}
 	for _, r := range trust {
-		if !strings.Contains(r.Head, "popup-card__open") {
+		if !strings.Contains(r.Head, "popup-card__open") && !strings.Contains(r.Head, "popup-card__end-row") {
 			continue
 		}
 		for name, value := range r.Decls {

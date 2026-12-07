@@ -163,6 +163,8 @@ var f3cMaskCovers = map[string]f3cCover{
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
+	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's glyph in the bubble's bottom row.
+	"trust.css|.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before"},
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden])":                 {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":              {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before":             {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
