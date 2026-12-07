@@ -95,3 +95,71 @@ func TestBellDismissOverHTTP(t *testing.T) {
 		t.Fatalf("after the bad bodies: %d rows, want 1, body %s", len(got.Updates), raw)
 	}
 }
+
+// clearBody builds a clear body from the server's own values.
+func clearBody(upTo int64, createdAt string) string {
+	return fmt.Sprintf(`{"up_to":%d,"created_at":%q}`, upTo, createdAt)
+}
+
+func TestBellClearOverHTTP(t *testing.T) {
+	srv, mailer, pool := p907Server(t)
+	owner, _ := p907Person(t, srv, mailer, pool, "mbh-clr-owner@example.com", "clearowner", true)
+	first, _ := p907Person(t, srv, mailer, pool, "mbh-clr-first@example.com", "clearfirst", true)
+	second, _ := p907Person(t, srv, mailer, pool, "mbh-clr-second@example.com", "clearsecond", true)
+	other, _ := p907Person(t, srv, mailer, pool, "mbh-clr-other@example.com", "clearother", true)
+
+	p907Post(t, first, srv, "/api/people/clearowner/follow", http.StatusNoContent)
+	p907Post(t, second, srv, "/api/people/clearowner/follow", http.StatusNoContent)
+
+	got, raw := p32uPoll(t, "two followers", owner, srv.URL)
+	if len(got.Updates) != 2 || got.Unread != 2 {
+		t.Fatalf("two followers: %d rows, unread %d; want 2 and 2, body %s", len(got.Updates), got.Unread, raw)
+	}
+	rows := dismissRowsOf(t, raw)
+	// The list is newest first: the first row's created_at and the largest id.
+	upTo := rows[0].ID
+	if rows[1].ID > upTo {
+		upTo = rows[1].ID
+	}
+	newest := rows[0].CreatedAt
+
+	// A third account clears with the same bounds: 204, the owner's rows stay.
+	resp := p32uPost(t, other, srv.URL+"/api/updates/clear", clearBody(upTo, newest))
+	p20Status(t, "another account's clear", resp, http.StatusNoContent)
+	if got, raw := p32uPoll(t, "after a foreign clear", owner, srv.URL); len(got.Updates) != 2 {
+		t.Fatalf("after a foreign clear: %d rows, want 2, body %s", len(got.Updates), raw)
+	}
+
+	// The owner clears: 204, an empty bell, no number, an empty Updates list.
+	resp = p32uPost(t, owner, srv.URL+"/api/updates/clear", clearBody(upTo, newest))
+	p20Status(t, "the owner's clear", resp, http.StatusNoContent)
+	got, raw = p32uPoll(t, "after the clear", owner, srv.URL)
+	if len(got.Updates) != 0 || got.Unread != 0 {
+		t.Fatalf("after the clear: %d rows, unread %d; want none, body %s", len(got.Updates), got.Unread, raw)
+	}
+	body := getProfileQuery(t, owner, srv.URL, "part=updates")
+	for _, r := range rows {
+		if strings.Contains(body, fmt.Sprintf(`data-update-id="%d"`, r.ID)) {
+			t.Errorf("the Updates list still holds the cleared row %d", r.ID)
+		}
+	}
+
+	// A follower unfollows and follows again: that row shows again, unread.
+	p907Post(t, first, srv, "/api/people/clearowner/unfollow", http.StatusNoContent)
+	p907Post(t, first, srv, "/api/people/clearowner/follow", http.StatusNoContent)
+	got, raw = p32uPoll(t, "after the re follow", owner, srv.URL)
+	if len(got.Updates) != 1 || got.Unread != 1 {
+		t.Fatalf("after the re follow: %d rows, unread %d; want 1 and 1, body %s", len(got.Updates), got.Unread, raw)
+	}
+
+	// Bad bodies are 400.
+	for _, tc := range []struct{ name, body string }{
+		{"up_to zero", clearBody(0, newest)},
+		{"missing created_at", fmt.Sprintf(`{"up_to":%d}`, upTo)},
+		{"unknown field", fmt.Sprintf(`{"up_to":%d,"created_at":%q,"extra":1}`, upTo, newest)},
+		{"malformed json", `{"up_to":`},
+	} {
+		resp := p32uPost(t, owner, srv.URL+"/api/updates/clear", tc.body)
+		p20Status(t, tc.name, resp, http.StatusBadRequest)
+	}
+}

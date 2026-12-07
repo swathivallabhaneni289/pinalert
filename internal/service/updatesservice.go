@@ -1,6 +1,7 @@
 // updatesservice.go is UpdatesService (plan 03.2-03): the lazy producer of in
 // app updates (Refresh), the reader that writes every word at read time (List)
-// and the read marks (MarkRead, and Dismiss for the x on a bell row). It owns no rule of its own. Whether a report is
+// and the read marks (MarkRead, and Dismiss and Clear for the x on a bell row
+// and Clear all). It owns no rule of its own. Whether a report is
 // Live, Hidden or withheld is the resolver's answer, and whether that answer is
 // news is DecideUpdate's. Every call here is keyed by the account id passed in
 // and nothing reads a request context, so Phase 3.3's write time trigger can
@@ -42,6 +43,9 @@ type UpdatesQuerier interface {
 	MarkUpdatesRead(ctx context.Context, arg sqlcgen.MarkUpdatesReadParams) (int64, error)
 	// DismissUpdate hides one of the account's own rows (quick 261207-mbh).
 	DismissUpdate(ctx context.Context, arg sqlcgen.DismissUpdateParams) (int64, error)
+	// ClearUpdates hides every one of the account's own rows inside two bounds
+	// (quick 261207-mbh).
+	ClearUpdates(ctx context.Context, arg sqlcgen.ClearUpdatesParams) (int64, error)
 	ReportsForUpdates(ctx context.Context, reportIds []int64) ([]sqlcgen.ReportsForUpdatesRow, error)
 	CurrentVotesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.CurrentVotesForReportsRow, error)
 	ReporterAccountsForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ReporterAccountsForReportsRow, error)
@@ -862,6 +866,27 @@ func (s *UpdatesService) Dismiss(ctx context.Context, accountID, updateID int64,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("service: Dismiss: %w", err)
+	}
+	return n, nil
+}
+
+// Clear hides every one of the account's own rows at or below upTo (the largest
+// id the list drew) and shownAt (the created_at of the list's first, newest
+// row), like Dismiss for many rows (quick 261207-mbh, design calls 2 and 6). A
+// row that arrived or was raised again after the list was drawn is left. A
+// count of 0 is not an error.
+func (s *UpdatesService) Clear(ctx context.Context, accountID, upTo int64, shownAt time.Time) (int64, error) {
+	if upTo < 1 {
+		return 0, ValidationError{Field: "up_to", Message: UpToMessage}
+	}
+	if shownAt.IsZero() {
+		return 0, ValidationError{Field: "created_at", Message: ShownAtMessage}
+	}
+	n, err := s.q.ClearUpdates(ctx, sqlcgen.ClearUpdatesParams{
+		Now: s.now().UTC(), AccountID: accountID, UpTo: upTo, ShownAt: shownAt,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("service: Clear: %w", err)
 	}
 	return n, nil
 }

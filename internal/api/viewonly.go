@@ -20,6 +20,7 @@ import (
 //   - /api/updates/read: marking the bell's own rows read, part of reading.
 //   - /api/updates/dismiss: removing one of the bell's own rows (the x), the same
 //     kind of housekeeping, seen by nobody else (quick 261207-mbh).
+//   - /api/updates/clear: Clear all in the bell, the same housekeeping for many rows.
 //   - /api/me/push/status and /api/me/push/unsubscribe: asking whether this
 //     device is registered, and taking it off. Neither adds anything; push
 //     subscribe and the alert distance stay refused.
@@ -36,6 +37,7 @@ var viewOnlyOpenWrites = map[string]struct{}{
 	"/api/me/delete":           {},
 	"/api/updates/read":        {},
 	"/api/updates/dismiss":     {},
+	"/api/updates/clear":       {},
 	"/api/me/push/status":      {},
 	"/api/me/push/unsubscribe": {},
 }

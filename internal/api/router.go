@@ -1076,6 +1076,9 @@ func NewRouter(deps Deps) *chi.Mux {
 		// (quick 261207-mbh). No rate gate, like the read mark: one UPDATE scoped by
 		// the caller's account id.
 		r.Post("/api/updates/dismiss", handlers.DismissUpdate(updates))
+		// POST /api/updates/clear is Clear all in the bell: it removes the caller's own
+		// rows inside two bounds (quick 261207-mbh). No rate gate either.
+		r.Post("/api/updates/clear", handlers.ClearUpdates(updates))
 		// POST /api/reports/{id}/mute turns updates off for the caller only.
 		r.Post("/api/reports/{id}/mute", handlers.MuteReport(mutes))
 		// POST /api/reports/{id}/unmute turns them back on, whatever the report is now.

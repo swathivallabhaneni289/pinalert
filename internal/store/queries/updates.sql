@@ -93,7 +93,8 @@ WHERE account_id = sqlc.arg(account_id)::bigint
 -- ceiling minus one and both insert, so one account can exceed it by one. Only
 -- the per report rule is exact.
 -- Quick 261207-mbh: a rolled up row the reader removed from the bell comes
--- back when it is raised again here (it also clears dismissed_at).
+-- back when it is raised again here (it also clears dismissed_at) and its
+-- count restarts at 1, so it says And 1 more change, never the old total.
 WITH moved AS (
     UPDATE update_cursors
     SET last_state = sqlc.arg(new_state)::text,
@@ -121,7 +122,7 @@ WITH moved AS (
     FROM moved m, recent
     WHERE recent.n >= sqlc.arg(ceiling)::bigint
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
-    SET more_count = updates.more_count + 1,
+    SET more_count = CASE WHEN updates.dismissed_at IS NULL THEN updates.more_count + 1 ELSE 1 END,
         created_at = EXCLUDED.created_at,
         read_at = NULL, dismissed_at = NULL
     RETURNING id
@@ -148,7 +149,8 @@ SELECT id FROM more;
 -- comment rows.
 -- Quick 261207-mbh: a fading row, or a rolled up row, that the reader removed
 -- from the bell comes back unread when it is refreshed or raised here (the two
--- re-raise lines also clear dismissed_at).
+-- re-raise lines also clear dismissed_at); a rolled up row that was removed
+-- restarts its count at 1.
 WITH moved AS (
     UPDATE update_cursors
     SET fading_for = sqlc.arg(expires_at)::timestamptz,
@@ -192,7 +194,7 @@ WITH moved AS (
     FROM moved m, recent
     WHERE recent.n >= sqlc.arg(ceiling)::bigint
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
-    SET more_count = updates.more_count + 1,
+    SET more_count = CASE WHEN updates.dismissed_at IS NULL THEN updates.more_count + 1 ELSE 1 END,
         created_at = EXCLUDED.created_at,
         read_at = NULL, dismissed_at = NULL
     RETURNING id
@@ -431,6 +433,27 @@ SET dismissed_at = sqlc.arg(now)::timestamptz,
     read_at = COALESCE(read_at, sqlc.arg(now)::timestamptz)
 WHERE account_id = sqlc.arg(account_id)::bigint
   AND id = sqlc.arg(id)::bigint
+  AND created_at <= sqlc.arg(shown_at)::timestamptz
+  AND dismissed_at IS NULL;
+
+-- name: ClearUpdates :execrows
+-- Quick 261207-mbh (owner, 2026-12-07: "both", Clear all in the bell). Hides
+-- every one of the account's own rows at or below both bounds, like
+-- DismissUpdate for many rows: soft hide, marked read, limits unchanged.
+-- up_to is the largest id the list drew and shown_at the created_at of the
+-- list's first row (the newest). A row that arrived after the list was drawn
+-- has a higher id; a row raised again in place keeps its id but has a newer
+-- created_at; both stay. Both bounds fail safe: a mismatch leaves a row, never
+-- hides one. Rows older than the 10 the bell draws are cleared too: "all"
+-- means all, they are older than everything shown, and the bell would refill
+-- with them otherwise. Accepted edge: a follower row the follower rule was
+-- hiding at that moment (a mute, say) is cleared as well and stays cleared
+-- after an unmute; a new follow still raises it.
+UPDATE updates
+SET dismissed_at = sqlc.arg(now)::timestamptz,
+    read_at = COALESCE(read_at, sqlc.arg(now)::timestamptz)
+WHERE account_id = sqlc.arg(account_id)::bigint
+  AND id <= sqlc.arg(up_to)::bigint
   AND created_at <= sqlc.arg(shown_at)::timestamptz
   AND dismissed_at IS NULL;
 
