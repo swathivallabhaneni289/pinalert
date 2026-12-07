@@ -293,18 +293,20 @@
 }
 
 /* Quick 261207-mbh (owner 2026-12-07: "a small button in the bell", "both"):
-   Clear all, in the list head between the title and the close X. It looks like
-   Try again (outlined, 8px corners, 44px high) and its auto left margin pushes
-   it and the X to the right. */
+   Clear all, in the list head between the title and the close X, 44px high;
+   its auto left margin pushes it and the X to the right. Amended 2026-12-07
+   (owner: "can you remove that box for clear all"): plain words with no
+   outline or fill, like the close X beside it. The border stays transparent so
+   forced colours still draws the button's edge. */
 .bell-list__clear:not([hidden]) {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target-min);
   margin-left: auto;
   padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: transparent;
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-label);
@@ -312,10 +314,6 @@
   font-weight: var(--font-weight-semibold);
   text-decoration: none;
   cursor: pointer;
-}
-
-.bell-list__clear:not([hidden]):hover {
-  background: var(--color-border);
 }
 
 /* The failed Clear line sits between the question and the buttons of the box. */
