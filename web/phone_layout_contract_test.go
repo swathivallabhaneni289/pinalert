@@ -729,7 +729,12 @@ func TestPhoneDetailMapScript(t *testing.T) {
 		"put(body, actions, trust);",
 		"put(body, fade, actions);",
 		"} else {",
-		"put(body, trust, fade);")
+		// Amended 2026-12-07 (owner: "middle", then "this is looking off"): on
+		// the laptop the bubble row sits between trust and fade, placed from the
+		// actions backwards.
+		"if (endRowEl) {",
+		"put(body, endRowEl, fade);",
+		"put(body, trust, endRowEl || fade);")
 
 	upsert := jsFunctionBody(t, code, "upsertMarker(report)")
 	p13Ordered(t, upsert, "upsertMarker", "marker.bindPopup(", "applyPopupPlacement(marker.getPopup(), card);", "marker.on('click'")

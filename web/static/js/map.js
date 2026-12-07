@@ -158,7 +158,10 @@ window.PinalertMap = (function () {
     // The tools layer sits over the top of the map, so the card must also
     // clear it (03.1 P4-A4). The larger of the two values wins.
     top = Math.max(top, toolsReserve());
-    panPad = { topLeft: [spaceMd, top], bottomRight: [spaceMd, bottom] };
+    // Amended 2026-12-07 (owner, the wider bubble: "this is looking off"):
+    // the card also keeps clear of the zoom buttons at the left, which hang
+    // below the tools layer, so the left padding is at least their right edge.
+    panPad = { topLeft: [Math.max(spaceMd, zoomReserve()), top], bottomRight: [spaceMd, bottom] };
   }
 
   // toolsReserve is how far down from the top of the map container the card
@@ -178,6 +181,23 @@ window.PinalertMap = (function () {
     }
     var gap = readSpaceToken('--space-sm');
     return Math.max(0, toolsBox.bottom - container.getBoundingClientRect().top + gap);
+  }
+
+  // zoomReserve is how far in from the left of the map container the card
+  // must stay to clear the zoom buttons: their measured right edge plus one
+  // small space. It is 0 when they are not drawn.
+  function zoomReserve() {
+    var container = document.getElementById('map');
+    var zoom = container ? container.querySelector('.leaflet-control-zoom') : null;
+    if (!zoom) {
+      return 0;
+    }
+    var zoomBox = zoom.getBoundingClientRect();
+    if (zoomBox.width === 0 && zoomBox.height === 0) {
+      return 0;
+    }
+    var gap = readSpaceToken('--space-sm');
+    return Math.max(0, zoomBox.right - container.getBoundingClientRect().left + gap);
   }
 
   // applyPanPadding writes the current paddings onto one popup, because a popup
@@ -283,7 +303,17 @@ window.PinalertMap = (function () {
       put(body, actions, trust);
       put(body, fade, actions);
     } else {
-      put(body, trust, fade);
+      // Amended 2026-12-07 (owner: "middle", then "this is looking off"): in
+      // the bubble the Comments and Open full report row sits under the trust
+      // block, before the fade line and the actions. The puts run from the
+      // actions backwards, so a card the phone arranged is put right and a
+      // card already in place moves nothing.
+      var endRowEl = card.endRow && card.endRow.parentNode === body ? card.endRow : null;
+      put(body, fade, actions);
+      if (endRowEl) {
+        put(body, endRowEl, fade);
+      }
+      put(body, trust, endRowEl || fade);
     }
     // Amended 2026-11-28 (owner, quick 261128-0cw: "move the flag this report
     // to top or something when we open the full report", "i wamt smaller ver
@@ -333,8 +363,11 @@ window.PinalertMap = (function () {
     }
     if (mute && mute.error) {
       var titleEl = card.title && card.title.parentNode === body ? card.title : null;
-      var endEl = card.endRow && card.endRow.parentNode === body ? card.endRow : null;
-      put(body, mute.error, pills ? titleEl : endEl);
+      // Amended 2026-12-07 (owner: "middle", then "this is looking off"): in
+      // the bubble the error line sits above the trust block, near More at
+      // the top where Stop updates is pressed, so every placement after the
+      // first moves nothing.
+      put(body, mute.error, pills ? titleEl : trust);
     }
   }
 
@@ -1847,10 +1880,9 @@ window.PinalertMap = (function () {
     }
     // Amended 2026-12-07 (owner, the bubble being cut off at the bottom on a
     // laptop: "move the comment and the open the full report", "You can place
-    // it in the", "middle"): the row sits high in the middle of the card, under
-    // the title and the time line; arrangeCard puts the trust block right
-    // before the fade line, so the trust block, the fade line and the actions
-    // follow it, and it shows whole however short the screen is.
+    // it in the", "middle", then "this is looking off"): the row sits in the
+    // middle of the card, under the trust block and before the fade line and
+    // the actions (arrangeCard keeps that order).
     body.appendChild(endRow);
     body.appendChild(fade);
     body.appendChild(actions);
