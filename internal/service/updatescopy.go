@@ -19,7 +19,11 @@ import (
 const (
 	// UnavailableLine is line 1 of a row whose report was held, removed or has
 	// gone since the update was made. The list builder (plan 03) uses it, so an
-	// update never leaks what the feed now withholds (Pitfall 9).
+	// update never leaks what the feed now withholds (Pitfall 9). Since quick
+	// 261207-sz9 (owner, 2026-12-07: "i think the notifications if they're no
+	// longer available they should disappear") a row about a report that has
+	// ended leaves the list instead, so this line is left for a follow note whose
+	// person can no longer be named.
 	UnavailableLine = "This report is no longer available"
 	// UnconfirmedLine is the trust line of a Reliable reporter note while the
 	// report is active and not confirmed by people (owner amendment

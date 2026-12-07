@@ -317,10 +317,13 @@ func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 // @Description Brings the signed in account's updates up to date and answers the unread count,
 // @Description capped at 99, and the latest 10 updates, newest first. The poll itself is what
 // @Description checks the reports you posted or voted on, so the bell polls this route. It takes
-// @Description no parameter and no location. Every sentence is written by the server. A report
-// @Description that was held, removed or has gone reads as an update that is no longer available,
-// @Description with no detail, except a row about your own report, which shows you its first line,
-// @Description type, severity and area in every state. The answer is never cached. A row about a report carries the
+// @Description no parameter and no location. Every sentence is written by the server. A row about
+// @Description a report that has ended (faded, resolved, held, removed or gone) is left out of the
+// @Description list and of the unread count, and shows again if the report comes back. A Marked
+// @Description resolved row stays while its report is resolved or open again, and a row about your
+// @Description own report or comment stays in every state, with your own report's first line, type,
+// @Description severity and area. A follow note whose person can no longer be named reads as an
+// @Description update that is no longer available, with no detail. The answer is never cached. A row about a report carries the
 // @Description report's coarse area name when one is known; when none is known yet, the server
 // @Description looks it up once, after answering, so it shows on a later read.
 // @Description Requires a session verified by email; an unverified caller receives 401.
