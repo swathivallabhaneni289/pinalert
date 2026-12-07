@@ -321,10 +321,13 @@
 }
 
 /* Amended 2026-12-07 (owner, on the Updates page: "make it little big"): the
-   page's Clear all reads at body size; the bell's stays at label size. */
+   page's Clear all reads at body size; the bell's stays at label size. It
+   never wraps or shrinks, so on a phone it stays on one line. */
 .urow-clear:not([hidden]) {
+  flex: none;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  white-space: nowrap;
 }
 
 /* The failed Clear line sits between the question and the buttons of the box. */
