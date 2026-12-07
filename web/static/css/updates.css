@@ -530,8 +530,19 @@ main.profile-page a.activity-retry {
     align-items: flex-start;
   }
 
+  /* Amended 2026-12-07 (owner: "keep the clear all on the same line as
+     updates"): on the laptop Clear all sits at the right end of the page
+     heading's line, centred on the Updates words (the heading is 24px from
+     the top, its line 1.2 times the display size). */
+  main.profile-page[data-part="updates"] {
+    position: relative;
+  }
+
   main.profile-page .activity-part--updates .urow-clear:not([hidden]) {
-    margin: var(--space-sm) 0 0 calc(-1 * var(--space-sm));
+    position: absolute;
+    top: calc(var(--space-lg) + (var(--font-size-display) * 1.2 - var(--touch-target-min)) / 2);
+    right: var(--space-md);
+    margin: 0;
   }
 }
 
