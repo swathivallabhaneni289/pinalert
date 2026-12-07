@@ -7,13 +7,13 @@ subsystem: updates
 tags: [updates, my-activity, bell, x, clear-all]
 status: complete
 requirements: [QUICK-261207-TD2]
-commits: 1
+commits: 3
 plan_head_before: 5534e2d9b2ede82cd9340090fadeab2561c8a7ae
-plan_head_after: edcca7a8fd857784dea66ccb9f015c0327513cbe
+plan_head_after: 3da855ad
 actuals:
   tokens: 10000
   tasks: 2
-  commits: 1
+  commits: 3
 key-files:
   created:
     - internal/api/handlers/updates_page_controls_test.go
@@ -50,6 +50,17 @@ Each row of the Updates page of My activity has its own small x, and the Updates
 **2. [Rule 3 - gofmt] `web/updates_contract_test.go` was not gofmt clean at base** (a missing space after a comma in the `/api/updates/clear` list, from an earlier quick). The plan's verify line wants `gofmt -l web/` empty, so the file was run through gofmt; the only change is that one space. `internal/api/handlers/place_test.go`, `places_e2e_test.go`, `internal/geocode/photon.go` and `internal/store/comments_test.go` are also unformatted at base and were left alone (out of scope).
 
 **3. [Test harness] The x is located through `button.parentNode`, not `closest('li')`.** The node test fake's `closest` only understands `[attr]` selectors, and the x is a direct child of its li by design, so the page checks `x.parentNode.parentNode === pageList`.
+
+**4. [Rule 1 - existing pin] `web/activity_page_contract_test.go` counted the part empty text twice.** The hidden Updates empty state of design call 8 writes `<p>{{.EmptyText}}</p>` a third time, so the first full gate failed `TestActivityPageTemplateMarkup`. The count is now 3 with a dated note (the title count stays 2, since the new title carries an id and a tabindex). Commit `3da855ad`. This file is not in the plan's files_modified.
+
+## Gate results (database p11_td2_exec, dropped afterwards)
+
+- `go build ./...` and `go vet ./...`: clean.
+- `go test ./... -p 1 -count=1`: all 22 packages `ok` after the fix above (the first run, at `edcca7a8`, failed only that one web test).
+- `node --test web/*.mjs`: 2241 tests, 2241 pass, 0 fail (16 of them `td2:`; every mbh test unchanged).
+- Mutation check: with the two page click listeners removed, 14 node tests failed, so the new tests do exercise the page code.
+- The bell's rolled up "and N more" row has a real id and created_at (service/updatesservice.go), and the bell draws an x on it, so the page x on it is the same.
+- `grep` of phone.css, activity.css, main.css and chrome.css finds no `urow` or Updates head rule that could undo the flex rows.
 
 ## Known Stubs
 
