@@ -181,14 +181,26 @@
   font-size: var(--font-size-body);
 }
 
-/* The comment count at the end of the category and time line (owner,
-   2026-12-07: "we move the comments next to the 1.8 km away"): a dot like
-   the line's own, then the message glyph and the digits, kept together.
-   Amended 2026-12-07 (owner: "make that comment symbol big and i think it
-   should open the comment section when clicked"): the glyph and the digits
-   are a button in the text colour, the glyph 22px and the digits the body
-   size in semibold. The button is 44px tall for the finger, and its negative
-   top and bottom margins keep the line its own height. */
+/* The comment count at the right end of the category and time row (owner,
+   2026-12-07: "we move the comments next to the 1.8 km away", "make that
+   comment symbol big and i think it should open the comment section when
+   clicked", then "is this the best we can do"): its own button beside the
+   facts, in the text colour, the glyph 22px and the digits the body size in
+   semibold. The button is 44px tall for the finger, and its negative top and
+   bottom margins keep the row its own height. In the full report and on a
+   phone the Comments button under the votes already opens the comments, so
+   the count shows in the laptop bubble only, once. */
+.leaflet-container .popup-card .popup-card__meta > .popup-card__meta-count:not([hidden]) {
+  display: flex;
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card .popup-card__meta > .popup-card__meta-count:not([hidden]) {
+  display: none;
+}
+
 .leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-comments {
   display: inline-flex;
   align-items: center;
@@ -196,7 +208,7 @@
   box-sizing: border-box;
   min-width: var(--touch-target-min);
   min-height: var(--touch-target-min);
-  margin: calc((var(--font-size-label) * var(--line-height-label) - var(--touch-target-min)) / 2) 0;
+  margin: calc((28px - var(--touch-target-min)) / 2) calc(-1 * var(--space-xs)) calc((28px - var(--touch-target-min)) / 2) 0;
   padding: 0 var(--space-xs);
   border: 0;
   border-radius: 8px;
@@ -206,7 +218,6 @@
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   font-weight: var(--font-weight-semibold);
-  vertical-align: middle;
   cursor: pointer;
 }
 

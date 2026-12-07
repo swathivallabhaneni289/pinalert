@@ -145,11 +145,9 @@ test('the time line count is written from comment_count only and never replaces 
   const card = { metaCount: built };
   assert.equal(built.el.className, 'popup-card__meta-count');
   assert.equal(built.el.hidden, true, 'no count shows before the server sends one');
-  assert.equal(built.el.children.length, 2);
-  assert.equal(built.el.children[0].getAttribute('aria-hidden'), 'true');
-  assert.equal(built.el.children[0].textContent, ' · ');
-  // Amended 2026-12-07 (owner: "i think it should open the comment section when clicked"): the glyph, the digits and the words are a button.
-  assert.equal(built.el.children[1], built.button);
+  // Amended 2026-12-07 (owner: "i think it should open the comment section when clicked", then "is this the best we can do"): the glyph, the digits and the words are a button, at the right end of the row with no dot.
+  assert.equal(built.el.children.length, 1);
+  assert.equal(built.el.children[0], built.button);
   assert.equal(built.button.tagName, 'button');
   assert.equal(built.button.type, 'button');
   assert.equal(built.button.className, 'popup-card__meta-comments');

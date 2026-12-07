@@ -134,7 +134,7 @@ test('the badge is the first child of the meta line, aria-hidden, and the small 
   assert.equal(meta.children.length, 2, 'the badge and the lines, no small glyph');
   assert.equal(meta.children[1].className, 'popup-card__meta-lines');
   assert.equal(card.metaGlyph, undefined);
-  assert.equal(card.metaText.textContent, 'Flood · 5 hours ago');
+  assert.equal(card.metaLine.textContent, 'Flood · 5 hours ago');
   const header = card.header;
   const badgesInHeader = [];
   (function walk(n) { n.children.forEach((c) => { if (/icon-badge/.test(c.className)) badgesInHeader.push(c); walk(c); }); })(header);
@@ -165,7 +165,7 @@ test('a refresh rewrites the badge glyph on the same node', () => {
   assert.equal(card.glyph, glyph);
   assert.equal(glyph.className, 'icon-glyph icon-glyph--power_outage');
   assert.equal(card.severity.className, 'severity-label severity-label--critical');
-  assert.equal(card.metaText.textContent, 'Power outage · 5 hours ago');
+  assert.equal(card.metaLine.textContent, 'Power outage · 5 hours ago');
 });
 
 // Review fix: in the full report the reporter keeps its whole width when the
