@@ -288,6 +288,30 @@ func TestPersonPageBlockedByYou(t *testing.T) {
 	}
 }
 
+// TestPersonPageBlockedBoxSitsOutsideTheReports pins a fix from 2026-12-07
+// (owner, after tapping Block: a page with only Back on it): the Recent
+// reports section is closed before the hidden You blocked box, so hiding the
+// reports after a Block does not hide the box with them.
+func TestPersonPageBlockedBoxSitsOutsideTheReports(t *testing.T) {
+	srv, mailer, pool := p907Server(t)
+	viewer, _ := p907Person(t, srv, mailer, pool, "p908-blkbox-viewer@example.com", "blkbox_viewer", false)
+	p907Reporter(t, srv, mailer, pool, "p908-blkbox-owner@example.com", "blkbox_owner")
+
+	status, body, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/u/blkbox_owner", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /u/blkbox_owner: status = %d, want 200", status)
+	}
+	start := strings.Index(body, `<section id="person-reports-section"`)
+	box := strings.Index(body, `<section id="person-blocked"`)
+	if start < 0 || box < 0 || box < start {
+		t.Fatalf("want the reports section, then the blocked box (at %d and %d)", start, box)
+	}
+	between := body[start:box]
+	if opened, closed := strings.Count(between, "<section"), strings.Count(between, "</section>"); closed != opened {
+		t.Errorf("between the reports section and the blocked box: %d section tags opened, %d closed; want the reports section closed first", opened, closed)
+	}
+}
+
 // p911RowPattern matches the li elements of the Recent reports list.
 var p911RowPattern = regexp.MustCompile(`(?s)<li class="person-report [^"]*">.*?</li>`)
 
