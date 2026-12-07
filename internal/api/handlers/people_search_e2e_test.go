@@ -73,8 +73,14 @@ func TestPeopleSearchAnswersPublicOnly(t *testing.T) {
 	testutil.SeedBlock(t, pool, viewerID, blocked)
 
 	got, body, header := w8xSearch(t, viewer, srv.URL, "ravi")
-	if !reflect.DeepEqual(got, []string{"ravi_k"}) {
-		t.Errorf("search ravi = %v, want only ravi_k", got)
+	// Amended 2026-12-07 (owner: "i should be able to see it but it should show
+	// its blocked"): the person the viewer blocked (ravi_v) is found and opens
+	// on the You blocked page; the person who blocked the viewer is not.
+	if !reflect.DeepEqual(got, []string{"ravi_k", "ravi_v"}) {
+		t.Errorf("search ravi = %v, want ravi_k and ravi_v", got)
+	}
+	if status, page, _ := p907Do(t, viewer, http.MethodGet, srv.URL+"/u/ravi_v", ""); status != http.StatusOK || !strings.Contains(page, "You blocked ravi_v") {
+		t.Errorf("GET /u/ravi_v: status %d, want 200 with the You blocked page", status)
 	}
 	if strings.Contains(body, "@example.com") {
 		t.Errorf("the answer holds an email: %s", body)

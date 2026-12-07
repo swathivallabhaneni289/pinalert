@@ -65,8 +65,11 @@ func TestSearchPublicPeople(t *testing.T) {
 		blocked := testutil.SeedPerson(t, pool, "s-ravi-v@example.com", "ravi_v", true)
 		testutil.SeedBlock(t, pool, viewer, blocked)
 
-		if got := searchNames(t, q, viewer, "ravi", 5); !reflect.DeepEqual(got, []string{"ravi_k"}) {
-			t.Errorf("search ravi = %v, want only ravi_k", got)
+		// Amended 2026-12-07 (owner: "i should be able to see it but it should
+		// show its blocked"): the person the viewer blocked (ravi_v) is found;
+		// the person who blocked the viewer (ravi_b) is not.
+		if got := searchNames(t, q, viewer, "ravi", 5); !reflect.DeepEqual(got, []string{"ravi_k", "ravi_v"}) {
+			t.Errorf("search ravi = %v, want ravi_k and ravi_v", got)
 		}
 		// The blocks hide only between the two people: a third person finds both.
 		other := testutil.SeedPerson(t, pool, "s-other@example.com", "other_o", false)

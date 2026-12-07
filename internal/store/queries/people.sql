@@ -417,7 +417,10 @@ WHERE blocker_id = sqlc.arg(account_id)::bigint
 -- find users also"): the people a viewer may find by name or username, the
 -- same face as the profile page. A live account (every live account is public
 -- since 2026-12-01), username screened clear, not deleted, not a listed
--- moderator, and no block either way between the two people. The term
+-- moderator, and not someone who blocked the viewer. Amended 2026-12-07 (owner:
+-- "if i search it in my search bar i cant see it. i should be able to see it
+-- but it should show its blocked"): a person the viewer blocked is still
+-- found, and their profile opens on the You blocked page. The term
 -- arrives trimmed and lowercased; starts_with and strpos treat _ and % as plain
 -- characters. Exact username first, then a username prefix, then a word of the
 -- name, each by username.
@@ -430,8 +433,7 @@ WHERE a.profile_public
   AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
   AND NOT EXISTS (
       SELECT 1 FROM person_blocks b
-      WHERE (b.blocker_id = sqlc.arg(viewer_id)::bigint AND b.blocked_id = a.id)
-         OR (b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint))
+      WHERE b.blocker_id = a.id AND b.blocked_id = sqlc.arg(viewer_id)::bigint)
   AND (starts_with(a.username, sqlc.arg(term)::text)
        OR strpos(' ' || lower(coalesce(a.display_name, '')), ' ' || sqlc.arg(term)::text) > 0)
 ORDER BY CASE

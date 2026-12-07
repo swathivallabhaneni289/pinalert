@@ -3,7 +3,8 @@
 // that search bar on the mainpage to find users also"). It shows only the
 // people whose profile /u/{username} would open for the searcher: every live
 // account (all are public since quick 261201-jle) with a username screened
-// clear, not deleted, not a listed moderator, no block either way
+// clear, not deleted, not a listed moderator, not someone who blocked the
+// searcher (amended 2026-12-07: a person the searcher blocked is still found)
 // (SearchPublicPeople). A match carries the username, the name and the
 // Reliable reporter flag and nothing else. Search only reads: it never runs the
 // evaluate on touch of Profile, so a search never ends anyone's follows.
