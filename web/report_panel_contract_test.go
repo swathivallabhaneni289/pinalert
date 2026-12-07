@@ -49,20 +49,17 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the tabular numbers moved from the Open report count to the Comments symbol's count.
 	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible", "remove those boxes for comment and flag", and the bubble's bottom is one row): the Comments button is the left end of the bottom row, drawn in report-page.css with no box and no hover fill, so the count rule is read from there.
 	page := p16ParseCSS("static/css/report-page.css", p16ReadStatic(t, "static/css/report-page.css"))
-	count := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden])")
+	// Amended 2026-12-07 (owner, on the two bubble buttons: "At the end of the
+	// day, they're both opening the same thing"): the Comments button is gone;
+	// Open full report is the one full width button, drawn like Mark resolved,
+	// and the count words sit in it with tabular numbers.
+	count := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])")
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
 	}
-	// Amended 2026-12-07 (owner, on the bubble: "the comment and like open the
-	// full report thing is like just a random line", "make it a little bit more
-	// specific"): Comments and Open full report are two buttons drawn like Mark
-	// resolved, side by side at the end of the card.
-	button := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])")
-	for prop, want := range map[string]string{
-		"border": "1px solid var(--color-border)", "background": "var(--color-surface)", "min-height": "var(--touch-target-min)", "justify-content": "center", "flex": "1 1 0",
-	} {
-		if got := button.Decls[prop]; got != want {
-			t.Errorf("the Comments button %s is %q, want %q", prop, got, want)
+	for _, r := range page {
+		if strings.Contains(r.Head, "popup-card__comments") {
+			t.Errorf("report-page.css still draws the bubble Comments button: %q", r.Head)
 		}
 	}
 	openBtn := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__open-report:not([hidden])")

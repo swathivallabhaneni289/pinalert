@@ -919,33 +919,6 @@ test('0nu: over the panel a focused pin is left to Leaflet', () => {
   assert.deepEqual(focusPin(t, 600, 790), [], 'near the bottom too');
 });
 
-// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option
-// like a symbol on this will look better"): the Comments symbol on the laptop
-// bubble opens the full report with the comments column open and focus on the
-// comments heading, at 1000 (where the column starts closed), 1200 and 1440,
-// with exactly one recentre.
-test('ne9: the Comments symbol opens the full report with the column open and focus on the heading', () => {
-  for (const w of [1000, 1200, 1440]) {
-    const t = load({ width: w });
-    t.open('7');
-    assert.equal(t.sandbox.openReportComments('7'), true, 'the press enters the panel at ' + w);
-    assert.equal(t.sandbox.panelOpen, true, 'the panel is open at ' + w);
-    assert.equal(t.page('7').commentsOpen(), true, 'the column is open at ' + w);
-    assert.equal(t.rootMark(), 'column', 'the root is marked at ' + w);
-    const host = t.page('7').commentsHost;
-    const heading = host.children[0].children[0].children[0];
-    assert.equal(t.doc.activeElement, heading, 'focus is on the comments heading at ' + w);
-    t.flush();
-    assert.equal(t.moves().length, 1, 'exactly one recentre at ' + w);
-  }
-});
-
-test('ne9: on a phone the Comments symbol does nothing', () => {
-  const t = load({ wide: false });
-  t.open('7');
-  assert.equal(t.sandbox.openReportComments('7'), false);
-  assert.equal(t.sandbox.panelOpen, false);
-  assert.equal(t.doc.documentElement.hasAttribute('data-report-panel'), false);
-  assert.equal(t.rootMark(), null);
-  assert.equal(t.page('7').commentsOpen(), false, 'the sheet stays closed');
-});
+// Removed 2026-12-07 (owner, on the two bubble buttons: "At the end of the
+// day, they're both opening the same thing"): the ne9 Comments symbol tests
+// went with the Comments button; Open full report is the one button.

@@ -649,8 +649,11 @@ window.PinalertMap = (function () {
   // should be more visible", then "remove those boxes for comment and flag"):
   // the symbol is a full width Comments button with the word and the count and
   // no box, right after the actions block.
+  // Amended 2026-12-07 (owner, on the two bubble buttons: "At the end of the
+  // day, they're both opening the same thing"): the Comments button is gone
+  // and Open full report is the one full width button at the end of the
+  // bubble, with the comment count words beside its words.
   var OPEN_REPORT_WORDS = 'Open full report';
-  var COMMENTS_WORDS = 'Comments';
   // True while the laptop panel is the report's home.
   var panelOpen = false;
   // True only while enterPanel closes and reopens the one popup so its card
@@ -682,17 +685,17 @@ window.PinalertMap = (function () {
     return count + ' comment' + (count === 1 ? '' : 's');
   }
 
-  // commentsButtonName is the Comments symbol's accessible name: the word, then
-  // the count words when there are any.
-  function commentsButtonName(count) {
+  // openReportName is the Open full report button's accessible name: the
+  // words, then the count words when there are any.
+  function openReportName(count) {
     var words = openReportWords(count);
-    return words === '' ? COMMENTS_WORDS : COMMENTS_WORDS + ', ' + words;
+    return words === '' ? OPEN_REPORT_WORDS : OPEN_REPORT_WORDS + ', ' + words;
   }
 
-  // buildOpenReportRow makes the Open report row of the laptop bubble: the
-  // words and the chevron, at the right end of the bubble's bottom row. The
-  // count moved to the Comments symbol (quick 261207-ne9). Pressing it opens
-  // the panel for this report.
+  // buildOpenReportRow makes the Open full report button of the laptop bubble:
+  // the words, the count words (written later by writeOpenReportCount from the
+  // server's comment_count only, D-03, T-08-30) and the chevron. Pressing it
+  // opens the panel for this report.
   function buildOpenReportRow(reportId) {
     var row = document.createElement('button');
     row.type = 'button';
@@ -703,53 +706,32 @@ window.PinalertMap = (function () {
     var chevron = document.createElement('span');
     chevron.className = 'popup-card__open-chevron';
     chevron.setAttribute('aria-hidden', 'true');
+    var count = document.createElement('span');
+    count.className = 'popup-card__open-count';
+    count.hidden = true;
     row.appendChild(label);
+    row.appendChild(count);
     row.appendChild(chevron);
     row.setAttribute('aria-label', OPEN_REPORT_WORDS);
     row.addEventListener('click', function () {
       enterPanel(reportId);
     });
-    return { el: row };
+    return { el: row, count: count };
   }
 
-  // buildCommentsButton makes the Comments button of the laptop bubble: the
-  // message glyph (drawn by CSS), the word Comments and the count digits,
-  // written later by writeCommentsButton from the server's comment_count only
-  // (D-03, T-08-30). Its class is its own (report-page.css draws it), because
-  // the vote button class belongs to votes.js alone. The word is visible, so
-  // there is no tooltip. Pressing it opens the full report at its comments.
-  function buildCommentsButton(reportId) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'popup-card__comments';
-    button.setAttribute('aria-label', COMMENTS_WORDS);
-    var word = document.createElement('span');
-    word.className = 'popup-card__comments-word';
-    Pinalert.setText(word, COMMENTS_WORDS);
-    button.appendChild(word);
-    var count = document.createElement('span');
-    count.className = 'popup-card__comments-count';
-    count.hidden = true;
-    button.appendChild(count);
-    button.addEventListener('click', function () {
-      openReportComments(reportId);
-    });
-    return { el: button, count: count };
-  }
-
-  // writeCommentsButton rewrites the symbol's digits and name from the report
-  // the server sent. It builds nothing and moves no focus.
-  function writeCommentsButton(card, report) {
-    if (!card || !card.commentsButton || !card.commentsCount) {
+  // writeOpenReportCount rewrites the Open full report button's count words
+  // and name from the report the server sent. It builds nothing and moves no
+  // focus.
+  function writeOpenReportCount(card, report) {
+    if (!card || !card.openRow || !card.openCount) {
       return;
     }
     var words = openReportWords(report.comment_count);
-    var digits = words === '' ? '' : String(report.comment_count);
-    if (card.commentsCount.textContent !== digits) {
-      Pinalert.setText(card.commentsCount, digits);
+    if (card.openCount.textContent !== words) {
+      Pinalert.setText(card.openCount, words);
     }
-    card.commentsCount.hidden = digits === '';
-    card.commentsButton.setAttribute('aria-label', commentsButtonName(report.comment_count));
+    card.openCount.hidden = words === '';
+    card.openRow.setAttribute('aria-label', openReportName(report.comment_count));
   }
 
   // replaceAllPlacements applies the current placement to every bound popup,
@@ -799,25 +781,6 @@ window.PinalertMap = (function () {
     var opened = typeof cards === 'object' && cards ? cards[String(id)] : null;
     if (typeof scheduleRecentre === 'function' && opened && opened.page && !opened.page.commentsOpen()) {
       scheduleRecentre();
-    }
-    return true;
-  }
-
-  // openReportComments is the Comments symbol's press (quick 261207-ne9): it
-  // enters the panel as the Open report row does and, only when that worked,
-  // opens the comments column (below 1120px it starts closed; where the full
-  // report already opened it this does nothing) and puts focus on the comments
-  // heading, which the column's sticky head keeps in view. The recentre timer
-  // is single, so the map still moves once.
-  function openReportComments(id) {
-    if (!enterPanel(id)) {
-      return false;
-    }
-    var opened = typeof cards === 'object' && cards ? cards[String(id)] : null;
-    var reportPage = opened ? opened.page : null;
-    if (reportPage && typeof reportPage.openComments === 'function' && typeof reportPage.focusComments === 'function') {
-      reportPage.openComments('reader');
-      reportPage.focusComments();
     }
     return true;
   }
@@ -1853,23 +1816,17 @@ window.PinalertMap = (function () {
     body.appendChild(titleEl);
     body.appendChild(meta);
     body.appendChild(trust.el);
-    // The bottom row is Comments at the left and Open report at the right
-    // (quick 261207-t68); More is at the top of the card.
-    // The laptop bubble's bottom row
     // The laptop bubble's bottom row (Phase 8 plan 07, D-18 A; quick
-    // 261207-ne9): the Comments symbol with the server's comment count, then
-    // Open report at the right end. It comes before the page node, which stays
-    // the last child (research Pitfall 5b), and the whole row is hidden in the
-    // detail pane. Only a card with a page has Open report, so a failed
-    // report-page.js load gets none; the symbol needs the comments host too,
-    // so it never opens nothing. The Demo page has both since quick 261127-03h.
+    // 261207-ne9, 261207-t68; amended 2026-12-07, owner: "At the end of the
+    // day, they're both opening the same thing"): the one Open full report
+    // button with the server's comment count. It comes before the page node,
+    // which stays the last child (research Pitfall 5b), and the whole row is
+    // hidden in the detail pane. Only a card with a page has it, so a failed
+    // report-page.js load gets none. The Demo page has it since quick
+    // 261127-03h.
     var endRow = document.createElement('div');
     endRow.className = 'popup-card__end-row';
-    var commentsButton = page && page.commentsHost ? buildCommentsButton(report.id) : null;
     var openReport = page ? buildOpenReportRow(report.id) : null;
-    if (commentsButton) {
-      endRow.appendChild(commentsButton.el);
-    }
     if (flagControl) {
       endRow.appendChild(flagControl.el);
     }
@@ -1911,10 +1868,9 @@ window.PinalertMap = (function () {
       page: page,
       endRow: endRow,
       openRow: openReport ? openReport.el : null,
+      openCount: openReport ? openReport.count : null,
       moreButton: more ? more.button : null,
       moreMenu: more ? more.menu : null,
-      commentsButton: commentsButton ? commentsButton.el : null,
-      commentsCount: commentsButton ? commentsButton.count : null,
       approximate: false,
       observer: null,
       frame: 0
@@ -2005,9 +1961,9 @@ window.PinalertMap = (function () {
     // Last, so the page reads the same report the rest of the card now shows.
     // It writes into its own nodes and never rebuilds, moves focus or touches
     // the comments mount point.
-    // The Comments symbol's count and name, from the server's comment_count
-    // only.
-    writeCommentsButton(card, report);
+    // The Open full report button's count words and name, from the server's
+    // comment_count only.
+    writeOpenReportCount(card, report);
     if (card.page) {
       card.page.update(report);
     }

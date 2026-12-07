@@ -73,8 +73,8 @@ function load(demo) {
     closedLineText() { return ''; },
     buildOpenReportRow() { return null; },
     // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the count moved to the Comments symbol, written by writeCommentsButton.
-    buildCommentsButton() { return null; },
-    writeCommentsButton() {},
+    // Amended 2026-12-07 (owner: "they're both opening the same thing"): the Comments button is gone; the count is written by writeOpenReportCount.
+    writeOpenReportCount() {},
     // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): buildPopupCard builds the bubble's More menu, and updatePopupCard syncs its button.
     buildMoreMenu() { return null; },
     syncMoreButton() {},

@@ -166,9 +166,7 @@ var f3cMaskCovers = map[string]f3cCover{
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
-	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's glyph in the bubble's bottom row.
-	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the glyph moved with the button to report-page.css, as the full width Comments button right after the actions block.
-	"report-page.css|.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before": {"report-page.css", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before"},
+	// Removed 2026-12-07 (owner, on the two bubble buttons: "At the end of the day, they're both opening the same thing"): the Comments button and its glyph are gone.
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
