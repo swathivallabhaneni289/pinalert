@@ -173,8 +173,12 @@ func TestReportPanelGeometry(t *testing.T) {
 	if back.Decls["height"] != "var(--touch-target-min)" || back.Decls["position"] != "absolute" {
 		t.Errorf("the Back anchor must be an absolute 44px high row at the top left: %v", back.Decls)
 	}
-	if !strings.Contains(css, `content: "Back"`) || !strings.Contains(css, "arrow-left.svg") {
-		t.Errorf("the Back anchor must draw the arrow-left glyph and the word Back")
+	// Amended 2026-12-07 (owner: "remove the back keep the arrow only"): the arrow alone, no word, in a 44px square.
+	if strings.Contains(css, `content: "Back"`) || !strings.Contains(css, "arrow-left.svg") {
+		t.Errorf("the Back anchor must draw the arrow-left glyph and no word")
+	}
+	if back.Decls["width"] != "var(--touch-target-min)" || back.Decls["justify-content"] != "center" {
+		t.Errorf("the Back anchor must be a 44px square with the arrow in its middle: %v", back.Decls)
 	}
 	shell := byHead["html[data-report-panel] .app-shell"]
 	if shell.Decls["grid-template-columns"] != "520px minmax(0, 1fr)" {

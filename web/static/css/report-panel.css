@@ -91,22 +91,22 @@
     padding: 0 0 var(--space-lg) var(--space-md);
   }
 
-  /* Back: the close anchor becomes a 44px high button at the top left of the
-     panel, the arrow-left glyph at 20px and the word Back. The word is drawn
-     by the stylesheet; the accessible name is the anchor's "Back to the list"
-     (map.js), which starts with the visible word. trust.css hides the anchor's
-     own multiplication sign. */
+  /* Back: the close anchor becomes a 44px button at the top left of the
+     panel, the arrow-left glyph at 20px; the accessible name is the anchor's
+     "Back to the list" (map.js). trust.css hides the anchor's own
+     multiplication sign. Amended 2026-12-07 (owner: "remove the back keep the
+     arrow only"): the word Back is gone, so the button is a 44px square with
+     the arrow in its middle. */
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden]) {
     position: absolute;
     top: 0;
     left: 0;
     right: auto;
-    justify-content: flex-start;
-    gap: var(--space-sm);
-    width: auto;
+    justify-content: center;
+    width: var(--touch-target-min);
     min-width: var(--touch-target-min);
     height: var(--touch-target-min);
-    padding: 0 var(--space-12);
+    padding: 0;
     border: 0;
     border-radius: 8px;
     background: transparent;
@@ -121,10 +121,6 @@
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before {
     -webkit-mask-image: url("/static/icons/arrow-left.svg");
     mask-image: url("/static/icons/arrow-left.svg");
-  }
-
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::after {
-    content: "Back";
   }
 
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden]):hover,
