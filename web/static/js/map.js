@@ -715,21 +715,64 @@ window.PinalertMap = (function () {
   // and the digits, then the rest of the words for a screen reader only, so
   // the line reads "3 comments". It stays hidden until writeCommentCount
   // writes a count from the server's comment_count (D-03, T-08-30).
-  function buildMetaCount() {
+  // Amended 2026-12-07 (owner: "make that comment symbol big and i think it
+  // should open the comment section when clicked"): the glyph, the digits and
+  // the words are a button that opens the comments (openCardComments).
+  function buildMetaCount(reportId) {
     var el = document.createElement('span');
     el.className = 'popup-card__meta-count';
     el.hidden = true;
     var sep = document.createElement('span');
     sep.setAttribute('aria-hidden', 'true');
     Pinalert.setText(sep, ' \u00b7 ');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'popup-card__meta-comments';
     var num = document.createElement('span');
     num.className = 'popup-card__meta-count-num';
     var word = document.createElement('span');
     word.className = 'visually-hidden';
+    button.appendChild(num);
+    button.appendChild(word);
+    button.addEventListener('click', function (evt) {
+      if (evt && typeof evt.stopPropagation === 'function') {
+        evt.stopPropagation();
+      }
+      openCardComments(reportId);
+    });
     el.appendChild(sep);
-    el.appendChild(num);
-    el.appendChild(word);
-    return { el: el, num: num, word: word };
+    el.appendChild(button);
+    return { el: el, button: button, num: num, word: word };
+  }
+
+  // openCardComments is the comment count's press (owner, 2026-12-07: "i
+  // think it should open the comment section when clicked"). On a phone, and
+  // in the laptop full report, the card already holds its comments, so it
+  // opens them: the full screen sheet or the column, with focus on the
+  // comments heading in the column. From the laptop bubble it enters the
+  // full report as Open full report does and, only when that worked, opens
+  // the column (below 1120px it starts closed) the same way. The recentre
+  // timer is single, so the map still moves once.
+  function openCardComments(id) {
+    var key = String(id);
+    var card = typeof cards === 'object' && cards ? cards[key] : null;
+    if (!card || !card.page || typeof card.page.openComments !== 'function') {
+      return false;
+    }
+    if (!phoneDetail() && !panelOpen) {
+      if (!enterPanel(id)) {
+        return false;
+      }
+      card = cards[key];
+      if (!card || !card.page) {
+        return false;
+      }
+    }
+    card.page.openComments('reader');
+    if (typeof card.page.focusComments === 'function') {
+      card.page.focusComments();
+    }
+    return true;
   }
 
   // writeCommentCount rewrites the comment count on the category and time
@@ -1741,7 +1784,7 @@ window.PinalertMap = (function () {
     // survives each rewrite of the words.
     var metaText = document.createElement('span');
     metaLine.appendChild(metaText);
-    var metaCount = buildMetaCount();
+    var metaCount = buildMetaCount(report.id);
     if (metaCount) {
       metaLine.appendChild(metaCount.el);
     }
