@@ -158,8 +158,8 @@ var f3cMaskCovers = map[string]f3cCover{
 	"trust.css|.trust-block__chevron:not([hidden])": {"trust.css", ".trust-block__chevron:not([hidden])"},
 	"trust.css|.trust-icon--clock":                  {"trust.css", ".trust-icon:not([hidden])"},
 	"trust.css|.trust-panel__profile-chevron":       {"trust.css", ".trust-panel__profile-chevron"},
-	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bubble's long Flag row glyph rule is gone; Flag is the small symbol in the bottom row.
-	"trust.css|.leaflet-container .popup-card__end-row > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card .flag-control:not([hidden])::before"},
+	// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the bubble's Flag is a More menu row with no glyph; the More button's ellipsis glyph is drawn in report-page.css.
+	"report-page.css|.leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])": {"report-page.css", ".leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])"},
 	// Amended 2026-11-28 (owner, quick 261128-0cw): the full report's Flag
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.

@@ -192,3 +192,46 @@ func TestReportPanelHasNoPhoneRules(t *testing.T) {
 		}
 	}
 }
+
+// TestPopupMoreMenuLook pins the laptop bubble's More menu (quick 261207-t68,
+// owner, 2026-12-07: "keep no bell and flag there for these cards"): More is a
+// 44px button, the menu hangs from the left edge of the bottom row above the
+// other controls with the shared menu shadow, its items are 44px rows in the
+// regular weight, and trust.css (counted by the Low data view) no longer
+// carries a Flag rule for the bottom row.
+func TestPopupMoreMenuLook(t *testing.T) {
+	page := p16ParseCSS("static/css/report-page.css", p16ReadStatic(t, "static/css/report-page.css"))
+	more := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__more:not([hidden])")
+	for _, prop := range []string{"width", "height"} {
+		if got := more.Decls[prop]; got != "var(--touch-target-min)" {
+			t.Errorf("More %s is %q, want var(--touch-target-min)", prop, got)
+		}
+	}
+	menu := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu:not([hidden])")
+	for prop, want := range map[string]string{
+		"position":   "absolute",
+		"left":       "0",
+		"z-index":    "30",
+		"box-shadow": "var(--shadow-menu)",
+	} {
+		if got := menu.Decls[prop]; got != want {
+			t.Errorf("the More menu %s is %q, want %q", prop, got, want)
+		}
+	}
+	above := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu[data-above]:not([hidden])")
+	if got := above.Decls["bottom"]; got != "100%" {
+		t.Errorf("the More menu above form bottom is %q, want 100%%", got)
+	}
+	item := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]), .leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden])")
+	if got := item.Decls["min-height"]; got != "var(--touch-target-min)" {
+		t.Errorf("the More menu item min-height is %q, want var(--touch-target-min)", got)
+	}
+	if got := item.Decls["font-weight"]; got != "var(--font-weight-regular)" {
+		t.Errorf("the More menu item font-weight is %q, want var(--font-weight-regular)", got)
+	}
+	for _, r := range p16TrustRules(t) {
+		if strings.Contains(r.Head, "popup-card__end-row > .flag-control") {
+			t.Errorf("trust.css still has a Flag rule for the bottom row: %q", r.Head)
+		}
+	}
+}

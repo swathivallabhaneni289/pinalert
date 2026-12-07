@@ -351,6 +351,136 @@
   border-color: currentColor;
 }
 
+/* ---- The bubble's More menu (quick 261207-t68) ----
+   Owner, 2026-12-07: "or like add ... and keep no bell and flag there for
+   these cards". The laptop bubble's bottom row holds More at the left and
+   Open full report at the right; Stop updates and Flag are the rows of the
+   menu behind More. More and the menu use the text colour, like Open full
+   report beside it. Every display rule keeps :not([hidden]). The menu opens
+   below More, or above it (data-above) when below would pass the scroll box. */
+.leaflet-container .popup-card__body > .popup-card__end-row:not([hidden]) {
+  position: relative;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__more:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__more:not([hidden]):hover,
+.leaflet-container .popup-card__end-row > .popup-card__more[aria-expanded="true"]:not([hidden]) {
+  background: var(--color-surface);
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__more:focus-visible {
+  outline-offset: -2px;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden]) {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask-image: url("/static/icons/ellipsis.svg");
+  mask-image: url("/static/icons/ellipsis.svg");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu:not([hidden]) {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 160px;
+  max-width: 100%;
+  padding: var(--space-xs) 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu[data-above]:not([hidden]) {
+  top: auto;
+  bottom: 100%;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]),
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]) {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden])::before {
+  display: none;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+  background: var(--color-surface);
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+  outline-offset: -2px;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control[aria-disabled="true"]:not([hidden]) {
+  cursor: default;
+}
+
+/* Owner, 2026-12-07 (quick 261207-t68): "remove those boxes for comment and
+   flag". The small Flag in the badge row is the glyph alone, so hover and
+   press draw no fill and no inset edge (the popup Flag hover in trust.css and
+   the base press in chrome.css would). Flagged shows the word Flagged
+   beside the glyph (trust.css). The focus ring stays as drawn. */
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]):not([aria-disabled="true"]):active {
+  background: transparent;
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .report-timeline__bar {
     animation: none;
@@ -361,6 +491,12 @@
   .report-timeline__dot::before {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  /* Quick 261207-t68: the More button's ellipsis glyph, the same way. */
+  .leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden]) {
+    forced-color-adjust: none;
+    background-color: ButtonText;
   }
 
   /* Quick 261124-f3c: the Share glyph is a mask on a button, so it takes the

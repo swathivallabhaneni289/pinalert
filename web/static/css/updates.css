@@ -559,7 +559,12 @@ main.profile-page a.activity-retry {
    the bell off glyph at 20px, semibold text in the text colour, 48px tall, no
    box and no underline, a soft fill on hover. It sits just above Flag at the
    bottom of the opened report on both sizes (map.js arrangeCard). The focus
-   ring is drawn inside the row, because the popup clips an outset one. */
+   ring is drawn inside the row, because the popup clips an outset one.
+   Amended 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just
+   the button is fine", then "remove those boxes for comment and flag"): in the
+   full report it is a small bell with no box beside Flag in the badge row, and
+   in the laptop bubble a row of the More menu; both looks are in
+   report-page.css. */
 .mute-control:not([hidden]) {
   display: flex;
   align-items: center;
@@ -599,18 +604,6 @@ main.profile-page a.activity-retry {
 
 .mute-control:not([hidden]):focus-visible {
   outline-offset: -2px;
-}
-
-/* In the opened report the first of the two rows takes one medium space above
-   it, as Flag does alone (trust.css). */
-.leaflet-container .popup-card__actions .mute-control:not([hidden]) {
-  margin-top: var(--space-md);
-}
-
-/* Flag right under a shown Mute row takes no space above it, so the two read
-   as one short list of rows, each with its own hairline. */
-.leaflet-container .popup-card .mute-control:not([hidden]) ~ .flag-control:not([hidden]) {
-  margin-top: 0;
 }
 
 /* ---- Settings: switch, select, danger label, muted reports (UI-SPEC E) --- */

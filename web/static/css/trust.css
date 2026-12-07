@@ -1748,12 +1748,15 @@
    open the full report", "i wamt smaller ver of flag in the side ver"; then,
    2026-12-01, "i think we can reduce the size of the flag it looks too big",
    "maybe keep a symbol", "maybe use a flag instead": in the full report Flag
-   is a 32px outlined square at the right end of the badge row showing only
-   the flag glyph. The word (Flag, or Flagged) stays its text, so it is the
-   accessible name, and the tooltip stays Flag this report (flag.js
-   setFlagShort). The ::after reaches 6px on every side, a 44 by 44 tap area.
-   Flagged drops the outline and the fill. The bubble's Flag is the 44px
-   symbol of the bottom row (quick 261207-ne9). */
+   is a 32px square at the right end of the badge row showing only the flag
+   glyph. The word (Flag, or Flagged) stays its text, so it is the accessible
+   name, and the tooltip stays Flag this report (flag.js setFlagShort). The
+   ::after reaches 6px on every side, a 44 by 44 tap area.
+   Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for
+   comment and flag"): no outline and no fill; Flagged shows the word Flagged
+   beside the glyph, so the two states differ by more than colour. Stop
+   updates is a bell of this size just before it, and the bubble's Flag is a
+   More menu row (report-page.css). */
 .leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
   padding-right: 0;
 }
@@ -1770,9 +1773,9 @@
   min-height: 32px;
   margin: 0 0 0 auto;
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: transparent;
   color: var(--color-text);
   font-size: 0;
   line-height: 0;
@@ -1798,20 +1801,15 @@
 }
 
 .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled="true"]:not([hidden]) {
-  border-color: transparent;
-  background: transparent;
+  gap: var(--space-xs);
+  width: auto;
+  padding: 0 var(--space-xs);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
   cursor: default;
 }
 
 @media (forced-colors: active) {
-  .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]) {
-    border-color: ButtonText;
-  }
-
-  .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled="true"]:not([hidden]) {
-    border-color: transparent;
-  }
-
   .leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
@@ -1890,7 +1888,8 @@
   color: var(--color-text);
 }
 
-/* The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "maybe we can
+/* More (report-page.css) replaced the Flag symbol (quick 261207-t68).
+   The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "maybe we can
    reduce the flag this report to smothing small. instead giving it a whole
    line"): the one line the Flag row carried (muted token, plan 04-30) is its
    top line. */
@@ -1951,48 +1950,6 @@
   outline-offset: -2px;
 }
 
-/* The Flag symbol (quick 261207-ne9): flag.js's short form, a 44px square with
-   the glyph only; font-size 0 hides the word, which stays its name. Flagged
-   drops the outline and fill. Hover and focus are the generic Flag rules. */
-.leaflet-container .popup-card__end-row > .flag-control:not([hidden]) {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: var(--touch-target-min);
-  height: var(--touch-target-min);
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-size: 0;
-  line-height: 0;
-}
-
-.leaflet-container .popup-card__end-row > .flag-control:not([hidden])::before {
-  content: "";
-  flex: none;
-  width: 20px;
-  height: 20px;
-  background-color: currentColor;
-  -webkit-mask: url("/static/icons/flag.svg") center / contain no-repeat;
-  mask: url("/static/icons/flag.svg") center / contain no-repeat;
-}
-
-.leaflet-container .popup-card__end-row > .flag-control[aria-disabled="true"]:not([hidden]) {
-  border-color: transparent;
-  background: transparent;
-  cursor: default;
-}
-
-/* Under a shown Stop updates row, no extra gap above the bottom row. */
-.leaflet-container .popup-card__actions:has(> .mute-control:not([hidden])) + .popup-card__end-row:not([hidden]) {
-  margin-top: 0;
-}
-
 @media (forced-colors: active) {
   .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
     forced-color-adjust: none;
@@ -2006,14 +1963,6 @@
   .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
-  }
-
-  .leaflet-container .popup-card__end-row > .flag-control:not([hidden]) {
-    border-color: ButtonText;
-  }
-
-  .leaflet-container .popup-card__end-row > .flag-control[aria-disabled="true"]:not([hidden]) {
-    border-color: transparent;
   }
 }
 

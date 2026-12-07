@@ -594,6 +594,9 @@ function buildOrderFixture() {
   const endRow = make('end-row');
   const commentsEl = make('comments');
   const openEl = make('open');
+  // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the end row also holds More and its menu, and the card knows the title, which the Stop updates error line is placed before in the full report.
+  const moreEl = make('more');
+  const menuEl = make('menu');
   // Added 2026-11-28 (quick 261128-0cw): the badge row inside the header.
   const pills = make('pills');
   pills.appendChild(make('badge'));
@@ -604,8 +607,13 @@ function buildOrderFixture() {
   actions.appendChild(muteError);
   endRow.appendChild(commentsEl);
   endRow.appendChild(flag);
+  endRow.appendChild(moreEl);
+  endRow.appendChild(menuEl);
   endRow.appendChild(openEl);
   const card = {
+    title,
+    moreButton: moreEl,
+    moreMenu: menuEl,
     trust: { el: trust },
     fade,
     actions,
@@ -616,7 +624,7 @@ function buildOrderFixture() {
     flag: { el: flag },
     page: { el: pageEl }
   };
-  return { body, card, pills, endRow, names: () => body.children.map((n) => n.className) };
+  return { body, card, pills, endRow, menu: menuEl, names: () => body.children.map((n) => n.className) };
 }
 
 test('child order across a resize', () => {
@@ -634,38 +642,49 @@ test('child order across a resize', () => {
   const shortCalls = [];
   sandbox.window = { PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } } };
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bottom row sits between the actions and the page; in the bubble Flag is its small symbol between the Comments symbol and Open full report, and setFlagShort is told true on every placement.
-  const pane = ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page', 'mute', 'mute-error'];
-  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'end-row', 'page'];
+  // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): in the full report Stop updates then Flag end the badge row and the Stop updates error line sits under the header; in the bubble both are rows of the More menu (role menuitem), the error line sits just above the bottom row, and the short form is asked for in the full report only.
+  const pane = ['header', 'mute-error', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page'];
+  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'mute-error', 'end-row', 'page'];
+  const menuNames = () => fixture.menu.children.map((n) => n.className);
   const pillNames = () => fixture.pills.children.map((n) => n.className);
   const actionNames = () => fixture.card.actions.children.map((n) => n.className);
   const endNames = () => fixture.endRow.children.map((n) => n.className);
   sandbox.arrangeCard(fixture.card, true);
-  assert.deepEqual(fixture.names(), pane, 'the pane order: Stop updates under the page');
-  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag'], 'Flag ends the badge row');
+  assert.deepEqual(fixture.names(), pane, 'the pane order: the Stop updates error line under the header');
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag'], 'Stop updates then Flag end the badge row');
   assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
-  assert.deepEqual(endNames(), ['comments', 'open'], 'the end row keeps the symbol and Open full report');
+  assert.deepEqual(menuNames(), [], 'nothing left in the menu');
+  assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open'], 'the end row keeps the symbol, More and Open full report');
+  assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
+  assert.equal(fixture.card.flag.el.hasAttribute('role'), false);
   assert.deepEqual(shortCalls.pop(), ['flag', true]);
 
   sandbox.arrangeCard(fixture.card, false);
   assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
   assert.deepEqual(fixture.names(), bubble);
-  assert.deepEqual(actionNames(), ['mute', 'mute-error'], 'the bubble keeps Stop updates in the actions block');
-  assert.deepEqual(endNames(), ['comments', 'flag', 'open'], 'Flag sits between the symbol and Open full report');
+  assert.deepEqual(actionNames(), [], 'the bubble keeps nothing in the actions block');
+  assert.deepEqual(menuNames(), ['mute', 'flag'], 'the bubble menu holds Stop updates then Flag');
+  assert.equal(fixture.card.mute.el.getAttribute('role'), 'menuitem');
+  assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
+  assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open']);
   assert.deepEqual(pillNames(), ['badge', 'severity']);
-  assert.deepEqual(shortCalls.pop(), ['flag', true]);
+  assert.deepEqual(shortCalls.pop(), ['flag', false]);
 
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, true);
   }
   assert.deepEqual(fixture.names(), pane, 'back to the pane after a resize, three placements');
-  assert.deepEqual(pillNames(), ['badge', 'severity', 'flag']);
-  assert.deepEqual(endNames(), ['comments', 'open']);
+  assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag']);
+  assert.deepEqual(menuNames(), []);
+  assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
+  assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open']);
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, false);
   }
   assert.deepEqual(fixture.names(), bubble, 'three bubble placements');
-  assert.deepEqual(actionNames(), ['mute', 'mute-error']);
-  assert.deepEqual(endNames(), ['comments', 'flag', 'open']);
+  assert.deepEqual(actionNames(), []);
+  assert.deepEqual(menuNames(), ['mute', 'flag']);
+  assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open']);
   const all = walk(fixture.body).map((n) => n.className);
   for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade', 'end-row', 'comments', 'open']) {
     assert.equal(all.filter((c) => c === name).length, 1, 'one ' + name);

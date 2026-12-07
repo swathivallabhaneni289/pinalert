@@ -207,7 +207,9 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 		"width":       "32px",
 		"min-height":  "32px",
 		"margin":      "0 0 0 auto",
-		"border":      "1px solid var(--color-border)",
+		// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): no outline and no fill.
+		"border":      "0",
+		"background":  "transparent",
 		"font-size":   "0",
 		"white-space": "nowrap",
 	})
@@ -226,7 +228,8 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 		t.Errorf("the small Flag's outer height is not the badge row's minimum")
 	}
 	flagged := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled=\"true\"]:not([hidden])")
-	p16MustDecl(t, "the small Flag when flagged", flagged, map[string]string{"border-color": "transparent", "background": "transparent"})
+	// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): with no outline to drop, Flagged shows the word Flagged beside the glyph, so the states differ by more than colour.
+	p16MustDecl(t, "the small Flag when flagged", flagged, map[string]string{"width": "auto", "font-size": "var(--font-size-label)", "cursor": "default"})
 	pills := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden])")
 	p16MustDecl(t, "the badge row in the full report", pills, map[string]string{"padding-right": "0"})
 	for _, file := range []string{"static/css/trust.css", "static/css/report-panel.css", "static/css/phone.css"} {

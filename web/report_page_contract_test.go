@@ -136,12 +136,11 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 	// move drops focus and the column resizes the map, which places the card
 	// again. The last rows are placed from the end backwards.
 	p13Ordered(t, arrange, "arrangeCard",
-		"var lastParent = phone ? body : actions;",
 		"function put(parent, node, ref) {", "node.nextSibling !== ref", "parent.insertBefore(node, ref)",
-		// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): in the bubble Flag goes into the bottom row before Open full report, and the short form is asked for on every placement.
-		"put(pills, flag, null)", "put(card.endRow, flag, card.openRow || null)",
-		"PinalertFlag.setFlagShort(card.flag, true)",
-		"put(lastParent, mute.error, end)", "put(lastParent, mute.el, end)")
+		// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): Flag and Mute go into one home, the badge row in the full report and the More menu in the bubble, and the short form is asked for in the full report only; the Mute error line is a body child.
+		"var home = pills || menu;", "put(home, flag, null)",
+		"PinalertFlag.setFlagShort(card.flag, pills !== null)",
+		"put(home, mute.el,", "put(body, mute.error,")
 	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)",
 		"lastParent.appendChild(mute.el)", "body.insertBefore(actions, trust)")
 	p13MustContain(t, "buildPopupCard", jsFunctionBody(t, mapJS, "buildPopupCard(report)"), "pills: pills")
