@@ -89,8 +89,16 @@ func TestLikeOnePerAccount(t *testing.T) {
 		t.Errorf("listed likes = %+v, want 2 and liked by bob", l.Comments)
 	}
 
-	if got := cmsSideRows(t, r); got != side {
-		t.Errorf("update and outbox rows %d -> %d: likes must write none (D-16)", side, got)
+	// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): carol's like writes alice's one comment_liked bell row; bob's pending username, alice's own like and carol's repeat write nothing, and no outbox row is queued.
+	if got := cmsSideRows(t, r); got != side+1 {
+		t.Errorf("update and outbox rows %d -> %d: the likes must write exactly one comment_liked row (D-16, niy)", side, got)
+	}
+	if n := cmuCount(t, r, r.alice, "comment_liked", rep, false); n != 1 {
+		t.Errorf("comment_liked rows for alice = %d, want 1", n)
+	}
+	var outbox int
+	if err := r.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM push_outbox) + (SELECT count(*) FROM official_push_outbox)`).Scan(&outbox); err != nil || outbox != 0 {
+		t.Errorf("outbox rows = %d (%v), want 0", outbox, err)
 	}
 	if r.note.calls != 0 {
 		t.Errorf("notifier calls = %d, want 0 for likes", r.note.calls)

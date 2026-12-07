@@ -391,6 +391,7 @@ type Update struct {
 	MoreCount   int32
 	ActorID     *int64
 	DismissedAt pgtype.Timestamptz
+	CommentID   *int64
 }
 
 type UpdateCursor struct {

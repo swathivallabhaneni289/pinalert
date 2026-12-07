@@ -83,7 +83,8 @@ WHERE account_id = sqlc.arg(account_id)::bigint
 -- the Reliable reporter row, which has its own cap (WR-01, quick 261103-jal),
 -- and not the follower row (quick 261207-imq): like the comment rows, a burst
 -- of new followers never counts toward the ceiling, so it cannot push report
--- changes into the rollup.
+-- changes into the rollup. Quick 261207-niy: the like row (comment_liked) is
+-- left out the same way, like the follower row.
 -- Under the ceiling one normal row is inserted. At or over it the event is
 -- rolled into one row per account per clock hour (bucket_start) whose count
 -- grows and which becomes unread again, so a blocked event is never announced
@@ -108,7 +109,7 @@ WITH moved AS (
     SELECT COUNT(*)::bigint AS n
     FROM updates
     WHERE account_id = sqlc.arg(account_id)::bigint
-      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower')
+      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower', 'comment_liked')
       AND created_at > sqlc.arg(hour_edge)::timestamptz
 ), ins AS (
     INSERT INTO updates (account_id, report_id, kind, created_at)
@@ -145,7 +146,8 @@ SELECT id FROM more;
 -- (EnqueueChangedFromUpdates), so the refreshed row sends no second note: the
 -- "fades in about an hour" note goes out at most once per account and report.
 -- The ceiling and the roll up apply to a refresh like to a new row. The count
--- behind the ceiling leaves out the follower row (quick 261207-imq), like the
+-- behind the ceiling leaves out the follower row (quick 261207-imq) and the like
+-- row (quick 261207-niy), like the
 -- comment rows.
 -- Quick 261207-mbh: a fading row, or a rolled up row, that the reader removed
 -- from the bell comes back unread when it is refreshed or raised here (the two
@@ -164,7 +166,7 @@ WITH moved AS (
     SELECT COUNT(*)::bigint AS n
     FROM updates
     WHERE account_id = sqlc.arg(account_id)::bigint
-      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower')
+      AND kind NOT IN ('more', 'comment_on_yours', 'reply_to_yours', 'reliable_nearby', 'new_follower', 'comment_liked')
       AND created_at > sqlc.arg(hour_edge)::timestamptz
 ), existing AS (
     SELECT id
@@ -309,10 +311,23 @@ WHERE u.account_id = sqlc.arg(recipient_id)::bigint
 -- Quick 261207-mbh: a row the reader removed (the x) or cleared (Clear all)
 -- never shows, in any of the three reads, so the red number still equals the
 -- drawn rows. A row raised again later clears its own dismissed_at and shows.
+-- Quick 261207-niy: a comment_liked row (the bell row "{username} liked your
+-- comment") holds the liked comment's id beside its report, and the list also
+-- returns that id and the comment's thread root, so the row can open the report
+-- at that comment. All three bell reads carry the same like row rule word for
+-- word, so the red number equals the drawn rows: the row shows only while at
+-- least one current like of that comment is by someone other than the reader
+-- who may be named (live, clear username, not a listed moderator, no block
+-- either way, not muted by the reader), and the comment is still the reader's,
+-- not deleted and clear. An unlike that leaves nobody to name, a deleted liker,
+-- a block, a mute, or the comment deleted, removed or held hides the row and
+-- its count at once, and they come back when it is true again.
 SELECT u.id, u.report_id, u.kind, u.created_at, u.read_at, u.more_count,
-       u.actor_id, actor.username AS actor_username
+       u.actor_id, actor.username AS actor_username,
+       u.comment_id, liked.parent_id AS comment_thread_id
 FROM updates u
 LEFT JOIN accounts actor ON actor.id = u.actor_id
+LEFT JOIN comments liked ON liked.id = u.comment_id
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
   AND u.dismissed_at IS NULL
@@ -335,13 +350,36 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
         AND NOT EXISTS (
             SELECT 1 FROM person_mutes m
             WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
+  AND (u.kind <> 'comment_liked' OR EXISTS (
+      SELECT 1
+      FROM comment_likes k
+      JOIN comments lc ON lc.id = k.comment_id
+      JOIN accounts la ON la.id = k.account_id
+      WHERE k.comment_id = u.comment_id
+        AND lc.account_id = u.account_id
+        AND lc.deleted_at IS NULL
+        AND lc.moderation_state = 'clear'
+        AND k.account_id <> u.account_id
+        AND la.profile_public
+        AND la.deleted_at IS NULL
+        AND la.username IS NOT NULL
+        AND la.username_screen = 'clear'
+        AND (la.password_hash IS NOT NULL AND la.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM person_blocks b
+            WHERE (b.blocker_id = u.account_id AND b.blocked_id = k.account_id)
+               OR (b.blocker_id = k.account_id AND b.blocked_id = u.account_id))
+        AND NOT EXISTS (
+            SELECT 1 FROM person_mutes m
+            WHERE m.muter_id = u.account_id AND m.muted_id = k.account_id)))
 ORDER BY u.created_at DESC, u.id DESC
 LIMIT sqlc.arg(row_limit)::int;
 
 -- name: CountUpdatesForAccount :one
 -- How many updates the account has since a time, for the page count. Carries
 -- the follower row rule of UpdatesForAccount (quick 261207-imq) and its
--- removed row rule (quick 261207-mbh).
+-- removed row rule (quick 261207-mbh), and its like row rule (quick
+-- 261207-niy).
 SELECT COUNT(*)::bigint
 FROM updates u
 WHERE u.account_id = sqlc.arg(account_id)::bigint
@@ -365,14 +403,36 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
                OR (b.blocker_id = u.actor_id AND b.blocked_id = u.account_id))
         AND NOT EXISTS (
             SELECT 1 FROM person_mutes m
-            WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)));
+            WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
+  AND (u.kind <> 'comment_liked' OR EXISTS (
+      SELECT 1
+      FROM comment_likes k
+      JOIN comments lc ON lc.id = k.comment_id
+      JOIN accounts la ON la.id = k.account_id
+      WHERE k.comment_id = u.comment_id
+        AND lc.account_id = u.account_id
+        AND lc.deleted_at IS NULL
+        AND lc.moderation_state = 'clear'
+        AND k.account_id <> u.account_id
+        AND la.profile_public
+        AND la.deleted_at IS NULL
+        AND la.username IS NOT NULL
+        AND la.username_screen = 'clear'
+        AND (la.password_hash IS NOT NULL AND la.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
+        AND NOT EXISTS (
+            SELECT 1 FROM person_blocks b
+            WHERE (b.blocker_id = u.account_id AND b.blocked_id = k.account_id)
+               OR (b.blocker_id = k.account_id AND b.blocked_id = u.account_id))
+        AND NOT EXISTS (
+            SELECT 1 FROM person_mutes m
+            WHERE m.muter_id = u.account_id AND m.muted_id = k.account_id)));
 
 -- name: UnreadUpdateCount :one
 -- The bell number (D-06). The inner LIMIT stops the count at cap, so a very
 -- large backlog costs at most cap index entries. Served by
 -- idx_updates_account_unread. Carries the follower row rule of
 -- UpdatesForAccount (quick 261207-imq) and its removed row rule (quick
--- 261207-mbh).
+-- 261207-mbh) and its like row rule (quick 261207-niy).
 SELECT COUNT(*)::bigint
 FROM (
     SELECT 1
@@ -400,8 +460,136 @@ FROM (
             AND NOT EXISTS (
                 SELECT 1 FROM person_mutes m
                 WHERE m.muter_id = u.account_id AND m.muted_id = u.actor_id)))
+      AND (u.kind <> 'comment_liked' OR EXISTS (
+          SELECT 1
+          FROM comment_likes k
+          JOIN comments lc ON lc.id = k.comment_id
+          JOIN accounts la ON la.id = k.account_id
+          WHERE k.comment_id = u.comment_id
+            AND lc.account_id = u.account_id
+            AND lc.deleted_at IS NULL
+            AND lc.moderation_state = 'clear'
+            AND k.account_id <> u.account_id
+            AND la.profile_public
+            AND la.deleted_at IS NULL
+            AND la.username IS NOT NULL
+            AND la.username_screen = 'clear'
+            AND (la.password_hash IS NOT NULL AND la.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
+            AND NOT EXISTS (
+                SELECT 1 FROM person_blocks b
+                WHERE (b.blocker_id = u.account_id AND b.blocked_id = k.account_id)
+                   OR (b.blocker_id = k.account_id AND b.blocked_id = u.account_id))
+            AND NOT EXISTS (
+                SELECT 1 FROM person_mutes m
+                WHERE m.muter_id = u.account_id AND m.muted_id = k.account_id)))
     LIMIT sqlc.arg(cap)::int
 ) AS unread;
+
+-- name: BellRowPeople :many
+-- Quick 261207-niy (owner, 2026-12-07, on the bell row "New comment on your
+-- report": "I think instead of saying new comment, it should just keep it
+-- simple and maybe say this user commented. like how Instagram deals with
+-- these"). For each comment and reply row of one page, the newest person the
+-- reader may see named behind it and how many such people stand behind it, so
+-- the list can say "carol commented on your report" or "carol and 2 others
+-- commented on your report". One read answers the whole page, and the list
+-- calls it only when the page holds such a row. The three bell reads above
+-- and their rules are untouched.
+-- Who stands behind a row: the clear, not deleted comments on the row's report
+-- (top level for a comment row, answering one of the reader's own comments for
+-- a reply row, exactly the split of CommentPushStillHolds), by other people,
+-- seen by the server (the later of written and checked, so a held comment
+-- counts from when it cleared) after the largest read time of an EARLIER row of
+-- the same account, report and kind, and, when the row itself was read, no
+-- later than its own read time. It is not "since the row was raised", because a
+-- comment is written in its own statement before its row (a held comment much
+-- earlier), so the comment that raised the row would be missed, and a read row
+-- would keep growing with comments that belong to the next row. Accepted edge:
+-- a comment written in the same instant as a read mark can count on the older
+-- row and leave the newer one with nobody to name, which then keeps its old
+-- words; never a wrong name. A row with no earlier row of its kind has no lower
+-- bound, so comments written while the reader had muted the report can raise the
+-- count on the first row after the unmute; the name is never wrong.
+-- Who may be named: the rule of PublicProfilePathsForViewer. A live account
+-- with a public profile, a username that is set and clear, not a listed
+-- moderator, no block either way with the reader, and not muted by the reader.
+-- The count counts only people who may be named, each once, so a line never
+-- hints at someone the reader may not see. The newest is the latest seen time,
+-- ties broken by the larger account id. Bounded: at most the page's update ids,
+-- all the reader's own; comments through idx_comments_report; earlier rows
+-- through idx_updates_account_created.
+-- Amended quick 261207-niy (owner, 2026-12-07: "it should just say liked your
+-- comment"): it also names the people behind a like row (comment_liked). Those
+-- are the current likes of the row's comment by people other than the reader,
+-- under the same named person rule, newest by like time, and the comment must
+-- still be the reader's, not deleted and clear. A like row has no read window:
+-- one row stands for the comment's whole life, so every current like counts.
+WITH page AS (
+    SELECT u.id, u.account_id, u.report_id, u.comment_id, u.kind, u.read_at,
+           COALESCE((
+               SELECT max(p.read_at)
+               FROM updates p
+               WHERE p.account_id = u.account_id
+                 AND p.report_id = u.report_id
+                 AND p.kind = u.kind
+                 AND p.id < u.id
+                 AND p.read_at IS NOT NULL
+           ), '-infinity'::timestamptz) AS floor_at
+    FROM updates u
+    WHERE u.account_id = sqlc.arg(account_id)::bigint
+      AND u.id = ANY(sqlc.arg(update_ids)::bigint[])
+      AND u.kind IN ('comment_on_yours', 'reply_to_yours', 'comment_liked')
+),
+behind AS (
+    SELECT pg.id AS update_id, c.account_id AS person_id,
+           GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) AS seen_at
+    FROM page pg
+    JOIN comments c ON c.report_id = pg.report_id
+    LEFT JOIN comments t ON t.id = c.reply_to_id
+    WHERE pg.kind IN ('comment_on_yours', 'reply_to_yours')
+      AND c.deleted_at IS NULL
+      AND c.moderation_state = 'clear'
+      AND (CASE WHEN pg.kind = 'reply_to_yours'
+                THEN t.account_id IS NOT DISTINCT FROM pg.account_id
+                ELSE c.reply_to_id IS NULL END)
+      AND GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) > pg.floor_at
+      AND (pg.read_at IS NULL OR GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) <= pg.read_at)
+    UNION ALL
+    SELECT pg.id, k.account_id, k.created_at
+    FROM page pg
+    JOIN comments lc ON lc.id = pg.comment_id
+    JOIN comment_likes k ON k.comment_id = lc.id
+    WHERE pg.kind = 'comment_liked'
+      AND lc.account_id = pg.account_id
+      AND lc.deleted_at IS NULL
+      AND lc.moderation_state = 'clear'
+),
+named AS (
+    SELECT b.update_id, b.person_id, a.username::text AS username, max(b.seen_at) AS seen_at
+    FROM behind b
+    JOIN page pg ON pg.id = b.update_id
+    JOIN accounts a ON a.id = b.person_id
+    WHERE b.person_id <> pg.account_id
+      AND a.profile_public
+      AND a.deleted_at IS NULL
+      AND a.username IS NOT NULL
+      AND a.username_screen = 'clear'
+      AND (a.password_hash IS NOT NULL AND a.email = ANY(sqlc.arg(moderator_emails)::text[])) IS NOT TRUE
+      AND NOT EXISTS (
+          SELECT 1 FROM person_blocks pb
+          WHERE (pb.blocker_id = pg.account_id AND pb.blocked_id = b.person_id)
+             OR (pb.blocker_id = b.person_id AND pb.blocked_id = pg.account_id))
+      AND NOT EXISTS (
+          SELECT 1 FROM person_mutes m
+          WHERE m.muter_id = pg.account_id AND m.muted_id = b.person_id)
+    GROUP BY b.update_id, b.person_id, a.username
+)
+SELECT DISTINCT ON (n.update_id)
+       n.update_id::bigint AS update_id,
+       n.username::text AS username,
+       (COUNT(*) OVER (PARTITION BY n.update_id))::bigint AS people
+FROM named n
+ORDER BY n.update_id, n.seen_at DESC, n.person_id DESC;
 
 -- name: MarkUpdatesRead :execrows
 -- Marks the account's own unread updates up to and including up_to as read.

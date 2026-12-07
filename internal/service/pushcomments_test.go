@@ -474,6 +474,10 @@ func TestLikesNotifyNoPush(t *testing.T) {
 
 	for i := 0; i < 10; i++ {
 		liker := testutil.SeedReporterAccount(t, r.pool, fmt.Sprintf("pc-liker-%d@example.com", i))
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the first liker gets a clear username, so the like writes the writer's one bell row; the other nine have none and write nothing.
+		if i == 0 {
+			testutil.SeedUsername(t, r.pool, liker, "pc_liker_0", "clear")
+		}
 		if _, err := r.svc.Like(ctx, c.ID, liker); err != nil {
 			t.Fatalf("Like %d: %v", i, err)
 		}
@@ -492,11 +496,72 @@ func TestLikesNotifyNoPush(t *testing.T) {
 	if got := r.count(`SELECT COUNT(*) FROM push_outbox`); got != before {
 		t.Errorf("push_outbox rows %d -> %d: likes and a flag must queue none", before, got)
 	}
-	if got := r.count(`SELECT COUNT(*) FROM updates`); got != bell {
-		t.Errorf("updates rows %d -> %d: likes and a flag must write none", bell, got)
+	// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the one bell row of the comment's writer, bell only.
+	if got := r.count(`SELECT COUNT(*) FROM updates`); got != bell+1 {
+		t.Errorf("updates rows %d -> %d: the likes must write exactly one comment_liked row and a flag none", bell, got)
+	}
+	if got := r.count(`SELECT COUNT(*) FROM updates WHERE kind = 'comment_liked' AND account_id = $1`, author); got != 1 {
+		t.Errorf("comment_liked rows for the writer = %d, want 1", got)
 	}
 	if r.note.calls != pokes {
 		t.Errorf("dispatcher pokes %d -> %d: a like or a flag must not poke", pokes, r.note.calls)
+	}
+}
+
+// TestCommentLikedRowIsNeverPushed proves the like row is bell only (quick
+// 261207-niy, owner 2026-12-07: "it should just say liked your comment"): with
+// the writer holding a live push subscription and every alert on, after likes,
+// a Refresh, a List and one dispatcher sweep, push_outbox holds nothing for the
+// like row and the change notifier was never poked. The row is asserted to
+// exist and to show unread first, so the test can never pass with no row.
+func TestCommentLikedRowIsNeverPushed(t *testing.T) {
+	r := newPCRig(t)
+	ctx := context.Background()
+	_, report := r.reporter("pc-lk-rep", true)
+	author, _ := r.reader("pc-lk-author", 1, 5, true, true, true)
+	c := r.post(report, author, "words to like", nil)
+	pokes := r.note.calls
+	outbox := r.count(`SELECT COUNT(*) FROM push_outbox`)
+
+	// SeedReporterAccount leaves the username empty, and LikeComment writes no
+	// row for such a liker, so the liker gets a clear one.
+	liker := testutil.SeedReporterAccount(t, r.pool, "pc-lk-liker@example.com")
+	testutil.SeedUsername(t, r.pool, liker, "pc_lk_liker", "clear")
+	if _, err := r.svc.Like(ctx, c.ID, liker); err != nil {
+		t.Fatalf("Like: %v", err)
+	}
+
+	if got := r.count(`SELECT COUNT(*) FROM updates WHERE kind = 'comment_liked' AND account_id = $1`, author); got != 1 {
+		t.Fatalf("comment_liked rows for the writer = %d, want 1", got)
+	}
+	if err := r.updates.Refresh(ctx, author); err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	page, err := r.updates.List(ctx, author, ActivityUpdatesListSize)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var shown bool
+	for _, it := range page.Items {
+		if it.Kind == UpdateCommentLiked {
+			shown = it.Unread && it.Event == "pc_lk_liker liked your comment"
+		}
+	}
+	if !shown {
+		t.Fatalf("the like row is not shown unread and named: %+v", page.Items)
+	}
+
+	if err := r.d.SweepOnce(ctx); err != nil {
+		t.Fatalf("SweepOnce: %v", err)
+	}
+	if got := r.count(`SELECT COUNT(*) FROM push_outbox`); got != outbox {
+		t.Errorf("push_outbox rows %d -> %d: a like must queue none", outbox, got)
+	}
+	if got := r.count(`SELECT COUNT(*) FROM push_outbox o JOIN updates u ON u.id = o.update_id WHERE u.kind = 'comment_liked'`); got != 0 {
+		t.Errorf("outbox rows for a like row = %d, want 0", got)
+	}
+	if r.note.calls != pokes {
+		t.Errorf("dispatcher pokes %d -> %d: a like must not poke", pokes, r.note.calls)
 	}
 }
 

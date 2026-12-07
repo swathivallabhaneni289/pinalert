@@ -7,7 +7,8 @@
 //
 // The rule lives in SQL as one argument, moderator_emails, on the seven queries
 // that name a person, on the three bell reads that name a new follower (quick
-// 261207-imq), and on FolloweeStanding, so a listed moderator's old
+// 261207-imq), on BellRowPeople, which names the people behind a comment, reply
+// or like row (quick 261207-niy), and on FolloweeStanding, so a listed moderator's old
 // follows end and their posts make no follow note (quick 261202-fal). The
 // argument is NULL safe: a nil or empty list hides nobody. PublicFaceQueries
 // fills it in on every call, so a service built over it never has to pass the
@@ -104,6 +105,13 @@ func (q *PublicFaceQueries) CountUpdatesForAccount(ctx context.Context, arg sqlc
 func (q *PublicFaceQueries) UnreadUpdateCount(ctx context.Context, arg sqlcgen.UnreadUpdateCountParams) (int64, error) {
 	arg.ModeratorEmails = q.moderators
 	return q.Queries.UnreadUpdateCount(ctx, arg)
+}
+
+// BellRowPeople never names a listed moderator behind a comment, reply or like
+// row (quick 261207-niy).
+func (q *PublicFaceQueries) BellRowPeople(ctx context.Context, arg sqlcgen.BellRowPeopleParams) ([]sqlcgen.BellRowPeopleRow, error) {
+	arg.ModeratorEmails = q.moderators
+	return q.Queries.BellRowPeople(ctx, arg)
 }
 
 // FolloweeStanding says a listed moderator is no longer followable, so the

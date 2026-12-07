@@ -50,6 +50,9 @@ type fakeUpdatesQuerier struct {
 	// Quick 261127-kn7: the moderator decisions the two message reads answer.
 	modMessages        []sqlcgen.ModeratorMessagesForReportsRow
 	commentModMessages []sqlcgen.CommentModeratorMessagesForAccountRow
+
+	// Quick 261207-niy: the people BellRowPeople answers.
+	people []sqlcgen.BellRowPeopleRow
 }
 
 func (f *fakeUpdatesQuerier) rec(name string, acct int64, hasAcct bool, params any) {
@@ -762,6 +765,85 @@ func TestListBatchesReadsAndSkipsThemForOnlyMoreRows(t *testing.T) {
 	if list.RowLimit != BellListSize {
 		t.Errorf("a zero limit should default to the bell size, got %d", list.RowLimit)
 	}
+}
+
+// BellRowPeople records the call and answers the canned people (quick
+// 261207-niy). Every embedding fake inherits it.
+func (f *fakeUpdatesQuerier) BellRowPeople(_ context.Context, a sqlcgen.BellRowPeopleParams) ([]sqlcgen.BellRowPeopleRow, error) {
+	f.rec("BellRowPeople", a.AccountID, true, a)
+	return f.people, nil
+}
+
+// TestListAsksForNamesOnlyWithCommentRows pins the read budget of quick
+// 261207-niy: no comment or reply row on the page means no BellRowPeople call,
+// one such row means one call for just that row's id, and an answer names the
+// row while no answer leaves the old words.
+func TestListAsksForNamesOnlyWithCommentRows(t *testing.T) {
+	exp := updatesNow.Add(5 * time.Hour)
+	reports := []sqlcgen.ReportsForUpdatesRow{
+		reportRow(1, SeverityLow, CategoryFlood, "Water over the road", exp, ModerationClear),
+		reportRow(2, SeverityLow, CategoryFlood, "Bridge closed", exp, ModerationClear),
+	}
+	reporters := []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1}, {ReportID: 2}}
+
+	t.Run("no comment row makes no call", func(t *testing.T) {
+		f := &fakeUpdatesQuerier{
+			updates:   []sqlcgen.UpdatesForAccountRow{updateRow(5, i64(1), UpdateReachedLive, false, 0)},
+			reports:   reports,
+			reporters: reporters,
+		}
+		if _, err := newTestUpdatesService(f).List(context.Background(), 7, 10); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if got := f.named("BellRowPeople"); len(got) != 0 {
+			t.Errorf("BellRowPeople ran %d times for a page with no comment row", len(got))
+		}
+	})
+
+	t.Run("one comment row makes one call for its own id", func(t *testing.T) {
+		f := &fakeUpdatesQuerier{
+			updates: []sqlcgen.UpdatesForAccountRow{
+				updateRow(6, i64(2), UpdateReachedLive, false, 0),
+				updateRow(5, i64(1), UpdateCommentOnYours, false, 0),
+			},
+			reports:   reports,
+			reporters: reporters,
+			people:    []sqlcgen.BellRowPeopleRow{{UpdateID: 5, Username: "carol_c", People: 3}},
+		}
+		page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		calls := f.named("BellRowPeople")
+		if len(calls) != 1 {
+			t.Fatalf("BellRowPeople ran %d times, want 1", len(calls))
+		}
+		p := calls[0].Params.(sqlcgen.BellRowPeopleParams)
+		if len(p.UpdateIds) != 1 || p.UpdateIds[0] != 5 || p.AccountID != 7 {
+			t.Errorf("params = %+v, want account 7 and only update 5", p)
+		}
+		if got := page.Items[1].Event; got != "carol_c and 2 others commented on your report" {
+			t.Errorf("comment row Event = %q", got)
+		}
+		if got := page.Items[0].Event; got != "Now confirmed" {
+			t.Errorf("reached_live row Event = %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("no answer keeps today's words", func(t *testing.T) {
+		f := &fakeUpdatesQuerier{
+			updates:   []sqlcgen.UpdatesForAccountRow{updateRow(5, i64(1), UpdateReplyToYours, false, 0)},
+			reports:   reports,
+			reporters: reporters,
+		}
+		page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if got := page.Items[0].Event; got != "New reply to your comment" {
+			t.Errorf("Event = %q, want today's words", got)
+		}
+	})
 }
 
 func TestMarkReadValidates(t *testing.T) {

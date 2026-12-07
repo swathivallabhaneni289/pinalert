@@ -254,6 +254,9 @@ func updateSeverityClass(s service.Severity) string {
 //
 // Amended 2026-12-07 (quick 261207-imq): a follower row has no category, so its
 // summary is the event line itself, "{username} started following you".
+//
+// Amended 2026-12-07 (quick 261207-niy): a like row has a category, so its
+// summary is the event plus the category, like a comment row.
 func updatesHubSummary(item service.UpdateItem) string {
 	switch {
 	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "", item.Kind.IsOwnReport(), item.Kind.IsOwnComment():
@@ -317,6 +320,15 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 			// a report. The template is unchanged; it links a row by Href.
 			if item.Kind == service.UpdateNewFollower && item.Available && item.ProfilePath != "" {
 				row.Href = item.ProfilePath
+			}
+			// Quick 261207-niy: a like row opens the report at the liked
+			// comment, the address map.js reads (/?report=R&comment=C, plus
+			// &thread=T for a reply), set after the generic report address.
+			if item.Kind == service.UpdateCommentLiked && item.Available && item.ReportID != nil && item.CommentID != nil {
+				row.Href = "/?report=" + strconv.FormatInt(*item.ReportID, 10) + "&comment=" + strconv.FormatInt(*item.CommentID, 10)
+				if item.ThreadID != nil {
+					row.Href += "&thread=" + strconv.FormatInt(*item.ThreadID, 10)
+				}
 			}
 			rows = append(rows, row)
 		}

@@ -45,7 +45,7 @@ type UpdateWire struct {
 	// ID orders the list and is what the read mark sends back as up_to.
 	ID int64 `json:"id" example:"41"`
 	// Kind is the closed kind of the row.
-	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed,own_looked_at,own_comment_kept,own_comment_removed,new_follower" example:"reached_live"`
+	Kind string `json:"kind" enums:"reached_live,hidden,resolved,fading,reliable_nearby,comment_on_yours,reply_to_yours,followed_posted,more,own_shown,own_review,own_kept,own_removed,own_restored,own_stays_removed,own_looked_at,own_comment_kept,own_comment_removed,new_follower,comment_liked" example:"reached_live"`
 	// ReportID is the report the row opens. It is absent for the rolled up row
 	// and for a report that is no longer available, so a row never links to a
 	// report the reader may not open.
@@ -107,6 +107,14 @@ type UpdateWire struct {
 	// follower's profile, "/u/" plus their public username. The row opens it
 	// instead of a report. Absent on every other row.
 	ProfilePath string `json:"profile_path,omitempty" example:"/u/testingg"`
+	// CommentID is set only on a comment_liked row (quick 261207-niy): the
+	// liked comment. The row opens /?report={report_id}&comment={comment_id},
+	// with &thread={thread_id} added when the comment is a reply. Absent on
+	// every other row.
+	CommentID *int64 `json:"comment_id,omitempty" example:"88"`
+	// ThreadID is set only on a comment_liked row whose liked comment is a
+	// reply: the root of its thread. Absent on every other row.
+	ThreadID *int64 `json:"thread_id,omitempty" example:"80"`
 }
 
 // UpdatesResponse is the answer of GET /updates: the unread count capped at 99
@@ -308,6 +316,8 @@ func updateWire(item service.UpdateItem, now time.Time) UpdateWire {
 		ModeratorMessage: item.ModeratorMessage,
 		Why:              item.Why,
 		ProfilePath:      item.ProfilePath,
+		CommentID:        item.CommentID,
+		ThreadID:         item.ThreadID,
 	}
 }
 

@@ -597,9 +597,18 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 			// Amended 2026-12-07 (quick 261207-imq): the follower row, last, in the
 			// order of service.UpdateKinds; the row also documents profile_path.
 			"new_follower",
+			// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy):
+			// the like row, last, in the order of service.UpdateKinds; the row also
+			// documents comment_id and thread_id, both integers.
+			"comment_liked",
 		})
 		if pp := p14SwaggerProp(t, props, "handlers.UpdateWire", "profile_path"); pp["type"] != "string" {
 			t.Errorf("handlers.UpdateWire profile_path = %v, want a string", pp)
+		}
+		for _, field := range []string{"comment_id", "thread_id"} {
+			if fp := p14SwaggerProp(t, props, "handlers.UpdateWire", field); fp["type"] != "integer" {
+				t.Errorf("handlers.UpdateWire %s = %v, want an integer", field, fp)
+			}
 		}
 		if _, ok := props["handlers.UpdateWire"]["link"]; ok {
 			t.Error("handlers.UpdateWire still documents link")

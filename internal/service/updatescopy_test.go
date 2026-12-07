@@ -264,6 +264,8 @@ func TestUpdateTrustLineChoices(t *testing.T) {
 		// kinds answer the same line a reached_live row answers.
 		{name: "comment on yours", kind: UpdateCommentOnYours, trust: trust, view: FeedViewActive, confirmed: true, want: "CONFIRMED"},
 		{name: "reply to yours", kind: UpdateReplyToYours, trust: trust, view: FeedViewActive, want: "CONFIRMED"},
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the like row answers the report's trust like the two comment rows.
+		{name: "comment liked", kind: UpdateCommentLiked, trust: trust, view: FeedViewActive, confirmed: true, want: "CONFIRMED"},
 		{name: "resolved with lead", kind: UpdateResolved, trust: trust, view: FeedViewResolved, want: "LEAD"},
 		{name: "resolved without lead", kind: UpdateResolved, trust: noLead, view: FeedViewResolved, want: "CONFIRMED"},
 		{name: "fading with lead", kind: UpdateFading, trust: trust, view: FeedViewActive, want: "LEAD"},
@@ -311,5 +313,45 @@ func TestReportFirstLine(t *testing.T) {
 				t.Errorf("line has %d runes, max %d", utf8.RuneCountInString(got), ReportLineMaxRunes)
 			}
 		})
+	}
+}
+
+// TestNamedCommentLineIsTheLockedWording pins the words of quick 261207-niy
+// (owner, 2026-12-07: "maybe say this user commented. like how Instagram deals
+// with these"): one person, one other, N others, for the comment and the reply
+// row, no long dash and no trailing period.
+func TestNamedCommentLineIsTheLockedWording(t *testing.T) {
+	cases := []struct {
+		kind   UpdateKind
+		others int
+		want   string
+	}{
+		{UpdateCommentOnYours, 0, "carol_c commented on your report"},
+		{UpdateCommentOnYours, 1, "carol_c and 1 other commented on your report"},
+		{UpdateCommentOnYours, 2, "carol_c and 2 others commented on your report"},
+		{UpdateCommentOnYours, 11, "carol_c and 11 others commented on your report"},
+		{UpdateCommentOnYours, -1, "carol_c commented on your report"},
+		{UpdateReplyToYours, 0, "carol_c replied to your comment"},
+		{UpdateReplyToYours, 1, "carol_c and 1 other replied to your comment"},
+		{UpdateReplyToYours, 2, "carol_c and 2 others replied to your comment"},
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the like row's three forms.
+		{UpdateCommentLiked, 0, "carol_c liked your comment"},
+		{UpdateCommentLiked, 1, "carol_c and 1 other liked your comment"},
+		{UpdateCommentLiked, 2, "carol_c and 2 others liked your comment"},
+	}
+	for _, c := range cases {
+		got := NamedCommentLine(c.kind, "carol_c", c.others)
+		if got != c.want {
+			t.Errorf("NamedCommentLine(%q, carol_c, %d) = %q, want %q", c.kind, c.others, got, c.want)
+		}
+		if strings.HasSuffix(got, ".") || strings.ContainsRune(got, rune(0x2013)) || strings.ContainsRune(got, rune(0x2014)) {
+			t.Errorf("NamedCommentLine(%q, %d) = %q holds a trailing period or a long dash", c.kind, c.others, got)
+		}
+	}
+	if got := NamedCommentLine(UpdateCommentOnYours, "", 2); got != "" {
+		t.Errorf("an empty username answered %q, want nothing", got)
+	}
+	if got := NamedCommentLine(UpdateReachedLive, "carol_c", 0); got != "" {
+		t.Errorf("another kind answered %q, want nothing", got)
 	}
 }
