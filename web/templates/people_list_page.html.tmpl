@@ -60,6 +60,8 @@
       <p id="people-page-none" class="people-page__none" hidden>No one matches</p>
       <p id="people-page-others" class="people-page__others" hidden></p>
     </div>
+    {{/* Quick fix 2026-12-07 (owner: "i wish it just all of them with no show more"): the script watches this empty marker and reads the next people as it comes near; Show more is only the fallback and the try again after a failed read. */}}
+    <div id="people-page-sentinel" class="people-page__sentinel" aria-hidden="true" hidden></div>
     <div class="people-page__actions">
       <button type="button" class="btn" id="people-page-more" hidden>Show more</button>
     </div>

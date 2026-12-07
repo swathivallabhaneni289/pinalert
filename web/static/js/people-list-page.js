@@ -7,8 +7,12 @@
 //
 // The server writes the head of the page (whose list, both counts with their
 // words, Back, the search box) and this script reads the rows from
-// GET /api/people/{username}/{kind}, 30 at a time, with a Show more button
-// (never infinite scroll). A row is a link to the person's profile with the
+// GET /api/people/{username}/{kind}, 30 at a time. Amended 2026-12-07 (owner:
+// "i wish it just all of them with no show more"): the next 30 load by
+// themselves as the end of the list nears (an IntersectionObserver on
+// #people-page-sentinel); Show more is drawn only where the browser has no
+// observer, and after a read that failed, as the way to try again. A row is a
+// link to the person's profile with the
 // letter, the name, @username and the Reliable reporter tag, and beside it
 // (never inside it) the reader's own Follow or Following button. Search this
 // list asks the server (q) after a 300ms pause,
@@ -45,6 +49,8 @@ window.PinalertPeopleListPage = (function () {
   var next = '';
   var q = '';
   var loadSeq = 0;
+  var inLoad = 0; // reads in flight; the observer never starts one alongside
+  var observer = null; // the end of list watcher, null without one
   var searchTimer = null;
   var busy = false;
 
@@ -366,7 +372,12 @@ window.PinalertPeopleListPage = (function () {
     } else {
       els.others.hidden = true;
     }
-    els.more.hidden = next === '';
+    els.more.hidden = next === '' || observer !== null;
+    // The marker is drawn only while there is a next page to read, so it adds
+    // no space under a whole list.
+    if (els.sentinel) {
+      els.sentinel.hidden = next === '' || observer === null;
+    }
     // Remove all followers is on your own Followers page whenever someone
     // follows you, named or only counted. While searching it keeps its place,
     // held, so the search does not move (quick 261202-ral review).
@@ -382,7 +393,46 @@ window.PinalertPeopleListPage = (function () {
 
   // ---- Loading ------------------------------------------------------------------
 
+  // load reads one page and draws it. While it runs the end of list watcher
+  // starts nothing; once it settles the watcher looks again, so a list that
+  // still ends inside the screen keeps filling (quick fix 2026-12-07).
   function load(after, limit) {
+    inLoad += 1;
+    return read(after, limit).then(function (ok) {
+      inLoad -= 1;
+      watchEnd();
+      return ok;
+    });
+  }
+
+  // watchEnd asks the observer to report the sentinel again: observe answers
+  // at once with where it is now.
+  function watchEnd() {
+    if (observer === null || !els.sentinel) {
+      return;
+    }
+    observer.unobserve(els.sentinel);
+    observer.observe(els.sentinel);
+  }
+
+  // onSeen reads the next page when the end of the list comes near, unless a
+  // read is running, there is no next page, a remove all is running or a read
+  // failed (Show more is then on the page, to try again by hand).
+  function onSeen(entries) {
+    var near = false;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i] && entries[i].isIntersecting) {
+        near = true;
+      }
+    }
+    if (!near || inLoad > 0 || next === '' || busy || els.more.hidden === false) {
+      return;
+    }
+    firstNewRow = null;
+    load(next);
+  }
+
+  function read(after, limit) {
     var first = !after;
     loadSeq += 1;
     var seq = loadSeq;
@@ -854,6 +904,7 @@ window.PinalertPeopleListPage = (function () {
       none: byId('people-page-none'),
       others: byId('people-page-others'),
       more: byId('people-page-more'),
+      sentinel: byId('people-page-sentinel'),
       removeAll: byId('people-page-remove-all'),
       empty: byId('people-page-empty'),
       emptyTitle: byId('people-page-empty-title'),
@@ -866,6 +917,12 @@ window.PinalertPeopleListPage = (function () {
       confirmCancel: byId('people-page-confirm-cancel'),
       confirmGo: byId('people-page-confirm-go')
     };
+    // The end of list watcher (2026-12-07): it fires a little before the end
+    // comes into view, so the next people are usually there before they are
+    // needed. Without one, Show more stays.
+    if (els.sentinel && typeof window.IntersectionObserver === 'function') {
+      observer = new window.IntersectionObserver(onSeen, { rootMargin: '0px 0px 600px 0px' });
+    }
     on(els.retry, 'click', function () { load(''); });
     on(els.back, 'click', onBack);
     on(els.search, 'input', onSearchInput);

@@ -28,7 +28,7 @@ const flush = async () => {
 
 // load builds the page as fake nodes and runs the script. route(method,
 // address) answers each call with {status, body} or a promise of one.
-function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true, historyState = null, followers = 12 } = {}) {
+function load({ route, kind = 'followers', username = 'asha_k', self = false, referrer = '', online = true, dialogSupport = true, historyState = null, followers = 12, io = false } = {}) {
   const sinks = [];
   const state = { active: null };
   const calls = [];
@@ -128,6 +128,7 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
   add('p', 'people-page-none', { hidden: true, textContent: 'No one matches' });
   add('p', 'people-page-others', { hidden: true });
   add('button', 'people-page-more', { hidden: true });
+  add('div', 'people-page-sentinel', { hidden: true });
   add('div', 'people-page-empty', { hidden: true });
   add('h2', 'people-page-empty-title');
   add('p', 'people-page-empty-line');
@@ -196,6 +197,26 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
     }));
   };
   const navigator = { onLine: online };
+  // Quick fix 2026-12-07: with io the page gets a fake IntersectionObserver;
+  // seen(true) or seen(false) answers every target it watches now.
+  const watchers = [];
+  if (io) {
+    window.IntersectionObserver = function (fn, options) {
+      this.fn = fn;
+      this.options = options;
+      this.targets = [];
+      watchers.push(this);
+    };
+    window.IntersectionObserver.prototype.observe = function (el) { this.targets.push(el); };
+    window.IntersectionObserver.prototype.unobserve = function (el) { this.targets = this.targets.filter((t) => t !== el); };
+  }
+  const seen = (near) => {
+    for (const w of watchers) {
+      if (w.targets.length > 0) {
+        w.fn(w.targets.map((target) => ({ target, isIntersecting: near })));
+      }
+    }
+  };
   vm.runInNewContext(source, { document, window, fetch, navigator, Promise, encodeURIComponent, URL });
 
   // tick runs the timers of up to ms (the search pause), never the 10 second
@@ -207,7 +228,7 @@ function load({ route, kind = 'followers', username = 'asha_k', self = false, re
       t.fn();
     }
   };
-  return { api: window.PinalertPeopleListPage, els, calls, sinks, state, confirm, live, tick, timers, historyCalls, navigator, window };
+  return { api: window.PinalertPeopleListPage, els, calls, sinks, state, confirm, live, tick, timers, historyCalls, navigator, window, watchers, seen };
 }
 
 const ROWS = {
@@ -811,4 +832,81 @@ test('a place saved for another page, a bad one or a failed read starts from the
   const big = load({ historyState: { peopleList: { path: '/u/asha_k/followers', q: '', rows: 5000, opened: '', y: 0 } }, route: okRoute(page(['p1'], '')) });
   await flush();
   assert.deepEqual(big.calls.map((c) => c.address), ['/api/people/asha_k/followers?limit=50']);
+});
+
+// Quick fix 2026-12-07 (owner: "i wish it just all of them with no show
+// more"): with an IntersectionObserver the next people load by themselves as
+// the end of the list nears, Show more stays hidden, and focus does not move.
+test('the end of the list reads the next people by itself, with no Show more', async () => {
+  const h = load({
+    io: true,
+    route: (m, a) => {
+      if (a.includes('after=c2')) { return { status: 200, body: page(['p5']) }; }
+      if (a.includes('after=c1')) { return { status: 200, body: page(['p3', 'p4'], 'c2') }; }
+      return { status: 200, body: page(['p1', 'p2'], 'c1') };
+    }
+  });
+  await flush();
+  const more = h.els['people-page-more'];
+  const sentinel = h.els['people-page-sentinel'];
+  assert.equal(h.watchers.length, 1);
+  assert.equal(more.hidden, true, 'no Show more while the page reads by itself');
+  assert.equal(sentinel.hidden, false, 'the marker is drawn while there is a next page');
+  const before = h.state.active;
+
+  h.seen(true);
+  h.seen(true);
+  assert.equal(h.calls.length, 2, 'one read at a time');
+  assert.equal(h.calls[1].address, '/api/people/asha_k/followers?limit=30&after=c1');
+  await flush();
+  assert.equal(rowsOf(h).length, 4);
+  assert.equal(h.state.active, before, 'focus does not move');
+
+  h.seen(false);
+  assert.equal(h.calls.length, 2, 'nothing is read while the end is far');
+  h.seen(true);
+  await flush();
+  assert.equal(rowsOf(h).length, 5);
+  assert.equal(sentinel.hidden, true, 'no marker under the whole list');
+  assert.equal(more.hidden, true);
+  h.seen(true);
+  assert.equal(h.calls.length, 3, 'nothing more to read');
+});
+
+test('a failed read by itself shows Show more to try again, and the page then reads by itself again', async () => {
+  let fail = true;
+  const h = load({
+    io: true,
+    route: (m, a) => {
+      if (a.includes('after=c1')) {
+        return fail ? { status: 503, body: { error: { field: '', message: 'Try again.' } } } : { status: 200, body: page(['p3'], 'c2') };
+      }
+      if (a.includes('after=c2')) { return { status: 200, body: page(['p4']) }; }
+      return { status: 200, body: page(['p1', 'p2'], 'c1') };
+    }
+  });
+  await flush();
+  h.seen(true);
+  await flush();
+  const more = h.els['people-page-more'];
+  assert.equal(more.hidden, false, 'Show more is the way to try again');
+  assert.equal(h.els['people-page-error'].hidden, false);
+  h.seen(true);
+  assert.equal(h.calls.length, 2, 'the page does not keep trying by itself');
+
+  fail = false;
+  more.fire('click');
+  await flush();
+  assert.equal(rowsOf(h).length, 3);
+  assert.equal(more.hidden, true, 'reading by itself again');
+  h.seen(true);
+  await flush();
+  assert.equal(rowsOf(h).length, 4);
+});
+
+test('without an IntersectionObserver Show more stays and the marker is never drawn', async () => {
+  const h = load({ route: (m, a) => ({ status: 200, body: a.includes('after=') ? page(['p2']) : page(['p1'], 'c1') }) });
+  await flush();
+  assert.equal(h.els['people-page-more'].hidden, false);
+  assert.equal(h.els['people-page-sentinel'].hidden, true);
 });

@@ -444,6 +444,12 @@ a.people-page__cell:focus-visible {
   border-top: 1px solid var(--color-border);
 }
 
+/* The end of list marker (2026-12-07): one pixel the script watches to read
+   the next people. It has no look of its own. */
+.people-page__sentinel {
+  height: 1px;
+}
+
 .people-page__actions {
   display: flex;
   flex-wrap: wrap;
