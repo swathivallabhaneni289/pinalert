@@ -74,11 +74,15 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 
 		from := demoFromWord(r)
 		listHref := demoPlaceHref(demoActivityPath, vm.Visit, from)
-		// The same three parts as the real list (quick 261117-vuf): Confirmed,
-		// Disputed and Ended, with no Updates.
-		shown := activityShownParts(view.Parts, view.CurrentPart)
-		parts := make([]activityPart, 0, len(shown))
-		for _, p := range shown {
+		// Confirmed, Disputed and Ended, with no Updates (quick 261117-vuf).
+		// Amended 2026-12-07 (quick 261207-wgp): the real list lists Updates
+		// first again, but the Demo has no account and so no updates, so it keeps
+		// its own three parts and skips the Updates part here.
+		parts := make([]activityPart, 0, len(view.Parts))
+		for _, p := range view.Parts {
+			if p.Key == activityPartUpdates {
+				continue
+			}
 			// The part screen's address stays in the Demo and in this visit. The
 			// key is always one of the part constants, never the request value.
 			p.Href = listHref + "&" + demoPartParam + "=" + p.Key

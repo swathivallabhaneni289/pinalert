@@ -317,12 +317,18 @@ func TestUpdatesPartMarkup(t *testing.T) {
 	// Amended 2026-11-17 (quick 261117-vuf, owner on the 7.1 UAT): Updates is no
 	// hub row now, only the screen the bell's See all updates opens, so the hub
 	// writes no new tag and the hub is not drawn on that screen.
-	if n := strings.Count(tmpl, "activity-hub__new"); n != 0 {
-		t.Errorf("the template writes activity-hub__new %d times, want 0 (Updates is no hub row)", n)
+	//
+	// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+	// activity now"): Updates is the first hub row again, so the hub writes the
+	// new tag once, in place of the count while anything is unread. The hub is
+	// still not drawn on the Updates screen.
+	if n := strings.Count(tmpl, "activity-hub__new"); n != 1 {
+		t.Errorf("the template writes activity-hub__new %d times, want 1 (the hub row)", n)
 	}
-	p421InOrder(t, "the hub row count", tmpl,
+	p421InOrder(t, "the hub row tag", tmpl,
 		`{{if ne .CurrentPart "updates"}}`, `<nav class="activity-hub"`,
-		`{{if .ShowCount}}<span class="activity-hub__count">{{.Count}}</span>`)
+		`{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
+		`{{else}}<span class="activity-hub__count">{{.Count}}</span>{{end}}`)
 	// The shared empty state is still written once for the row parts.
 	if n := strings.Count(tmpl, `<h3>{{.EmptyTitle}}</h3>`); n != 2 {
 		t.Errorf("the empty title is written %d times, want 2 (row parts and Ended nearby)", n)

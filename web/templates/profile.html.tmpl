@@ -31,11 +31,11 @@
 
     <div class="queue-strip" id="queue-strip" hidden></div>
 
-    {{/* Quick 261117-vuf (owner, 2026-11-17): the list holds Confirmed, Disputed and Ended. Posted left (your posts are on your profile) and Updates is not a row: the bell's See all updates opens it as its own screen (part=updates), where the server hands over the Updates part alone and no list is drawn, on both sizes. */}}
+    {{/* Quick 261117-vuf (owner, 2026-11-17): Posted left (your posts are on your profile), and the bell's See all updates opens the Updates screen (part=updates), where the server hands over the Updates part alone and no list is drawn, on both sizes. Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my activity now"): the list holds Updates, Confirmed, Disputed and Ended again; the Updates row opens part=updates&from=activity, the same screen with its back arrow to My activity, and the red new tag stands in for its count while anything is unread. */}}
     {{if ne .CurrentPart "updates"}}
     <nav class="activity-hub" aria-label="My activity">
       {{range .Parts}}
-      <a class="activity-hub__row" href="{{.Href}}" data-part-link="{{.Key}}"><span class="activity-hub__tile" aria-hidden="true"><span class="app-icon app-icon--{{.Icon}}"></span></span><span class="activity-hub__text"><span class="activity-hub__name">{{.Name}}</span><span class="activity-hub__summary">{{.Summary}}</span></span>{{if .ShowCount}}<span class="activity-hub__count">{{.Count}}</span>{{else if eq .Key "ended"}}<span class="activity-hub__count" id="ended-hub-count" hidden></span>{{end}}<span class="app-icon app-icon--chevron-right activity-hub__chevron" aria-hidden="true"></span></a>
+      <a class="activity-hub__row" href="{{.Href}}" data-part-link="{{.Key}}"><span class="activity-hub__tile" aria-hidden="true"><span class="app-icon app-icon--{{.Icon}}"></span></span><span class="activity-hub__text"><span class="activity-hub__name">{{.Name}}</span><span class="activity-hub__summary">{{.Summary}}</span></span>{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}<span class="activity-hub__new">{{.NewCount}} new</span>{{else}}<span class="activity-hub__count">{{.Count}}</span>{{end}}{{else if eq .Key "ended"}}<span class="activity-hub__count" id="ended-hub-count" hidden></span>{{end}}<span class="app-icon app-icon--chevron-right activity-hub__chevron" aria-hidden="true"></span></a>
       {{end}}
     </nav>
     {{end}}
