@@ -5516,10 +5516,13 @@ paths:
         Brings the signed in account's updates up to date and answers the unread count,
         capped at 99, and the latest 10 updates, newest first. The poll itself is what
         checks the reports you posted or voted on, so the bell polls this route. It takes
-        no parameter and no location. Every sentence is written by the server. A report
-        that was held, removed or has gone reads as an update that is no longer available,
-        with no detail, except a row about your own report, which shows you its first line,
-        type, severity and area in every state. The answer is never cached. A row about a report carries the
+        no parameter and no location. Every sentence is written by the server. A row about
+        a report that has ended (faded, resolved, held, removed or gone) is left out of the
+        list and of the unread count, and shows again if the report comes back. A Marked
+        resolved row stays while its report is resolved or open again, and a row about your
+        own report or comment stays in every state, with your own report's first line, type,
+        severity and area. A follow note whose person can no longer be named reads as an
+        update that is no longer available, with no detail. The answer is never cached. A row about a report carries the
         report's coarse area name when one is known; when none is known yet, the server
         looks it up once, after answering, so it shows on a later read.
         Requires a session verified by email; an unverified caller receives 401.

@@ -53,6 +53,9 @@ type fakeUpdatesQuerier struct {
 
 	// Quick 261207-niy: the people BellRowPeople answers.
 	people []sqlcgen.BellRowPeopleRow
+	// Quick 261207-sz9: the reports BellReportsToCheck answers, and its error.
+	toCheck    []int64
+	toCheckErr error
 }
 
 func (f *fakeUpdatesQuerier) rec(name string, acct int64, hasAcct bool, params any) {
@@ -171,6 +174,13 @@ func (f *fakeUpdatesQuerier) CurrentVotesForReports(_ context.Context, ids []int
 func (f *fakeUpdatesQuerier) ReporterAccountsForReports(_ context.Context, ids []int64) ([]sqlcgen.ReporterAccountsForReportsRow, error) {
 	f.rec("ReporterAccountsForReports", 0, false, ids)
 	return f.reporters, nil
+}
+
+// BellReportsToCheck records the call (quick 261207-sz9). A nil toCheck means
+// the first round reads nothing.
+func (f *fakeUpdatesQuerier) BellReportsToCheck(_ context.Context, a sqlcgen.BellReportsToCheckParams) ([]int64, error) {
+	f.rec("BellReportsToCheck", a.AccountID, true, a)
+	return f.toCheck, f.toCheckErr
 }
 
 func (f *fakeUpdatesQuerier) GetAccountHomeCell(_ context.Context, id int64) (*string, error) {

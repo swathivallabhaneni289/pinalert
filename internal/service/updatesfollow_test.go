@@ -790,8 +790,14 @@ func TestFollowBellEndedFollowReadsUnavailable(t *testing.T) {
 }
 
 // TestFollowBellFinishedReportDropsName: once a report is resolved or has
-// expired, its follow note reads as gone with no username and no report id,
-// while the follow lasts and the person stays public (D-20).
+// expired, its follow note leaves the bell list, its number and the total, while
+// the follow lasts and the person stays public (D-20).
+//
+// Amended 2026-12-07 (owner: "i think the notifications if they're no longer
+// available they should disappear", quick 261207-sz9): the note used to stay as
+// history and read as gone with no username and no report id; now the whole row
+// leaves. The unavailable line is kept for a follow that ended or a person who
+// can no longer be named, which the other follow tests pin.
 func TestFollowBellFinishedReportDropsName(t *testing.T) {
 	r := newFollowRig(t)
 	person, session := r.person("bell.finished")
@@ -811,11 +817,26 @@ func TestFollowBellFinishedReportDropsName(t *testing.T) {
 		}
 	}
 
+	before, err := r.updates.List(context.Background(), reader, ActivityUpdatesListSize)
+	if err != nil {
+		t.Fatalf("List before: %v", err)
+	}
+
 	// The person marks one resolved; the other runs out of time.
 	r.vote(toResolve, person, "resolution", "resolve", "tdr1v8y", at.Add(12*time.Minute))
 	r.cur = at.Add(40 * time.Minute)
-	wantGone(t, "resolved", r.listItem(reader, resolveNote))
-	wantGone(t, "expired", r.listItem(reader, expireNote))
+	after, err := r.updates.List(context.Background(), reader, ActivityUpdatesListSize)
+	if err != nil {
+		t.Fatalf("List after: %v", err)
+	}
+	for _, it := range after.Items {
+		if it.ID == resolveNote || it.ID == expireNote {
+			t.Errorf("row %d (kind %q) is still listed after its report finished, want it gone", it.ID, it.Kind)
+		}
+	}
+	if after.Unread != before.Unread-2 || after.Total != before.Total-2 {
+		t.Errorf("unread %d and total %d after, want %d and %d (two lower than before)", after.Unread, after.Total, before.Unread-2, before.Total-2)
+	}
 
 	// The follow and the public profile are still there, so this is the report
 	// finishing and nothing else.
