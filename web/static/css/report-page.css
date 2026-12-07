@@ -517,6 +517,32 @@
   box-shadow: var(--shadow-menu);
 }
 
+/* In the full report (the laptop panel and the phone sheet) the card has no
+   close button of its own, so More sits at the right end of the badge row,
+   where Stop updates and Flag were, and its menu opens below it (owner,
+   2026-12-07: "When we open the full report, it should still be in those 3
+   dots. The flag and that bell thing"). */
+.leaflet-container .leaflet-detail-pane .popup-card__body > .popup-card__more:not([hidden]),
+.leaflet-container .leaflet-detail-pane .popup-card__body > .popup-card__menu:not([hidden]) {
+  right: 0;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__body:has(> .popup-card__more:not([hidden])) .popup-card__pills:not([hidden]) {
+  padding-right: calc(var(--touch-target-min) + var(--space-xs));
+}
+
+/* On the laptop the chips sit 4px below the top of the card, so More moves up
+   to share their middle line. */
+@media (min-width: 900px) {
+  .leaflet-container .leaflet-detail-pane .popup-card__body > .popup-card__more:not([hidden]) {
+    top: calc(var(--space-xs) + 12px - var(--touch-target-min) / 2);
+  }
+
+  .leaflet-container .leaflet-detail-pane .popup-card__body > .popup-card__menu:not([hidden]) {
+    top: calc(var(--space-xs) + 12px + var(--touch-target-min) / 2);
+  }
+}
+
 .leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]),
 .leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]) {
   display: flex;

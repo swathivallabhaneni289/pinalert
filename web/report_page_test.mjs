@@ -656,13 +656,14 @@ test('child order across a resize', () => {
   const endNames = () => fixture.endRow.children.map((n) => n.className);
   sandbox.arrangeCard(fixture.card, true);
   assert.deepEqual(fixture.names(), pane, 'the pane order: the Stop updates error line under the header');
-  assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag'], 'Stop updates then Flag end the badge row');
+  // Amended 2026-12-07 (owner, on the full report: "When we open the full report, it should still be in those 3 dots. The flag and that bell thing"): in the full report too Stop updates then Flag are rows of the More menu (role menuitem), the badge row keeps the chips, and the short form is never asked for.
+  assert.deepEqual(pillNames(), ['badge', 'severity'], 'the badge row keeps the chips only');
   assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
-  assert.deepEqual(menuNames(), [], 'nothing left in the menu');
+  assert.deepEqual(menuNames(), ['mute', 'flag'], 'the menu holds Stop updates then Flag');
   assert.deepEqual(endNames(), ['comments', 'open'], 'the end row keeps Comments and Open full report');
-  assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
-  assert.equal(fixture.card.flag.el.hasAttribute('role'), false);
-  assert.deepEqual(shortCalls.splice(0), [['flag', true], ['mute', true]]);
+  assert.equal(fixture.card.mute.el.getAttribute('role'), 'menuitem');
+  assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
+  assert.deepEqual(shortCalls.splice(0), [['flag', false], ['mute', false]]);
 
   sandbox.arrangeCard(fixture.card, false);
   assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
@@ -679,9 +680,9 @@ test('child order across a resize', () => {
     sandbox.arrangeCard(fixture.card, true);
   }
   assert.deepEqual(fixture.names(), pane, 'back to the pane after a resize, three placements');
-  assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag']);
-  assert.deepEqual(menuNames(), []);
-  assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
+  assert.deepEqual(pillNames(), ['badge', 'severity']);
+  assert.deepEqual(menuNames(), ['mute', 'flag']);
+  assert.equal(fixture.card.mute.el.getAttribute('role'), 'menuitem');
   assert.deepEqual(endNames(), ['comments', 'open']);
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, false);

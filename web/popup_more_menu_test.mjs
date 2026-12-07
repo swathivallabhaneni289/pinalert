@@ -203,15 +203,16 @@ test('syncMoreButton closes its own open menu when it hides More', () => {
 });
 
 // Amended 2026-12-07 (owner, quick 261207-t68: "those 3 dots are gonna be on the top, right? Not anywhere"): More is at the top of the bubble and not in the bottom row, so it hides itself in the full report (card.inPane) and closes its menu there.
-test('syncMoreButton hides More and closes the menu in the full report', () => {
+// Amended 2026-12-07 (owner, on the full report: "When we open the full report, it should still be in those 3 dots. The flag and that bell thing"): More shows in the full report too, and a move keeps an open menu open.
+test('syncMoreButton keeps More in the full report', () => {
   const t = build();
   t.ctx.syncMoreButton(t.card);
   assert.equal(t.rec.button.hidden, false);
   t.ctx.openMoreMenu(t.rec, false);
   t.card.inPane = true;
   t.ctx.syncMoreButton(t.card);
-  assert.equal(t.rec.button.hidden, true);
-  assert.equal(t.rec.menu.hidden, true);
+  assert.equal(t.rec.button.hidden, false, 'More shows in the full report');
+  assert.equal(t.rec.menu.hidden, false, 'the open menu stays open');
   t.card.inPane = false;
   t.ctx.syncMoreButton(t.card);
   assert.equal(t.rec.button.hidden, false, 'back in the bubble');
