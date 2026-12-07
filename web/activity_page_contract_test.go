@@ -166,8 +166,12 @@ func TestActivityPageTemplateMarkup(t *testing.T) {
 	if n := strings.Count(tmpl, `<h3>{{.EmptyTitle}}</h3>`); n != 2 {
 		t.Errorf("the template writes the part empty title %d times, want 2 (the row parts and Ended nearby)", n)
 	}
-	if n := strings.Count(tmpl, `<p>{{.EmptyText}}</p>`); n != 2 {
-		t.Errorf("the template writes the part empty text %d times, want 2 (the row parts and Ended nearby)", n)
+	// Amended 2026-12-07 (owner, quick 261207-td2: "but the updates doesnt have
+	// clear all or x"): the Updates branch writes the part's empty state a second
+	// time, hidden, for the page to show when its last row leaves (its title
+	// carries an id and a tabindex, so the title count above is unchanged).
+	if n := strings.Count(tmpl, `<p>{{.EmptyText}}</p>`); n != 3 {
+		t.Errorf("the template writes the part empty text %d times, want 3 (the row parts, the hidden Updates one and Ended nearby)", n)
 	}
 	for _, id := range []string{
 		`id="ended-nearby"`, `id="ended-skeleton"`, `id="ended-resolved"`, `id="ended-faded"`,
