@@ -44,7 +44,7 @@
     {{else}}
     {{if not .Profile.IsSelf}}
     {{/* Amended 2026-12-02 (owner, quick 261202-pst: "there's no back option when you opened someone profile"): the laptop Back of another person's profile, the Followers page look. Under 900px the top bar arrow is the one Back. app-bar.js goes back in history when the page before is this site, else the link opens Nearby. */}}
-    <a id="person-back" class="btn person-page__back" href="/" data-history-back><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
+    <a id="person-back" class="btn person-page__back" href="/" data-history-back aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
     {{end}}
     {{if not .BlockedByYou}}
     <header id="person-header" class="person-header">

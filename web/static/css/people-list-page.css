@@ -498,12 +498,16 @@ a.people-page__cell:focus-visible {
     border-bottom: 1px solid var(--color-border);
   }
 
+  /* Amended 2026-12-07 (owner: "instead of it saying back and the symbol
+     just keep the symbol"): the arrow alone, in a square 44px button. */
   .people-page__back {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--space-xs);
+    justify-content: center;
+    min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
+    padding: 0;
     text-decoration: none;
   }
 

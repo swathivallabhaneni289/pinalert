@@ -28,7 +28,7 @@
   {{/* Amended 2026-12-02 (owner, quick 261202-ral). The owner: "can you place remove all followers somewhere else and keep it small". On your own Followers page Remove all is a small button at the end of the head, on the search's row, the user-minus glyph and the words Remove all in the page text colour (not red, owner 2026-12-02), named Remove all followers. It asks first as before. While the list loads or a search is typed it keeps its place unseen (is-held), so the search never moves; with no followers it is hidden. Show more stays under the card. */}}
   <main id="people-page" class="people-page" data-kind="{{.Kind}}" data-username="{{.Username}}" data-self="{{if .IsSelf}}true{{else}}false{{end}}">
     <div class="people-page__head">
-      <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span><span>Back</span></a>
+      <a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
       <div class="people-page__who">
         <span class="people-page__disc" aria-hidden="true">{{.Initial}}</span>
         <span class="people-page__who-text">

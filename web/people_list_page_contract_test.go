@@ -29,7 +29,8 @@ func TestPeopleListPageTemplate(t *testing.T) {
 		`type="search" id="people-page-search"`, `maxlength="40"`,
 		`id="people-page-search-clear"`, `aria-label="Clear search"`,
 		`>No one matches</p>`, `>Show more</button>`,
-		`<a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}">`,
+		// Amended 2026-12-07 (owner: "just keep the symbol"): Back is the arrow alone, named Back.
+		`<a id="people-page-back" class="btn people-page__back" href="/u/{{.Username}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>`,
 		`<h1 id="people-page-title"`, `<span id="people-page-word">{{.Word}}</span>`,
 		`<span id="people-page-count">{{.Count}}</span>`,
 		`src="/static/js/people-list-page.js?v={{.AssetVersion}}"`,

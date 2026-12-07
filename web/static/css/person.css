@@ -1196,13 +1196,17 @@ button.person-report__body:focus-visible {
 
 @media (min-width: 900px) {
   /* Quick 261202-pst: the laptop Back, as .people-page__back. */
+  /* Amended 2026-12-07 (owner: "instead of it saying back and the symbol
+     just keep the symbol"): the arrow alone, in a square 44px button. */
   .person-page__back {
     display: inline-flex;
     flex: none;
     align-self: flex-start;
     align-items: center;
-    gap: var(--space-xs);
+    justify-content: center;
+    min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
+    padding: 0;
     text-decoration: none;
   }
 

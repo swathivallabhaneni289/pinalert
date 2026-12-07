@@ -38,7 +38,8 @@ func TestPersonStarsEllipsisAndBack(t *testing.T) {
 	for _, want := range []string{
 		`<span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else if .Profile.StarsNumber}}Stars{{else}}No ratings{{end}}</span>`,
 		`<p id="person-tag-sentence" class="person-tag-sentence"{{if not .Profile.TagSentence}} hidden{{end}}>`,
-		`<a id="person-back" class="btn person-page__back" href="/" data-history-back>`,
+		// Amended 2026-12-07 (owner: "just keep the symbol"): Back is the arrow alone, named Back.
+		`<a id="person-back" class="btn person-page__back" href="/" data-history-back aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("person.html.tmpl lacks %s", want)
