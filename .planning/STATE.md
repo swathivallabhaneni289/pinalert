@@ -2,17 +2,17 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 3
-status: ready_to_execute
-stopped_at: "Phase 3 planned: 20 plans in 9 waves, all committed, decision coverage 23 of 23. Next: /gsd-verify-work 2 (Phase 2 retests are pending), then /gsd-execute-phase 3 with separate worktrees. Phase 4 UI-SPEC approved (6 of 6, committed 14f87e1). Next for Phase 4: before /gsd-plan-phase 4, edit Phase 4 in ROADMAP.md and REQUIREMENTS.md with /gsd-phase (the added scope) and decide the Mode."
-last_updated: "2026-10-06T07:42:52.980Z"
+current_phase: 03.3
+current_phase_name: installable-app-and-phone-alerts
+status: verifying
+stopped_at: "2026-12-07: every phase built and live at 6a130b21; 3.1 and 3.2 closed by the owner; 3.3, 4, 5, 7.1, 8, 9 wait for owner checks"
+last_updated: "2026-12-07T07:05:00.000Z"
 progress:
-  total_phases: 12
-  completed_phases: 4
-  total_plans: 62
-  completed_plans: 42
-  percent: 33
-current_phase_name: trust-model-hardening-diversity-weighted-trust
+  total_phases: 14
+  completed_phases: 8
+  total_plans: 300
+  completed_plans: 299
+  percent: 57
 ---
 
 # Project State
@@ -23,23 +23,28 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** A report showing "confirmed by N nearby" must be verifiably backed by N
 independent nearby confirmations, resistant to trivial gaming.
-**Current focus:** Phase 3 (Trust-Model Hardening: Diversity-Weighted Trust). The popup design is
-chosen (sketch 001, variant d4), so the next step is the UI contract (`/gsd-ui-phase 3`), then
-`/gsd-plan-phase 3`. Open items from earlier phases that do not block planning: Phase 2's live retests
-(`02-UAT.md`, wanted before Phase 3 is executed) and Phase 1.1's live Resend delivery check
-(`01.1-UAT.md`, SC2/IDENT-02). See Blockers/Concerns below.
+**Current focus (2026-12-07):** every phase is built, merged and pushed (main 6a130b21, CI green),
+and the site is live at https://pinalert.onrender.com on Supabase (schema 31). What is left is the
+owner's hands-on checks and one fix. A phase counts finished only when its VERIFICATION.md says
+`status: passed`.
 
 ## Current Position
 
-Phase: 3 — Trust-Model Hardening: Diversity-Weighted Trust (not started)
-Status: Context, research, validation draft, design brief and the popup sketch are done. Ready for the UI
-contract (`/gsd-ui-phase 3`); `/gsd-plan-phase 3` is gated on it. Phase 07 (address search box)
-completed 2026-09-29: 4/4 plans across 3
-waves, full regression suite green, 1 code-review Critical (CR-01 staleness guard) found and
-fixed, 6/6 UAT tests passed (including a live layout bug found and fixed mid-session — see
-`07-UAT.md`), security review closed with threats_open: 0 (`07-SECURITY.md`).
+Phase: owner checks across 3.3, 4, 5, 7.1, 8, 9 (VERIFYING)
+Status: 8 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.4, 7). 3.1 and 3.2 closed 2026-12-07 on the
+owner's word (VoiceOver and High Contrast waived everywhere). Still open, check by check:
+- 3.3: real phone install and alerts with the site closed (Android and iPhone).
+- 4: three short looks (bell review, Being checked mark, Stop updates row), CONTACT_EMAIL on Render
+  or an owner yes to none, Low data view and offline queue run in a browser.
+- 5: SACHET fix (since 2026-12-03 the RSS address answers an HTML page, so India alerts are stale),
+  Demo from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
+- 7.1: sign in pages on the phone, in dark and Low data; a real code email (needs the Resend domain).
+- 8: Remove and Keep on a flagged comment, the reply bell row, a share link, the comment box over the
+  phone keyboard, the WhatsApp preview.
+- 9: Block, Unfollow, a bell row turning confirmed, Show more, a phone follow alert.
+Real phone checks need a second live account, which needs the Resend domain first.
 
-Progress: [███████░░░░░░░░░░░░░] 4/12 phases complete (1, 1.1, 2, 7)
+Progress: [███████████░░░░░░░░░] 8/14 phases complete (57%)
 
 ## Performance Metrics
 
@@ -215,6 +220,9 @@ Recent decisions affecting current work:
 | 260923-mb0 | Give the map popup the same severity-tinted background the feed row already has | 2026-09-23 | 5ebeda4 | [260923-mb0-give-the-map-popup-the-same-severity-tin](./quick/260923-mb0-give-the-map-popup-the-same-severity-tin/) |
 | 260923-qwi | Replace the wordy Theme text label with a two-state sun/moon icon toggle, dropping System mode | 2026-09-23 | 3ace168 | [260923-qwi-replace-the-wordy-theme-text-label-with-](./quick/260923-qwi-replace-the-wordy-theme-text-label-with-/) |
 | 260923-rra | Move the theme toggle out of the account menu into a floating button below the report FAB (which moved up to make room) | 2026-09-29 | 3330dda | [260923-rra-move-the-theme-toggle-out-of-the-account](./quick/260923-rra-move-the-theme-toggle-out-of-the-account/) |
+| 261008-t9o | Revise Phase 4 plans 04-13 and 04-29 to match the built Phase 3 code | 2026-10-09 | ef3e01f | [261008-t9o-revise-phase-4-plans-04-13-and-04-29-to-](./quick/261008-t9o-revise-phase-4-plans-04-13-and-04-29-to-/) |
+| 261010-psc | Stop the page scrolling to the list row when a map pin is clicked (amendment A87) | 2026-10-10 | 69470d6 | [261010-psc-stop-the-page-scrolling-when-a-pin-is-clicked](./quick/261010-psc-stop-the-page-scrolling-when-a-pin-is-clicked/) |
+| 261013-ubs | Fix the red GitHub CI cross: truncate the cooldown test time to microseconds (test only) | 2026-10-13 | 874f03e | [261013-ubs-fix-the-red-github-ci-cross-truncate-the](./quick/261013-ubs-fix-the-red-github-ci-cross-truncate-the/) |
 
 ### Roadmap Evolution
 
@@ -239,8 +247,8 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-10-05T13:17:33.308Z
-Stopped at: Phase 3 planned: 20 plans in 9 waves, all committed, decision coverage 23 of 23. Next: /gsd-verify-work 2 (Phase 2 retests are pending), then /gsd-execute-phase 3 with separate worktrees. Phase 4 UI-SPEC approved (6 of 6, committed 14f87e1). Next for Phase 4: before /gsd-plan-phase 4, edit Phase 4 in ROADMAP.md and REQUIREMENTS.md with /gsd-phase (the added scope) and decide the Mode.
+Last session: 2026-11-03T09:43:07.306Z
+Stopped at: context exhaustion at 78% (2026-11-03)
 Phase 3 so far: context (D-01 to D-23, R-01 to R-08), research, a draft validation plan (V-01 to V-42) and
 the design brief are committed. The popup was then sketched (sketches 001 and 002 in `.planning/sketches/`,
 four independent reviews) and the owner chose variant d4, built from their own reference image. Sketch 001 is
@@ -264,4 +272,4 @@ flag on Phase 3 has a Goal that is not written as a user story, the same guard t
 between rewriting the goal and clearing the flag before planning. Build, review and verification history for
 Phases 1.1 and 2 lives in their phase directories and in git history.
 
-Resume file: .planning/phases/04-robustness-real-world-resilience/04-UI-SPEC.md
+Resume file: .planning/phases/03.1-report-history-views/03.1-UI-SPEC.md
