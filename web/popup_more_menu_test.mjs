@@ -202,6 +202,21 @@ test('syncMoreButton closes its own open menu when it hides More', () => {
   assert.equal(t.doc.listeners.length, 0, 'the outside listener is gone');
 });
 
+// Amended 2026-12-07 (owner, quick 261207-t68: "those 3 dots are gonna be on the top, right? Not anywhere"): More is at the top of the bubble and not in the bottom row, so it hides itself in the full report (card.inPane) and closes its menu there.
+test('syncMoreButton hides More and closes the menu in the full report', () => {
+  const t = build();
+  t.ctx.syncMoreButton(t.card);
+  assert.equal(t.rec.button.hidden, false);
+  t.ctx.openMoreMenu(t.rec, false);
+  t.card.inPane = true;
+  t.ctx.syncMoreButton(t.card);
+  assert.equal(t.rec.button.hidden, true);
+  assert.equal(t.rec.menu.hidden, true);
+  t.card.inPane = false;
+  t.ctx.syncMoreButton(t.card);
+  assert.equal(t.rec.button.hidden, false, 'back in the bubble');
+});
+
 test('openMoreMenu shows the menu and focuses the first shown item', () => {
   const t = build();
   t.ctx.syncMoreButton(t.card);
@@ -254,11 +269,9 @@ test('closeMoreMenu(true) puts focus on More, closeMoreMenu(false) leaves it', (
   const t = build();
   t.ctx.syncMoreButton(t.card);
   t.ctx.openMoreMenu(t.rec, false);
-  t.rec.menu.setAttribute('data-above', '');
   t.ctx.closeMoreMenu(true);
   assert.equal(t.rec.menu.hidden, true);
   assert.equal(t.rec.menu.hasAttribute('data-escape-first'), false);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), false);
   assert.equal(t.rec.button.getAttribute('aria-expanded'), 'false');
   assert.equal(t.doc.activeElement, t.rec.button);
   assert.equal(t.doc.listeners.length, 0);
@@ -387,44 +400,6 @@ test('ArrowDown or ArrowUp on More opens on the first or last item', () => {
   assert.equal(t.rec.menu.hidden, true, 'Enter is left to the browser, which clicks');
 });
 
-test('placeMoreMenu sets data-above when below would pass the scroll box and above has room', () => {
-  const t = build();
-  t.ctx.syncMoreButton(t.card);
-  const scroller = new FakeEl(t.doc, 'div');
-  scroller.rect = { top: 0, bottom: 300 };
-  scroller.appendChild(t.endRow);
-  t.doc.body.appendChild(scroller);
-  t.ctx.window.innerHeight = 800;
-  t.ctx.window.getComputedStyle = (n) => ({ overflowY: n === scroller ? 'auto' : 'visible' });
-  t.rec.button.rect = { top: 200, bottom: 244 };
-  t.rec.menu.rect = { top: 244, bottom: 400 };
-  t.ctx.openMoreMenu(t.rec, false);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), true);
-  t.ctx.closeMoreMenu(false);
-  t.rec.button.rect = { top: 20, bottom: 64 };
-  t.rec.menu.rect = { top: 64, bottom: 220 };
-  t.ctx.openMoreMenu(t.rec, false);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), false, 'below fits');
-  t.ctx.closeMoreMenu(false);
-  t.rec.button.rect = { top: 40, bottom: 84 };
-  t.rec.menu.rect = { top: 84, bottom: 320 };
-  t.ctx.openMoreMenu(t.rec, false);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), false, 'below passes but above has less room');
-});
-
-test('placeMoreMenu only clears data-above without the layout methods', () => {
-  const t = build();
-  t.ctx.syncMoreButton(t.card);
-  t.rec.menu.setAttribute('data-above', '');
-  t.rec.menu.getBoundingClientRect = undefined;
-  t.ctx.placeMoreMenu(t.rec);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), false);
-  t.rec.menu.getBoundingClientRect = () => ({ top: 0, bottom: 10 });
-  t.rec.menu.setAttribute('data-above', '');
-  t.ctx.placeMoreMenu(t.rec);
-  assert.equal(t.rec.menu.hasAttribute('data-above'), false, 'no getComputedStyle');
-});
-
 test('the section has no markup sink and no call of the panel entry function', () => {
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(section), false);
   assert.equal(/enterPanel\s*\(/.test(section), false);
@@ -457,7 +432,7 @@ test('focusMarker focuses a shown More and returns true', () => {
   assert.equal(doc.activeElement, more);
 });
 
-test('focusMarker falls back to the pin when More is hidden, the row is hidden or there is no card', () => {
+test('focusMarker falls back to the pin when More is hidden or detached or there is no card', () => {
   const run = (card) => {
     const doc = { activeElement: null };
     const pin = fakeFocusable(doc, 'pin');
@@ -469,7 +444,6 @@ test('focusMarker falls back to the pin when More is hidden, the row is hidden o
     return { result, active: doc.activeElement && doc.activeElement.name };
   };
   assert.deepEqual(run((doc) => ({ moreButton: Object.assign(fakeFocusable(doc, 'more'), { hidden: true }), endRow: { hidden: false } })), { result: true, active: 'pin' });
-  assert.deepEqual(run((doc) => ({ moreButton: fakeFocusable(doc, 'more'), endRow: { hidden: true } })), { result: true, active: 'pin' });
   assert.deepEqual(run((doc) => ({ moreButton: Object.assign(fakeFocusable(doc, 'more'), { isConnected: false }), endRow: { hidden: false } })), { result: true, active: 'pin' });
   assert.deepEqual(run(null), { result: true, active: 'pin' });
   assert.deepEqual(run((doc) => ({ moreButton: null, endRow: { hidden: false } })), { result: true, active: 'pin' });

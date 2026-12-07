@@ -161,14 +161,14 @@ var f3cMaskCovers = map[string]f3cCover{
 	// Added 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just the button is fine ig"): the plain bell of a muted report in the full report's badge row.
 	"report-page.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted=\"true\"]:not([hidden])::before": {"report-page.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted=\"true\"]:not([hidden])::before"},
 	// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the bubble's Flag is a More menu row with no glyph; the More button's ellipsis glyph is drawn in report-page.css.
-	"report-page.css|.leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])": {"report-page.css", ".leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])"},
+	"report-page.css|.leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden])": {"report-page.css", ".leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden])"},
 	// Amended 2026-11-28 (owner, quick 261128-0cw): the full report's Flag
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
 	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's glyph in the bubble's bottom row.
 	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the glyph moved with the button to report-page.css, as the full width Comments button right after the actions block.
-	"report-page.css|.leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before": {"report-page.css", ".leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before"},
+	"report-page.css|.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before": {"report-page.css", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before"},
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},

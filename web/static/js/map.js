@@ -218,8 +218,8 @@ window.PinalertMap = (function () {
     // The report page (the history, Share and the comments mount) shows in the
     // detail pane only: the phone's sheet and the laptop panel. The laptop
     // bubble keeps its look, so its page stays hidden and fetches nothing
-    // there. The Comments button and the bottom row (More and Open report) are
-    // the bubble's alone.
+    // there. The bottom row (Comments and Open report) and More are the bubble's
+    // alone.
     if (card && card.page) {
       card.page.setHosted(phone);
       // Where the comments open (quick 261128-0cw): full screen on a phone, a
@@ -231,8 +231,11 @@ window.PinalertMap = (function () {
     if (card && card.endRow) {
       card.endRow.hidden = phone;
     }
-    if (card && card.commentsButton) {
-      card.commentsButton.hidden = phone;
+    if (card) {
+      card.inPane = phone;
+      if (typeof syncMoreButton === 'function') {
+        syncMoreButton(card);
+      }
     }
   }
 
@@ -894,6 +897,11 @@ window.PinalertMap = (function () {
   // is the comment More menu's pattern (comments.js): a real button opens a
   // role menu of real buttons, and the items are the flag.js and mute.js
   // buttons themselves, so every state, word, name and handler stays theirs.
+  // Amended 2026-12-07 (owner, quick 261207-t68, the bubble was cut off at the
+  // bottom: "now that flag and stop updates about this report will go to those
+  // 3 dots, and those 3 dots are gonna be on the top, right? Not anywhere"):
+  // More sits at the top right of the card, beside the popup's close button,
+  // and its menu opens below it; the bottom row is Comments and Open report.
   var MORE_REPORT_NAME = 'More for this report';
   var REPORT_MENU_NAME = 'Report options';
   var MORE_ESCAPE_FIRST = 'data-escape-first';
@@ -965,45 +973,19 @@ window.PinalertMap = (function () {
     return out;
   }
 
-  // syncMoreButton shows More while Flag or Stop updates shows. It reads the
-  // controls, not the menu, so a card placed in the pane keeps the answer.
+  // syncMoreButton shows More while Flag or Stop updates shows and the card is
+  // the laptop bubble (card.inPane is set by applyPopupPlacement). It reads
+  // the controls, not the menu, so a card placed in the pane keeps the answer.
   function syncMoreButton(card) {
     if (!card || !card.moreButton) {
       return;
     }
     var shown = !!(card.flag && card.flag.el && !card.flag.el.hidden) ||
       !!(card.mute && card.mute.el && !card.mute.el.hidden);
+    shown = shown && card.inPane !== true;
     card.moreButton.hidden = !shown;
     if (!shown && moreOpen && moreOpen.menu === card.moreMenu) {
       closeMoreMenu(false);
-    }
-  }
-
-  // placeMoreMenu opens the menu below More, or above it when below would pass
-  // the bottom of the box that scrolls the popup or the window and above has
-  // more room.
-  function placeMoreMenu(rec) {
-    rec.menu.removeAttribute('data-above');
-    if (typeof rec.menu.getBoundingClientRect !== 'function' || typeof window.getComputedStyle !== 'function') {
-      return;
-    }
-    var bottom = window.innerHeight || Infinity;
-    var top = 0;
-    for (var n = rec.menu.parentNode; n && n.nodeType === 1 && n !== document.body; n = n.parentNode) {
-      var style = window.getComputedStyle(n);
-      if (style && style.overflowY && style.overflowY !== 'visible') {
-        var box = n.getBoundingClientRect();
-        bottom = Math.min(bottom, box.bottom);
-        top = Math.max(top, box.top);
-      }
-    }
-    var below = rec.menu.getBoundingClientRect();
-    if (below.bottom <= bottom) {
-      return;
-    }
-    var trigger = rec.button.getBoundingClientRect();
-    if (trigger.top - top > bottom - trigger.bottom) {
-      rec.menu.setAttribute('data-above', '');
     }
   }
 
@@ -1021,7 +1003,6 @@ window.PinalertMap = (function () {
     rec.menu.setAttribute(MORE_ESCAPE_FIRST, '');
     rec.button.setAttribute('aria-expanded', 'true');
     moreOpen = rec;
-    placeMoreMenu(rec);
     document.addEventListener('pointerdown', onMoreOutsidePress, true);
     items[last ? items.length - 1 : 0].focus();
   }
@@ -1035,7 +1016,6 @@ window.PinalertMap = (function () {
     moreOpen = null;
     rec.menu.hidden = true;
     rec.menu.removeAttribute(MORE_ESCAPE_FIRST);
-    rec.menu.removeAttribute('data-above');
     rec.button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onMoreOutsidePress, true);
     if (restoreFocus && !rec.button.hidden) {
@@ -1828,18 +1808,21 @@ window.PinalertMap = (function () {
     // the map after its first pin (WR-W04).
     var flagControl = window.PinalertFlag && !window.PinalertDemoPage ? PinalertFlag.createFlagControl(report) : null;
 
+    // More and its menu come first (quick 261207-t68): report-page.css puts
+    // More at the top right of the bubble, beside the close button.
+    var more = muteControl || flagControl ? buildMoreMenu() : null;
+    if (more) {
+      body.appendChild(more.button);
+      body.appendChild(more.menu);
+    }
     body.appendChild(header);
     body.appendChild(titleEl);
     body.appendChild(meta);
     body.appendChild(trust.el);
     body.appendChild(fade);
     body.appendChild(actions);
-    // The Comments button is a body child between the actions block and the
-    // bottom row (quick 261207-t68), hidden in the detail pane.
-    if (commentsButton) {
-      body.appendChild(commentsButton.el);
-    }
-    // More and its menu (quick 261207-t68) come before Open report.
+    // The bottom row is Comments at the left and Open report at the right
+    // (quick 261207-t68); More is at the top of the card.
     // The laptop bubble's bottom row
     // The laptop bubble's bottom row (Phase 8 plan 07, D-18 A; quick
     // 261207-ne9): the Comments symbol with the server's comment count, then
@@ -1852,13 +1835,11 @@ window.PinalertMap = (function () {
     endRow.className = 'popup-card__end-row';
     var commentsButton = page && page.commentsHost ? buildCommentsButton(report.id) : null;
     var openReport = page ? buildOpenReportRow(report.id) : null;
+    if (commentsButton) {
+      endRow.appendChild(commentsButton.el);
+    }
     if (flagControl) {
       endRow.appendChild(flagControl.el);
-    }
-    var more = muteControl || flagControl ? buildMoreMenu() : null;
-    if (more) {
-      endRow.appendChild(more.button);
-      endRow.appendChild(more.menu);
     }
     if (openReport) {
       endRow.appendChild(openReport.el);
@@ -2959,7 +2940,7 @@ window.PinalertMap = (function () {
   function focusMarker(id) {
     var card = cards[String(id)];
     var more = card && card.moreButton ? card.moreButton : null;
-    if (more && more.isConnected && !more.hidden && card.endRow && !card.endRow.hidden) {
+    if (more && more.isConnected && !more.hidden) {
       more.focus({ preventScroll: true });
       if (document.activeElement === more) {
         return true;

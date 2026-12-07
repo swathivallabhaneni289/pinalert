@@ -365,7 +365,7 @@ var touchControls = []string{
 	".popup-card__open-report",
 	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol of the bubble's bottom row, 44px through --touch-target-min in trust.css.
 	".popup-card__comments",
-	// Added 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the More button of the bubble's bottom row, 44px through --touch-target-min in report-page.css.
+	// Added 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the More button at the top right of the bubble (amended 2026-12-07, owner, quick 261207-t68: "those 3 dots are gonna be on the top, right? Not anywhere"), 44px through --touch-target-min in report-page.css.
 	".popup-card__more",
 	// Amended 2026-10-29 by Phase 8 plan 16 (D-02, UI-SPEC Surface 7 and the
 	// 44px list of Interaction and Accessibility): Reply, View N replies, Show

@@ -45,15 +45,15 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 		t.Errorf("the bottom row border-top is %q, want the muted token line", endRow.Decls["border-top"])
 	}
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the tabular numbers moved from the Open report count to the Comments symbol's count.
-	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the Comments button is a body child drawn in report-page.css, with no box (owner: "remove those boxes for comment and flag") and no hover fill, so the count rule is read from there.
+	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible", "remove those boxes for comment and flag", and the bubble's bottom is one row): the Comments button is the left end of the bottom row, drawn in report-page.css with no box and no hover fill, so the count rule is read from there.
 	page := p16ParseCSS("static/css/report-page.css", p16ReadStatic(t, "static/css/report-page.css"))
-	count := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__comments .popup-card__comments-count:not([hidden])")
+	count := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden])")
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
 	}
-	button := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__comments:not([hidden])")
+	button := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])")
 	for prop, want := range map[string]string{
-		"border": "0", "background": "transparent", "min-height": "var(--touch-target-min)", "width": "100%", "justify-content": "flex-start",
+		"border": "0", "background": "transparent", "min-height": "var(--touch-target-min)", "justify-content": "flex-start",
 	} {
 		if got := button.Decls[prop]; got != want {
 			t.Errorf("the Comments button %s is %q, want %q", prop, got, want)
@@ -209,23 +209,30 @@ func TestReportPanelHasNoPhoneRules(t *testing.T) {
 }
 
 // TestPopupMoreMenuLook pins the laptop bubble's More menu (quick 261207-t68,
-// owner, 2026-12-07: "keep no bell and flag there for these cards"): More is a
-// 44px button, the menu hangs from the left edge of the bottom row above the
-// other controls with the shared menu shadow, its items are 44px rows in the
-// regular weight, and trust.css (counted by the Low data view) no longer
-// carries a Flag rule for the bottom row.
+// owner, 2026-12-07: "keep no bell and flag there for these cards", then
+// "those 3 dots are gonna be on the top, right? Not anywhere"): More is a 44px
+// button at the top right of the card, 48px in from the right edge so it sits
+// just left of the 44px close button, the menu hangs below it above the other
+// controls with the shared menu shadow, its items are 44px rows in the regular
+// weight, and trust.css (counted by the Low data view) no longer carries a
+// Flag rule for the bottom row.
 func TestPopupMoreMenuLook(t *testing.T) {
 	page := p16ParseCSS("static/css/report-page.css", p16ReadStatic(t, "static/css/report-page.css"))
-	more := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__more:not([hidden])")
+	more := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__more:not([hidden])")
 	for _, prop := range []string{"width", "height"} {
 		if got := more.Decls[prop]; got != "var(--touch-target-min)" {
 			t.Errorf("More %s is %q, want var(--touch-target-min)", prop, got)
 		}
 	}
-	menu := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu:not([hidden])")
+	for prop, want := range map[string]string{"position": "absolute", "top": "var(--space-sm)", "right": "var(--space-2xl)"} {
+		if got := more.Decls[prop]; got != want {
+			t.Errorf("More %s is %q, want %q", prop, got, want)
+		}
+	}
+	menu := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__menu:not([hidden])")
 	for prop, want := range map[string]string{
 		"position":   "absolute",
-		"left":       "0",
+		"right":      "var(--space-2xl)",
 		"z-index":    "30",
 		"box-shadow": "var(--shadow-menu)",
 	} {
@@ -233,11 +240,7 @@ func TestPopupMoreMenuLook(t *testing.T) {
 			t.Errorf("the More menu %s is %q, want %q", prop, got, want)
 		}
 	}
-	above := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu[data-above]:not([hidden])")
-	if got := above.Decls["bottom"]; got != "100%" {
-		t.Errorf("the More menu above form bottom is %q, want 100%%", got)
-	}
-	item := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]), .leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden])")
+	item := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]), .leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden])")
 	if got := item.Decls["min-height"]; got != "var(--touch-target-min)" {
 		t.Errorf("the More menu item min-height is %q, want var(--touch-target-min)", got)
 	}

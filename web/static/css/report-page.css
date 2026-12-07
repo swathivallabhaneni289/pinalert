@@ -158,37 +158,38 @@
   border-color: transparent;
 }
 
-/* The bubble's full width Comments button (quick 261207-t68). Owner,
-   2026-12-07: "i think the comments thing should be more visible", then
-   "remove those boxes for comment and flag". It sits right after the actions
-   block as the message glyph, the word Comments and the count, in the text
-   colour, at least 44px tall and left aligned, with no outline and no fill.
+/* The bubble's Comments button (quick 261207-t68). Owner, 2026-12-07: "i
+   think the comments thing should be more visible", then "remove those boxes
+   for comment and flag", then, the bubble being cut off, the bottom of the
+   bubble is one row. It is the left end of that row: the message glyph, the
+   word Comments and the count as plain words in the text colour, at least
+   44px tall, with no outline and no fill; Open full report is the right end.
    It is not a vote button (that class belongs to votes.js), so it states its
    own font and has no generic hover to outrank; hover and press draw nothing. */
-.leaflet-container .popup-card__body > .popup-card__comments:not([hidden]) {
-  display: flex;
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-sm);
   box-sizing: border-box;
-  width: 100%;
   min-width: 0;
   min-height: var(--touch-target-min);
-  margin: var(--space-sm) 0 0;
-  padding: 0;
+  margin: 0;
+  padding: 0 var(--space-xs);
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-family);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
   font-weight: var(--font-weight-semibold);
   text-align: left;
   cursor: pointer;
 }
 
-.leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before {
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
   content: "";
   flex: none;
   width: 20px;
@@ -198,12 +199,12 @@
   mask: url("/static/icons/message-square.svg") center / contain no-repeat;
 }
 
-.leaflet-container .popup-card__body > .popup-card__comments .popup-card__comments-count:not([hidden]) {
+.leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden]) {
   font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
-.leaflet-container .popup-card__body > .popup-card__comments:focus-visible {
+.leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
   outline-offset: -2px;
 }
 
@@ -398,18 +399,34 @@
 
 /* ---- The bubble's More menu (quick 261207-t68) ----
    Owner, 2026-12-07: "or like add ... and keep no bell and flag there for
-   these cards". The laptop bubble's bottom row holds More at the left and
-   Open full report at the right; Stop updates and Flag are the rows of the
-   menu behind More. More and the menu use the text colour, like Open full
-   report beside it. Every display rule keeps :not([hidden]). The menu opens
-   below More, or above it (data-above) when below would pass the scroll box. */
-.leaflet-container .popup-card__body > .popup-card__end-row:not([hidden]) {
+   these cards"; then, the bubble being cut off at the bottom, "now that flag
+   and stop updates about this report will go to those 3 dots, and those 3
+   dots are gonna be on the top, right? Not anywhere". More is a 44px button
+   at the top right of the bubble, just left of the popup's close button
+   (trust.css: 44px wide, 4px from the right edge, so 48px in from it), on
+   the line of the reporter or the chips; Stop updates and Flag are the rows
+   of the menu behind it, which opens below it. The reporter line and the
+   chips row keep the room for More as well as for the close button while More
+   shows. More and the menu use the text colour. Every display rule keeps
+   :not([hidden]). */
+.leaflet-container .popup-card__body:not([hidden]) {
   position: relative;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__more:not([hidden]) {
+.leaflet-container .popup-card__body:has(> .popup-card__more:not([hidden])) > a.popup-card__reporter:not([hidden]) {
+  margin-right: calc(var(--space-2xl) + var(--touch-target-min));
+}
+
+.leaflet-container .popup-card__body:has(> .popup-card__more:not([hidden])) .popup-card__pills:not([hidden]) {
+  padding-right: calc(var(--space-2xl) + var(--touch-target-min));
+}
+
+.leaflet-container .popup-card__body > .popup-card__more:not([hidden]) {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-2xl);
+  z-index: 2;
   display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -424,16 +441,16 @@
   cursor: pointer;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__more:not([hidden]):hover,
-.leaflet-container .popup-card__end-row > .popup-card__more[aria-expanded="true"]:not([hidden]) {
+.leaflet-container .popup-card__body > .popup-card__more:not([hidden]):hover,
+.leaflet-container .popup-card__body > .popup-card__more[aria-expanded="true"]:not([hidden]) {
   background: var(--color-surface);
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__more:focus-visible {
+.leaflet-container .popup-card__body > .popup-card__more:focus-visible {
   outline-offset: -2px;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden]) {
+.leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden]) {
   display: block;
   width: 20px;
   height: 20px;
@@ -448,16 +465,16 @@
   mask-position: center;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu:not([hidden]) {
+.leaflet-container .popup-card__body > .popup-card__menu:not([hidden]) {
   position: absolute;
-  top: 100%;
-  left: 0;
+  top: calc(var(--space-sm) + var(--touch-target-min));
+  right: var(--space-2xl);
   z-index: 30;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   min-width: 160px;
-  max-width: 100%;
+  max-width: calc(100% - var(--space-2xl) - var(--space-md));
   padding: var(--space-xs) 0;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -465,13 +482,8 @@
   box-shadow: var(--shadow-menu);
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu[data-above]:not([hidden]) {
-  top: auto;
-  bottom: 100%;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]),
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]) {
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]),
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]) {
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -493,25 +505,25 @@
   cursor: pointer;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden])::before {
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden])::before {
   display: none;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):hover,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):active,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):active,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
   background: var(--color-surface);
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
   outline-offset: -2px;
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__menu > .flag-control[aria-disabled="true"]:not([hidden]) {
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control[aria-disabled="true"]:not([hidden]) {
   cursor: default;
 }
 
@@ -598,7 +610,7 @@
   }
 
   /* Quick 261207-t68: the More button's ellipsis glyph, the same way. */
-  .leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden]) {
+  .leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden]) {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
@@ -617,7 +629,7 @@
   }
 
   /* Quick 261207-t68: the bubble's Comments button glyph, the same way. */
-  .leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before {
+  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

@@ -594,7 +594,7 @@ function buildOrderFixture() {
   const endRow = make('end-row');
   const commentsEl = make('comments');
   const openEl = make('open');
-  // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the end row also holds More and its menu, and the card knows the title, which the Stop updates error line is placed before in the full report.
+  // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): More and its menu are the bubble's top tools, outside the bottom row (a body child at the top, so not in this fixture's body), and the card knows the title, which the Stop updates error line is placed before in the full report.
   const moreEl = make('more');
   const menuEl = make('menu');
   // Added 2026-11-28 (quick 261128-0cw): the badge row inside the header.
@@ -602,13 +602,12 @@ function buildOrderFixture() {
   pills.appendChild(make('badge'));
   pills.appendChild(make('severity'));
   header.appendChild(pills);
-  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the Comments button is a body child between the actions block and the bottom row.
-  [header, title, meta, trust, fade, actions, commentsEl, endRow, pageEl].forEach((n) => body.appendChild(n));
+  // Amended 2026-12-07 (owner, quick 261207-t68: "those 3 dots are gonna be on the top, right? Not anywhere"): the bottom row is Comments at the left and Open full report at the right, with Flag in it as built until arrangeCard moves it.
+  [header, title, meta, trust, fade, actions, endRow, pageEl].forEach((n) => body.appendChild(n));
   actions.appendChild(muteEl);
   actions.appendChild(muteError);
+  endRow.appendChild(commentsEl);
   endRow.appendChild(flag);
-  endRow.appendChild(moreEl);
-  endRow.appendChild(menuEl);
   endRow.appendChild(openEl);
   const card = {
     title,
@@ -647,9 +646,8 @@ test('child order across a resize', () => {
   };
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bottom row sits between the actions and the page; in the bubble Flag is its small symbol between the Comments symbol and Open full report, and setFlagShort is told true on every placement.
   // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): in the full report Stop updates then Flag end the badge row and the Stop updates error line sits under the header; in the bubble both are rows of the More menu (role menuitem), the error line sits just above the bottom row, and the short form is asked for in the full report only.
-  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the Comments button sits between the actions block and the bottom row in both places.
-  const pane = ['header', 'mute-error', 'title', 'meta', 'fade', 'actions', 'trust', 'comments', 'end-row', 'page'];
-  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'comments', 'mute-error', 'end-row', 'page'];
+  const pane = ['header', 'mute-error', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page'];
+  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'mute-error', 'end-row', 'page'];
   const menuNames = () => fixture.menu.children.map((n) => n.className);
   const pillNames = () => fixture.pills.children.map((n) => n.className);
   const actionNames = () => fixture.card.actions.children.map((n) => n.className);
@@ -659,7 +657,7 @@ test('child order across a resize', () => {
   assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag'], 'Stop updates then Flag end the badge row');
   assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
   assert.deepEqual(menuNames(), [], 'nothing left in the menu');
-  assert.deepEqual(endNames(), ['more', 'menu', 'open'], 'the end row keeps More and Open full report');
+  assert.deepEqual(endNames(), ['comments', 'open'], 'the end row keeps Comments and Open full report');
   assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
   assert.equal(fixture.card.flag.el.hasAttribute('role'), false);
   assert.deepEqual(shortCalls.splice(0), [['flag', true], ['mute', true]]);
@@ -671,7 +669,7 @@ test('child order across a resize', () => {
   assert.deepEqual(menuNames(), ['mute', 'flag'], 'the bubble menu holds Stop updates then Flag');
   assert.equal(fixture.card.mute.el.getAttribute('role'), 'menuitem');
   assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
-  assert.deepEqual(endNames(), ['more', 'menu', 'open']);
+  assert.deepEqual(endNames(), ['comments', 'open']);
   assert.deepEqual(pillNames(), ['badge', 'severity']);
   assert.deepEqual(shortCalls.splice(0), [['flag', false], ['mute', false]]);
 
@@ -682,15 +680,16 @@ test('child order across a resize', () => {
   assert.deepEqual(pillNames(), ['badge', 'severity', 'mute', 'flag']);
   assert.deepEqual(menuNames(), []);
   assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
-  assert.deepEqual(endNames(), ['more', 'menu', 'open']);
+  assert.deepEqual(endNames(), ['comments', 'open']);
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, false);
   }
   assert.deepEqual(fixture.names(), bubble, 'three bubble placements');
   assert.deepEqual(actionNames(), []);
   assert.deepEqual(menuNames(), ['mute', 'flag']);
-  assert.deepEqual(endNames(), ['more', 'menu', 'open']);
-  const all = walk(fixture.body).map((n) => n.className);
+  assert.deepEqual(endNames(), ['comments', 'open']);
+  // More's menu is a body child at the top in the real card, so it is walked with the body here.
+  const all = walk(fixture.body).concat(walk(fixture.menu)).map((n) => n.className);
   for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade', 'end-row', 'comments', 'open']) {
     assert.equal(all.filter((c) => c === name).length, 1, 'one ' + name);
   }
