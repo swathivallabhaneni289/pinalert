@@ -334,9 +334,14 @@ window.PinalertMap = (function () {
     // flag this report to smothing small. instead giving it a whole line"):
     // the bubble's Flag was the small symbol in its bottom row; the short
     // form is asked for in the full report only.
-    var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
-    var menu = !phone && card.moreMenu ? card.moreMenu : null;
-    var home = pills || menu;
+    // Amended 2026-12-07 (owner, on the full report: "When we open the full
+    // report, it should still be in those 3 dots. The flag and that bell
+    // thing"): Stop updates and Flag are rows of the More menu in the full
+    // report too, on the phone and the laptop, so the badge row holds only
+    // the chips. The badge row is their home only for a card with no menu.
+    var menu = card.moreMenu ? card.moreMenu : null;
+    var pills = !menu && phone && card.pills && card.pills.parentNode ? card.pills : null;
+    var home = menu || pills;
     if (flag && home) {
       put(home, flag, null);
       if (menu) {
@@ -365,7 +370,8 @@ window.PinalertMap = (function () {
       // the fade line moved under the time line): in the bubble the error
       // line sits above the fade line, near More at the top where Stop
       // updates is pressed, so every placement after the first moves nothing.
-      put(body, mute.error, pills ? titleEl : fade);
+      // In the full report it stays under the header, beside More.
+      put(body, mute.error, phone ? titleEl : fade);
     }
   }
 
@@ -1026,16 +1032,16 @@ window.PinalertMap = (function () {
     return out;
   }
 
-  // syncMoreButton shows More while Flag or Stop updates shows and the card is
-  // the laptop bubble (card.inPane is set by applyPopupPlacement). It reads
-  // the controls, not the menu, so a card placed in the pane keeps the answer.
+  // syncMoreButton shows More while Flag or Stop updates shows. It reads the
+  // controls, not the menu. Amended 2026-12-07 (owner: "When we open the full
+  // report, it should still be in those 3 dots"): More shows in the full
+  // report too, on the phone and the laptop, not only in the bubble.
   function syncMoreButton(card) {
     if (!card || !card.moreButton) {
       return;
     }
     var shown = !!(card.flag && card.flag.el && !card.flag.el.hidden) ||
       !!(card.mute && card.mute.el && !card.mute.el.hidden);
-    shown = shown && card.inPane !== true;
     card.moreButton.hidden = !shown;
     if (!shown && moreOpen && moreOpen.menu === card.moreMenu) {
       closeMoreMenu(false);
