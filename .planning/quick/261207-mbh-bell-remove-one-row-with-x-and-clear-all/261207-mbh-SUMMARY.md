@@ -105,5 +105,5 @@ Commits 4e79da99, f62de3afd and 76cd32d7 are ancestors of HEAD; migration 00033,
 - Full gate on a fresh database (p11_mbh_gate, created and dropped) at 1fc0ef3d: go build and go vet clean; node --test web/*.mjs 2218 pass, 0 fail; go test ./... -p 1 -count=1 exit 0, 7560 PASS, 0 FAIL, 3 SKIP (TestGeocodeLive, TestOfficialLive, TestScreeningFixture, the usual live and fixture skips).
 - The test copy's database migrated to 33 with cmd/migrate; the copy rebuilt from 1fc0ef3d.
 - WebKit, dark, signed in as a test account with six bell rows, laptop 1440x900 and phone 390x844: every row shows its own x (44 by 44, named "Remove " plus the row label), and Clear all shows in the list head beside the close X.
-- Owner look on the test copy: asked for, not yet answered.
+- Owner look on the test copy, 2026-12-07: "the clear all is good".
 - Deploy: the live database needs migrations 00032 and 00033 before this code serves traffic.
