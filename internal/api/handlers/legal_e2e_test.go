@@ -774,6 +774,10 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		// a new follower is told in the bell, never on the phone. The terms
 		// version and the Policy date do not move (precedent: quick 261127-qub).
 		"When someone starts following you, Pinalert tells you in the bell, never on your phone.",
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy):
+		// a like on someone's comment is told in the bell with the liker's
+		// username, never on the phone. Terms version and Policy date do not move.
+		"When you like someone's comment, Pinalert tells them in the bell with your username, never on their phone.",
 		"give you one to five stars",
 		"Moderators can see who gave which rating, by username, and remove abusive ratings.",
 		"Blocks and mutes are private.",

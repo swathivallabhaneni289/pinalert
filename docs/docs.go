@@ -6718,6 +6718,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Flood"
                 },
+                "comment_id": {
+                    "description": "CommentID is set only on a comment_liked row (quick 261207-niy): the\nliked comment. The row opens /?report={report_id}\u0026comment={comment_id},\nwith \u0026thread={thread_id} added when the comment is a reply. Absent on\nevery other row.",
+                    "type": "integer",
+                    "example": 88
+                },
                 "created_at": {
                     "description": "CreatedAt is when the update was written.",
                     "type": "string"
@@ -6754,7 +6759,8 @@ const docTemplate = `{
                         "own_looked_at",
                         "own_comment_kept",
                         "own_comment_removed",
-                        "new_follower"
+                        "new_follower",
+                        "comment_liked"
                     ],
                     "example": "reached_live"
                 },
@@ -6808,6 +6814,11 @@ const docTemplate = `{
                         "''"
                     ],
                     "example": "critical"
+                },
+                "thread_id": {
+                    "description": "ThreadID is set only on a comment_liked row whose liked comment is a\nreply: the root of its thread. Absent on every other row.",
+                    "type": "integer",
+                    "example": 80
                 },
                 "trust": {
                     "description": "Trust is the trust sentence for the report now, chosen when the list is read.",

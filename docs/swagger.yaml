@@ -2048,6 +2048,14 @@ definitions:
         description: Category is the page's own category word, empty when unavailable.
         example: Flood
         type: string
+      comment_id:
+        description: |-
+          CommentID is set only on a comment_liked row (quick 261207-niy): the
+          liked comment. The row opens /?report={report_id}&comment={comment_id},
+          with &thread={thread_id} added when the comment is a reply. Absent on
+          every other row.
+        example: 88
+        type: integer
       created_at:
         description: CreatedAt is when the update was written.
         type: string
@@ -2081,6 +2089,7 @@ definitions:
         - own_comment_kept
         - own_comment_removed
         - new_follower
+        - comment_liked
         example: reached_live
         type: string
       label:
@@ -2149,6 +2158,12 @@ definitions:
         - ''''''
         example: critical
         type: string
+      thread_id:
+        description: |-
+          ThreadID is set only on a comment_liked row whose liked comment is a
+          reply: the root of its thread. Absent on every other row.
+        example: 80
+        type: integer
       trust:
         description: Trust is the trust sentence for the report now, chosen when the
           list is read.
