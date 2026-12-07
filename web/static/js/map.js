@@ -218,7 +218,8 @@ window.PinalertMap = (function () {
     // The report page (the history, Share and the comments mount) shows in the
     // detail pane only: the phone's sheet and the laptop panel. The laptop
     // bubble keeps its look, so its page stays hidden and fetches nothing
-    // there. The bottom row (More and Open report) is the bubble's alone.
+    // there. The Comments button and the bottom row (More and Open report) are
+    // the bubble's alone.
     if (card && card.page) {
       card.page.setHosted(phone);
       // Where the comments open (quick 261128-0cw): full screen on a phone, a
@@ -229,6 +230,9 @@ window.PinalertMap = (function () {
     }
     if (card && card.endRow) {
       card.endRow.hidden = phone;
+    }
+    if (card && card.commentsButton) {
+      card.commentsButton.hidden = phone;
     }
   }
 
@@ -607,6 +611,10 @@ window.PinalertMap = (function () {
   // small. instead giving it a whole line"): the message symbol comes back as
   // its own button with the count, left of a small Flag, in one row with this
   // one; this row keeps its words and chevron and no longer shows the count.
+  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing
+  // should be more visible", then "remove those boxes for comment and flag"):
+  // the symbol is a full width Comments button with the word and the count and
+  // no box, right after the actions block.
   var OPEN_REPORT_WORDS = 'Open full report';
   var COMMENTS_WORDS = 'Comments';
   // True while the laptop panel is the report's home.
@@ -670,16 +678,21 @@ window.PinalertMap = (function () {
     return { el: row };
   }
 
-  // buildCommentsButton makes the Comments symbol of the laptop bubble: the
-  // message glyph (drawn by CSS) and the count digits, written later by
-  // writeCommentsButton from the server's comment_count only (D-03, T-08-30).
-  // Pressing it opens the full report at its comments.
+  // buildCommentsButton makes the Comments button of the laptop bubble: the
+  // message glyph (drawn by CSS), the word Comments and the count digits,
+  // written later by writeCommentsButton from the server's comment_count only
+  // (D-03, T-08-30). Its class is its own (report-page.css draws it), because
+  // the vote button class belongs to votes.js alone. The word is visible, so
+  // there is no tooltip. Pressing it opens the full report at its comments.
   function buildCommentsButton(reportId) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'popup-card__comments';
-    button.setAttribute('title', COMMENTS_WORDS);
     button.setAttribute('aria-label', COMMENTS_WORDS);
+    var word = document.createElement('span');
+    word.className = 'popup-card__comments-word';
+    Pinalert.setText(word, COMMENTS_WORDS);
+    button.appendChild(word);
     var count = document.createElement('span');
     count.className = 'popup-card__comments-count';
     count.hidden = true;
@@ -1821,7 +1834,13 @@ window.PinalertMap = (function () {
     body.appendChild(trust.el);
     body.appendChild(fade);
     body.appendChild(actions);
+    // The Comments button is a body child between the actions block and the
+    // bottom row (quick 261207-t68), hidden in the detail pane.
+    if (commentsButton) {
+      body.appendChild(commentsButton.el);
+    }
     // More and its menu (quick 261207-t68) come before Open report.
+    // The laptop bubble's bottom row
     // The laptop bubble's bottom row (Phase 8 plan 07, D-18 A; quick
     // 261207-ne9): the Comments symbol with the server's comment count, then
     // Open report at the right end. It comes before the page node, which stays
@@ -1833,9 +1852,6 @@ window.PinalertMap = (function () {
     endRow.className = 'popup-card__end-row';
     var commentsButton = page && page.commentsHost ? buildCommentsButton(report.id) : null;
     var openReport = page ? buildOpenReportRow(report.id) : null;
-    if (commentsButton) {
-      endRow.appendChild(commentsButton.el);
-    }
     if (flagControl) {
       endRow.appendChild(flagControl.el);
     }

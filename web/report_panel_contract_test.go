@@ -45,9 +45,24 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 		t.Errorf("the bottom row border-top is %q, want the muted token line", endRow.Decls["border-top"])
 	}
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the tabular numbers moved from the Open report count to the Comments symbol's count.
-	count := p16Rule(t, trust, "", ".leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden])")
+	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the Comments button is a body child drawn in report-page.css, with no box (owner: "remove those boxes for comment and flag") and no hover fill, so the count rule is read from there.
+	page := p16ParseCSS("static/css/report-page.css", p16ReadStatic(t, "static/css/report-page.css"))
+	count := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__comments .popup-card__comments-count:not([hidden])")
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
+	}
+	button := p16Rule(t, page, "", ".leaflet-container .popup-card__body > .popup-card__comments:not([hidden])")
+	for prop, want := range map[string]string{
+		"border": "0", "background": "transparent", "min-height": "var(--touch-target-min)", "width": "100%", "justify-content": "flex-start",
+	} {
+		if got := button.Decls[prop]; got != want {
+			t.Errorf("the Comments button %s is %q, want %q", prop, got, want)
+		}
+	}
+	for _, r := range trust {
+		if strings.Contains(r.Head, "popup-card__comments") {
+			t.Errorf("trust.css still draws the Comments button: %q", r.Head)
+		}
 	}
 	for _, r := range trust {
 		if !strings.Contains(r.Head, "popup-card__open") && !strings.Contains(r.Head, "popup-card__end-row") {

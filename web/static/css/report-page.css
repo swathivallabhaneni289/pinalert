@@ -126,9 +126,9 @@
   min-width: 0;
   min-height: var(--touch-target-min);
   margin: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: transparent;
   color: var(--color-text);
 }
 
@@ -147,19 +147,64 @@
 }
 
 /* Hover and press, the same head shape as Share's above (review, quick
-   261128-0cw), so trust.css's generic grey fill never wins. */
+   261128-0cw), so trust.css's generic grey fill never wins.
+   Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for
+   comment and flag"): the Comments button has no box, so hover and press draw
+   no fill and no edge either, and the old on look (a fill and an edge while
+   the comments are open) is gone; aria-expanded still says it. */
 .popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
 .popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
-  background: var(--color-bg);
-  border-color: currentColor;
+  background: transparent;
+  border-color: transparent;
 }
 
-/* On while open. Amended 2026-11-28 (owner, quick 261128-0cw, review): the
-   head carries the generic chain plus aria-expanded and comes after the hover
-   rule, so the on look also holds under the mouse and a press. */
-.popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
-  background: var(--color-surface);
-  border-color: var(--color-text-muted);
+/* The bubble's full width Comments button (quick 261207-t68). Owner,
+   2026-12-07: "i think the comments thing should be more visible", then
+   "remove those boxes for comment and flag". It sits right after the actions
+   block as the message glyph, the word Comments and the count, in the text
+   colour, at least 44px tall and left aligned, with no outline and no fill.
+   It is not a vote button (that class belongs to votes.js), so it states its
+   own font and has no generic hover to outrank; hover and press draw nothing. */
+.leaflet-container .popup-card__body > .popup-card__comments:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+}
+
+.leaflet-container .popup-card__body > .popup-card__comments .popup-card__comments-count:not([hidden]) {
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.leaflet-container .popup-card__body > .popup-card__comments:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---- The comments host (quick 261128-0cw) ----
@@ -571,11 +616,10 @@
     background-color: ButtonText;
   }
 
-  /* Review, quick 261128-0cw: forced colours replace the on fill and edge
-     colour, so the open state shows as a 2px edge, which they keep. The
-     button is border-box, so its height stays 44px. */
-  .popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
-    border-width: 2px;
+  /* Quick 261207-t68: the bubble's Comments button glyph, the same way. */
+  .leaflet-container .popup-card__body > .popup-card__comments:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
   }
 
   .report-timeline__row:not(:last-child) .report-timeline__dot::after {

@@ -1888,7 +1888,9 @@
   color: var(--color-text);
 }
 
-/* More (report-page.css) replaced the Flag symbol (quick 261207-t68).
+/* More (report-page.css) replaced the Flag symbol, and the Comments symbol
+   became the full width Comments button above the row (quick 261207-t68,
+   report-page.css).
    The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "maybe we can
    reduce the flag this report to smothing small. instead giving it a whole
    line"): the one line the Flag row carried (muted token, plan 04-30) is its
@@ -1903,64 +1905,8 @@
   border-top: 1px solid var(--color-text-muted);
 }
 
-/* The Comments symbol, drawn like the full report's Comments button. */
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  box-sizing: border-box;
-  min-width: var(--touch-target-min);
-  height: var(--touch-target-min);
-  margin: 0;
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-family);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  font-weight: var(--font-weight-regular);
-  cursor: pointer;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
-  content: "";
-  flex: none;
-  width: 20px;
-  height: 20px;
-  background-color: currentColor;
-  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
-  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden]) {
-  display: inline;
-  font-variant-numeric: tabular-nums;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]):hover,
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]):active {
-  background: var(--color-border);
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
-  outline-offset: -2px;
-}
-
 @media (forced-colors: active) {
   .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
-    forced-color-adjust: none;
-    background-color: ButtonText;
-  }
-
-  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
-    border-color: ButtonText;
-  }
-
-  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
