@@ -83,3 +83,11 @@ Laptop 1440x900 and phone 390x844 on the test copy, My activity, Updates:
 ## Self-Check: PASSED
 
 Files exist, commit `edcca7a8` is an ancestor of HEAD, gate results are in the final report.
+
+## Orchestrator checks (2026-12-07)
+
+- sz9 merged at 3293639d on top of quick 261207-niy (conflicts in the fake querier's fields and in internal/store/sqlc/updates.sql.go; the fake keeps both, sqlc generate and swag init were rerun on the merged sources, docs.go still package docs). Four niy tests assumed rows about finished or withheld reports still show; fixed in c71f00fa (the like rule store test passes the live reports; the finished Rescue comment row and the like rows on withheld and finished reports now want no row; the like case of TestBellRowsLeaveWhenTheReportEnds moved to the like test, which has a real comment and liker).
+- td2 merged at 56bc2a73 with no conflicts.
+- Full gate on a fresh database (p11_td2_gate, created and dropped) at 56bc2a73: go build and go vet clean; node --test web/*.mjs 2241 pass, 0 fail; go test ./... -p 1 -count=1 exit 0, 7634 PASS, 0 FAIL, 3 SKIP (the usual live and fixture skips).
+- The test copy runs 56bc2a73. A test account whose rows were all about faded reports now gets an empty bell answer; its stored rows are untouched.
+- Owner look on the test copy: asked for, not yet answered.
