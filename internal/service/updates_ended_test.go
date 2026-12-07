@@ -204,19 +204,7 @@ func TestBellRowsLeaveWhenTheReportEnds(t *testing.T) {
 		r.want("disputed", sz9AllKinds...)
 	})
 
-	t.Run("comment_liked drops with its report", func(t *testing.T) {
-		if !UpdateKind("comment_liked").Valid() {
-			t.Skip("comment_liked does not exist yet: it is added by quick 261207-niy, and drops with no edit here because it is not on the kept list")
-		}
-		r := sz9Setup(t, SeverityLow, "clear")
-		_, err := r.pool.Exec(context.Background(),
-			`INSERT INTO updates (account_id, report_id, kind, created_at) VALUES ($1, $2, 'comment_liked', $3)`,
-			r.reader, r.report, r.base.Add(-5*time.Minute))
-		if err != nil {
-			t.Skipf("the like row needs more columns than this test knows (%v): check it after quick 261207-niy merges", err)
-		}
-		r.want("like row while live", append([]string{"comment_liked"}, sz9AllKinds...)...)
-		r.setExpiry(r.cur.Add(-time.Minute))
-		r.want("like row after the report faded", sz9KeptKinds...)
-	})
+	// The like row (comment_liked, quick 261207-niy) needs a real comment and
+	// a nameable liker to show at all, so its drop with an ended report is
+	// proved in TestCommentLikedRowOnWithheldAndFinishedReports instead.
 }

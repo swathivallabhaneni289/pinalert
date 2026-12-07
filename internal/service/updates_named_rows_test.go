@@ -175,13 +175,16 @@ func TestCommentRowsNameThePerson(t *testing.T) {
 		}
 	})
 
-	t.Run("a finished Rescue report keeps the old words", func(t *testing.T) {
+	// Amended 2026-12-07 (owner, quick 261207-sz9: "if they're no longer
+	// available they should disappear"): a comment row on a finished report
+	// no longer shows at all, so it never needs the old words there.
+	t.Run("a finished Rescue report's comment row is gone", func(t *testing.T) {
 		fin := r.report(t, "rescue_needed", "critical", "clear", -time.Hour)
 		testutil.SeedComment(t, r.pool, testutil.CommentSeed{ReportID: fin, AccountID: r.carol})
 		testutil.MustExec(t, r.pool,
 			`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, 'comment_on_yours')`, r.reporter, fin)
-		if got := nrOne(t, upd, r.reporter, fin); got != "New comment on your report" {
-			t.Errorf("finished Rescue row: %q", got)
+		if got := nrEvents(t, upd, r.reporter, fin); len(got) != 0 {
+			t.Errorf("finished Rescue rows = %q, want none", got)
 		}
 	})
 }

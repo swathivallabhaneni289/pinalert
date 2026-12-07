@@ -66,7 +66,11 @@ func (r *clRig) bell(t *testing.T, moderators []string) (drawn []sqlcgen.Updates
 	t.Helper()
 	ctx := context.Background()
 	since := time.Now().UTC().Add(-24 * time.Hour)
-	rows, err := r.q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: r.writer, Since: since, RowLimit: 50, ModeratorEmails: moderators})
+	// Amended 2026-12-07 (owner, quick 261207-sz9: "if they're no longer
+	// available they should disappear"): the three reads take the live
+	// reports behind the rows; every report here is live.
+	live := dismissLive(t, r.q, r.writer, since)
+	rows, err := r.q.UpdatesForAccount(ctx, sqlcgen.UpdatesForAccountParams{AccountID: r.writer, Since: since, RowLimit: 50, ModeratorEmails: moderators, LiveReportIds: live, ResolvedReportIds: []int64{}})
 	if err != nil {
 		t.Fatalf("UpdatesForAccount: %v", err)
 	}
@@ -75,11 +79,11 @@ func (r *clRig) bell(t *testing.T, moderators []string) (drawn []sqlcgen.Updates
 			drawn = append(drawn, row)
 		}
 	}
-	unread, err = r.q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: r.writer, Since: since, Cap: 99, ModeratorEmails: moderators})
+	unread, err = r.q.UnreadUpdateCount(ctx, sqlcgen.UnreadUpdateCountParams{AccountID: r.writer, Since: since, Cap: 99, ModeratorEmails: moderators, LiveReportIds: live, ResolvedReportIds: []int64{}})
 	if err != nil {
 		t.Fatalf("UnreadUpdateCount: %v", err)
 	}
-	total, err = r.q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: r.writer, Since: since, ModeratorEmails: moderators})
+	total, err = r.q.CountUpdatesForAccount(ctx, sqlcgen.CountUpdatesForAccountParams{AccountID: r.writer, Since: since, ModeratorEmails: moderators, LiveReportIds: live, ResolvedReportIds: []int64{}})
 	if err != nil {
 		t.Fatalf("CountUpdatesForAccount: %v", err)
 	}

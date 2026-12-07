@@ -289,9 +289,8 @@ func TestCommentLikedRowHidesAListedModerator(t *testing.T) {
 }
 
 // TestCommentLikedRowOnWithheldAndFinishedReports: a like row on a report now
-// withheld reads as no longer available, and on a finished Rescue report it
-// reads the same with no link and no name, because that report lists no
-// comments (03.1 D-23).
+// withheld, or on a finished Rescue report, is not drawn at all since quick
+// 261207-sz9 (it read as no longer available before), and its stored row stays.
 func TestCommentLikedRowOnWithheldAndFinishedReports(t *testing.T) {
 	r := newCmsRig(t)
 	upd := nrUpdates(r, r.q)
@@ -312,18 +311,13 @@ func TestCommentLikedRowOnWithheldAndFinishedReports(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: List: %v", name, err)
 		}
-		var found bool
+		// Amended 2026-12-07 (owner, quick 261207-sz9: "if they're no longer
+		// available they should disappear"): the stored row stays, but the
+		// bell no longer draws a like row about a withheld or finished report.
 		for _, it := range page.Items {
-			if it.Kind != service.UpdateCommentLiked {
-				continue
+			if it.Kind == service.UpdateCommentLiked {
+				t.Errorf("%s: like row drawn %+v, want it gone with its report", name, it)
 			}
-			found = true
-			if it.Event != service.UnavailableLine || it.ReportID != nil || it.CommentID != nil || it.Available {
-				t.Errorf("%s: row = %+v, want the no longer available line, no link and no name", name, it)
-			}
-		}
-		if !found {
-			t.Errorf("%s: no like row drawn", name)
 		}
 	}
 }
