@@ -958,6 +958,10 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 	for _, want := range []struct{ path, method string }{
 		{"/updates", "get"},
 		{"/updates/read", "post"},
+		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the x on a bell
+		// row and Clear all.
+		{"/updates/dismiss", "post"},
+		{"/updates/clear", "post"},
 		{"/reports/{id}/mute", "post"},
 		{"/reports/{id}/unmute", "post"},
 		{"/me/muted-reports", "get"},

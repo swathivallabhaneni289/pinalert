@@ -132,13 +132,39 @@
     if (trigger.contains(e.target) || panel.contains(e.target)) {
       return;
     }
+    // Quick 261207-mbh: the Clear all box sits above the list (updates.js moves
+    // it to the end of the body) and the list stays open behind it, so a press
+    // inside the box, Cancel and Clear included, never closes the list.
+    var clearBox = document.getElementById('bell-clear-confirm');
+    if (clearBox && clearBox.contains(e.target)) {
+      return;
+    }
     closeList(false);
   }
 
+  // isHiddenInPanel says whether a control or one of its ancestors up to the
+  // list carries hidden (quick 261207-mbh): a hidden Clear all, placed before
+  // the X, must never become the first stop of an empty list.
+  function isHiddenInPanel(el) {
+    for (var n = el; n && n !== panel; n = n.parentNode) {
+      if (n.hidden === true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // trapTab keeps Tab and Shift+Tab inside the open list, wrapping at both
-  // ends, the same logic account-menu.js uses.
+  // ends, the same logic account-menu.js uses. Controls that are hidden are
+  // not stops.
   function trapTab(e) {
-    var focusable = panel.querySelectorAll(FOCUSABLE_SELECTOR);
+    var all = panel.querySelectorAll(FOCUSABLE_SELECTOR);
+    var focusable = [];
+    for (var i = 0; i < all.length; i++) {
+      if (!isHiddenInPanel(all[i])) {
+        focusable.push(all[i]);
+      }
+    }
     if (focusable.length === 0) {
       return;
     }

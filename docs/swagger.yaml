@@ -78,6 +78,14 @@ definitions:
         example: live
         type: string
     type: object
+  handlers.ClearUpdatesRequest:
+    properties:
+      created_at:
+        type: string
+      up_to:
+        example: 41
+        type: integer
+    type: object
   handlers.CodeOKResponse:
     properties:
       code_ok:
@@ -261,6 +269,14 @@ definitions:
       deleted:
         example: true
         type: boolean
+    type: object
+  handlers.DismissUpdateRequest:
+    properties:
+      created_at:
+        type: string
+      id:
+        example: 41
+        type: integer
     type: object
   handlers.ErrorDetail:
     properties:
@@ -2198,7 +2214,7 @@ info:
     and a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,
     unaffiliated project and is not a substitute for contacting emergency services.
     A moderator account (an address the server lists as a moderator) is view only: every
-    write below other than consent, the name, first-run-done, marking updates read,
+    write below other than consent, the name, first-run-done, marking updates read or removing them from your bell,
     the device status and unsubscribe, log out and account deletion is refused for it
     with 403, the field account and the sentence Moderator accounts can only view.
     This document is Swagger 2.0: swag (the generator behind this spec) does not
@@ -5508,6 +5524,83 @@ paths:
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       summary: 'Read the bell: the unread count and the latest updates'
+      tags:
+      - updates
+  /updates/clear:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Hides every one of the signed in account's own rows at or below both values from
+        the bell and from My activity and marks them read. Send the largest id the list
+        showed as up_to and the created_at of its first row, exactly as GET /updates sent
+        them: a row that arrived or was raised again after the list was drawn is left. It
+        changes only your own rows and answers 204 whether or not a row changed. An up_to
+        below 1 or a missing created_at gets 400.
+        Requires a session verified by email; an unverified caller receives 401.
+      parameters:
+      - description: The largest id shown and the newest created_at shown
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.ClearUpdatesRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Cleared
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Clear your bell
+      tags:
+      - updates
+  /updates/dismiss:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Hides one of the signed in account's own rows from the bell and from My activity
+        and marks it read. Send the id and its created_at exactly as GET /updates sent
+        them: a row that was raised again after it was shown is left. An id that is not
+        yours or no longer exists answers the same 204 and changes nothing. A bad id or
+        a missing created_at gets 400.
+        Requires a session verified by email; an unverified caller receives 401.
+      parameters:
+      - description: The id of the update to remove and its created_at
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.DismissUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Removed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Remove one update from your bell
       tags:
       - updates
   /updates/read:

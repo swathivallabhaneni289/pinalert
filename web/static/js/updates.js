@@ -13,6 +13,12 @@
 // sends the row's created_at back exactly as the server wrote it and never
 // parses a time: a parsed time loses microseconds and would miss the row.
 //
+// The list head also has Clear all, which asks first (the Log out box style) and
+// sends POST /api/updates/clear with the largest drawn id and the first drawn
+// row's created_at. It is not optimistic: the list empties only when the server
+// says yes, and a row that arrived or was raised again since the list was drawn
+// comes back on the poll that follows.
+//
 // Why this is its own file. app-bar.js opens and closes the list and must stay
 // request free (Phase 3.4 pins that). app.js is pinned at two network calls,
 // and its refresh timer runs on Nearby only, while the bell is on four pages
@@ -53,6 +59,7 @@
   var LIST_URL = '/api/updates';
   var READ_URL = '/api/updates/read';
   var DISMISS_URL = '/api/updates/dismiss';
+  var CLEAR_URL = '/api/updates/clear';
   var REMOVE_LABEL_PREFIX = 'Remove ';
   var DEFAULT_INTERVAL_MS = 30000;
   var REQUEST_TIMEOUT_MS = 10000;
@@ -99,6 +106,18 @@
   var emptyEl = panel.querySelector('.bell-list__empty');
   var removeErrorEl = document.getElementById('bell-remove-error');
 
+  // Clear all and its box (quick 261207-mbh). The box is the native dialog
+  // the bar template renders in the Log out box style; it is usable only when
+  // every part is there and the browser can show a modal dialog.
+  var clearBtn = document.getElementById('bell-clear');
+  var clearBox = document.getElementById('bell-clear-confirm');
+  var clearTitle = document.getElementById('bell-clear-title');
+  var clearError = document.getElementById('bell-clear-error');
+  var clearCancel = document.getElementById('bell-clear-cancel');
+  var clearYes = document.getElementById('bell-clear-yes');
+  var clearUsable = !!(clearBox && clearTitle && clearError && clearCancel && clearYes &&
+    typeof clearBox.showModal === 'function');
+
   var last = null; // the last good answer: { unread, updates }
   var lastFailed = false; // the most recent poll failed
   var stopped = false; // the person is signed out: stop polling quietly
@@ -115,7 +134,10 @@
   var readsInFlight = 0;
   var readUpTo = 0; // the largest id this page has asked the server to mark read
   var drawFrom = 0; // only an answer to a poll with a number from here may change the rows
-  var writesInFlight = 0; // removes on their way; while any, no answer may change the rows
+  var writesInFlight = 0; // removes and clears on their way; while any, no answer may change the rows
+  var clearBusy = false; // a Clear is on its way
+  var clearBounds = null; // { upTo, createdAt } of what was drawn when the box opened
+  var clearByTap = false; // the box was opened and answered by pointer presses: no focus ring after it
 
   // ---- Words --------------------------------------------------------------
 
@@ -410,6 +432,10 @@
     if (emptyEl) {
       emptyEl.hidden = which !== 'empty';
     }
+    // Quick 261207-mbh: Clear all shows only while the list shows rows.
+    if (clearBtn) {
+      clearBtn.hidden = which !== 'rows';
+    }
     if (bodyEl) {
       if (which === 'loading') {
         bodyEl.setAttribute('aria-busy', 'true');
@@ -631,6 +657,182 @@
 
   if (rowsEl) {
     rowsEl.addEventListener('click', onRowsClick);
+  }
+
+  // ---- Clear all (quick 261207-mbh) -----------------------------------------
+
+  // The box is rendered inside the bar, which a phone page may hide, and a
+  // hidden ancestor gives even an open modal dialog no box, so it moves to the
+  // end of the body once, as account-menu.js does for the Log out box.
+  if (clearBox && document.body && clearBox.parentNode !== document.body) {
+    document.body.appendChild(clearBox);
+  }
+
+  function closeXOfPanel() {
+    return panel.querySelector('.bell-list__close');
+  }
+
+  function setClearButtonsDisabled(on) {
+    clearCancel.disabled = on;
+    clearYes.disabled = on;
+  }
+
+  // openClear freezes the bounds of what is drawn at this moment: the largest
+  // id and the created_at of the first (newest) row, the server's own string.
+  // The question takes the first focus, so no button looks chosen.
+  function openClear(evt) {
+    if (clearBusy || !last || last.updates.length === 0) {
+      return;
+    }
+    var maxId = 0;
+    var newest = '';
+    for (var i = 0; i < last.updates.length; i++) {
+      var u = last.updates[i];
+      if (!u || typeof u !== 'object') {
+        continue;
+      }
+      var id = Number(u.id);
+      if (isFinite(id) && id > maxId) {
+        maxId = id;
+      }
+      if (newest === '') {
+        newest = text(u.created_at);
+      }
+    }
+    if (maxId <= 0 || newest === '') {
+      return;
+    }
+    clearBounds = { upTo: maxId, createdAt: newest };
+    clearByTap = !!evt && evt.detail > 0;
+    if (!clearUsable) {
+      var words = clearTitle && text(clearTitle.textContent) !== '' ? clearTitle.textContent.trim() : 'Clear all updates?';
+      if (window.confirm(words)) {
+        sendClear();
+      } else {
+        clearBounds = null;
+        clearByTap = false;
+      }
+      return;
+    }
+    clearError.hidden = true;
+    clearError.textContent = '';
+    clearBox.showModal();
+    clearTitle.focus();
+  }
+
+  // sendClear is not optimistic: both buttons are disabled while it is sent. On
+  // success the box closes and the list shows No updates yet, then a poll runs
+  // and any row newer than the bounds comes back. On failure the box stays open
+  // with its line and the title takes focus.
+  function sendClear() {
+    if (clearBusy || clearBounds === null) {
+      return;
+    }
+    var bounds = clearBounds;
+    clearBusy = true;
+    if (clearUsable) {
+      setClearButtonsDisabled(true);
+    }
+    writesInFlight += 1;
+    drawFrom = Infinity;
+    function done(ok) {
+      clearBusy = false;
+      if (clearUsable) {
+        setClearButtonsDisabled(false);
+      }
+      writesInFlight -= 1;
+      if (ok) {
+        if (last !== null) {
+          last.updates = [];
+        }
+        shownKey = rowsKey([]);
+        render([], sessionNew);
+        if (clearUsable && clearBox.open) {
+          // The box's close handler sends focus to the close X, because Clear
+          // all is hidden by now.
+          clearBox.close();
+        } else {
+          clearBounds = null;
+          clearByTap = false;
+          var closeX = closeXOfPanel();
+          if (open && closeX) {
+            closeX.focus();
+          }
+        }
+      } else if (clearUsable && clearBox.open) {
+        clearError.textContent = text(clearError.getAttribute('data-failed'));
+        clearError.hidden = false;
+        clearTitle.focus();
+      } else {
+        clearBounds = null;
+        clearByTap = false;
+        if (removeErrorEl) {
+          removeErrorEl.textContent = text(clearError ? clearError.getAttribute('data-failed') : '');
+          removeErrorEl.hidden = false;
+        }
+      }
+      if (writesInFlight === 0) {
+        drawFrom = pollSeq + 1;
+      }
+      poll();
+    }
+    request(CLEAR_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ up_to: bounds.upTo, created_at: bounds.createdAt })
+    }, REQUEST_TIMEOUT_MS).then(function (answer) {
+      done(answer.ok === true);
+    }, function () {
+      done(false);
+    });
+  }
+
+  // onClearClosed runs however the box closes. The bounds are forgotten and
+  // focus goes back to Clear all when it is shown and the list is open, else to
+  // the close X, else to the bell. A pointer press draws no ring, a key keeps it.
+  function onClearClosed() {
+    clearBounds = null;
+    var byTap = clearByTap;
+    clearByTap = false;
+    var back = null;
+    if (open) {
+      back = clearBtn && !clearBtn.hidden ? clearBtn : closeXOfPanel();
+    } else {
+      back = trigger;
+    }
+    if (back && typeof back.focus === 'function') {
+      if (byTap) {
+        back.focus({ focusVisible: false });
+      } else {
+        back.focus();
+      }
+    }
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', openClear);
+  }
+  if (clearUsable) {
+    clearCancel.addEventListener('click', function (evt) {
+      clearByTap = clearByTap && !!evt && evt.detail > 0;
+      if (!clearBusy) {
+        clearBox.close();
+      }
+    });
+    clearYes.addEventListener('click', function (evt) {
+      clearByTap = clearByTap && !!evt && evt.detail > 0;
+      sendClear();
+    });
+    // Escape is the browser's cancel event: the same as Cancel, held while a
+    // Clear is on its way. There is no click handler on the box itself.
+    clearBox.addEventListener('cancel', function (evt) {
+      clearByTap = false;
+      if (clearBusy) {
+        evt.preventDefault();
+      }
+    });
+    clearBox.addEventListener('close', onClearClosed);
   }
 
   // ---- Opening and closing ------------------------------------------------

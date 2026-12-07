@@ -53,7 +53,10 @@ func TestBellCountMarkup(t *testing.T) {
 		`id="bell-trigger"`, `app-icon--bell`, `id="bell-count"`, `</button>`, `id="bell-list"`)
 
 	p421InOrder(t, "bell list body", bar,
-		`id="bell-list"`, `bell-list__head`, `aria-label="Close"`,
+		`id="bell-list"`, `bell-list__head`,
+		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): Clear all sits in
+		// the head between the title and the Close control.
+		`id="bell-clear"`, `aria-label="Close"`,
 		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the line a failed
 		// x shows sits between the head and the body.
 		`id="bell-remove-error"`,
@@ -64,7 +67,10 @@ func TestBellCountMarkup(t *testing.T) {
 		`id="bell-stale" class="bell-list__stale" hidden`, `Couldn't refresh. Showing the last list.`, `class="bell-list__retry"`,
 		`id="bell-rows" class="bell-list__rows" hidden`,
 		`class="bell-list__empty">No updates yet`,
-		`class="bell-list__all"`, `See all updates`)
+		`class="bell-list__all"`, `See all updates`,
+		// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the Clear all box,
+		// in the Log out box style, comes after the list.
+		`id="bell-clear-confirm"`, `Clear all updates?`, `id="bell-clear-cancel"`, `id="bell-clear-yes"`)
 	if n := strings.Count(bar, `class="skeleton-row"`); n != 3 {
 		t.Errorf("the loading block holds %d skeleton rows, want 3", n)
 	}
@@ -72,9 +78,10 @@ func TestBellCountMarkup(t *testing.T) {
 		t.Errorf("the list has %d Try again buttons, want 2 (error and stale)", n)
 	}
 	// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the failed x line
-	// says Couldn't remove. Try again., a third place for the words.
-	if n := strings.Count(bar, "Try again"); n != 3 {
-		t.Errorf("Try again appears %d times in the bar, want 3", n)
+	// says Couldn't remove. Try again. and the failed Clear line says Couldn't
+	// clear. Try again., a third and a fourth place for the words.
+	if n := strings.Count(bar, "Try again"); n != 4 {
+		t.Errorf("Try again appears %d times in the bar, want 4", n)
 	}
 	for _, dash := range []string{"\u2013", "\u2014"} {
 		if strings.Contains(bar, dash) {
@@ -86,10 +93,10 @@ func TestBellCountMarkup(t *testing.T) {
 // updatesHiddenCapable are the classes of elements that carry the hidden
 // attribute at some point, so any display rule naming them needs the guard.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): bell-list__error, the
-// failed x line, carries hidden.
+// failed x line, carries hidden; so does bell-list__clear, the Clear all button.
 var updatesHiddenCapable = []string{
 	"bell-list__loading", "bell-list__state", "bell-list__stale", "bell-list__rows", "bell-list__empty",
-	"app-topbar__count", "mute-control", "muted-row", "activity-hub__new", "bell-list__error",
+	"app-topbar__count", "mute-control", "muted-row", "activity-hub__new", "bell-list__error", "bell-list__clear",
 }
 
 // updatesAlertFillHeads are the only heads allowed to paint --color-alert-fill:
@@ -185,9 +192,9 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 // updatesTouchControls are the controls of this plan and the ones it styles for
 // later plans; each must reach 44px through a rule of updates.css that names it.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): .bell-row__remove, the
-// x on each row, is 44px.
+// x on each row, is 44px, and so is .bell-list__clear, the Clear all button.
 var updatesTouchControls = []string{
-	".bell-row", ".bell-list__retry", ".urow__link", ".mute-control", ".place-select", ".bell-row__remove",
+	".bell-row", ".bell-list__retry", ".urow__link", ".mute-control", ".place-select", ".bell-row__remove", ".bell-list__clear",
 }
 
 // TestUpdatesControlsMeetTouchTarget pins UI-SPEC Spacing: every row that is a
@@ -338,9 +345,10 @@ func TestUpdatesScriptContract(t *testing.T) {
 		t.Errorf("app-bar.js holds %d fetch( calls, want none", n)
 	}
 	// Amended 2026-12-07 (owner, quick 261207-mbh: "both"): the x sends
-	// POST /api/updates/dismiss through the same one helper.
+	// POST /api/updates/dismiss through the same one helper, and Clear all sends
+	// POST /api/updates/clear through it too.
 	for _, want := range []string{
-		"/api/updates", "/api/updates/read", "/api/updates/dismiss", "pinalert:updates-refresh", "textContent",
+		"/api/updates", "/api/updates/read", "/api/updates/dismiss", "/api/updates/clear","pinalert:updates-refresh", "textContent",
 		"visibilitychange", "pageshow", "data-poll-interval-ms", "setAttribute", "createElement",
 	} {
 		if !strings.Contains(code, want) {

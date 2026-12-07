@@ -122,7 +122,11 @@ class FakeText {
 //   part:    { data: 'updates', rows: [{ id, isNew }] } builds a My activity list.
 //   laptop:  the answer of matchMedia('(min-width: 900px)').
 //   box:     builds the reader's box of quick 261118-rz6 (#review-ask-box).
-function load({ hidden = false, part = null, laptop = false, interval = '30000', box = false } = {}) {
+//   clearBox: 'dialog' (default) builds the Clear all box (quick 261207-mbh) as
+//            a standalone fake dialog; 'plain' builds it with no showModal, so
+//            the script asks with window.confirm.
+//   confirmAnswer: what window.confirm answers in the plain case.
+function load({ hidden = false, part = null, laptop = false, interval = '30000', box = false, clearBox = 'dialog', confirmAnswer = true } = {}) {
   const doc = {
     activeElement: null,
     hidden,
@@ -162,8 +166,16 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
 
   const panel = new FakeEl(doc, 'div', 'bell-list');
   panel.hidden = true;
+  // Quick 261207-mbh: Clear all sits in the head before the close X, hidden
+  // until the list shows rows.
+  const clearButton = new FakeEl(doc, 'button', 'bell-clear');
+  clearButton.setAttribute('class', 'bell-list__clear');
+  clearButton.hidden = true;
   const closeButton = new FakeEl(doc, 'button');
   closeButton.setAttribute('class', 'bell-list__close');
+  const seeAll = new FakeEl(doc, 'a');
+  seeAll.setAttribute('class', 'bell-list__all');
+  seeAll.setAttribute('href', '/profile?part=updates');
   const body = new FakeEl(doc, 'div', 'bell-body');
   const loading = new FakeEl(doc, 'div', 'bell-loading');
   loading.hidden = true;
@@ -189,17 +201,49 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
   const removeError = new FakeEl(doc, 'p', 'bell-remove-error');
   removeError.setAttribute('data-failed', "Couldn't remove. Try again.");
   removeError.hidden = true;
+  panel.appendChild(clearButton);
   panel.appendChild(closeButton);
   panel.appendChild(removeError);
   panel.appendChild(body);
+  panel.appendChild(seeAll);
   panel.queries['.bell-list__close'] = closeButton;
   panel.queries['.bell-list__empty'] = empty;
-  panel.queries['button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])[]'] = [closeButton];
+  panel.queries['button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])[]'] = [clearButton, closeButton, seeAll];
   doc.byId = {
     'bell-trigger': trigger, 'bell-list': panel, 'bell-count': count, 'bell-body': body,
     'bell-loading': loading, 'bell-error': errorBox, 'bell-stale': stale, 'bell-rows': rows,
-    'bell-remove-error': removeError
+    'bell-remove-error': removeError, 'bell-clear': clearButton
   };
+
+  // The Clear all box (quick 261207-mbh): a standalone dialog, not a child of
+  // the panel. showModal opens it; close closes it and fires close, as a
+  // browser does. The buttons carry a disabled property.
+  doc.body = new FakeEl(doc, 'body');
+  const clearDialog = new FakeEl(doc, 'dialog', 'bell-clear-confirm');
+  const confirms = [];
+  if (clearBox !== 'none') {
+    doc.byId['bell-clear-confirm'] = clearDialog;
+    clearDialog.open = false;
+    clearDialog.shown = 0;
+    if (clearBox === 'dialog') {
+      clearDialog.showModal = function () { this.open = true; this.shown += 1; };
+    }
+    clearDialog.close = function () { if (this.open) { this.open = false; this.fire('close'); } };
+    const addPart = (tag, id, words = '') => {
+      const el = new FakeEl(doc, tag, id);
+      el.own = words;
+      el.disabled = false;
+      clearDialog.appendChild(el);
+      doc.byId[id] = el;
+      return el;
+    };
+    addPart('h2', 'bell-clear-title', 'Clear all updates?');
+    const clearErr = addPart('p', 'bell-clear-error');
+    clearErr.hidden = true;
+    clearErr.setAttribute('data-failed', "Couldn't clear. Try again.");
+    addPart('button', 'bell-clear-cancel', 'Cancel');
+    addPart('button', 'bell-clear-yes', 'Clear');
+  }
 
   // The reader's box (quick 261118-rz6): a dialog with the template's parts.
   // showModal opens it and close closes it and fires close, as a browser does.
@@ -273,6 +317,7 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
     handlers: {},
     addEventListener(type, fn) { (window.handlers[type] = window.handlers[type] || []).push(fn); },
     matchMedia(query) { return { matches: query === '(min-width: 900px)' ? laptop : false, media: query }; },
+    confirm(question) { confirms.push(question); return confirmAnswer; },
     location: { origin: 'https://pinalert.test', search: '' },
     history: { length: 1 }
   };
@@ -298,7 +343,7 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
 
   return {
     doc, window, trigger, count, panel, closeButton, body, loading, errorBox, errorRetry,
-    stale, staleRetry, rows, empty, removeError, fetches, timeouts, intervals, api: sandbox.window.PinalertUpdates, askBox,
+    stale, staleRetry, rows, empty, removeError, clearButton, clearDialog, confirms, seeAll, fetches, timeouts, intervals, api: sandbox.window.PinalertUpdates, askBox,
     // answer resolves the oldest unanswered request with a JSON body.
     answer(body, status = 200) {
       const f = fetches.find((x) => !x.done);
@@ -1502,4 +1547,237 @@ test('mbh: a bad data-remove never sends a request', async () => {
   xOf(env, 0).fire('click', { detail: 1 });
   assert.equal(dismissPosts(env).length, 0);
   assert.equal(env.rows.children.length, 1);
+});
+
+// ---- Clear all (quick 261207-mbh, owner 2026-12-07: "both") ---------------------
+
+const T7 = '2026-12-07T10:07:00.000001Z';
+const T5 = '2026-12-07T10:05:00.000002Z';
+const twoRows = () => [row({ id: 7, unread: false, created_at: T7 }), row({ id: 5, unread: false, created_at: T5 })];
+const clearPosts = (env) => env.fetches.filter((f) => f.url === '/api/updates/clear');
+const boxParts = (env) => ({
+  title: env.doc.byId['bell-clear-title'],
+  error: env.doc.byId['bell-clear-error'],
+  cancel: env.doc.byId['bell-clear-cancel'],
+  yes: env.doc.byId['bell-clear-yes']
+});
+// escape is what a browser does for the Escape key: the cancel event, then the
+// close unless the script prevented it.
+const escape = (env) => {
+  const evt = env.clearDialog.fire('cancel');
+  if (!evt.defaultPrevented) { env.clearDialog.close(); }
+  return evt;
+};
+
+test('mbh: Clear all is hidden while loading, failed, empty or stopped, and shown with rows', async () => {
+  let env = load();
+  assert.equal(env.clearButton.hidden, true);
+  env.clickBell();
+  await flush();
+  assert.equal(env.clearButton.hidden, true, 'loading');
+  env.answer({ unread: 0, updates: twoRows() });
+  await flush();
+  assert.equal(env.clearButton.hidden, false, 'rows');
+  env.api.refresh();
+  env.fail();
+  await flush();
+  assert.equal(env.clearButton.hidden, false, 'the stale list keeps it');
+
+  env = load();
+  env.fail();
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.clearButton.hidden, true, 'error');
+
+  env = load();
+  env.answer({ unread: 0, updates: [] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.clearButton.hidden, true, 'empty');
+
+  env = load();
+  env.answer({}, 401);
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.clearButton.hidden, true, 'stopped');
+});
+
+test('mbh: Clear all opens the box with the question focused and sends nothing', async () => {
+  const env = await openList(twoRows());
+  const { title, error } = boxParts(env);
+  const before = env.fetches.length;
+  env.clearButton.fire('click', { detail: 0 });
+  assert.equal(env.clearDialog.open, true);
+  assert.equal(env.clearDialog.shown, 1);
+  assert.equal(env.doc.activeElement, title, 'the question takes the first focus, no button looks chosen');
+  assert.equal(title.textContent, 'Clear all updates?');
+  assert.equal(error.hidden, true);
+  assert.equal(env.fetches.length, before, 'no request');
+  assert.equal(env.clearDialog.parentNode, env.doc.body, 'the box sits at the end of the body');
+  assert.equal(env.isOpen(), true, 'the list stays open behind the box');
+});
+
+test('mbh: Cancel closes the box, sends nothing, keeps the list and puts focus on Clear all', async () => {
+  const env = await openList(twoRows());
+  const { cancel } = boxParts(env);
+  env.clearButton.fire('click', { detail: 0 });
+  cancel.fire('click', { detail: 0 });
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(clearPosts(env).length, 0);
+  assert.equal(env.isOpen(), true);
+  assert.equal(env.rows.children.length, 2);
+  assert.equal(env.doc.activeElement, env.clearButton);
+});
+
+test('mbh: Escape (the cancel event) does the same while idle and is held while a Clear is sent', async () => {
+  const env = await openList(twoRows());
+  env.clearButton.fire('click', { detail: 0 });
+  assert.equal(escape(env).defaultPrevented, false);
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(env.doc.activeElement, env.clearButton);
+  assert.equal(clearPosts(env).length, 0);
+
+  env.clearButton.fire('click', { detail: 0 });
+  boxParts(env).yes.fire('click', { detail: 0 });
+  assert.equal(escape(env).defaultPrevented, true, 'Escape is held while the Clear is on its way');
+  assert.equal(env.clearDialog.open, true);
+});
+
+test('mbh: a press inside the box never closes the list behind it; a press outside does', async () => {
+  const env = await openList(twoRows());
+  const { cancel, title } = boxParts(env);
+  env.clearButton.fire('click', { detail: 0 });
+  env.doc.fireDoc('click', { target: cancel });
+  env.doc.fireDoc('click', { target: title });
+  assert.equal(env.isOpen(), true, 'the list is still open');
+  cancel.fire('click', { detail: 0 });
+  assert.equal(env.isOpen(), true);
+  env.doc.fireDoc('click', { target: env.doc.documentElement });
+  assert.equal(env.isOpen(), false, 'a press outside both still closes the list');
+});
+
+test('mbh: Clear sends one POST with the largest id and the first row created_at, disabling both buttons', async () => {
+  const env = await openList([row({ id: 7, unread: false, created_at: T7 }), row({ id: 9, unread: false, created_at: T5 })]);
+  const { cancel, yes } = boxParts(env);
+  env.clearButton.fire('click', { detail: 0 });
+  yes.fire('click', { detail: 0 });
+  const posts = clearPosts(env);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.method, 'POST');
+  assert.equal(posts[0].init.body, `{"up_to":9,"created_at":"${T7}"}`, 'the largest id and the first drawn row created_at, verbatim');
+  assert.equal(yes.disabled, true);
+  assert.equal(cancel.disabled, true);
+  yes.fire('click', { detail: 0 });
+  assert.equal(clearPosts(env).length, 1, 'a second press while sending does nothing');
+});
+
+test('mbh: on success the box closes, No updates yet shows, Clear all hides, focus is on the close X, then a poll runs', async () => {
+  const env = await openList(twoRows());
+  const { yes, cancel } = boxParts(env);
+  env.api.refresh(); // asked before the clear finished
+  env.clearButton.fire('click', { detail: 0 });
+  yes.fire('click', { detail: 0 });
+  // The old answer still holds both rows and is dropped whole.
+  env.answer({ unread: 0, updates: twoRows() });
+  await flush();
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(env.rows.hidden, true);
+  assert.equal(env.empty.hidden, false);
+  assert.equal(env.clearButton.hidden, true);
+  assert.equal(env.doc.activeElement, env.closeButton);
+  assert.equal(yes.disabled, false);
+  assert.equal(cancel.disabled, false);
+  assert.equal(env.pending().length, 1, 'a poll runs after the clear');
+
+  // A row newer than the bounds comes back with that poll, and Clear all with it.
+  env.answer({ unread: 1, updates: [row({ id: 11, unread: true, created_at: '2026-12-07T10:30:00.000001Z' })] });
+  await flush();
+  assert.equal(env.rows.children.length, 1);
+  assert.equal(env.clearButton.hidden, false);
+});
+
+test('mbh: a failed Clear keeps the box open with its line and the title focused', async () => {
+  for (const how of ['status', 'network']) {
+    const env = await openList(twoRows());
+  const { title, error, yes, cancel } = boxParts(env);
+    env.clearButton.fire('click', { detail: 0 });
+    yes.fire('click', { detail: 0 });
+    if (how === 'status') { env.answer({}, 500); } else { env.fail(); }
+    await flush();
+    assert.equal(env.clearDialog.open, true, how);
+    assert.equal(error.hidden, false, how);
+    assert.equal(error.textContent, "Couldn't clear. Try again.", how);
+    assert.equal(env.rows.children.length, 2, `${how}: the rows are unchanged`);
+    assert.equal(env.doc.activeElement, title, how);
+    assert.equal(yes.disabled, false, how);
+    assert.equal(cancel.disabled, false, how);
+    // Cancel still works, and the next open starts with no line.
+    cancel.fire('click', { detail: 0 });
+    assert.equal(env.clearDialog.open, false, how);
+    env.clearButton.fire('click', { detail: 0 });
+    assert.equal(error.hidden, true, `${how}: a new box starts with no line`);
+  }
+});
+
+test('mbh: the Tab trap skips a hidden Clear all and wraps at both ends', async () => {
+  const env = load();
+  env.answer({ unread: 0, updates: [] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.clearButton.hidden, true);
+  assert.equal(env.doc.activeElement, env.closeButton);
+  let evt = env.panel.fire('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(evt.defaultPrevented, true, 'Shift+Tab on the close X wraps');
+  assert.equal(env.doc.activeElement, env.seeAll, 'to the last control, not out of the list');
+  evt = env.panel.fire('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(evt.defaultPrevented, true, 'Tab on the last control wraps');
+  assert.equal(env.doc.activeElement, env.closeButton, 'to the close X, never the hidden Clear all');
+
+  // With rows, Clear all is the first stop.
+  const env2 = await openList(twoRows());
+  env2.clearButton.focus();
+  evt = env2.panel.fire('keydown', { key: 'Tab', shiftKey: true });
+  assert.equal(evt.defaultPrevented, true);
+  assert.equal(env2.doc.activeElement, env2.seeAll);
+  evt = env2.panel.fire('keydown', { key: 'Tab', shiftKey: false });
+  assert.equal(env2.doc.activeElement, env2.clearButton);
+});
+
+test('mbh: a pointer press draws no focus ring after the box, a key or Escape keeps it', async () => {
+  const run = async (open, answer, how) => {
+    const env = await openList(twoRows());
+    const calls = [];
+    env.clearButton.focus = function (o) { calls.push(o ? JSON.stringify(o) : null); env.doc.activeElement = this; };
+    const { cancel } = boxParts(env);
+    env.clearButton.fire('click', { detail: open });
+    if (how === 'escape') { escape(env); } else { cancel.fire('click', { detail: answer }); }
+    return calls;
+  };
+  assert.deepEqual(await run(1, 1, 'cancel'), ['{"focusVisible":false}'], 'tap, tap');
+  assert.deepEqual(await run(0, 0, 'cancel'), [null], 'key, key');
+  assert.deepEqual(await run(1, 0, 'cancel'), [null], 'a key after a tap keeps the ring');
+  assert.deepEqual(await run(1, 1, 'escape'), [null], 'Escape keeps the ring');
+});
+
+test('mbh: without dialog support Clear all asks with confirm', async () => {
+  const env = await openList(twoRows(), { clearBox: 'plain', confirmAnswer: true });
+  env.clearButton.fire('click', { detail: 0 });
+  assert.deepEqual([...env.confirms], ['Clear all updates?']);
+  assert.equal(clearPosts(env).length, 1, 'yes sends the clear');
+  assert.equal(clearPosts(env)[0].init.body, `{"up_to":7,"created_at":"${T7}"}`);
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.empty.hidden, false);
+  assert.equal(env.doc.activeElement, env.closeButton);
+
+  const no = await openList(twoRows(), { clearBox: 'plain', confirmAnswer: false });
+  no.clearButton.fire('click', { detail: 0 });
+  assert.equal(clearPosts(no).length, 0, 'no sends nothing');
+  assert.equal(no.rows.children.length, 2);
 });
