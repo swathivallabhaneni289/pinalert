@@ -719,18 +719,21 @@ window.PinalertMap = (function () {
     return { el: row, count: count };
   }
 
-  // writeOpenReportCount rewrites the Open full report button's count words
-  // and name from the report the server sent. It builds nothing and moves no
-  // focus.
+  // writeOpenReportCount rewrites the Open full report button's count and
+  // name from the report the server sent. It builds nothing and moves no
+  // focus. Amended 2026-12-07 (owner, of the count words: "maybe the
+  // symbol"): the count shows as the message glyph (drawn by CSS) and the
+  // digits; the name keeps the words.
   function writeOpenReportCount(card, report) {
     if (!card || !card.openRow || !card.openCount) {
       return;
     }
     var words = openReportWords(report.comment_count);
-    if (card.openCount.textContent !== words) {
-      Pinalert.setText(card.openCount, words);
+    var digits = words === '' ? '' : String(report.comment_count);
+    if (card.openCount.textContent !== digits) {
+      Pinalert.setText(card.openCount, digits);
     }
-    card.openCount.hidden = words === '';
+    card.openCount.hidden = digits === '';
     card.openRow.setAttribute('aria-label', openReportName(report.comment_count));
   }
 

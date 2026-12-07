@@ -148,7 +148,8 @@ test('the Open full report count is written from comment_count only and never re
   assert.equal(built.count.className, 'popup-card__open-count');
   assert.equal(built.count.hidden, true, 'no count shows before the server sends one');
   ctx.writeOpenReportCount(card, { id: 7, comment_count: 12 });
-  assert.equal(built.count.textContent, '12 comments');
+  // Amended 2026-12-07 (owner, of the count words: "maybe the symbol"): the digits after the glyph; the name keeps the words.
+  assert.equal(built.count.textContent, '12');
   assert.equal(built.count.hidden, false);
   assert.equal(built.el.getAttribute('aria-label'), 'Open full report, 12 comments');
   for (const bad of [0, undefined, '3', 2.5]) {
