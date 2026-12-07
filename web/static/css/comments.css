@@ -84,8 +84,10 @@
   display: block;
 }
 
+/* Amended 2026-12-07 (owner: "i think we should make how comments look
+   better"): comments are 12px apart, the same gap as replies in a thread. */
 .leaflet-container .report-page .comments .comments__list > .comment + .comment {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-12);
 }
 
 .leaflet-container .report-page .comments .comment-thread > .comment + .comment {
@@ -181,17 +183,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Amended 2026-12-07 (owner: "i think we should make how comments look
+   better"): Reporter is plain muted words after a dot, with no box, as
+   Instagram marks a post's author. The dot is read as nothing. */
 .leaflet-container .report-page .comments .comment__tag:not([hidden]) {
-  display: inline-block;
+  display: inline;
   margin-right: var(--space-xs);
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--color-surface);
-  color: var(--color-text);
+  color: var(--color-text-muted);
   font-size: var(--font-size-label);
-  line-height: 20px;
-  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-regular);
+}
+
+.leaflet-container .report-page .comments .comment__tag:not([hidden])::before {
+  content: "\00B7\00A0";
+  content: "\00B7\00A0" / "";
 }
 
 /* overflow-wrap anywhere is the last resort here too, for a word longer than
@@ -286,16 +292,18 @@
   padding: 0 var(--space-xs);
 }
 
-/* ---- The side column (quick 261123-p5w): the thumbs up at the right end,
-   in the middle of the comment's height as Instagram places its like ---- */
+/* ---- The side column (quick 261123-p5w): the thumbs up at the right end.
+   Amended 2026-12-07 (owner: "i think we should make how comments look
+   better"): it sits beside the name line instead of in the middle of the
+   comment's height, its 44px target centred on that first line. ---- */
 
 .leaflet-container .report-page .comments .comment__side:not([hidden]) {
   display: flex;
-  align-self: center;
+  align-self: start;
   align-items: center;
   justify-content: center;
   min-width: var(--touch-target-min);
-  margin: 0;
+  margin: calc((var(--font-size-label) * 1.4 - var(--touch-target-min)) / 2) 0 0;
 }
 
 /* More sits right after Reply on the line under the words, and its menu hangs
@@ -830,10 +838,6 @@
   }
 
   .leaflet-container .report-page .comments .comment__flagged {
-    border-color: CanvasText;
-  }
-
-  .leaflet-container .report-page .comments .comment__tag {
     border-color: CanvasText;
   }
 

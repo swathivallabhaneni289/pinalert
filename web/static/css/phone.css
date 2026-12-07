@@ -1491,6 +1491,7 @@
      sheet, whose box is pinned at its foot and follows the visual viewport. */
   .leaflet-container .report-page .comments .comment__time--meta:not([hidden]),
   .leaflet-container .report-page .comments .comment__dot:not([hidden]),
+  .leaflet-container .report-page .comments .comment__tag:not([hidden]),
   .leaflet-container .report-page .comments .comment__more:not([hidden]),
   .leaflet-container .report-page .comments .comment__reply:not([hidden]),
   .leaflet-container .report-page .comments .comment__like:not([hidden]),

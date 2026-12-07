@@ -602,14 +602,14 @@ window.PinalertComments = (function () {
       if (data.author_kind !== KIND_USER) {
         return 'glyph';
       }
-      if (data.is_reporter === true) {
-        return 'reporter';
-      }
+      // Amended 2026-12-07 (owner: "i think we should make how comments look
+      // better"): the reporter gets the same letter disc as everyone; the
+      // Reporter words beside the name say who posted the report.
       return 'letter:' + data.author;
     }
 
     function writeDisc(rec, data) {
-      var key = discKey(data) + (rec.isReply ? '|s' : '|l') + '|' + (data.is_reporter === true ? current.category + '|' + (current.severity || '') : '');
+      var key = discKey(data) + (rec.isReply ? '|s' : '|l');
       if (rec.discKey === key) {
         return;
       }
@@ -620,10 +620,7 @@ window.PinalertComments = (function () {
       }
       var kind = discKey(data);
       var size = rec.isReply ? ' comment__disc--small' : '';
-      if (kind === 'reporter') {
-        disc.className = 'comment__disc icon-badge icon-badge--sm ' + Pinalert.severityClass(current) + size;
-        disc.appendChild(element('span', Pinalert.iconClass(current.category)));
-      } else if (kind === 'glyph') {
+      if (kind === 'glyph') {
         disc.className = 'comment__disc comment__disc--glyph' + size;
       } else if (kind === 'empty') {
         disc.className = 'comment__disc comment__disc--empty' + size;

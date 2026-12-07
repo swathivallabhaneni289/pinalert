@@ -427,10 +427,13 @@ test('own comment shows the username and no tag', async () => {
   assert.equal(find(own, 'comment__tag').hidden, true, 'no Reporter tag on your own comment');
   assert.equal(find(reporter, 'comment__tag').hidden, false);
   assert.equal(find(reporter, 'comment__tag').textContent, 'Reporter');
+  // Amended 2026-12-07 (owner: "i think we should make how comments look
+  // better"): the reporter's disc is a letter disc like everyone's; the
+  // Reporter words mark who posted the report.
   const disc = find(reporter, 'comment__disc');
-  assert.ok(disc.hasClass('icon-badge'), 'the reporter disc is the shipped badge');
-  assert.ok(disc.hasClass('sev-critical'));
-  assert.ok(find(disc, 'icon-glyph--flood'), 'the report category glyph');
+  assert.equal(disc.hasClass('icon-badge'), false, 'the reporter disc is a letter disc');
+  assert.equal(disc.textContent, 'R', 'the first character of ravi.k, upper case');
+  assert.equal(find(disc, 'icon-glyph--flood'), null, 'no report category glyph');
   assert.equal(disc.getAttribute('aria-hidden'), 'true');
   assert.equal(find(plain, 'comment__tag').hidden, true);
   const letter = find(plain, 'comment__disc');

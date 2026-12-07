@@ -112,8 +112,10 @@ func TestCommentMenuLook(t *testing.T) {
 	p16MustDecl(t, "the row", p16Rule(t, rules, "", c+".comment__row:not([hidden])"), map[string]string{
 		"grid-template-columns": "var(--comment-disc) minmax(0, 1fr) auto",
 	})
+	// Amended 2026-12-07 (owner: "i think we should make how comments look
+	// better"): the thumbs up sits beside the name line, not mid height.
 	p16MustDecl(t, "the side", p16Rule(t, rules, "", c+".comment__side:not([hidden])"), map[string]string{
-		"min-width": "var(--touch-target-min)", "align-self": "center",
+		"min-width": "var(--touch-target-min)", "align-self": "start",
 	})
 	// Amended 2026-12-07 (owner: "this is not aligned properly"): More sits
 	// right after Reply, not at the far right of the line.
