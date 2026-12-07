@@ -499,7 +499,9 @@ a.people-page__cell:focus-visible {
   }
 
   /* Amended 2026-12-07 (owner: "instead of it saying back and the symbol
-     just keep the symbol"): the arrow alone, in a square 44px button. */
+     just keep the symbol", then "remove that box"): the arrow alone, no
+     border or fill, still a 44px square to tap. Keyboard focus keeps the
+     global :focus-visible ring. */
   .people-page__back {
     display: inline-flex;
     flex: none;
@@ -508,6 +510,8 @@ a.people-page__cell:focus-visible {
     min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
     padding: 0;
+    border-color: transparent;
+    background: transparent;
     text-decoration: none;
   }
 
