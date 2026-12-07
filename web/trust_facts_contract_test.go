@@ -214,11 +214,8 @@ func TestPopupBuildsTheCardAndTheFadeLine(t *testing.T) {
 	// store's distance sentence (distanceText, pinned in view_strip_contract_test.go).
 	// The old literals were Pinalert.feedIsAroundReader() then
 	// Pinalert.formatDistance(report.distance_km), both before card.metaLine.
-	// Amended 2026-12-07 (owner: "we move the comments next to the 1.8 km
-	// away"): the words are written into their own span, card.metaText, so
-	// the comment count after them survives.
 	p13Ordered(t, update, "map.js updatePopupCard distance",
-		"Pinalert.distanceText(report)", "card.metaText")
+		"Pinalert.distanceText(report)", "card.metaLine")
 
 	// The promise words live in app.js formatFade only (backlog 999.12), so the
 	// popup is the same on phone and laptop.

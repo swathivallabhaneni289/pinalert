@@ -922,3 +922,50 @@ test('0nu: over the panel a focused pin is left to Leaflet', () => {
 // Removed 2026-12-07 (owner, on the two bubble buttons: "At the end of the
 // day, they're both opening the same thing"): the ne9 Comments symbol tests
 // went with the Comments button; Open full report is the one button.
+
+// Added 2026-12-07 (owner, of the comment count on the category and time
+// line: "i think it should open the comment section when clicked"): from the
+// laptop bubble the press opens the full report with the comments column
+// open and focus on the comments heading, at 1000 (where the column starts
+// closed), 1200 and 1440, with exactly one recentre.
+test('the comment count opens the full report with the column open and focus on the heading', () => {
+  for (const w of [1000, 1200, 1440]) {
+    const t = load({ width: w });
+    t.open('7');
+    assert.equal(t.sandbox.openCardComments('7'), true, 'the press enters the panel at ' + w);
+    assert.equal(t.sandbox.panelOpen, true, 'the panel is open at ' + w);
+    assert.equal(t.page('7').commentsOpen(), true, 'the column is open at ' + w);
+    assert.equal(t.rootMark(), 'column', 'the root is marked at ' + w);
+    const host = t.page('7').commentsHost;
+    const heading = host.children[0].children[0].children[0];
+    assert.equal(t.doc.activeElement, heading, 'focus is on the comments heading at ' + w);
+    t.flush();
+    assert.equal(t.moves().length, 1, 'exactly one recentre at ' + w);
+  }
+});
+
+test('in the full report the comment count opens the column it closed', () => {
+  const t = load({ width: 1000 });
+  t.open('7');
+  assert.equal(t.sandbox.enterPanel('7'), true);
+  assert.equal(t.page('7').commentsOpen(), false, 'below 1120px the column starts closed');
+  assert.equal(t.sandbox.openCardComments('7'), true);
+  assert.equal(t.sandbox.panelOpen, true);
+  assert.equal(t.page('7').commentsOpen(), true);
+  assert.equal(t.rootMark(), 'column');
+});
+
+test('on a phone the comment count opens the comments sheet', () => {
+  const t = load({ wide: false });
+  t.open('7');
+  assert.equal(t.sandbox.openCardComments('7'), true);
+  assert.equal(t.sandbox.panelOpen, false, 'no panel on a phone');
+  assert.equal(t.page('7').commentsOpen(), true, 'the sheet is open');
+  assert.equal(t.rootMark(), 'sheet');
+});
+
+test('the comment count does nothing for a report with no card', () => {
+  const t = load({ width: 1440 });
+  assert.equal(t.sandbox.openCardComments('99'), false);
+  assert.equal(t.sandbox.panelOpen, false);
+});

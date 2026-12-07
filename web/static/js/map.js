@@ -709,27 +709,66 @@ window.PinalertMap = (function () {
     return { el: row };
   }
 
-  // buildMetaCount makes the comment count at the end of the category and
-  // time line (owner, 2026-12-07: "we move the comments next to the 1.8 km
-  // away"): a dot like the line's own, then the message glyph (drawn by CSS)
-  // and the digits, then the rest of the words for a screen reader only, so
-  // the line reads "3 comments". It stays hidden until writeCommentCount
-  // writes a count from the server's comment_count (D-03, T-08-30).
-  function buildMetaCount() {
+  // buildMetaCount makes the comment count at the right end of the category
+  // and time row (owner, 2026-12-07: "we move the comments next to the 1.8 km
+  // away", then "is this the best we can do"): the message glyph (drawn by
+  // CSS) and the digits, then the rest of the words for a screen reader only,
+  // so it reads "3 comments". It stays hidden until writeCommentCount writes a
+  // count from the server's comment_count (D-03, T-08-30).
+  // Amended 2026-12-07 (owner: "make that comment symbol big and i think it
+  // should open the comment section when clicked"): the glyph, the digits and
+  // the words are a button that opens the comments (openCardComments).
+  function buildMetaCount(reportId) {
     var el = document.createElement('span');
     el.className = 'popup-card__meta-count';
     el.hidden = true;
-    var sep = document.createElement('span');
-    sep.setAttribute('aria-hidden', 'true');
-    Pinalert.setText(sep, ' \u00b7 ');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'popup-card__meta-comments';
     var num = document.createElement('span');
     num.className = 'popup-card__meta-count-num';
     var word = document.createElement('span');
     word.className = 'visually-hidden';
-    el.appendChild(sep);
-    el.appendChild(num);
-    el.appendChild(word);
-    return { el: el, num: num, word: word };
+    button.appendChild(num);
+    button.appendChild(word);
+    button.addEventListener('click', function (evt) {
+      if (evt && typeof evt.stopPropagation === 'function') {
+        evt.stopPropagation();
+      }
+      openCardComments(reportId);
+    });
+    el.appendChild(button);
+    return { el: el, button: button, num: num, word: word };
+  }
+
+  // openCardComments is the comment count's press (owner, 2026-12-07: "i
+  // think it should open the comment section when clicked"). On a phone, and
+  // in the laptop full report, the card already holds its comments, so it
+  // opens them: the full screen sheet or the column, with focus on the
+  // comments heading in the column. From the laptop bubble it enters the
+  // full report as Open full report does and, only when that worked, opens
+  // the column (below 1120px it starts closed) the same way. The recentre
+  // timer is single, so the map still moves once.
+  function openCardComments(id) {
+    var key = String(id);
+    var card = typeof cards === 'object' && cards ? cards[key] : null;
+    if (!card || !card.page || typeof card.page.openComments !== 'function') {
+      return false;
+    }
+    if (!phoneDetail() && !panelOpen) {
+      if (!enterPanel(id)) {
+        return false;
+      }
+      card = cards[key];
+      if (!card || !card.page) {
+        return false;
+      }
+    }
+    card.page.openComments('reader');
+    if (typeof card.page.focusComments === 'function') {
+      card.page.focusComments();
+    }
+    return true;
   }
 
   // writeCommentCount rewrites the comment count on the category and time
@@ -1736,15 +1775,7 @@ window.PinalertMap = (function () {
     metaLines.className = 'popup-card__meta-lines';
     var metaLine = document.createElement('p');
     metaLine.className = 'popup-card__meta-line';
-    // The line's words sit in their own span so the comment count after them
-    // (owner, 2026-12-07: "we move the comments next to the 1.8 km away")
-    // survives each rewrite of the words.
-    var metaText = document.createElement('span');
-    metaLine.appendChild(metaText);
-    var metaCount = buildMetaCount();
-    if (metaCount) {
-      metaLine.appendChild(metaCount.el);
-    }
+    var metaCount = buildMetaCount(report.id);
     // The Written line of a late report, directly under the category and time
     // line. It stays hidden until the report carries written_at (D-19).
     var writtenLine = document.createElement('p');
@@ -1764,6 +1795,13 @@ window.PinalertMap = (function () {
     metaLines.appendChild(privacyLine);
     meta.appendChild(badge);
     meta.appendChild(metaLines);
+    // The comment count at the right end of the category and time row
+    // (owner, 2026-12-07: "we move the comments next to the 1.8 km away",
+    // then "is this the best we can do"): its own button beside the facts,
+    // not a part of them.
+    if (metaCount) {
+      meta.appendChild(metaCount.el);
+    }
 
     // The popup holds the always showing trust card (A91, A92). It has no
     // reporter words, so the state label needs no line of its own and sits in
@@ -1881,7 +1919,6 @@ window.PinalertMap = (function () {
       tag: tag,
       title: titleEl,
       metaLine: metaLine,
-      metaText: metaText,
       metaCount: metaCount,
       writtenLine: writtenLine,
       shelterLine: shelterLine,
@@ -1943,7 +1980,7 @@ window.PinalertMap = (function () {
     if (away) {
       meta += ' \u00b7 ' + away;
     }
-    Pinalert.setText(card.metaText, meta);
+    Pinalert.setText(card.metaLine, meta);
     var written = Pinalert.writtenLine(report);
     Pinalert.setText(card.writtenLine, written);
     card.writtenLine.hidden = !written;

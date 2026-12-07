@@ -141,16 +141,18 @@ test('the Open full report button is the words and the chevron', () => {
 
 test('the time line count is written from comment_count only and never replaces its nodes', () => {
   const { ctx } = load();
-  const built = ctx.buildMetaCount();
+  const built = ctx.buildMetaCount('7');
   const card = { metaCount: built };
   assert.equal(built.el.className, 'popup-card__meta-count');
   assert.equal(built.el.hidden, true, 'no count shows before the server sends one');
-  assert.equal(built.el.children.length, 3);
-  assert.equal(built.el.children[0].getAttribute('aria-hidden'), 'true');
-  assert.equal(built.el.children[0].textContent, ' · ');
-  assert.equal(built.el.children[1], built.num);
+  // Amended 2026-12-07 (owner: "i think it should open the comment section when clicked", then "is this the best we can do"): the glyph, the digits and the words are a button, at the right end of the row with no dot.
+  assert.equal(built.el.children.length, 1);
+  assert.equal(built.el.children[0], built.button);
+  assert.equal(built.button.tagName, 'button');
+  assert.equal(built.button.type, 'button');
+  assert.equal(built.button.className, 'popup-card__meta-comments');
+  assert.deepEqual(built.button.children, [built.num, built.word]);
   assert.equal(built.num.className, 'popup-card__meta-count-num');
-  assert.equal(built.el.children[2], built.word);
   assert.equal(built.word.className, 'visually-hidden');
   ctx.writeCommentCount(card, { id: 7, comment_count: 12 });
   assert.equal(built.num.textContent, '12');
@@ -247,7 +249,9 @@ test('list row keeps the bubble on a laptop', () => {
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's press (openReportComments) is the fourth.
   // Amended 2026-12-07 (owner: "refresh the after clicking the full report option, it's disappearing. So I think we should fix that."): an address with open=full (useFullLink) is the fifth.
   // Amended 2026-12-07 (owner: "At the end of the day, they're both opening the same thing"): the Comments button and openReportComments are gone, so four.
-  assert.equal(callers, 4, "enterPanel is defined once and called by the row, the comment link and the open=full address only");
+  // Amended 2026-12-07 (owner: "i think it should open the comment section when clicked"): the comment count's press (openCardComments) is the fifth.
+  assert.equal(callers, 5, "enterPanel is defined once and called by the row, the comment link, the open=full address and openCardComments only");
+  assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function openCardComments(id) {', '  // replaceAllPlacements applies')), true);
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useFullLink(id) {', '  function writeFullAddress(on) {')), true);
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useCommentLink(id) {', '  // writeReportAddress')), true);
 });

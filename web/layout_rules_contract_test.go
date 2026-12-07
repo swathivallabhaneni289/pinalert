@@ -366,6 +366,8 @@ var touchControls = []string{
 	// Removed 2026-12-07 (owner: "At the end of the day, they're both opening the same thing"): the bubble's Comments button is gone.
 	// Added 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the More button at the top right of the bubble (amended 2026-12-07, owner, quick 261207-t68: "those 3 dots are gonna be on the top, right? Not anywhere"), 44px through --touch-target-min in report-page.css.
 	".popup-card__more",
+	// Added 2026-12-07 (owner: "make that comment symbol big and i think it should open the comment section when clicked"): the comment count button at the end of the card's category and time line, 44px through --touch-target-min in report-page.css.
+	".popup-card__meta-comments",
 	// Amended 2026-10-29 by Phase 8 plan 16 (D-02, UI-SPEC Surface 7 and the
 	// 44px list of Interaction and Accessibility): Reply, View N replies, Show
 	// more comments, Post, Cancel reply and the comments Try again button, each
