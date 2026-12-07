@@ -74,6 +74,15 @@ class FakeEl {
     node.parentNode = null;
     return node;
   }
+  // insertBefore (quick 261207-td2): a failed page x puts its li back.
+  insertBefore(node, ref) {
+    if (!ref) { return this.appendChild(node); }
+    const at = this.children.indexOf(ref);
+    if (at < 0) { return this.appendChild(node); }
+    this.children.splice(at, 0, node);
+    node.parentNode = this;
+    return node;
+  }
   contains(node) {
     for (let n = node; n; n = n.parentNode) { if (n === this) { return true; } }
     return false;
@@ -303,6 +312,41 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
     list.queries['li[]'] = items;
     list.queries['.urow[]'] = items;
     doc.byId['updates-rows'] = list;
+    // Quick 261207-td2: only when part.controls is set, each li carries its
+    // created_at, a row element and the x, and the page has its own failure
+    // line, empty state, cut line, count and Clear all.
+    if (part.controls) {
+      items.forEach((li, i) => {
+        const r = part.rows[i];
+        li.setAttribute('data-created-at', r.createdAt);
+        const rowEl = new FakeEl(doc, 'a');
+        rowEl.setAttribute('class', 'urow__link');
+        li.appendChild(rowEl);
+        const x = new FakeEl(doc, 'button');
+        x.setAttribute('class', 'urow__remove');
+        x.setAttribute('data-remove', String(r.id));
+        x.setAttribute('aria-label', 'Remove row ' + r.id);
+        li.appendChild(x);
+      });
+      const pageError = new FakeEl(doc, 'p', 'updates-remove-error');
+      pageError.setAttribute('data-failed', "Couldn't remove. Try again.");
+      pageError.setAttribute('data-failed-clear', "Couldn't clear. Try again.");
+      pageError.hidden = true;
+      const pageEmpty = new FakeEl(doc, 'div', 'updates-empty');
+      pageEmpty.hidden = true;
+      const pageEmptyTitle = new FakeEl(doc, 'h3', 'updates-empty-title');
+      pageEmptyTitle.own = 'No updates yet';
+      pageEmpty.appendChild(pageEmptyTitle);
+      const pageCut = new FakeEl(doc, 'p', 'updates-cut');
+      const pageClear = new FakeEl(doc, 'button', 'updates-clear');
+      pageClear.own = 'Clear all';
+      const pageCount = new FakeEl(doc, 'span');
+      pageCount.setAttribute('class', 'activity-part__count');
+      pageCount.own = String(items.length);
+      [pageError, pageEmpty, pageEmptyTitle, pageCut, pageClear].forEach((el) => { doc.byId[el.id] = el; });
+      doc.queries['#part-updates .activity-part__count'] = pageCount;
+      doc.pageCount = pageCount;
+    }
   }
 
   // Timers: the request helper's 10 second limit and the poll interval.
@@ -1216,6 +1260,302 @@ test('My activity sends no mark when no row is new', async () => {
   const env = load({ part: { data: 'updates', rows: [{ id: 3, isNew: false }] }, laptop: true });
   assert.equal(env.fetches.some((f) => f.url === '/api/updates/read'), false);
   assert.equal(env.fetches.filter((f) => f.url === '/api/updates').length, 1);
+});
+
+// ---- The x and Clear all on the Updates page (quick 261207-td2) ---------------
+// Owner 2026-12-07: "but the updates doesnt have clear all or x".
+
+const TD2_A = '2026-12-07T10:00:00.123456Z';
+const TD2_B = '2026-12-07T09:30:00.000042Z';
+const TD2_C = '2026-12-07T09:00:00.500000Z';
+
+function td2Rows() {
+  return [
+    { id: 5, createdAt: TD2_A },
+    { id: 9, createdAt: TD2_B },
+    { id: 7, createdAt: TD2_C }
+  ];
+}
+
+// td2Env loads the Updates page with its controls. With answered, the bell's
+// first poll is answered with no rows, so the oldest waiting request is the next one.
+async function td2Env(rows = td2Rows(), opts = {}) {
+  const { answered = true, ...rest } = opts;
+  const env = load({ part: { data: 'updates', controls: true, rows }, ...rest });
+  if (answered) {
+    env.answer({ unread: 0, updates: [] });
+    await flush();
+  }
+  return env;
+}
+
+const td2List = (env) => env.doc.byId['updates-rows'];
+const td2X = (env, i) => td2List(env).children[i].children[1];
+const td2Id = (env, id) => env.doc.byId[id];
+const td2Posts = (env, url) => env.fetches.filter((f) => f.url === url);
+
+test('td2: an x press removes the li at once and sends one POST with the row strings, before the bell has answered', async () => {
+  const env = await td2Env(td2Rows(), { answered: false });
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2List(env).children.length, 2, 'the row is gone before the server answers');
+  assert.equal(td2List(env).children[0].getAttribute('data-update-id'), '9');
+  const posts = td2Posts(env, '/api/updates/dismiss');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.method, 'POST');
+  assert.equal(posts[0].init.body, `{"id":5,"created_at":"${TD2_A}"}`, 'the li string, verbatim, though the bell never listed the row');
+  assert.equal(td2Id(env, 'updates-remove-error').hidden, true);
+  assert.equal(td2Count(env), '2');
+});
+
+function td2Count(env) { return env.doc.pageCount.textContent; }
+
+test('td2: a 500 puts the li back at its index and shows the line, and the next x hides it', async () => {
+  const env = await td2Env();
+  const middle = td2List(env).children[1];
+  td2X(env, 1).fire('click', { detail: 1 });
+  assert.equal(td2List(env).children.length, 2);
+  env.answer({}, 500);
+  await flush();
+  assert.equal(td2List(env).children.length, 3);
+  assert.equal(td2List(env).children[1], middle, 'back at its old place');
+  const err = td2Id(env, 'updates-remove-error');
+  assert.equal(err.hidden, false);
+  assert.equal(err.textContent, "Couldn't remove. Try again.");
+  assert.equal(td2Count(env), '3');
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(err.hidden, true, 'the next x hides the line');
+});
+
+test('td2: a network failure puts the li back too', async () => {
+  const env = await td2Env();
+  td2X(env, 2).fire('click', { detail: 1 });
+  env.fail();
+  await flush();
+  assert.equal(td2List(env).children.length, 3);
+  assert.equal(td2List(env).children[2].getAttribute('data-update-id'), '7');
+  assert.equal(td2Id(env, 'updates-remove-error').hidden, false);
+});
+
+test('td2: removing the last row hides the list, the count and Clear all and shows No updates yet with focus on its title', async () => {
+  const env = await td2Env([{ id: 5, createdAt: TD2_A }]);
+  const title = td2Id(env, 'updates-empty-title');
+  const calls = [];
+  title.focus = function (opts) { calls.push(opts || null); env.doc.activeElement = this; };
+  td2X(env, 0).focus();
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2List(env).hidden, true);
+  assert.equal(env.doc.pageCount.hidden, true);
+  assert.equal(td2Id(env, 'updates-clear').hidden, true);
+  assert.equal(td2Id(env, 'updates-cut').hidden, true);
+  assert.equal(td2Id(env, 'updates-empty').hidden, false);
+  assert.equal(JSON.stringify(calls), '[{"focusVisible":false}]');
+  assert.equal(env.doc.activeElement, title);
+});
+
+test('td2: focus goes to the next x, else the previous x, and a key keeps the ring', async () => {
+  const env = await td2Env();
+  td2X(env, 1).focus();
+  td2X(env, 1).fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '7', 'the next row x');
+  env.doc.activeElement.fire('click', { detail: 0 });
+  assert.equal(env.doc.activeElement.getAttribute('data-remove'), '5', 'no next row, so the previous x');
+  const calls = [];
+  const env2 = await td2Env();
+  const target = td2X(env2, 1);
+  target.focus = function (opts) { calls.push(opts || null); env2.doc.activeElement = this; };
+  td2X(env2, 0).focus();
+  td2X(env2, 0).fire('click', { detail: 0 });
+  assert.deepEqual(calls, [null], 'a key press keeps the focus ring');
+});
+
+test('td2: a failed x does not move focus', async () => {
+  const env = await td2Env();
+  td2X(env, 0).focus();
+  td2X(env, 0).fire('click', { detail: 1 });
+  const where = env.doc.activeElement;
+  env.answer({}, 500);
+  await flush();
+  assert.equal(env.doc.activeElement, where);
+});
+
+test('td2: a bad data-remove sends nothing', async () => {
+  for (const bad of ['0', 'abc', '-3', '1e3', '']) {
+    const env = await td2Env();
+    td2X(env, 0).setAttribute('data-remove', bad);
+    td2X(env, 0).fire('click', { detail: 1 });
+    assert.equal(td2Posts(env, '/api/updates/dismiss').length, 0, `no request for ${JSON.stringify(bad)}`);
+    assert.equal(td2List(env).children.length, 3);
+  }
+  const env = await td2Env();
+  td2List(env).children[0].removeAttribute('data-created-at');
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2Posts(env, '/api/updates/dismiss').length, 0, 'a row with no created_at is left alone');
+});
+
+test('td2: a bell answer asked before the page remove ended is dropped, and a poll runs when it ends', async () => {
+  const env = await td2Env();
+  env.api.refresh(); // a poll asked before the remove
+  td2X(env, 0).fire('click', { detail: 1 });
+  env.answer({ unread: 7, updates: [] }); // the old answer: dropped whole
+  await flush();
+  assert.equal(env.count.hidden, true, 'the old answer did not set the badge');
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.pending().length, 1, 'a poll runs after the remove');
+  env.answer({ unread: 3, updates: [] });
+  await flush();
+  assert.equal(env.count.textContent, '3');
+});
+
+test('td2: Clear all stays shown while the page has rows and the cut line and count follow the rows', async () => {
+  const env = await td2Env();
+  td2X(env, 0).fire('click', { detail: 1 });
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2Id(env, 'updates-clear').hidden, false);
+  assert.equal(env.doc.pageCount.textContent, '1');
+  assert.equal(env.doc.pageCount.hidden, false);
+  assert.equal(td2Id(env, 'updates-cut').hidden, false);
+  assert.equal(td2Id(env, 'updates-empty').hidden, true);
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2Id(env, 'updates-clear').hidden, true);
+  assert.equal(td2Id(env, 'updates-empty').hidden, false);
+});
+
+test('td2: Clear all opens the bell box with the question focused and sends nothing', async () => {
+  const env = await td2Env();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  assert.equal(env.clearDialog.open, true);
+  assert.equal(env.doc.activeElement, td2Id(env, 'bell-clear-title'));
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 0);
+  assert.equal(td2List(env).children.length, 3);
+});
+
+test('td2: Clear sends one POST with the largest page id and the first li created_at, disabling both buttons', async () => {
+  const env = await td2Env();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  const posts = td2Posts(env, '/api/updates/clear');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.method, 'POST');
+  assert.equal(posts[0].init.body, `{"up_to":9,"created_at":"${TD2_A}"}`, 'the page ids and strings, not the bell answer');
+  assert.equal(td2Id(env, 'bell-clear-yes').disabled, true);
+  assert.equal(td2Id(env, 'bell-clear-cancel').disabled, true);
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 1, 'a second press does nothing');
+});
+
+test('td2: on success the box closes, the page empties, No updates yet shows, focus is on its title, a poll runs and the bell rows are not redrawn', async () => {
+  const env = load({ part: { data: 'updates', controls: true, rows: td2Rows() } });
+  env.answer({ unread: 0, updates: [row({ id: 5, unread: false }), row({ id: 9, unread: false })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.rows.children.length, 2);
+  env.api.refresh(); // asked before the clear finished
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  env.answer({ unread: 0, updates: [row({ id: 5, unread: false })] }); // old answer, dropped
+  await flush();
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(td2List(env).children.length, 0);
+  assert.equal(td2List(env).hidden, true);
+  assert.equal(td2Id(env, 'updates-empty').hidden, false);
+  assert.equal(td2Id(env, 'updates-clear').hidden, true);
+  assert.equal(env.doc.pageCount.hidden, true);
+  assert.equal(env.doc.activeElement, td2Id(env, 'updates-empty-title'));
+  assert.equal(env.rows.children.length, 2, 'the bell rows stay until the next answer');
+  assert.equal(env.clearButton.hidden, false, 'the bell Clear all is untouched');
+  assert.equal(env.pending().length, 1, 'a poll runs after the clear');
+  assert.equal(td2Id(env, 'bell-clear-yes').disabled, false);
+});
+
+test('td2: a failed Clear keeps the box open with its line and the title focused, and the page rows stay', async () => {
+  for (const how of ['status', 'network']) {
+    const env = await td2Env();
+    td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+    td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+    if (how === 'status') { env.answer({}, 500); } else { env.fail(); }
+    await flush();
+    assert.equal(env.clearDialog.open, true, `${how}: the box stays open`);
+    const line = td2Id(env, 'bell-clear-error');
+    assert.equal(line.hidden, false);
+    assert.equal(line.textContent, "Couldn't clear. Try again.");
+    assert.equal(env.doc.activeElement, td2Id(env, 'bell-clear-title'));
+    assert.equal(td2List(env).children.length, 3);
+    assert.equal(td2Id(env, 'bell-clear-yes').disabled, false);
+  }
+});
+
+test('td2: Cancel and Escape close the box, send nothing and put focus on the page Clear all', async () => {
+  const env = await td2Env();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-cancel').fire('click', { detail: 0 });
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 0);
+  assert.equal(env.doc.activeElement, td2Id(env, 'updates-clear'));
+  assert.equal(td2List(env).children.length, 3);
+
+  // Escape is the cancel event and then the browser closes the box.
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  const evt = env.clearDialog.fire('cancel');
+  assert.equal(evt.defaultPrevented, false, 'held only while a Clear is on its way');
+  env.clearDialog.close();
+  assert.equal(env.doc.activeElement, td2Id(env, 'updates-clear'));
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 0);
+
+  // A pointer press draws no ring.
+  const calls = [];
+  const btn = td2Id(env, 'updates-clear');
+  btn.focus = function (opts) { calls.push(opts || null); env.doc.activeElement = this; };
+  btn.fire('click', { detail: 1 });
+  td2Id(env, 'bell-clear-cancel').fire('click', { detail: 1 });
+  assert.equal(JSON.stringify(calls), '[{"focusVisible":false}]');
+});
+
+test('td2: without dialog support Clear all asks with confirm, and a failure shows the line above the list', async () => {
+  const env = await td2Env(td2Rows(), { clearBox: 'plain', confirmAnswer: true });
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  assert.deepEqual(env.confirms, ['Clear all updates?']);
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 1);
+  env.answer({}, 500);
+  await flush();
+  const err = td2Id(env, 'updates-remove-error');
+  assert.equal(err.hidden, false);
+  assert.equal(err.textContent, "Couldn't clear. Try again.");
+  assert.equal(td2List(env).children.length, 3);
+
+  const declined = await td2Env(td2Rows(), { clearBox: 'plain', confirmAnswer: false });
+  td2Id(declined, 'updates-clear').fire('click', { detail: 0 });
+  assert.equal(td2Posts(declined, '/api/updates/clear').length, 0);
+
+  const ok = await td2Env(td2Rows(), { clearBox: 'plain', confirmAnswer: true });
+  td2Id(ok, 'updates-clear').fire('click', { detail: 0 });
+  ok.answer({}, 204);
+  await flush();
+  assert.equal(td2List(ok).children.length, 0);
+  assert.equal(td2Id(ok, 'updates-empty').hidden, false);
+  assert.equal(ok.doc.activeElement, td2Id(ok, 'updates-empty-title'));
+});
+
+test('td2: the bell Clear all still sends the bell bounds after a page Clear was cancelled', async () => {
+  const env = load({ part: { data: 'updates', controls: true, rows: td2Rows() } });
+  env.answer({ unread: 0, updates: [row({ id: 3, unread: false, created_at: TD2_B })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-cancel').fire('click', { detail: 0 });
+  env.clearButton.fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  const posts = td2Posts(env, '/api/updates/clear');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.body, `{"up_to":3,"created_at":"${TD2_B}"}`);
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.rows.hidden, true, 'the bell list emptied, as before');
+  assert.equal(td2List(env).children.length, 3, 'the page rows stay: a bell clear is not live on the page');
 });
 
 test('a page without the bell does nothing', () => {

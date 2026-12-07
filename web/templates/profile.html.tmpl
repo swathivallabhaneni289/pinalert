@@ -45,6 +45,8 @@
       <div class="activity-part__head">
         <h2 class="activity-part__title" id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>
         <p class="activity-part__line">{{.Line}}</p>
+        {{/* Quick 261207-td2 (owner, 2026-12-07: "but the updates doesnt have clear all or x"): Clear all in the Updates head, drawn only while the part has rows, plain words, asking first in the bell box. A listed moderator gets it as in the bell, so no ViewOnly condition. */}}
+        {{if and (eq .Key "updates") .Updates}}<button type="button" class="urow-clear" id="updates-clear">Clear all</button>{{end}}
       </div>
       <div class="activity-part__body">
         {{if eq .Key "ended"}}
@@ -129,9 +131,10 @@
           </div>
           {{else if and (eq .Key "updates") .Updates}}
           {{/* Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check: "show which report it is"): the rows about the reader's own report now carry the report line and the type line the server fills, drawn by the same parts as every row, and the hidden while reviewed row is a box button (data-review-ask) while the report is under review or removed. The hidden New. text is left for a plain own row, which is now only one whose report is gone. */}}
+          <p id="updates-remove-error" class="inline-error urow-error" role="alert" data-failed="Couldn't remove. Try again." data-failed-clear="Couldn't clear. Try again." hidden></p>
           <ul class="urow-list" id="updates-rows">
             {{range .Updates}}
-            <li class="urow{{if and .Unread (or .Href .OwnPlain .ReviewReportID)}} urow--new{{end}}{{if not (or .Href .ReviewReportID)}} urow--plain{{end}}{{if .IsMore}} urow--more{{end}}" data-update-id="{{.ID}}"{{if .Unread}} data-unread="true"{{end}}>
+            <li class="urow{{if and .Unread (or .Href .OwnPlain .ReviewReportID)}} urow--new{{end}}{{if not (or .Href .ReviewReportID)}} urow--plain{{end}}{{if .IsMore}} urow--more{{end}}" data-update-id="{{.ID}}" data-created-at="{{.CreatedAt}}"{{if .Unread}} data-unread="true"{{end}}>
               {{if .Href}}<a class="urow__link" href="{{.Href}}" aria-label="{{.Label}}">{{else if .ReviewReportID}}<button type="button" class="urow__link urow__box" data-review-ask="{{.ReviewReportID}}" aria-haspopup="dialog" aria-label="{{.Label}}">{{else}}<div class="urow__link">{{if and .Unread .OwnPlain}}<span class="visually-hidden">New.</span>{{end}}{{end}}
                 <span class="urow__dot" aria-hidden="true"></span>
                 <span class="urow__text">
@@ -144,10 +147,16 @@
                 </span>
                 <span class="urow__when">{{.When}}</span>
               {{if .Href}}</a>{{else if .ReviewReportID}}</button>{{else}}</div>{{end}}
+              {{/* Quick 261207-td2: the x is the last child of the li, a sibling of the row element, never inside the anchor or the box button. */}}
+              <button type="button" class="urow__remove" data-remove="{{.ID}}" aria-label="{{.RemoveLabel}}"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
             </li>
             {{end}}
           </ul>
-          {{if .UpdatesCut}}<p class="urow-cut">Showing the newest 50.</p>{{end}}
+          {{if .UpdatesCut}}<p id="updates-cut" class="urow-cut">Showing the newest 50.</p>{{end}}
+          <div class="empty-state profile-empty-state activity-empty" id="updates-empty" hidden>
+            <h3 id="updates-empty-title" tabindex="-1">{{.EmptyTitle}}</h3>
+            <p>{{.EmptyText}}</p>
+          </div>
           {{else}}
           <div class="empty-state profile-empty-state activity-empty">
             <h3>{{.EmptyTitle}}</h3>
