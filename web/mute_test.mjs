@@ -402,12 +402,14 @@ test('t68: setMuteShort marks the control short and gives it its words as a tool
   assert.equal(control.el.hasAttribute('title'), false, 'a long control has no tooltip');
   m.Mute.setMuteShort(control, true);
   assert.equal(control.el.getAttribute('data-mute-short'), 'true');
+  // Amended 2026-12-07 (owner, of the More menu: "instead of text in the ... keep the symbols", then "short"): a short control shows the short words, Stop updates and Get updates, and its tooltip keeps the long ones.
+  assert.equal(control.el.textContent, 'Stop updates');
   assert.equal(control.el.getAttribute('title'), 'Stop updates about this report');
   // A mute press turns the words, and the tooltip follows.
   control.el.fire('click');
   m.fetches[0].resolve(answer(204));
   await flush();
-  assert.equal(control.el.textContent, 'Get updates about this report again');
+  assert.equal(control.el.textContent, 'Get updates');
   assert.equal(control.el.getAttribute('title'), 'Get updates about this report again');
   // A poll keeps it too.
   m.Mute.updateMuteControl(control, report({ viewer_muted: true }));
@@ -415,6 +417,7 @@ test('t68: setMuteShort marks the control short and gives it its words as a tool
   m.Mute.setMuteShort(control.el, false);
   assert.equal(control.el.hasAttribute('data-mute-short'), false);
   assert.equal(control.el.hasAttribute('title'), false);
+  assert.equal(control.el.textContent, 'Get updates about this report again', 'the long words come back');
 });
 
 test('t68: a long control never gets a tooltip, and a null or attribute less argument does nothing', async () => {

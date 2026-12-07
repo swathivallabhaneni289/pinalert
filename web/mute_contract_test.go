@@ -175,7 +175,7 @@ func TestMuteMountedBeforeFlag(t *testing.T) {
 		// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): Flag and Mute go to the badge row in the full report and to the More menu in the bubble (home), Flag first and Mute just before it; the Mute error line is a body child.
 		// Amended 2026-12-07 (owner, on the full report: "When we open the full report, it should still be in those 3 dots. The flag and that bell thing"): the More menu is the home on both, the badge row only for a card with no menu.
 		"var home = menu || pills;", "put(home, flag, null);",
-		"put(home, mute.el,", "PinalertMute.setMuteShort(card.mute, pills !== null)", "put(body, mute.error,")
+		"put(home, mute.el,", "PinalertMute.setMuteShort(card.mute, home !== null)", "put(body, mute.error,")
 
 	// The list rows and the Past cards never build the control: it lives in the
 	// opened report only, as Flag does.

@@ -166,6 +166,9 @@ var f3cMaskCovers = map[string]f3cCover{
 	// row under the trust card (phone.css and report-panel.css) is gone; Flag
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
+	// Added 2026-12-07 (owner, of the More menu: "instead of text in the ... keep the symbols", then "short"): the bell and flag glyphs of the menu rows.
+	"report-page.css|.leaflet-container .popup-card__body > .popup-card__menu > .mute-control[data-muted=\"true\"]:not([hidden])::before": {"report-page.css", ".leaflet-container .popup-card__body > .popup-card__menu > .mute-control[data-muted=\"true\"]:not([hidden])::before"},
+	"report-page.css|.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden])::before":                      {"report-page.css", ".leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden])::before"},
 	// Removed 2026-12-07 (owner, on the two bubble buttons: "At the end of the day, they're both opening the same thing"): the Comments button and its glyph are gone.
 	// Added 2026-12-07 (owner, of the comment count: "maybe the symbol", then "we move the comments next to the 1.8 km away"): the message glyph before the count on the category and time line.
 	"report-page.css|.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before": {"report-page.css", ".leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before"},

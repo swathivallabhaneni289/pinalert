@@ -140,7 +140,8 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 		// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): Flag and Mute go into one home, the badge row in the full report and the More menu in the bubble, and the short form is asked for in the full report only; the Mute error line is a body child.
 		// Amended 2026-12-07 (owner, on the full report: "When we open the full report, it should still be in those 3 dots. The flag and that bell thing"): the More menu is the home on both, the badge row only for a card with no menu.
 		"var home = menu || pills;", "put(home, flag, null)",
-		"PinalertFlag.setFlagShort(card.flag, pills !== null)",
+		// Amended 2026-12-07 (owner, of the More menu: "instead of text in the ... keep the symbols", then "short"): the menu rows are short too, so the short form is asked for wherever the controls have a home.
+		"PinalertFlag.setFlagShort(card.flag, home !== null)",
 		"put(home, mute.el,", "put(body, mute.error,")
 	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)",
 		"lastParent.appendChild(mute.el)", "body.insertBefore(actions, trust)")
