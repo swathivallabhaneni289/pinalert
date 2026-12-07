@@ -126,9 +126,9 @@
   min-width: 0;
   min-height: var(--touch-target-min);
   margin: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: transparent;
   color: var(--color-text);
 }
 
@@ -147,19 +147,65 @@
 }
 
 /* Hover and press, the same head shape as Share's above (review, quick
-   261128-0cw), so trust.css's generic grey fill never wins. */
+   261128-0cw), so trust.css's generic grey fill never wins.
+   Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for
+   comment and flag"): the Comments button has no box, so hover and press draw
+   no fill and no edge either, and the old on look (a fill and an edge while
+   the comments are open) is gone; aria-expanded still says it. */
 .popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
 .popup-card__actions .vote-btn.report-page__comments-toggle:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
-  background: var(--color-bg);
-  border-color: currentColor;
+  background: transparent;
+  border-color: transparent;
 }
 
-/* On while open. Amended 2026-11-28 (owner, quick 261128-0cw, review): the
-   head carries the generic chain plus aria-expanded and comes after the hover
-   rule, so the on look also holds under the mouse and a press. */
-.popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
-  background: var(--color-surface);
-  border-color: var(--color-text-muted);
+/* The bubble's Comments button (quick 261207-t68). Owner, 2026-12-07: "i
+   think the comments thing should be more visible", then "remove those boxes
+   for comment and flag", then, the bubble being cut off, the bottom of the
+   bubble is one row. It is the left end of that row: the message glyph, the
+   word Comments and the count as plain words in the text colour, at least
+   44px tall, with no outline and no fill; Open full report is the right end.
+   It is not a vote button (that class belongs to votes.js), so it states its
+   own font and has no generic hover to outrank; hover and press draw nothing. */
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-xs);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden]) {
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---- The comments host (quick 261128-0cw) ----
@@ -351,6 +397,199 @@
   border-color: currentColor;
 }
 
+/* ---- The bubble's More menu (quick 261207-t68) ----
+   Owner, 2026-12-07: "or like add ... and keep no bell and flag there for
+   these cards"; then, the bubble being cut off at the bottom, "now that flag
+   and stop updates about this report will go to those 3 dots, and those 3
+   dots are gonna be on the top, right? Not anywhere". More is a 44px button
+   at the top right of the bubble, just left of the popup's close button
+   (trust.css: 44px wide, 4px from the right edge, so 48px in from it), on
+   the line of the reporter or the chips; Stop updates and Flag are the rows
+   of the menu behind it, which opens below it. The reporter line and the
+   chips row keep the room for More as well as for the close button while More
+   shows. More and the menu use the text colour. Every display rule keeps
+   :not([hidden]). */
+.leaflet-container .popup-card__body:not([hidden]) {
+  position: relative;
+}
+
+.leaflet-container .popup-card__body:has(> .popup-card__more:not([hidden])) > a.popup-card__reporter:not([hidden]) {
+  margin-right: calc(var(--space-2xl) + var(--touch-target-min));
+}
+
+.leaflet-container .popup-card__body:has(> .popup-card__more:not([hidden])) .popup-card__pills:not([hidden]) {
+  padding-right: calc(var(--space-2xl) + var(--touch-target-min));
+}
+
+.leaflet-container .popup-card__body > .popup-card__more:not([hidden]) {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-2xl);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__body > .popup-card__more:not([hidden]):hover,
+.leaflet-container .popup-card__body > .popup-card__more[aria-expanded="true"]:not([hidden]) {
+  background: var(--color-surface);
+}
+
+.leaflet-container .popup-card__body > .popup-card__more:focus-visible {
+  outline-offset: -2px;
+}
+
+.leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden]) {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask-image: url("/static/icons/ellipsis.svg");
+  mask-image: url("/static/icons/ellipsis.svg");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu:not([hidden]) {
+  position: absolute;
+  top: calc(var(--space-sm) + var(--touch-target-min));
+  right: var(--space-2xl);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 160px;
+  max-width: calc(100% - var(--space-2xl) - var(--space-md));
+  padding: var(--space-xs) 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]),
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]) {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden])::before {
+  display: none;
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):not([aria-disabled="true"]):active,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+  background: var(--color-surface);
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):focus-visible,
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]):focus-visible {
+  outline-offset: -2px;
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control[aria-disabled="true"]:not([hidden]) {
+  cursor: default;
+}
+
+/* Owner, 2026-12-07 (quick 261207-t68): "remove those boxes for comment and
+   flag". The small Flag in the badge row is the glyph alone, so hover and
+   press draw no fill and no inset edge (the popup Flag hover in trust.css and
+   the base press in chrome.css would). Flagged shows the word Flagged
+   beside the glyph (trust.css). The focus ring stays as drawn. */
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]):not([aria-disabled="true"]):hover,
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden]):not([aria-disabled="true"]):active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---- Stop updates as a small bell in the full report (quick 261207-t68) ----
+   Owner, 2026-12-07: "keep the bell also small just the button is fine ig",
+   then "remove those boxes for comment and flag". It is a 32px bell with no
+   outline and no fill just before the small Flag at the right end of the badge
+   row, with a 44 by 44 tap area from ::after. The slashed bell (bell-off, drawn
+   by updates.css) means Stop updates; the plain bell means Get updates again,
+   so the two states differ by shape, never by colour alone. The word stays the
+   text, so it is the accessible name and the tooltip (mute.js setMuteShort).
+   The error line is a body child under the badge row (map.js arrangeCard). */
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden]) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0;
+  line-height: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden])::after {
+  content: "";
+  position: absolute;
+  inset: calc((32px - var(--touch-target-min)) / 2);
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden])::before {
+  width: 18px;
+  height: 18px;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted="true"]:not([hidden])::before {
+  -webkit-mask-image: url("/static/icons/bell.svg");
+  mask-image: url("/static/icons/bell.svg");
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden]) + .flag-control:not([hidden]) {
+  margin-left: var(--space-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .report-timeline__bar {
     animation: none;
@@ -361,6 +600,19 @@
   .report-timeline__dot::before {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  /* Quick 261207-t68: the plain bell's glyph, the same way (the slashed bell
+     is covered by updates.css's forced rule for the Stop updates glyph). */
+  .leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted="true"]:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  /* Quick 261207-t68: the More button's ellipsis glyph, the same way. */
+  .leaflet-container .popup-card__body > .popup-card__more .popup-card__more-icon:not([hidden]) {
+    forced-color-adjust: none;
+    background-color: ButtonText;
   }
 
   /* Quick 261124-f3c: the Share glyph is a mask on a button, so it takes the
@@ -376,11 +628,10 @@
     background-color: ButtonText;
   }
 
-  /* Review, quick 261128-0cw: forced colours replace the on fill and edge
-     colour, so the open state shows as a 2px edge, which they keep. The
-     button is border-box, so its height stays 44px. */
-  .popup-card__actions .vote-btn.report-page__comments-toggle[aria-expanded="true"]:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve) {
-    border-width: 2px;
+  /* Quick 261207-t68: the bubble's Comments button glyph, the same way. */
+  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
   }
 
   .report-timeline__row:not(:last-child) .report-timeline__dot::after {

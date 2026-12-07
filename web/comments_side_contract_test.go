@@ -95,17 +95,18 @@ func TestCommentsEscapeLevel(t *testing.T) {
 func TestCommentsButtonLook(t *testing.T) {
 	rules := commentRules(t, "static/css/report-page.css")
 	btn := p16Rule(t, rules, "", ".popup-card__actions .report-page__comments-toggle:not([hidden])")
+	// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for
+	// comment and flag"): no outline and no fill, and the old on look (a fill
+	// and an edge while the comments are open) is gone with them.
 	p16MustDecl(t, "the Comments button", btn, map[string]string{
-		"min-height": "var(--touch-target-min)", "border": "1px solid var(--color-border)",
-		"border-radius": "8px", "background": "var(--color-bg)",
+		"min-height": "var(--touch-target-min)", "border": "0",
+		"border-radius": "8px", "background": "transparent",
 	})
-	// Amended 2026-11-28 (owner, quick 261128-0cw), review: the on head carries
-	// the generic .vote-btn hover chain, so it outranks trust.css's grey hover
-	// (TestCommentsButtonOutranksGenericHover).
-	on := p16Rule(t, rules, "", c0cwToggleOn)
-	p16MustDecl(t, "the Comments button while open", on, map[string]string{
-		"background": "var(--color-surface)", "border-color": "var(--color-text-muted)",
-	})
+	for _, r := range rules {
+		if r.Head == c0cwToggleOn {
+			t.Errorf("the Comments button has an on look again (%q); the owner removed the box", r.Head)
+		}
+	}
 	glyph := p16Rule(t, rules, "", ".popup-card__actions .report-page__comments-toggle:not([hidden])::before")
 	if !strings.Contains(glyph.Decls["mask"], "message-square.svg") {
 		t.Errorf("the Comments glyph is %q, want the message-square icon", glyph.Decls["mask"])
@@ -207,7 +208,9 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 		"width":       "32px",
 		"min-height":  "32px",
 		"margin":      "0 0 0 auto",
-		"border":      "1px solid var(--color-border)",
+		// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): no outline and no fill.
+		"border":      "0",
+		"background":  "transparent",
 		"font-size":   "0",
 		"white-space": "nowrap",
 	})
@@ -226,7 +229,8 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 		t.Errorf("the small Flag's outer height is not the badge row's minimum")
 	}
 	flagged := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control[aria-disabled=\"true\"]:not([hidden])")
-	p16MustDecl(t, "the small Flag when flagged", flagged, map[string]string{"border-color": "transparent", "background": "transparent"})
+	// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): with no outline to drop, Flagged shows the word Flagged beside the glyph, so the states differ by more than colour.
+	p16MustDecl(t, "the small Flag when flagged", flagged, map[string]string{"width": "auto", "font-size": "var(--font-size-label)", "cursor": "default"})
 	pills := p16Rule(t, trust, "", ".leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden])")
 	p16MustDecl(t, "the badge row in the full report", pills, map[string]string{"padding-right": "0"})
 	for _, file := range []string{"static/css/trust.css", "static/css/report-panel.css", "static/css/phone.css"} {
@@ -339,30 +343,20 @@ func TestCommentsButtonOutranksGenericHover(t *testing.T) {
 			t.Fatalf("no hover and press rule with head %q", head)
 		}
 		hoverIndex[btn] = found
-		p16MustDecl(t, btn+" hover", rules[found], map[string]string{
-			"background": "var(--color-bg)", "border-color": "currentColor",
-		})
+		want := map[string]string{"background": "var(--color-bg)", "border-color": "currentColor"}
+		if btn == "report-page__comments-toggle" {
+			// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): the Comments button has no box, so hover and press draw nothing.
+			want = map[string]string{"background": "transparent", "border-color": "transparent"}
+		}
+		p16MustDecl(t, btn+" hover", rules[found], want)
 		for _, part := range p16HeadParts(head) {
 			if !above(p11Specificity(t, part), genericSpec) {
 				t.Errorf("%q is %v, not above the generic hover %v", part, p11Specificity(t, part), genericSpec)
 			}
 		}
 	}
-	onIndex := -1
-	for i, r := range rules {
-		if r.Head == c0cwToggleOn && r.Media == "" {
-			onIndex = i
-		}
-	}
-	if onIndex < hoverIndex["report-page__comments-toggle"] {
-		t.Errorf("the on look must come after the Comments button's hover rule")
-	}
-	hoverSpec := p11Specificity(t, `.popup-card__actions .vote-btn.report-page__comments-toggle`+c0cwVoteChain+`:hover`)
-	if above(hoverSpec, p11Specificity(t, c0cwToggleOn)) {
-		t.Errorf("the on look %v is below its own hover %v", p11Specificity(t, c0cwToggleOn), hoverSpec)
-	}
-	forced := p16Rule(t, rules, "forced-colors: active", c0cwToggleOn)
-	if forced.Decls["border-width"] != "2px" {
-		t.Errorf("in forced colours the on look is %q wide, want a 2px edge", forced.Decls["border-width"])
-	}
+	// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for
+	// comment and flag"): the on look and its forced colours edge are gone, so
+	// nothing is checked about them here; TestCommentsButtonLook pins that they
+	// stay gone.
 }

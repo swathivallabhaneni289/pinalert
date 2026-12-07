@@ -138,13 +138,6 @@
     color: var(--color-text);
   }
 
-  /* The phone order puts Stop updates in the body, under the history, as
-     the last row. Amended 2026-11-28 (owner, quick 261128-0cw): Flag is a
-     small button in the badge row now (trust.css). */
-  html[data-report-panel] .leaflet-container .leaflet-detail-pane .popup-card__body > .mute-control:not([hidden]) {
-    margin-top: var(--space-lg);
-  }
-
   /* The history's time is muted in the panel, on the page colour (P8-R8). */
   html[data-report-panel] .leaflet-container .leaflet-detail-pane .report-page .report-timeline__time {
     color: var(--color-text-muted);

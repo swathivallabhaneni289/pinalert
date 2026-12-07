@@ -145,9 +145,14 @@ test('comments symbol count is written from comment_count only and never replace
   const card = { commentsButton: built.el, commentsCount: built.count };
   assert.equal(built.el.tagName, 'button');
   assert.equal(built.el.type, 'button');
+  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the symbol is a full width Comments button with the word on it, so it has no tooltip, and a word span before the count.
   assert.equal(built.el.className, 'popup-card__comments');
-  assert.equal(built.el.getAttribute('title'), 'Comments');
+  assert.equal(built.el.getAttribute('title'), null);
   assert.equal(built.el.getAttribute('aria-label'), 'Comments');
+  assert.equal(built.el.children.length, 2);
+  assert.equal(built.el.children[0].className, 'popup-card__comments-word');
+  assert.equal(built.el.children[0].textContent, 'Comments');
+  assert.equal(built.el.children[1], built.count);
   assert.equal(built.count.className, 'popup-card__comments-count');
   assert.equal(built.count.hidden, true, 'no count shows before the server sends one');
   ctx.writeCommentsButton(card, { id: 7, comment_count: 12 });

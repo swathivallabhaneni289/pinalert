@@ -245,8 +245,11 @@ func TestTrustStateLineStyle(t *testing.T) {
 	// line"): a third :has( head drops the Open report row's top gap when Flag
 	// ends the laptop bubble's buttons. Amended 2026-12-01 (owner, quick
 	// 261201-bfl): the popup state line's empty line head left with the line.
-	if hasHeads != 2 {
-		t.Errorf("trust.css has %d rule heads with :has(, want exactly 2 (A83, amended 2026-11-28 and 2026-12-01)", hasHeads)
+	// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag
+	// there for these cards"): the Stop updates adjacency head left with the
+	// bubble's Stop updates row, which is a More menu row now.
+	if hasHeads != 1 {
+		t.Errorf("trust.css has %d rule heads with :has(, want exactly 1 (A83, amended 2026-11-28, 2026-12-01 and 2026-12-07)", hasHeads)
 	}
 
 	stripped := stripCSSComments(raw)

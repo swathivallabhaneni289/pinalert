@@ -211,12 +211,15 @@ window.PinalertMap = (function () {
     var phone = detailInPane();
     popup.options.pane = phone ? 'detailPane' : 'popupPane';
     popup.options.autoPan = !reducedMotion && !phone;
+    if (phone && typeof closeMoreMenu === 'function') {
+      closeMoreMenu(false);
+    }
     arrangeCard(card, phone);
     // The report page (the history, Share and the comments mount) shows in the
     // detail pane only: the phone's sheet and the laptop panel. The laptop
     // bubble keeps its look, so its page stays hidden and fetches nothing
-    // there. The bottom row (Comments symbol, Flag, Open report) is the
-    // bubble's alone.
+    // there. The bottom row (Comments and Open report) and More are the bubble's
+    // alone.
     if (card && card.page) {
       card.page.setHosted(phone);
       // Where the comments open (quick 261128-0cw): full screen on a phone, a
@@ -227,6 +230,12 @@ window.PinalertMap = (function () {
     }
     if (card && card.endRow) {
       card.endRow.hidden = phone;
+    }
+    if (card) {
+      card.inPane = phone;
+      if (typeof syncMoreButton === 'function') {
+        syncMoreButton(card);
+      }
     }
   }
 
@@ -259,7 +268,6 @@ window.PinalertMap = (function () {
     // on both sizes, two calm rows (plan 04-30, owner, 2026-10-22). Mute
     // comes before Flag in the tab order wherever they are.
     var mute = card.mute && card.mute.el ? card.mute : null;
-    var lastParent = phone ? body : actions;
     // put moves node to sit just before ref in parent (ref null: at the end),
     // and only when it is not there already. Moving a node takes focus off it
     // and off anything inside it, and the card is placed again on every map
@@ -288,31 +296,45 @@ window.PinalertMap = (function () {
     // actions block. Every move is to a fixed place, so placing the card
     // again, a resize across 900px included, leaves one of each node in the
     // same order.
+    // Amended 2026-12-07 (owner, quick 261207-t68: "keep the bell also small
+    // just the button is fine" and "keep no bell and flag there for these
+    // cards"): in the full report Stop updates then Flag end the badge row as
+    // two small buttons, in the bubble both are rows of the More menu, and the
+    // Stop updates error line sits under the header in the full report and
+    // just above the bottom row in the bubble.
     // Amended 2026-12-07 (owner, quick 261207-ne9: "maybe we can reduce the
     // flag this report to smothing small. instead giving it a whole line"):
-    // the bubble's Flag is the small symbol in its bottom row, between the
-    // Comments symbol and Open report, and the short form is asked for on
-    // every placement.
+    // the bubble's Flag was the small symbol in its bottom row; the short
+    // form is asked for in the full report only.
     var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
-    // The last rows are placed from the end backwards, each before the one
-    // after it: Flag, then the Mute error line, then Mute.
-    var end = null;
-    if (flag) {
-      if (pills) {
-        put(pills, flag, null);
-      } else if (card.endRow) {
-        put(card.endRow, flag, card.openRow || null);
-      }
-      if (window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
-        window.PinalertFlag.setFlagShort(card.flag, true);
+    var menu = !phone && card.moreMenu ? card.moreMenu : null;
+    var home = pills || menu;
+    if (flag && home) {
+      put(home, flag, null);
+      if (menu) {
+        flag.setAttribute('role', 'menuitem');
+      } else {
+        flag.removeAttribute('role');
       }
     }
-    if (mute) {
-      if (mute.error) {
-        put(lastParent, mute.error, end);
-        end = mute.error;
+    if (flag && window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
+      window.PinalertFlag.setFlagShort(card.flag, pills !== null);
+    }
+    if (mute && home) {
+      put(home, mute.el, flag && flag.parentNode === home ? flag : null);
+      if (menu) {
+        mute.el.setAttribute('role', 'menuitem');
+      } else {
+        mute.el.removeAttribute('role');
       }
-      put(lastParent, mute.el, end);
+    }
+    if (mute && window.PinalertMute && typeof window.PinalertMute.setMuteShort === 'function') {
+      window.PinalertMute.setMuteShort(card.mute, pills !== null);
+    }
+    if (mute && mute.error) {
+      var titleEl = card.title && card.title.parentNode === body ? card.title : null;
+      var endEl = card.endRow && card.endRow.parentNode === body ? card.endRow : null;
+      put(body, mute.error, pills ? titleEl : endEl);
     }
   }
 
@@ -592,6 +614,10 @@ window.PinalertMap = (function () {
   // small. instead giving it a whole line"): the message symbol comes back as
   // its own button with the count, left of a small Flag, in one row with this
   // one; this row keeps its words and chevron and no longer shows the count.
+  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing
+  // should be more visible", then "remove those boxes for comment and flag"):
+  // the symbol is a full width Comments button with the word and the count and
+  // no box, right after the actions block.
   var OPEN_REPORT_WORDS = 'Open full report';
   var COMMENTS_WORDS = 'Comments';
   // True while the laptop panel is the report's home.
@@ -655,16 +681,21 @@ window.PinalertMap = (function () {
     return { el: row };
   }
 
-  // buildCommentsButton makes the Comments symbol of the laptop bubble: the
-  // message glyph (drawn by CSS) and the count digits, written later by
-  // writeCommentsButton from the server's comment_count only (D-03, T-08-30).
-  // Pressing it opens the full report at its comments.
+  // buildCommentsButton makes the Comments button of the laptop bubble: the
+  // message glyph (drawn by CSS), the word Comments and the count digits,
+  // written later by writeCommentsButton from the server's comment_count only
+  // (D-03, T-08-30). Its class is its own (report-page.css draws it), because
+  // the vote button class belongs to votes.js alone. The word is visible, so
+  // there is no tooltip. Pressing it opens the full report at its comments.
   function buildCommentsButton(reportId) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'popup-card__comments';
-    button.setAttribute('title', COMMENTS_WORDS);
     button.setAttribute('aria-label', COMMENTS_WORDS);
+    var word = document.createElement('span');
+    word.className = 'popup-card__comments-word';
+    Pinalert.setText(word, COMMENTS_WORDS);
+    button.appendChild(word);
     var count = document.createElement('span');
     count.className = 'popup-card__comments-count';
     count.hidden = true;
@@ -858,6 +889,215 @@ window.PinalertMap = (function () {
     }
   }
   // ---- End of the laptop report panel (Phase 8 plan 07) ----
+
+  // ---- The bubble's More menu (quick 261207-t68) ----
+  // Amended 2026-12-07 (owner, quick 261207-t68: "or like add ... and keep no
+  // bell and flag there for these cards"): the laptop bubble keeps Stop
+  // updates and Flag in a menu behind More, at the left of its bottom row. It
+  // is the comment More menu's pattern (comments.js): a real button opens a
+  // role menu of real buttons, and the items are the flag.js and mute.js
+  // buttons themselves, so every state, word, name and handler stays theirs.
+  // Amended 2026-12-07 (owner, quick 261207-t68, the bubble was cut off at the
+  // bottom: "now that flag and stop updates about this report will go to those
+  // 3 dots, and those 3 dots are gonna be on the top, right? Not anywhere"):
+  // More sits at the top right of the card, beside the popup's close button,
+  // and its menu opens below it; the bottom row is Comments and Open report.
+  var MORE_REPORT_NAME = 'More for this report';
+  var REPORT_MENU_NAME = 'Report options';
+  var MORE_ESCAPE_FIRST = 'data-escape-first';
+  var moreMenuSeq = 0;
+  // The open { button, menu } record, or null: one menu is open at a time.
+  var moreOpen = null;
+
+  // buildMoreMenu makes More and its menu, both born hidden. The items arrive
+  // later, when arrangeCard moves Flag and Stop updates into the menu.
+  function buildMoreMenu() {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'popup-card__more';
+    button.setAttribute('aria-label', MORE_REPORT_NAME);
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    button.hidden = true;
+    var icon = document.createElement('span');
+    icon.className = 'popup-card__more-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    button.appendChild(icon);
+    var menu = document.createElement('div');
+    menu.className = 'popup-card__menu';
+    moreMenuSeq += 1;
+    menu.id = 'popup-card-menu-' + moreMenuSeq;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', REPORT_MENU_NAME);
+    menu.hidden = true;
+    button.setAttribute('aria-controls', menu.id);
+    var rec = { button: button, menu: menu };
+    // Safari does not focus a clicked button, so closing with focus back on
+    // More keeps focus off a hidden item.
+    button.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      if (moreOpen === rec) {
+        closeMoreMenu(true);
+      } else {
+        openMoreMenu(rec, false);
+      }
+    });
+    button.addEventListener('keydown', function (evt) {
+      if (evt.key === 'Enter' || evt.key === ' ' || evt.key === 'Spacebar') {
+        evt.stopPropagation();
+      } else if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+        evt.preventDefault();
+        evt.stopPropagation();
+        openMoreMenu(rec, evt.key === 'ArrowUp');
+      }
+    });
+    menu.addEventListener('keydown', function (evt) {
+      onMoreMenuKeydown(rec, evt);
+    });
+    // The capture phase, because flag.js and mute.js stop their own click in
+    // the bubble phase: the menu closes first, then the item runs.
+    menu.addEventListener('click', function (evt) {
+      onMoreItemPress(rec, evt);
+    }, true);
+    return rec;
+  }
+
+  // moreItems lists the menu's shown items, in order.
+  function moreItems(menu) {
+    var out = [];
+    for (var i = 0; i < menu.children.length; i++) {
+      if (!menu.children[i].hidden) {
+        out.push(menu.children[i]);
+      }
+    }
+    return out;
+  }
+
+  // syncMoreButton shows More while Flag or Stop updates shows and the card is
+  // the laptop bubble (card.inPane is set by applyPopupPlacement). It reads
+  // the controls, not the menu, so a card placed in the pane keeps the answer.
+  function syncMoreButton(card) {
+    if (!card || !card.moreButton) {
+      return;
+    }
+    var shown = !!(card.flag && card.flag.el && !card.flag.el.hidden) ||
+      !!(card.mute && card.mute.el && !card.mute.el.hidden);
+    shown = shown && card.inPane !== true;
+    card.moreButton.hidden = !shown;
+    if (!shown && moreOpen && moreOpen.menu === card.moreMenu) {
+      closeMoreMenu(false);
+    }
+  }
+
+  // openMoreMenu shows the menu and focuses its first shown item (the last
+  // when asked). It does nothing while More is hidden or no item shows.
+  function openMoreMenu(rec, last) {
+    if (moreOpen && moreOpen !== rec) {
+      closeMoreMenu(false);
+    }
+    var items = moreItems(rec.menu);
+    if (rec.button.hidden || items.length === 0) {
+      return;
+    }
+    rec.menu.hidden = false;
+    rec.menu.setAttribute(MORE_ESCAPE_FIRST, '');
+    rec.button.setAttribute('aria-expanded', 'true');
+    moreOpen = rec;
+    document.addEventListener('pointerdown', onMoreOutsidePress, true);
+    items[last ? items.length - 1 : 0].focus();
+  }
+
+  // closeMoreMenu hides the open menu, with focus back on More or left alone.
+  function closeMoreMenu(restoreFocus) {
+    var rec = moreOpen;
+    if (!rec) {
+      return;
+    }
+    moreOpen = null;
+    rec.menu.hidden = true;
+    rec.menu.removeAttribute(MORE_ESCAPE_FIRST);
+    rec.button.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onMoreOutsidePress, true);
+    if (restoreFocus && !rec.button.hidden) {
+      rec.button.focus();
+    }
+  }
+
+  // onMoreOutsidePress closes the menu for a press anywhere but More and the
+  // menu, leaving focus where the press put it.
+  function onMoreOutsidePress(evt) {
+    var rec = moreOpen;
+    if (!rec) {
+      return;
+    }
+    var target = evt && evt.target;
+    if (target && (rec.button.contains(target) || rec.menu.contains(target))) {
+      return;
+    }
+    closeMoreMenu(false);
+  }
+
+  // onMoreMenuKeydown moves between the items and closes the menu, as the
+  // comment More menu does. Escape closes this menu only, with focus on More.
+  function onMoreMenuKeydown(rec, evt) {
+    var items = moreItems(rec.menu);
+    var at = items.indexOf(document.activeElement);
+    switch (evt.key) {
+      case 'ArrowDown':
+        evt.preventDefault();
+        evt.stopPropagation();
+        if (items.length > 0) {
+          items[(at + 1) % items.length].focus();
+        }
+        break;
+      case 'ArrowUp':
+        evt.preventDefault();
+        evt.stopPropagation();
+        if (items.length > 0) {
+          items[(at <= 0 ? items.length : at) - 1].focus();
+        }
+        break;
+      case 'Home':
+        evt.preventDefault();
+        evt.stopPropagation();
+        if (items.length > 0) {
+          items[0].focus();
+        }
+        break;
+      case 'End':
+        evt.preventDefault();
+        evt.stopPropagation();
+        if (items.length > 0) {
+          items[items.length - 1].focus();
+        }
+        break;
+      case 'Escape':
+        evt.preventDefault();
+        evt.stopPropagation();
+        closeMoreMenu(true);
+        break;
+      case 'Tab':
+        closeMoreMenu(false);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // onMoreItemPress closes the menu, with focus on More, before a shown item
+  // that is not disabled runs its own click handler. A Flagged item does
+  // nothing and keeps the menu open. The event is not stopped here.
+  function onMoreItemPress(rec, evt) {
+    var item = evt && evt.target;
+    while (item && item.parentNode !== rec.menu) {
+      item = item.parentNode;
+    }
+    if (!item || item.hidden || item.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+    closeMoreMenu(true);
+  }
+  // ---- End of the bubble's More menu (quick 261207-t68) ----
 
   // hasVectorBasemap reports whether this browser can render the
   // OpenFreeMap vector basemap through the MapLibre bridge: both vendor
@@ -1555,7 +1795,12 @@ window.PinalertMap = (function () {
       actions.appendChild(muteControl.error);
     }
     // The Flag control sits outside the vote controls. Phase 3.1 moved it off
-    // the list row into the opened report. Amended 2026-12-07 (owner, quick
+    // the list row into the opened report.
+    // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag
+    // there for these cards"): arrangeCard moves Flag and Stop updates into
+    // the More menu at the left of the bubble's bottom row, and into the badge
+    // row in the full report.
+    // Amended 2026-12-07 (owner, quick
     // 261207-ne9: "maybe we can reduce the flag this report to smothing small.
     // instead giving it a whole line"): in the laptop bubble it is the small
     // symbol in the bottom row, between the Comments symbol and Open report.
@@ -1563,12 +1808,22 @@ window.PinalertMap = (function () {
     // the map after its first pin (WR-W04).
     var flagControl = window.PinalertFlag && !window.PinalertDemoPage ? PinalertFlag.createFlagControl(report) : null;
 
+    // More and its menu come first (quick 261207-t68): report-page.css puts
+    // More at the top right of the bubble, beside the close button.
+    var more = muteControl || flagControl ? buildMoreMenu() : null;
+    if (more) {
+      body.appendChild(more.button);
+      body.appendChild(more.menu);
+    }
     body.appendChild(header);
     body.appendChild(titleEl);
     body.appendChild(meta);
     body.appendChild(trust.el);
     body.appendChild(fade);
     body.appendChild(actions);
+    // The bottom row is Comments at the left and Open report at the right
+    // (quick 261207-t68); More is at the top of the card.
+    // The laptop bubble's bottom row
     // The laptop bubble's bottom row (Phase 8 plan 07, D-18 A; quick
     // 261207-ne9): the Comments symbol with the server's comment count, then
     // Open report at the right end. It comes before the page node, which stays
@@ -1618,6 +1873,8 @@ window.PinalertMap = (function () {
       page: page,
       endRow: endRow,
       openRow: openReport ? openReport.el : null,
+      moreButton: more ? more.button : null,
+      moreMenu: more ? more.menu : null,
       commentsButton: commentsButton ? commentsButton.el : null,
       commentsCount: commentsButton ? commentsButton.count : null,
       approximate: false,
@@ -1706,6 +1963,7 @@ window.PinalertMap = (function () {
     if (card.flag && window.PinalertFlag) {
       PinalertFlag.updateFlagControl(card.flag, report);
     }
+    syncMoreButton(card);
     // Last, so the page reads the same report the rest of the card now shows.
     // It writes into its own nodes and never rebuilds, moves focus or touches
     // the comments mount point.
@@ -2032,6 +2290,7 @@ window.PinalertMap = (function () {
     if (id !== null && cards[id] && cards[id].page) {
       cards[id].page.close();
     }
+    closeMoreMenu(false);
     var pressedClose = closePressHadFocus;
     var hadFocus = popupFocusInside || pressedClose;
     // The host switch of the laptop panel is not a close the reader made, so no
@@ -2676,7 +2935,17 @@ window.PinalertMap = (function () {
   // focusMarker puts focus on the pin of report id when it is on the page, so a
   // closed dialog can hand focus back to the pin of a popup that has gone. It
   // does not scroll or pan the map. It returns whether a pin took the focus.
+  // Flag's focus return lands here when the Flag that opened its dialog sits in
+  // the closed More menu (quick 261207-t68), so More takes the focus.
   function focusMarker(id) {
+    var card = cards[String(id)];
+    var more = card && card.moreButton ? card.moreButton : null;
+    if (more && more.isConnected && !more.hidden) {
+      more.focus({ preventScroll: true });
+      if (document.activeElement === more) {
+        return true;
+      }
+    }
     var marker = markers[String(id)] || markers[id];
     if (!marker) {
       return false;

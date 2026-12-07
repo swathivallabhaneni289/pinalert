@@ -3,7 +3,12 @@
 //
 // The control is one calm row (plan 04-30), built like the Flag control (flag.js)
 // and mounted just above it in the report card, so the laptop popup and the phone
-// detail pane share one insertion. It shows only to a signed in reader who
+// detail pane share one insertion.
+// Amended 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just
+// the button is fine ig", then "remove those boxes for comment and flag"): in
+// the full report it is a small bell with no box just before the small Flag in
+// the badge row, and in the laptop bubble a row of the More menu (map.js
+// arrangeCard). It shows only to a signed in reader who
 // follows the report (posted it or voted on it) or already muted it, and it
 // shows on the reader's own report (Q3, owner confirmed 2026-10-18; the one
 // function to change if the owner says everyone sees it is shouldShow).
@@ -29,6 +34,7 @@ window.PinalertMute = (function () {
   var OFFLINE_ERROR = "You're offline, so this wasn't saved. Try again when you have a signal.";
   var REFRESH_EVENT = 'pinalert:updates-refresh';
   var MUTE_TIMEOUT_MS = 10000;
+  var SHORT_ATTRIBUTE = 'data-mute-short';
 
   // Report id (as a string) to true, for this page session only. A saved mute
   // or unmute fills one of them, so a poll that left before the press cannot
@@ -101,6 +107,31 @@ window.PinalertMute = (function () {
     return control;
   }
 
+  // writeShortTitle gives the short (bell only) control its words as a tooltip,
+  // and takes the tooltip away when the control is long again.
+  function writeShortTitle(el) {
+    if (el.getAttribute(SHORT_ATTRIBUTE) === 'true') {
+      el.setAttribute('title', el.textContent);
+    } else {
+      el.removeAttribute('title');
+    }
+  }
+
+  // setMuteShort switches a control between the bell only form of the full
+  // report and the long row of the menu. It takes a control or an element.
+  function setMuteShort(control, on) {
+    var el = control && control.el ? control.el : control;
+    if (!el || typeof el.setAttribute !== 'function') {
+      return;
+    }
+    if (on === true) {
+      el.setAttribute(SHORT_ATTRIBUTE, 'true');
+    } else {
+      el.removeAttribute(SHORT_ATTRIBUTE);
+    }
+    writeShortTitle(el);
+  }
+
   // updateMuteControl refreshes the control in place on every poll. It makes no
   // element, moves no focus and leaves a shown error line alone.
   function updateMuteControl(control, report) {
@@ -121,6 +152,7 @@ window.PinalertMute = (function () {
     if (el.getAttribute('aria-label') !== name) {
       el.setAttribute('aria-label', name);
     }
+    writeShortTitle(el);
   }
 
   // markMutedEverywhere flips every control for the report on the page. The
@@ -144,6 +176,7 @@ window.PinalertMute = (function () {
       if (label && label.indexOf(old) === 0) {
         el.setAttribute('aria-label', word + label.slice(old.length));
       }
+      writeShortTitle(el);
     }
   }
 
@@ -241,6 +274,7 @@ window.PinalertMute = (function () {
   return {
     createMuteControl: createMuteControl,
     updateMuteControl: updateMuteControl,
-    shouldShow: shouldShow
+    shouldShow: shouldShow,
+    setMuteShort: setMuteShort
   };
 }());
