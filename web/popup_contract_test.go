@@ -138,7 +138,9 @@ func TestPopupCardBuiltOnceUpdatedInPlace(t *testing.T) {
 	if v, ok := readOptionValue(bind, "className"); !ok || v != "popupStateClasses(report)" {
 		t.Errorf("bind call className must be popupStateClasses(report), found %q (present=%v)", v, ok)
 	}
-	p17MustContain(t, "bind call", bind, "card.el", "minWidth: 340", "maxWidth: 340", "keepInView: true")
+	// Amended 2026-12-07 (owner, the bubble cut off at the bottom: "make it
+	// wider"): the report bubble is 400px.
+	p17MustContain(t, "bind call", bind, "card.el", "minWidth: 400", "maxWidth: 400", "keepInView: true")
 	// Plan 03-19 intentionally added the autopan options here (A60), so only
 	// the close on click and the Leaflet max height options stay banned.
 	p17MustNotContain(t, "bind call", bind, "closeOnClick", "maxHeight")

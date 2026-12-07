@@ -1894,15 +1894,15 @@
    The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "maybe we can
    reduce the flag this report to smothing small. instead giving it a whole
    line"): the one line the Flag row carried (muted token, plan 04-30) is its
-   top line. */
+   top line. Amended 2026-12-07 (owner: "middle"): the row moved to the middle
+   of the card, under the title, so it has no line, only a small gap.
+   */
 .leaflet-container .popup-card__end-row:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-  margin-top: var(--space-md);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-text-muted);
+  margin-top: var(--space-sm);
 }
 
 @media (forced-colors: active) {

@@ -38,11 +38,13 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 	if got := endRow.Decls["display"]; got != "flex" {
 		t.Errorf("the bottom row display is %q, want flex", got)
 	}
-	if got := endRow.Decls["margin-top"]; got != "var(--space-md)" {
-		t.Errorf("the bottom row margin-top is %q, want var(--space-md)", got)
+	if got := endRow.Decls["margin-top"]; got != "var(--space-sm)" {
+		t.Errorf("the middle row margin-top is %q, want var(--space-sm)", got)
 	}
-	if !strings.Contains(endRow.Decls["border-top"], "var(--color-text-muted)") {
-		t.Errorf("the bottom row border-top is %q, want the muted token line", endRow.Decls["border-top"])
+	// Amended 2026-12-07 (owner: "middle"): the row sits in the middle of the
+	// card under the title, with a small gap and no line.
+	if got, ok := endRow.Decls["border-top"]; ok {
+		t.Errorf("the middle row border-top is %q, want none", got)
 	}
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the tabular numbers moved from the Open report count to the Comments symbol's count.
 	// Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible", "remove those boxes for comment and flag", and the bubble's bottom is one row): the Comments button is the left end of the bottom row, drawn in report-page.css with no box and no hover fill, so the count rule is read from there.

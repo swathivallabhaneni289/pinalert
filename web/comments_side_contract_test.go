@@ -204,10 +204,10 @@ func TestSmallFlagKeepsConfirmWhereItWas(t *testing.T) {
 	// stays as the text (font-size 0), so it is still the accessible name, and
 	// the ::after reaches out on every side for a 44 by 44 tap area.
 	p16MustDecl(t, "the small Flag", flag, map[string]string{
-		"position":    "relative",
-		"width":       "32px",
-		"min-height":  "32px",
-		"margin":      "0 0 0 auto",
+		"position":   "relative",
+		"width":      "32px",
+		"min-height": "32px",
+		"margin":     "0 0 0 auto",
 		// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): no outline and no fill.
 		"border":      "0",
 		"background":  "transparent",
