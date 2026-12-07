@@ -181,26 +181,22 @@
   font-size: var(--font-size-body);
 }
 
-/* The count after the message glyph, in the regular weight (owner,
-   2026-12-07, of the count words: "maybe the symbol"). The glyph is a mask
-   in the text colour; the button's name carries the words. */
-.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex: none;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-regular);
+/* The comment count at the end of the category and time line (owner,
+   2026-12-07: "we move the comments next to the 1.8 km away"): a dot like
+   the line's own, then the message glyph and the digits, kept together, in
+   the line's muted colour and size. The glyph is a mask in that colour. */
+.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text);
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])::before {
+.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before {
   content: "";
-  flex: none;
-  width: 20px;
-  height: 20px;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-xs);
+  vertical-align: -3px;
   background-color: currentColor;
   -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
   mask: url("/static/icons/message-square.svg") center / contain no-repeat;
@@ -626,8 +622,8 @@
     background-color: ButtonText;
   }
 
-  /* 2026-12-07: the message glyph of the bubble's Open full report count. */
-  .leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])::before {
+  /* 2026-12-07: the message glyph of the comment count on the time line. */
+  .leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

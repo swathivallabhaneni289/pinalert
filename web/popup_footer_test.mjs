@@ -126,42 +126,49 @@ test('count words', () => {
 });
 
 // Amended 2026-12-07 (owner, on the two bubble buttons: "At the end of the
-// day, they're both opening the same thing"): the Comments button is gone.
-// Open full report is the one button: its name says the count words, and its
-// count words are written from comment_count only, into the same node.
-test('open full report name', () => {
-  const { ctx } = load();
-  for (const bad of [undefined, null, '3', -1, 2.5, 0]) {
-    assert.equal(ctx.openReportName(bad), 'Open full report', String(bad));
-  }
-  assert.equal(ctx.openReportName(1), 'Open full report, 1 comment');
-  assert.equal(ctx.openReportName(3), 'Open full report, 3 comments');
-});
-
-test('the Open full report count is written from comment_count only and never replaces the node', () => {
+// day, they're both opening the same thing", then "we move the comments next
+// to the 1.8 km away"): the Comments button is gone, Open full report is the
+// words alone, and the count sits at the end of the category and time line:
+// the glyph and the digits, with the rest of the words for a screen reader,
+// written from comment_count only, into the same nodes.
+test('the Open full report button is the words and the chevron', () => {
   const { ctx } = load();
   const built = ctx.buildOpenReportRow('7');
-  const card = { openRow: built.el, openCount: built.count };
+  assert.equal(built.count, undefined);
   assert.equal(built.el.getAttribute('aria-label'), 'Open full report');
-  assert.equal(built.el.children.length, 3, 'the label, the count and the chevron');
-  assert.equal(built.el.children[1], built.count);
-  assert.equal(built.count.className, 'popup-card__open-count');
-  assert.equal(built.count.hidden, true, 'no count shows before the server sends one');
-  ctx.writeOpenReportCount(card, { id: 7, comment_count: 12 });
-  // Amended 2026-12-07 (owner, of the count words: "maybe the symbol"): the digits after the glyph; the name keeps the words.
-  assert.equal(built.count.textContent, '12');
-  assert.equal(built.count.hidden, false);
-  assert.equal(built.el.getAttribute('aria-label'), 'Open full report, 12 comments');
+  assert.equal(built.el.children.length, 2, 'the label and the chevron');
+});
+
+test('the time line count is written from comment_count only and never replaces its nodes', () => {
+  const { ctx } = load();
+  const built = ctx.buildMetaCount();
+  const card = { metaCount: built };
+  assert.equal(built.el.className, 'popup-card__meta-count');
+  assert.equal(built.el.hidden, true, 'no count shows before the server sends one');
+  assert.equal(built.el.children.length, 3);
+  assert.equal(built.el.children[0].getAttribute('aria-hidden'), 'true');
+  assert.equal(built.el.children[0].textContent, ' · ');
+  assert.equal(built.el.children[1], built.num);
+  assert.equal(built.num.className, 'popup-card__meta-count-num');
+  assert.equal(built.el.children[2], built.word);
+  assert.equal(built.word.className, 'visually-hidden');
+  ctx.writeCommentCount(card, { id: 7, comment_count: 12 });
+  assert.equal(built.num.textContent, '12');
+  assert.equal(built.word.textContent, ' comments');
+  assert.equal(built.el.hidden, false);
+  ctx.writeCommentCount(card, { id: 7, comment_count: 1 });
+  assert.equal(built.num.textContent, '1');
+  assert.equal(built.word.textContent, ' comment');
   for (const bad of [0, undefined, '3', 2.5]) {
-    ctx.writeOpenReportCount(card, bad === undefined ? { id: 7 } : { id: 7, comment_count: bad });
-    assert.equal(built.count.textContent, '', 'no words for ' + String(bad));
-    assert.equal(built.count.hidden, true);
-    assert.equal(built.el.getAttribute('aria-label'), 'Open full report');
-    ctx.writeOpenReportCount(card, { id: 7, comment_count: 12 });
+    ctx.writeCommentCount(card, bad === undefined ? { id: 7 } : { id: 7, comment_count: bad });
+    assert.equal(built.num.textContent, '', 'no digits for ' + String(bad));
+    assert.equal(built.word.textContent, '');
+    assert.equal(built.el.hidden, true);
+    ctx.writeCommentCount(card, { id: 7, comment_count: 12 });
   }
-  assert.equal(card.openCount, built.count, 'the same count node throughout');
-  ctx.writeOpenReportCount(null, { id: 7, comment_count: 1 });
-  ctx.writeOpenReportCount({}, { id: 7, comment_count: 1 });
+  assert.equal(card.metaCount, built, 'the same nodes throughout');
+  ctx.writeCommentCount(null, { id: 7, comment_count: 1 });
+  ctx.writeCommentCount({}, { id: 7, comment_count: 1 });
 });
 
 test('enter and exit', () => {
