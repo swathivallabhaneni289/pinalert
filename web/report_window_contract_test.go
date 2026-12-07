@@ -115,8 +115,10 @@ func TestCommentMenuLook(t *testing.T) {
 	p16MustDecl(t, "the side", p16Rule(t, rules, "", c+".comment__side:not([hidden])"), map[string]string{
 		"min-width": "var(--touch-target-min)", "align-self": "center",
 	})
+	// Amended 2026-12-07 (owner: "this is not aligned properly"): More sits
+	// right after Reply, not at the far right of the line.
 	p16MustDecl(t, "the More wrap", p16Rule(t, rules, "", c+".comment__more-wrap:not([hidden])"), map[string]string{
-		"position": "relative", "margin-left": "auto",
+		"position": "relative", "margin-left": "0",
 	})
 	p16MustDecl(t, "the menu", p16Rule(t, rules, "", c+".comment__menu:not([hidden])"), map[string]string{
 		"position": "absolute", "top": "100%", "right": "0", "background": "var(--color-bg)",

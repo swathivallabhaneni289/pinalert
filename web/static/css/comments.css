@@ -295,12 +295,14 @@
   margin: 0;
 }
 
-/* More ends the line under the words, at its right edge, and its menu hangs
-   from it. */
+/* More sits right after Reply on the line under the words, and its menu hangs
+   from it. Amended 2026-12-07 (owner: "this is not aligned properly"): it
+   used to end that line at its right edge, a second control column apart from
+   the thumbs up. */
 .leaflet-container .report-page .comments .comment__more-wrap:not([hidden]) {
   position: relative;
   display: inline-flex;
-  margin-left: auto;
+  margin-left: 0;
 }
 
 /* The More glyph, the shipped ellipsis icon as a mask in the text colour. */
