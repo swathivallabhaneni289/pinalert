@@ -685,17 +685,11 @@ window.PinalertMap = (function () {
     return count + ' comment' + (count === 1 ? '' : 's');
   }
 
-  // openReportName is the Open full report button's accessible name: the
-  // words, then the count words when there are any.
-  function openReportName(count) {
-    var words = openReportWords(count);
-    return words === '' ? OPEN_REPORT_WORDS : OPEN_REPORT_WORDS + ', ' + words;
-  }
-
   // buildOpenReportRow makes the Open full report button of the laptop bubble:
-  // the words, the count words (written later by writeOpenReportCount from the
-  // server's comment_count only, D-03, T-08-30) and the chevron. Pressing it
-  // opens the panel for this report.
+  // the words and the chevron. Pressing it opens the panel for this report.
+  // Amended 2026-12-07 (owner, of the comment count on the button: "we move
+  // the comments next to the 1.8 km away"): the count moved to the category
+  // and time line (buildMetaCount), so the button is the words alone.
   function buildOpenReportRow(reportId) {
     var row = document.createElement('button');
     row.type = 'button';
@@ -706,32 +700,55 @@ window.PinalertMap = (function () {
     var chevron = document.createElement('span');
     chevron.className = 'popup-card__open-chevron';
     chevron.setAttribute('aria-hidden', 'true');
-    var count = document.createElement('span');
-    count.className = 'popup-card__open-count';
-    count.hidden = true;
     row.appendChild(label);
-    row.appendChild(count);
     row.appendChild(chevron);
     row.setAttribute('aria-label', OPEN_REPORT_WORDS);
     row.addEventListener('click', function () {
       enterPanel(reportId);
     });
-    return { el: row, count: count };
+    return { el: row };
   }
 
-  // writeOpenReportCount rewrites the Open full report button's count words
-  // and name from the report the server sent. It builds nothing and moves no
-  // focus.
-  function writeOpenReportCount(card, report) {
-    if (!card || !card.openRow || !card.openCount) {
+  // buildMetaCount makes the comment count at the end of the category and
+  // time line (owner, 2026-12-07: "we move the comments next to the 1.8 km
+  // away"): a dot like the line's own, then the message glyph (drawn by CSS)
+  // and the digits, then the rest of the words for a screen reader only, so
+  // the line reads "3 comments". It stays hidden until writeCommentCount
+  // writes a count from the server's comment_count (D-03, T-08-30).
+  function buildMetaCount() {
+    var el = document.createElement('span');
+    el.className = 'popup-card__meta-count';
+    el.hidden = true;
+    var sep = document.createElement('span');
+    sep.setAttribute('aria-hidden', 'true');
+    Pinalert.setText(sep, ' \u00b7 ');
+    var num = document.createElement('span');
+    num.className = 'popup-card__meta-count-num';
+    var word = document.createElement('span');
+    word.className = 'visually-hidden';
+    el.appendChild(sep);
+    el.appendChild(num);
+    el.appendChild(word);
+    return { el: el, num: num, word: word };
+  }
+
+  // writeCommentCount rewrites the comment count on the category and time
+  // line from the report the server sent. It writes only when the words
+  // change, builds nothing and moves no focus.
+  function writeCommentCount(card, report) {
+    if (!card || !card.metaCount) {
       return;
     }
     var words = openReportWords(report.comment_count);
-    if (card.openCount.textContent !== words) {
-      Pinalert.setText(card.openCount, words);
+    var digits = words === '' ? '' : String(report.comment_count);
+    var rest = words.slice(digits.length);
+    if (card.metaCount.num.textContent !== digits) {
+      Pinalert.setText(card.metaCount.num, digits);
     }
-    card.openCount.hidden = words === '';
-    card.openRow.setAttribute('aria-label', openReportName(report.comment_count));
+    if (card.metaCount.word.textContent !== rest) {
+      Pinalert.setText(card.metaCount.word, rest);
+    }
+    card.metaCount.el.hidden = digits === '';
   }
 
   // replaceAllPlacements applies the current placement to every bound popup,
@@ -1719,6 +1736,15 @@ window.PinalertMap = (function () {
     metaLines.className = 'popup-card__meta-lines';
     var metaLine = document.createElement('p');
     metaLine.className = 'popup-card__meta-line';
+    // The line's words sit in their own span so the comment count after them
+    // (owner, 2026-12-07: "we move the comments next to the 1.8 km away")
+    // survives each rewrite of the words.
+    var metaText = document.createElement('span');
+    metaLine.appendChild(metaText);
+    var metaCount = buildMetaCount();
+    if (metaCount) {
+      metaLine.appendChild(metaCount.el);
+    }
     // The Written line of a late report, directly under the category and time
     // line. It stays hidden until the report carries written_at (D-19).
     var writtenLine = document.createElement('p');
@@ -1855,6 +1881,8 @@ window.PinalertMap = (function () {
       tag: tag,
       title: titleEl,
       metaLine: metaLine,
+      metaText: metaText,
+      metaCount: metaCount,
       writtenLine: writtenLine,
       shelterLine: shelterLine,
       privacy: privacyLine,
@@ -1868,7 +1896,6 @@ window.PinalertMap = (function () {
       page: page,
       endRow: endRow,
       openRow: openReport ? openReport.el : null,
-      openCount: openReport ? openReport.count : null,
       moreButton: more ? more.button : null,
       moreMenu: more ? more.menu : null,
       approximate: false,
@@ -1916,7 +1943,7 @@ window.PinalertMap = (function () {
     if (away) {
       meta += ' \u00b7 ' + away;
     }
-    Pinalert.setText(card.metaLine, meta);
+    Pinalert.setText(card.metaText, meta);
     var written = Pinalert.writtenLine(report);
     Pinalert.setText(card.writtenLine, written);
     card.writtenLine.hidden = !written;
@@ -1961,9 +1988,9 @@ window.PinalertMap = (function () {
     // Last, so the page reads the same report the rest of the card now shows.
     // It writes into its own nodes and never rebuilds, moves focus or touches
     // the comments mount point.
-    // The Open full report button's count words and name, from the server's
-    // comment_count only.
-    writeOpenReportCount(card, report);
+    // The comment count at the end of the category and time line, from the
+    // server's comment_count only.
+    writeCommentCount(card, report);
     if (card.page) {
       card.page.update(report);
     }

@@ -53,7 +53,9 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 	// day, they're both opening the same thing"): the Comments button is gone;
 	// Open full report is the one full width button, drawn like Mark resolved,
 	// and the count words sit in it with tabular numbers.
-	count := p16Rule(t, page, "", ".leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])")
+	// Amended 2026-12-07 (owner: "we move the comments next to the 1.8 km
+	// away"): the count moved to the end of the category and time line.
+	count := p16Rule(t, page, "", ".leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num")
 	if got := count.Decls["font-variant-numeric"]; got != "tabular-nums" {
 		t.Errorf("the count font-variant-numeric is %q, want tabular-nums (UI-SPEC Surface 8)", got)
 	}

@@ -167,6 +167,8 @@ var f3cMaskCovers = map[string]f3cCover{
 	// is a small button in the badge row with its own glyph rule.
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
 	// Removed 2026-12-07 (owner, on the two bubble buttons: "At the end of the day, they're both opening the same thing"): the Comments button and its glyph are gone.
+	// Added 2026-12-07 (owner, of the comment count: "maybe the symbol", then "we move the comments next to the 1.8 km away"): the message glyph before the count on the category and time line.
+	"report-page.css|.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before": {"report-page.css", ".leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before"},
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},

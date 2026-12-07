@@ -181,20 +181,25 @@
   font-size: var(--font-size-body);
 }
 
-/* The count words after a dot, in the regular weight. The dot is read as
-   nothing. */
-.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden]) {
-  flex: none;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-regular);
+/* The comment count at the end of the category and time line (owner,
+   2026-12-07: "we move the comments next to the 1.8 km away"): a dot like
+   the line's own, then the message glyph and the digits, kept together, in
+   the line's muted colour and size. The glyph is a mask in that colour. */
+.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text);
 }
 
-.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])::before {
-  content: "\00B7\00A0";
-  content: "\00B7\00A0" / "";
+.leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-xs);
+  vertical-align: -3px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
+  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
 }
 
 /* ---- The comments host (quick 261128-0cw) ----
@@ -613,6 +618,12 @@
 
   /* Quick 261128-0cw: the Comments button glyph, the same way. */
   .popup-card__actions .report-page__comments-toggle:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  /* 2026-12-07: the message glyph of the comment count on the time line. */
+  .leaflet-container .popup-card .popup-card__meta-count .popup-card__meta-count-num::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
