@@ -1822,8 +1822,6 @@ window.PinalertMap = (function () {
     body.appendChild(titleEl);
     body.appendChild(meta);
     body.appendChild(trust.el);
-    body.appendChild(fade);
-    body.appendChild(actions);
     // The bottom row is Comments at the left and Open report at the right
     // (quick 261207-t68); More is at the top of the card.
     // The laptop bubble's bottom row
@@ -1847,7 +1845,15 @@ window.PinalertMap = (function () {
     if (openReport) {
       endRow.appendChild(openReport.el);
     }
+    // Amended 2026-12-07 (owner, the bubble being cut off at the bottom on a
+    // laptop: "move the comment and the open the full report", "You can place
+    // it in the", "middle"): the row sits high in the middle of the card, under
+    // the title and the time line; arrangeCard puts the trust block right
+    // before the fade line, so the trust block, the fade line and the actions
+    // follow it, and it shows whole however short the screen is.
     body.appendChild(endRow);
+    body.appendChild(fade);
+    body.appendChild(actions);
     if (page) {
       body.appendChild(page.el);
     }
@@ -2701,7 +2707,11 @@ window.PinalertMap = (function () {
     applyPinName(marker, report);
     var card = buildPopupCard(report);
     cards[report.id] = card;
-    marker.bindPopup(card.el, { className: popupStateClasses(report), minWidth: 340, maxWidth: 340, keepInView: true, autoPan: !reducedMotion, autoPanPaddingTopLeft: panPad.topLeft, autoPanPaddingBottomRight: panPad.bottomRight });
+    // Amended 2026-12-07 (owner, the bubble being cut off at the bottom on a
+    // laptop: "make it wider"): the report bubble is 400px, so a two line
+    // title and the trust lines unwrap and the card is shorter. The GDACS
+    // card keeps 340.
+    marker.bindPopup(card.el, { className: popupStateClasses(report), minWidth: 400, maxWidth: 400, keepInView: true, autoPan: !reducedMotion, autoPanPaddingTopLeft: panPad.topLeft, autoPanPaddingBottomRight: panPad.bottomRight });
     applyPopupPlacement(marker.getPopup(), card);
     marker.on('click', function () {
       Pinalert.select(report.id, 'map');
