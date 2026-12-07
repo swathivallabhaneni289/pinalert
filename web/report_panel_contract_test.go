@@ -42,7 +42,7 @@ func TestPopupFooterOpenReportRow(t *testing.T) {
 		t.Errorf("the middle row margin-top is %q, want var(--space-sm)", got)
 	}
 	// Amended 2026-12-07 (owner: "middle"): the row sits in the middle of the
-	// card under the title, with a small gap and no line.
+	// card under the trust block, with a small gap and no line.
 	if got, ok := endRow.Decls["border-top"]; ok {
 		t.Errorf("the middle row border-top is %q, want none", got)
 	}

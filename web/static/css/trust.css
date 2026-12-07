@@ -1895,7 +1895,7 @@
    reduce the flag this report to smothing small. instead giving it a whole
    line"): the one line the Flag row carried (muted token, plan 04-30) is its
    top line. Amended 2026-12-07 (owner: "middle"): the row moved to the middle
-   of the card, under the title, so it has no line, only a small gap.
+   of the card, under the trust block, so it has no line, only a small gap.
    */
 .leaflet-container .popup-card__end-row:not([hidden]) {
   display: flex;
