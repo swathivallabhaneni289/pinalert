@@ -62,7 +62,8 @@ func TestFollowAccountWritesOneNewFollowerRow(t *testing.T) {
 	}
 
 	// The reader looked at it, then the pair ends and starts again: the row
-	// stays one, read, and is not raised.
+	// stays one. Amended 2026-12-07 (owner: "it's saying 12 minutes ago when I
+	// click the follow"): it comes back new, with the time of the new follow.
 	testutil.MustExec(t, pool, `UPDATE updates SET read_at = $2 WHERE id = $1`, firstID, updNow)
 	if ended, err := q.EndFollowPair(ctx, sqlcgen.EndFollowPairParams{Now: updNow.Add(2 * time.Minute), Reason: "unfollowed", FollowerID: a, FolloweeID: b}); err != nil || ended != 1 {
 		t.Fatalf("EndFollowPair = %d, %v; want 1, nil", ended, err)
@@ -75,11 +76,15 @@ func TestFollowAccountWritesOneNewFollowerRow(t *testing.T) {
 	if n != 1 || id != firstID {
 		t.Errorf("after a re follow: %d rows, id %d; want 1 row, id %d", n, id, firstID)
 	}
-	if err := pool.QueryRow(ctx, `SELECT read_at FROM updates WHERE id = $1`, firstID).Scan(&readAt); err != nil {
+	var createdAt time.Time
+	if err := pool.QueryRow(ctx, `SELECT read_at, created_at FROM updates WHERE id = $1`, firstID).Scan(&readAt, &createdAt); err != nil {
 		t.Fatalf("reading read_at: %v", err)
 	}
-	if readAt == nil {
-		t.Errorf("a re follow raised a read row again; it must stay read")
+	if readAt != nil {
+		t.Errorf("after a re follow the row is read; want it new again")
+	}
+	if !createdAt.Equal(updNow.Add(3 * time.Minute)) {
+		t.Errorf("after a re follow the row's time = %v, want the new follow's %v", createdAt, updNow.Add(3*time.Minute))
 	}
 
 	// A refused follow (a block) writes no row.

@@ -224,15 +224,17 @@ func TestNewFollowerRowComesBackOnce(t *testing.T) {
 		t.Errorf("row id after an unmute = %d, want the same %d", again.ID, first.ID)
 	}
 
-	// After the reader has read it, an unfollow and a follow leave no unread row.
+	// Amended 2026-12-07 (owner: "it's saying 12 minutes ago when I click the
+	// follow"): after the reader has read it, an unfollow and a follow bring
+	// the one row back new, so it says the new follow's time.
 	testutil.MustExec(t, s.pool, `UPDATE updates SET read_at = now() WHERE account_id = $1`, s.b)
 	if err := s.people.Unfollow(ctx, s.a, "bellperson"); err != nil {
 		t.Fatalf("Unfollow: %v", err)
 	}
 	s.follow()
 	page := s.list()
-	if len(page.Items) != 1 || page.Unread != 0 || page.Items[0].Unread {
-		t.Errorf("after reading, a re follow: items %d, unread %d; want one read row and 0 unread", len(page.Items), page.Unread)
+	if len(page.Items) != 1 || page.Unread != 1 || !page.Items[0].Unread || page.Items[0].ID != first.ID {
+		t.Errorf("after reading, a re follow: items %d, unread %d; want the same row, new, and 1 unread", len(page.Items), page.Unread)
 	}
 	var n int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM updates WHERE account_id = $1 AND actor_id = $2`, s.b, s.a).Scan(&n); err != nil || n != 1 {

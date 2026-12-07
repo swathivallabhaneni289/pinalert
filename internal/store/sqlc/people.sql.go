@@ -391,7 +391,9 @@ WITH ins AS (
     INSERT INTO updates (account_id, actor_id, kind, created_at)
     SELECT followee_id, follower_id, 'new_follower', $2::timestamptz
     FROM ins
-    ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO NOTHING
+    ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO UPDATE
+    SET created_at = EXCLUDED.created_at,
+        read_at = NULL
 )
 SELECT COUNT(*)::bigint FROM ins
 `
@@ -413,9 +415,11 @@ type FollowAccountParams struct {
 // Quick 261207-imq (owner, 2026-12-07: "yes add it, bell only"): the bell row
 // "started following you" for the followed person is written in this same
 // statement, only for a follow row actually written, so a follow and its row
-// can never disagree. One row per pair for as long as the row lives: the
-// unique index uq_updates_new_follower with DO NOTHING means a follow after an
-// unfollow brings the same row back and never raises it again. The row is
+// can never disagree. One row per pair for as long as the row lives (the
+// unique index uq_updates_new_follower). Amended 2026-12-07 (owner: "if I try
+// to follow right now, it's saying 12 minutes ago when I click the follow"): a
+// follow after an unfollow brings that same row back new, with the time of
+// this follow; a repeat while still following writes nothing. The row is
 // never queued for a phone.
 func (q *Queries) FollowAccount(ctx context.Context, arg FollowAccountParams) (int64, error) {
 	row := q.db.QueryRow(ctx, followAccount, arg.FollowerID, arg.Now, arg.FolloweeID)
