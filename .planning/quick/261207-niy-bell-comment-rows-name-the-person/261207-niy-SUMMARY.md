@@ -154,3 +154,11 @@ None beyond the plan's threat model (T-niy-01 to T-niy-08 are covered by the tes
 Files and commits checked: the seven created files exist, `git merge-base --is-ancestor` finds 43aa0a84,
 68fa5818 and 88c28d41 in HEAD, `p11_niy_exec` was dropped, STATE.md, ROADMAP.md and REQUIREMENTS.md are
 untouched, nothing was pushed.
+
+## Orchestrator checks (2026-12-07)
+
+- Merged into main with --no-ff at a86472bb.
+- Full gate on a fresh database (p11_niy_gate, created and dropped) at a86472bb: go build and go vet clean; node --test web/*.mjs 2225 pass, 0 fail; go test ./... -p 1 -count=1 exit 0, 7613 PASS, 0 FAIL, 3 SKIP (the usual live and fixture skips).
+- The test copy's database migrated to 34 with cmd/migrate; the copy rebuilt from a86472bb. A test account's bell answer reads "testingg commented on your report" for its comment row.
+- Owner look on the test copy (replied and liked rows): asked for, not yet answered.
+- Deploy: the live database needs migrations 00032, 00033 and 00034 before this code serves traffic.
