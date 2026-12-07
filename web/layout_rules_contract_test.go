@@ -660,7 +660,9 @@ var sizeOnlyNamed = map[string]string{
 	// Laptop only, hidden under 900px.
 	"main.profile-page > .activity-heading": "laptop only: the My activity page heading in the left column; the phone has the top bar title and the hub (D-06, D-19).",
 	"main.profile-page > .activity-hub":     "phone only: the My activity hub list of five parts; the laptop stacks the same five parts on one page (D-19, D-21).",
-	".place-head":                           "laptop only: the page heading of Settings and Official alerts in the left column; the phone has the top bar title (D-06, UI-SPEC 1b).",
+	// Added 2026-12-07 (owner: "Just like keep it as like, updates and an arrow").
+	"main.profile-page > .activity-updates-entry": "laptop only: the Updates row with its arrow at the top of the laptop stack; the phone has the same row first in its My activity list.",
+	".place-head": "laptop only: the page heading of Settings and Official alerts in the left column; the phone has the top bar title (D-06, UI-SPEC 1b).",
 	// Amended 2026-11-19 (owner on the 3.2 check): the Updates screen's page
 	// heading says Updates, so its part title, which the phone already hides,
 	// is hidden on the laptop too. Both sizes show the word once.

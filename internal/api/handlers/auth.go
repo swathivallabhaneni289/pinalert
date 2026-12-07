@@ -530,7 +530,9 @@ type profileViewModel struct {
 	// and counts (Phase 3.4, D-18). CurrentPart is the key the address asked
 	// for, empty for the list. Amended 2026-11-17 (quick 261117-vuf): Parts is
 	// Confirmed, Disputed and Ended, or Updates alone on the Updates screen, and
-	// the reporter record card left with Posted.
+	// the reporter record card left with Posted. Amended 2026-12-07 (quick
+	// 261207-wgp): Parts is Updates, Confirmed, Disputed and Ended on every
+	// screen but the Updates screen, which still draws Updates alone.
 	Parts       []activityPart
 	CurrentPart string
 	Chrome      Chrome
@@ -800,8 +802,11 @@ func Profile(svc *service.AuthService, updates *service.UpdatesService, tmpl *te
 		// with the part's error state instead of a 500. The read mark stays with
 		// the browser (plan 08). Amended 2026-11-17 (quick 261117-vuf): Updates
 		// is drawn only on its own screen now, so the read is made only there.
+		// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+		// activity now"): every screen draws the Updates part again, so the read
+		// is made on every screen.
 		var areaMissing []int64
-		if updates != nil && view.CurrentPart == activityPartUpdates {
+		if updates != nil {
 			updatesPage, uerr := updates.List(r.Context(), acc.ID, service.ActivityUpdatesListSize)
 			if uerr != nil {
 				log.Printf("handlers: Profile: updates: %v", uerr)
@@ -829,13 +834,12 @@ func Profile(svc *service.AuthService, updates *service.UpdatesService, tmpl *te
 		// no bar item is current here, and the parts open from Settings, so the
 		// back arrow goes to Settings on the list and on a part. Amended
 		// 2026-11-17 (quick 261117-vuf): the Updates screen is opened from the
-		// bell, so its back arrow goes to Nearby, where the bell is.
+		// bell, so its back arrow goes to Nearby, where the bell is. Amended
+		// 2026-12-07 (quick 261207-wgp): opened from the list's Updates row
+		// (from=activity) it goes back to My activity. activityBackHref only
+		// compares the raw value.
 		if name := view.CurrentName(); name != "" {
-			back := settingsHref
-			if view.CurrentPart == activityPartUpdates {
-				back = nearbyHref
-			}
-			vm.Nav = navFor(NavActivity, navTitle(name), navBack(back))
+			vm.Nav = navFor(NavActivity, navTitle(name), navBack(activityBackHref(view.CurrentPart, r.URL.Query().Get(activityFromParam))))
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -850,9 +854,10 @@ func Profile(svc *service.AuthService, updates *service.UpdatesService, tmpl *te
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
-		// Quick 261119-sps: only on the Updates screen, and only after the page
-		// is written, the area lookups of up to three reports with no name yet
-		// start in the background, as on the bell's read.
+		// Quick 261119-sps: only after the page is written, the area lookups of
+		// up to three reports with no name yet start in the background, as on the
+		// bell's read. Amended 2026-12-07 (quick 261207-wgp): wherever the Updates
+		// part is drawn, which is every screen.
 		updates.StartAreaLookups(areaMissing)
 	}
 }

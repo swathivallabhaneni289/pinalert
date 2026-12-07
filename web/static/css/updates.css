@@ -548,7 +548,7 @@ main.profile-page a.activity-retry {
     position: relative;
   }
 
-  main.profile-page .activity-part--updates .urow-clear:not([hidden]) {
+  main.profile-page[data-part="updates"] .activity-part--updates .urow-clear:not([hidden]) {
     position: absolute;
     top: calc(var(--space-lg) + (var(--font-size-display) * 1.2 - var(--touch-target-min)) / 2);
     right: var(--space-md);

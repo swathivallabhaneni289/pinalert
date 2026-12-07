@@ -194,6 +194,36 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 	}
 }
 
+// TestUpdatesStackClearAll pins quick 261207-wgp (owner, 2026-12-07: "just add
+// the updates to my activity now"): the absolute Clear all belongs to the
+// Updates screen alone, so it never floats against the page on the laptop
+// stack, where Clear all sits in the Updates part head on the title's line.
+//
+// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+// updates and an arrow"): the stack draws Updates as one row with its arrow,
+// so it has no Updates head and no Clear all; Clear all stays on the Updates
+// screen alone, and no rule styles a stacked Updates part.
+func TestUpdatesStackClearAll(t *testing.T) {
+	const stack = `main.profile-page:not([data-part="updates"]) .activity-part--updates`
+	var sawAbsolute bool
+	for _, r := range updatesCSSRules(t) {
+		for _, part := range p16HeadParts(r.Head) {
+			if strings.Contains(part, "urow-clear") && strings.Contains(r.Decls["position"], "absolute") {
+				sawAbsolute = true
+				if !strings.Contains(part, `[data-part="updates"]`) || strings.Contains(part, `:not([data-part="updates"])`) {
+					t.Errorf("%q positions Clear all absolutely but is not scoped to the Updates screen", part)
+				}
+			}
+			if strings.HasPrefix(part, stack) {
+				t.Errorf("%q styles a stacked Updates part, which the laptop no longer draws", part)
+			}
+		}
+	}
+	if !sawAbsolute {
+		t.Errorf("updates.css lacks the absolute Clear all scoped to the Updates screen")
+	}
+}
+
 // updatesTouchControls are the controls of this plan and the ones it styles for
 // later plans; each must reach 44px through a rule of updates.css that names it.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): .bell-row__remove, the
@@ -317,12 +347,26 @@ func TestUpdatesPartMarkup(t *testing.T) {
 	// Amended 2026-11-17 (quick 261117-vuf, owner on the 7.1 UAT): Updates is no
 	// hub row now, only the screen the bell's See all updates opens, so the hub
 	// writes no new tag and the hub is not drawn on that screen.
-	if n := strings.Count(tmpl, "activity-hub__new"); n != 0 {
-		t.Errorf("the template writes activity-hub__new %d times, want 0 (Updates is no hub row)", n)
+	//
+	// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+	// activity now"): Updates is the first hub row again, so the hub writes the
+	// new tag once, in place of the count while anything is unread. The hub is
+	// still not drawn on the Updates screen.
+	//
+	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+	// updates and an arrow"): the laptop's Updates row writes the tag too, so
+	// twice in all: the phone hub row and the laptop row.
+	if n := strings.Count(tmpl, "activity-hub__new"); n != 2 {
+		t.Errorf("the template writes activity-hub__new %d times, want 2 (the hub row and the laptop row)", n)
 	}
-	p421InOrder(t, "the hub row count", tmpl,
+	p421InOrder(t, "the laptop Updates row", tmpl,
+		`{{if and (eq .Key "updates") (ne $.CurrentPart "updates")}}`, `<div class="activity-updates-entry">`,
+		`<a class="activity-updates-entry__row" href="{{.Href}}">`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
+		`app-icon--chevron-right`, `{{else}}`, `<section class="activity-part activity-part--{{.Key}}"`)
+	p421InOrder(t, "the hub row tag", tmpl,
 		`{{if ne .CurrentPart "updates"}}`, `<nav class="activity-hub"`,
-		`{{if .ShowCount}}<span class="activity-hub__count">{{.Count}}</span>`)
+		`{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
+		`{{else}}<span class="activity-hub__count">{{.Count}}</span>{{end}}`)
 	// The shared empty state is still written once for the row parts.
 	if n := strings.Count(tmpl, `<h3>{{.EmptyTitle}}</h3>`); n != 2 {
 		t.Errorf("the empty title is written %d times, want 2 (row parts and Ended nearby)", n)

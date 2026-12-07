@@ -144,6 +144,10 @@ func TestAppBarCurrentItem(t *testing.T) {
 		{"/profile", "", "My activity", "/settings"},
 		{"/profile?part=confirmed", "", "Confirmed", "/settings"},
 		{"/profile?part=updates", "", "Updates", "/"},
+		// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+		// activity now"): the list's Updates row opens the same screen with its
+		// back arrow to My activity.
+		{"/profile?part=updates&from=activity", "", "Updates", "/profile"},
 	} {
 		body := getPageBody(t, client, srv.URL, tc.path)
 		appBarCheckCurrent(t, tc.path, body, tc.current)

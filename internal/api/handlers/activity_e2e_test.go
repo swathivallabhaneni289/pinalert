@@ -683,6 +683,21 @@ func TestProfileWithoutReportsRendersNoRecord(t *testing.T) {
 	//
 	// Amended 2026-11-17 (quick 261117-vuf): the list draws Confirmed, Disputed
 	// and Ended only, so the Updates and Posted empty states are not on it.
+	//
+	// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+	// activity now"): the list draws Updates first again, so its empty state is
+	// on it; the Posted words stay gone and three row parts are visibly empty.
+	//
+	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+	// updates and an arrow"): Updates is a row with its arrow on both sizes, so
+	// its summary says No updates yet and its empty state box is on the Updates
+	// screen alone; two row parts are visibly empty again.
+	if strings.Contains(body, "Changes on reports you posted or voted on will show here.") {
+		t.Errorf("/profile still holds the Updates empty state box")
+	}
+	if n := strings.Count(body, `<span class="activity-hub__summary">No updates yet</span>`); n != 2 {
+		t.Errorf("/profile has %d Updates rows saying No updates yet, want 2 (the phone list and the laptop row)", n)
+	}
 	for _, words := range []string{
 		"No confirmations yet", "Reports you confirm will appear here.",
 		"No disputes yet", "Reports you dispute will appear here.",
@@ -692,13 +707,12 @@ func TestProfileWithoutReportsRendersNoRecord(t *testing.T) {
 			t.Errorf("/profile lost the empty state words %q: %s", words, body)
 		}
 	}
-	// "No updates yet" is not checked: the bell's own empty line uses it.
-	for _, gone := range []string{"No reports yet", "Reports you post will appear here.", "Changes on reports you posted or voted on will show here."} {
+	for _, gone := range []string{"No reports yet", "Reports you post will appear here."} {
 		if strings.Contains(body, gone) {
 			t.Errorf("/profile still holds the empty state words %q", gone)
 		}
 	}
-	// The two row parts hold a visible empty state; the Ended one is the
+	// The three row parts hold a visible empty state; the Ended one is the
 	// shell's hidden empty state.
 	visibleEmpty := regexp.MustCompile(`<div class="empty-state profile-empty-state activity-empty">`)
 	if n := len(visibleEmpty.FindAllString(body, -1)); n != 2 {
@@ -768,6 +782,11 @@ func partSection(t *testing.T, body, key string) string {
 // votes on two of account two's, so its own posts are on no part and the
 // counts are Confirmed 1 and Disputed 1. No posted or updates section is drawn
 // on /profile or on a part screen, and part=posted lands on the list.
+//
+// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+// activity now"): Updates is the first row of the list and the first part of
+// the stack again, four in all, and its row opens part=updates&from=activity.
+// Posted stays gone.
 func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 	srv, mailer, _ := newE2EServer(t)
 	one := newVerifiedClient(t, srv, mailer, "activity-parts-one@example.com")
@@ -782,13 +801,18 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 	p15VoteTrust(t, postVote(t, one, srv.URL, confirmed, "confirm", loc))
 	p15VoteTrust(t, postVote(t, one, srv.URL, disputed, "dispute", loc))
 
-	keys := []string{"confirmed", "disputed", "ended"}
+	keys := []string{"updates", "confirmed", "disputed", "ended"}
 	wantIDs := map[string][]int64{
+		"updates":   nil,
 		"confirmed": {confirmed},
 		"disputed":  {disputed},
 		"ended":     nil,
 	}
-	names := map[string]string{"confirmed": "Confirmed", "disputed": "Disputed", "ended": "Ended"}
+	names := map[string]string{"updates": "Updates", "confirmed": "Confirmed", "disputed": "Disputed", "ended": "Ended"}
+	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+	// updates and an arrow"): the stack draws Updates as one row with its arrow
+	// (activity-updates-entry) and no section, so three sections follow it.
+	const fourParts = "part-confirmed,part-disputed,part-ended"
 
 	sectionIDs := func(body string) string {
 		ids := regexp.MustCompile(`<section class="activity-part [^"]*" id="(part-[a-z]+)"`).FindAllStringSubmatch(body, -1)
@@ -808,12 +832,19 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 			t.Errorf("/profile top bar must be titled My activity with a back arrow to /settings")
 		}
 
-		// The three sections, in order: the laptop stack has no posted and no
-		// updates section.
-		if got := sectionIDs(body); got != "part-confirmed,part-disputed,part-ended" {
-			t.Errorf("section ids = %s, want part-confirmed,part-disputed,part-ended", got)
+		// The three sections, in order, after the Updates row, and no posted
+		// section.
+		if got := sectionIDs(body); got != fourParts {
+			t.Errorf("section ids = %s, want %s", got, fourParts)
 		}
-		for _, gone := range []string{`id="part-posted"`, `id="part-updates"`, "activity-part--posted", "activity-part--updates", "updates-rows", "activity-hub__new"} {
+		entry := regexp.MustCompile(`(?s)<div class="activity-updates-entry">\s*<a class="activity-updates-entry__row" href="([^"]*)">(.*?)</a>`).FindStringSubmatch(body)
+		if entry == nil || entry[1] != "/profile?part=updates&amp;from=activity" || !strings.Contains(entry[2], `activity-hub__name">Updates</span>`) || !strings.Contains(entry[2], "app-icon--chevron-right") {
+			t.Errorf("/profile lacks the laptop Updates row opening /profile?part=updates&amp;from=activity: %v", entry)
+		}
+		if strings.Index(body, `class="activity-updates-entry"`) > strings.Index(body, `id="part-confirmed"`) {
+			t.Errorf("the laptop Updates row is not above Confirmed")
+		}
+		for _, gone := range []string{`id="part-posted"`, "activity-part--posted"} {
 			if strings.Contains(body, gone) {
 				t.Errorf("/profile still draws %q", gone)
 			}
@@ -822,30 +853,43 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 			t.Errorf("the list marks a part as current")
 		}
 
-		// The hub: three links, in order, with the counts of the rows in each
-		// section.
+		// The hub: four links, in order, with the counts of the rows in each
+		// section. Updates is first and its row opens the Updates screen with
+		// from=activity.
 		hub := regexp.MustCompile(`(?s)<nav class="activity-hub" aria-label="My activity">(.*?)</nav>`).FindStringSubmatch(body)
 		if hub == nil {
 			t.Fatalf("/profile has no hub: %s", body)
 		}
 		rows := regexp.MustCompile(`(?s)<a class="activity-hub__row" href="([^"]*)" data-part-link="([^"]*)">(.*?)</a>`).FindAllStringSubmatch(hub[1], -1)
-		if len(rows) != 3 {
-			t.Fatalf("the hub has %d rows, want 3: %s", len(rows), hub[1])
+		if len(rows) != 4 {
+			t.Fatalf("the hub has %d rows, want 4: %s", len(rows), hub[1])
 		}
 		for i, r := range rows {
 			key := keys[i]
-			if r[2] != key || r[1] != "/profile?part="+key {
-				t.Errorf("hub row %d is key %q href %q, want %q and /profile?part=%s", i, r[2], r[1], key, key)
+			wantHref := "/profile?part=" + key
+			if key == "updates" {
+				wantHref = "/profile?part=updates&amp;from=activity"
+			}
+			if r[2] != key || r[1] != wantHref {
+				t.Errorf("hub row %d is key %q href %q, want %q and %s", i, r[2], r[1], key, wantHref)
 			}
 			if !strings.Contains(r[3], `activity-hub__name">`+names[key]+`</span>`) {
 				t.Errorf("hub row %q does not carry the name %q: %s", key, names[key], r[3])
 			}
 			count := regexp.MustCompile(`activity-hub__count">(\d+)</span>`).FindStringSubmatch(r[3])
+			if key == "updates" {
+				// Amended 2026-12-07: Updates has no section on this screen, only
+				// its rows; the Updates part test pins its count and new tag.
+				continue
+			}
 			rowCount := strings.Count(partSection(t, body, key), `<li class="report-row`)
 			if rowCount != len(wantIDs[key]) {
 				t.Errorf("part %q holds %d rows, want %d", key, rowCount, len(wantIDs[key]))
 			}
 			switch key {
+			case "updates":
+				// Its count is the account's update rows, not report rows; the
+				// Updates part test pins the count and the new tag.
 			case "ended":
 				if count != nil {
 					t.Errorf("hub row %q shows a count %s, the server holds no rows for it", key, count[1])
@@ -866,6 +910,9 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 		// Each voted report is in exactly the part its kind belongs to, and the
 		// account's own posts are on no part.
 		for key, ids := range wantIDs {
+			if key == "updates" {
+				continue
+			}
 			section := partSection(t, body, key)
 			for _, id := range ids {
 				if !strings.Contains(section, `data-report-id="`+strconv.FormatInt(id, 10)+`"`) {
@@ -886,7 +933,8 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 	})
 
 	t.Run("a part screen", func(t *testing.T) {
-		for _, key := range keys {
+		// The three row parts; the Updates screen has its own test below.
+		for _, key := range keys[1:] {
 			body := getProfileQuery(t, one, srv.URL, "part="+key)
 			if !strings.Contains(body, `data-part="`+key+`"`) {
 				t.Errorf("part %q: data-part is not %q", key, key)
@@ -904,8 +952,8 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 			if !strings.Contains(body, `data-part-key="`+key+`" data-current`) {
 				t.Errorf("part %q: its own section is not marked current", key)
 			}
-			if got := sectionIDs(body); got != "part-confirmed,part-disputed,part-ended" {
-				t.Errorf("part %q: section ids = %s, want the three parts", key, got)
+			if got := sectionIDs(body); got != fourParts {
+				t.Errorf("part %q: section ids = %s, want %s", key, got, fourParts)
 			}
 			if strings.Contains(body, "app-bar__item--current") || strings.Contains(body, `aria-current="page"`) {
 				t.Errorf("part %q: a bar item is current", key)
@@ -1017,11 +1065,13 @@ func TestActivityUpdatesPartRenders(t *testing.T) {
 	if !strings.Contains(section, `<span class="activity-part__count">3</span>`) {
 		t.Errorf("the part title does not carry the kept count 3")
 	}
-	// Amended 2026-11-17 (quick 261117-vuf, owner on the 7.1 UAT): Updates is no
-	// row of the list now, only the screen the bell's See all updates opens. It
-	// draws the Updates part alone on both sizes, titled Updates, with no hub and
-	// so no "1 new" tag there, and its back arrow goes to Nearby, where the bell
-	// is. The list draws no Updates.
+	// Amended 2026-11-17 (quick 261117-vuf, owner on the 7.1 UAT): the Updates
+	// screen the bell's See all updates opens draws the Updates part alone on
+	// both sizes, titled Updates, with no hub and so no "1 new" tag there, and its
+	// back arrow goes to Nearby, where the bell is.
+	// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+	// activity now"): the list draws Updates again, as its first hub row with the
+	// "1 new" tag, and every /profile screen holds the Updates rows.
 	if got := regexp.MustCompile(`<section class="activity-part [^"]*" id="(part-[a-z]+)"`).FindAllStringSubmatch(body, -1); len(got) != 1 || got[0][1] != "part-updates" {
 		t.Errorf("the Updates screen draws sections %v, want part-updates alone", got)
 	}
@@ -1039,11 +1089,54 @@ func TestActivityUpdatesPartRenders(t *testing.T) {
 	if !strings.Contains(body, `data-part="updates"`) || !strings.Contains(body, `data-part-key="updates" data-current`) {
 		t.Errorf("the Updates screen is not marked as the current part")
 	}
+	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+	// updates and an arrow"): My activity draws Updates as a row with its arrow
+	// on both sizes, the phone list row and the laptop row, each with the "1 new"
+	// tag, and the rows themselves only on the Updates screen.
 	list := getProfile(t, viewer, srv.URL)
-	for _, gone := range []string{`id="part-updates"`, "updates-rows", "activity-hub__new", `data-part-link="updates"`} {
-		if strings.Contains(list, gone) {
-			t.Errorf("the list still draws %q", gone)
+	for _, want := range []string{`data-part-link="updates"`, `<a class="activity-updates-entry__row" href="/profile?part=updates&amp;from=activity">`} {
+		if !strings.Contains(list, want) {
+			t.Errorf("the list lacks %q", want)
 		}
+	}
+	if n := strings.Count(list, `<span class="activity-hub__new">1 new</span>`); n != 2 {
+		t.Errorf("the list shows the 1 new tag %d times, want 2 (the phone row and the laptop row)", n)
+	}
+	for _, gone := range []string{`id="part-updates"`, `id="updates-rows"`, `id="updates-clear"`, `<li class="urow`} {
+		if strings.Contains(list, gone) {
+			t.Errorf("the list still draws %q; the rows are on the Updates screen alone", gone)
+		}
+	}
+	firstRow := regexp.MustCompile(`(?s)<nav class="activity-hub"[^>]*>\s*<a class="activity-hub__row" href="([^"]*)" data-part-link="([^"]*)"`).FindStringSubmatch(list)
+	if firstRow == nil || firstRow[2] != "updates" || firstRow[1] != "/profile?part=updates&amp;from=activity" {
+		t.Errorf("the first hub row = %v, want Updates opening /profile?part=updates&amp;from=activity", firstRow)
+	}
+	// The read runs on every screen, so a part screen's Updates row carries the
+	// tag too (amended 2026-12-07: the row, not the rows).
+	confirmedScreen := getProfileQuery(t, viewer, srv.URL, "part=confirmed")
+	if !strings.Contains(confirmedScreen, `<span class="activity-hub__new">1 new</span>`) || strings.Contains(confirmedScreen, `<li class="urow`) {
+		t.Errorf("the Confirmed screen must carry the Updates row with its 1 new tag and no update rows")
+	}
+
+	// The list's Updates row opens the same screen with its back arrow to My
+	// activity; any other from value changes nothing (T-wgp-01).
+	fromList := getProfileQuery(t, viewer, srv.URL, "part=updates&from=activity")
+	if got := regexp.MustCompile(`<section class="activity-part [^"]*" id="(part-[a-z]+)"`).FindAllStringSubmatch(fromList, -1); len(got) != 1 || got[0][1] != "part-updates" {
+		t.Errorf("Updates from the list draws sections %v, want part-updates alone", got)
+	}
+	for _, want := range []string{`<h1 class="app-topbar__title">Updates</h1>`, `data-part="updates"`, `<a class="app-topbar__back" href="/profile"`} {
+		if !strings.Contains(fromList, want) {
+			t.Errorf("Updates from the list lacks %s", want)
+		}
+	}
+	for _, raw := range []string{"part=updates&from=Activity", "part=updates&from=link", "part=updates&from=activity%20", "part=updates&from="} {
+		hostile := getProfileQuery(t, viewer, srv.URL, raw)
+		if !strings.Contains(hostile, `<a class="app-topbar__back" href="/"`) {
+			t.Errorf("%s: the back arrow is not Nearby (/)", raw)
+		}
+	}
+	if other := getProfileQuery(t, viewer, srv.URL, "part=confirmed&from=activity"); !strings.Contains(other, `<a class="app-topbar__back" href="/settings"`) {
+		t.Errorf("from=activity on Confirmed moved its back arrow off /settings")
 	}
 
 	// Another account has no updates: the shared empty state, no tag.
@@ -1054,6 +1147,12 @@ func TestActivityUpdatesPartRenders(t *testing.T) {
 	}
 	if strings.Contains(empty, "activity-hub__new") {
 		t.Errorf("an account without updates sees the new tag")
+	}
+	// Amended 2026-12-07 (quick 261207-wgp): its list shows the Updates row with
+	// the plain summary and no new tag.
+	emptyList := getProfile(t, other, srv.URL)
+	if !strings.Contains(emptyList, `data-part-link="updates"`) || !strings.Contains(emptyList, "No updates yet") || strings.Contains(emptyList, "activity-hub__new") {
+		t.Errorf("an account without updates: its list must show the Updates row with No updates yet and no tag")
 	}
 }
 

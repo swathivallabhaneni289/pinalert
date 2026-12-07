@@ -27,6 +27,10 @@ import (
 // and the poster's Reopen left with them; the tests that pinned those now pin
 // that posts are not listed and no card offers Reopen. Updates is still built
 // for its own screen, and activityShownParts keeps it out of the list.
+//
+// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+// activity now"): Updates is a part of the list and the laptop stack again,
+// first; Posted stays gone. Only the Updates screen draws Updates alone.
 
 var wm5Now = time.Date(2031, 3, 1, 12, 0, 0, 0, time.UTC)
 
@@ -177,7 +181,9 @@ func TestActivityPartsInOrder(t *testing.T) {
 	if want := []string{"bell", "check-circle", "circle-x", "history"}; !slices.Equal(icons, want) {
 		t.Errorf("icons = %v, want %v", icons, want)
 	}
-	wantHrefs := []string{"/profile?part=updates", "/profile?part=confirmed", "/profile?part=disputed", "/profile?part=ended"}
+	// Amended 2026-12-07 (quick 261207-wgp): the Updates row opens the Updates
+	// screen with from=activity, so its back arrow goes to My activity.
+	wantHrefs := []string{"/profile?part=updates&from=activity", "/profile?part=confirmed", "/profile?part=disputed", "/profile?part=ended"}
 	if !slices.Equal(hrefs, wantHrefs) {
 		t.Errorf("hrefs = %v, want %v", hrefs, wantHrefs)
 	}
@@ -188,9 +194,34 @@ func TestActivityPartsInOrder(t *testing.T) {
 	}
 }
 
-// TestActivityShownParts pins what each screen draws (quick 261117-vuf): the
-// list and the three part screens draw exactly Confirmed, Disputed and Ended in
-// that order, and the Updates screen draws Updates alone.
+// TestActivityBackHref pins the part screen back arrow (quick 261207-wgp,
+// T-wgp-01): only the Updates screen with from exactly activity goes back to My
+// activity; the Updates screen otherwise goes to Nearby; every other part goes
+// to Settings. The match is exact and case sensitive and the raw value is only
+// compared.
+func TestActivityBackHref(t *testing.T) {
+	for _, c := range []struct{ part, from, want string }{
+		{"confirmed", "", "/settings"},
+		{"confirmed", "activity", "/settings"},
+		{"ended", "activity", "/settings"},
+		{"updates", "", "/"},
+		{"updates", "activity", "/profile"},
+		{"updates", "Activity", "/"},
+		{"updates", " activity", "/"},
+		{"updates", "activity ", "/"},
+		{"updates", "link", "/"},
+		{"updates", "activityx", "/"},
+	} {
+		if got := activityBackHref(c.part, c.from); got != c.want {
+			t.Errorf("activityBackHref(%q, %q) = %q, want %q", c.part, c.from, got, c.want)
+		}
+	}
+}
+
+// TestActivityShownParts pins what each screen draws. Amended 2026-12-07 (quick
+// 261207-wgp, owner: "just add the updates to my activity now"): the list and
+// the three part screens draw Updates, Confirmed, Disputed and Ended in that
+// order, and the Updates screen draws Updates alone.
 func TestActivityShownParts(t *testing.T) {
 	keysOf := func(parts []activityPart) []string {
 		var keys []string
@@ -199,11 +230,11 @@ func TestActivityShownParts(t *testing.T) {
 		}
 		return keys
 	}
-	three := []string{"confirmed", "disputed", "ended"}
+	four := []string{"updates", "confirmed", "disputed", "ended"}
 	for _, current := range []string{"", "confirmed", "disputed", "ended"} {
 		view := wm5Cards(t, wm5MixedPage(), current)
-		if got := keysOf(activityShownParts(view.Parts, view.CurrentPart)); !slices.Equal(got, three) {
-			t.Errorf("screen %q draws %v, want %v", current, got, three)
+		if got := keysOf(activityShownParts(view.Parts, view.CurrentPart)); !slices.Equal(got, four) {
+			t.Errorf("screen %q draws %v, want %v", current, got, four)
 		}
 	}
 	view := wm5Cards(t, wm5MixedPage(), "updates")

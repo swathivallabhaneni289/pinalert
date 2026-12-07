@@ -18,6 +18,11 @@ import (
 // posts are on your profile. The list shows three parts, Confirmed, Disputed and
 // Ended. Updates is no longer a part of the list: it is the screen the bell's
 // "See all updates" opens (/profile?part=updates), drawn alone.
+//
+// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+// activity now"): Updates is a part of the list and the laptop stack again,
+// first, so the list shows four parts. The bell's screen is unchanged. Posted
+// stays gone.
 const (
 	activityPartUpdates   = "updates"
 	activityPartConfirmed = "confirmed"
@@ -70,7 +75,8 @@ type activityPartSpec struct {
 // activityPartSpecs lists the parts in the order buildActivityPage builds them
 // (D-18). Amended 2026-11-17 (quick 261117-vuf): Posted left and the names are
 // one word each. Updates stays first here so its screen can still be built and
-// filled, but activityShownParts keeps it out of the list and the laptop stack.
+// filled. Amended 2026-12-07 (quick 261207-wgp): it is first in the list and the
+// laptop stack too; activityShownParts keeps it alone only on its own screen.
 var activityPartSpecs = []activityPartSpec{
 	{activityPartUpdates, "Updates", "Changes on reports you posted or voted on, newest first.", "bell",
 		"No updates yet", "Changes on reports you posted or voted on will show here."},
@@ -98,10 +104,19 @@ const (
 // where My activity is opened from now. Amended 2026-11-17 (quick 261117-vuf):
 // Settings holds one My activity row now, and the Updates screen, which the
 // bell opens, takes its back arrow to Nearby (nearbyHref), where the bell is.
+//
+// Amended 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my
+// activity now"): the list's Updates row opens the same screen with from=activity
+// (activityFromParam, activityFromList), and that one takes its back arrow to
+// the list (activityListHref). The bell's address has no from and keeps Nearby.
 const (
 	activityTitle = "My activity"
 	settingsHref  = "/settings"
 	nearbyHref    = "/"
+
+	activityFromParam = "from"
+	activityFromList  = "activity"
+	activityListHref  = "/profile"
 )
 
 // activityPartHref is the address of one part screen. The key is always one of
@@ -110,14 +125,34 @@ func activityPartHref(key string) string {
 	return activityPartPrefix + key
 }
 
+// activityBackHref is the back arrow of a part screen (not the list, which
+// always goes to Settings). The Updates screen goes to My activity when the
+// address says from=activity exactly, and to Nearby otherwise; every other part
+// goes to Settings. The match is exact and case sensitive and the raw value is
+// only compared, never written into the page (quick 261207-wgp, T-wgp-01).
+func activityBackHref(part, rawFrom string) string {
+	if part != activityPartUpdates {
+		return settingsHref
+	}
+	if rawFrom == activityFromList {
+		return activityListHref
+	}
+	return nearbyHref
+}
+
 // activityShownParts is the parts the page draws (quick 261117-vuf, owner
-// 2026-11-17): on the Updates screen only Updates, on both sizes; everywhere
-// else, the list and the three part screens, Confirmed, Disputed and Ended,
-// with no Updates. The hub and the laptop stack range over exactly these.
+// 2026-11-17): on the Updates screen only Updates, on both sizes. Amended
+// 2026-12-07 (quick 261207-wgp, owner: "just add the updates to my activity
+// now"): everywhere else, the list and the three part screens, every part in
+// order with Updates first. The hub and the laptop stack range over exactly
+// these.
 func activityShownParts(parts []activityPart, current string) []activityPart {
-	shown := make([]activityPart, 0, len(parts))
+	if current != activityPartUpdates {
+		return parts
+	}
+	shown := make([]activityPart, 0, 1)
 	for _, p := range parts {
-		if (p.Key == activityPartUpdates) == (current == activityPartUpdates) {
+		if p.Key == activityPartUpdates {
 			shown = append(shown, p)
 		}
 	}
@@ -477,6 +512,10 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 			// tag and the summary after this; here it starts as the empty part,
 			// which shows no count.
 			p.Summary = hubUpdatesNone
+			// Amended 2026-12-07 (quick 261207-wgp): the list's Updates row opens
+			// the Updates screen with its back arrow to My activity. Built from the
+			// constants, never from a request value (T-wgp-02).
+			p.Href = activityPartHref(spec.Key) + "&" + activityFromParam + "=" + activityFromList
 		case activityPartConfirmed:
 			p.ShowCount = len(rows) > 0
 			p.Summary = latestSummary(rows, hubConfirmedNone)
