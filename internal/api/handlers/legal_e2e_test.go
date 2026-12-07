@@ -770,6 +770,10 @@ func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 		"moderators and people whose username is still being checked appear only as a number, never by name",
 		"Anyone signed in can follow you, unless one of you blocked the other.",
 		"You can turn on Notify me for someone you follow",
+		// Amended 2026-12-07 (quick 261207-imq, owner: "yes add it, bell only"):
+		// a new follower is told in the bell, never on the phone. The terms
+		// version and the Policy date do not move (precedent: quick 261127-qub).
+		"When someone starts following you, Pinalert tells you in the bell, never on your phone.",
 		"give you one to five stars",
 		"Moderators can see who gave which rating, by username, and remove abusive ratings.",
 		"Blocks and mutes are private.",

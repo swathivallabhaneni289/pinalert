@@ -20,6 +20,7 @@ What stays in the bell and never reaches a phone:
 
 - A Reliable reporter posts near me. Since 2026-11-03 this row of the bell is shown to every account that has a home area, with no switch, and it never becomes a phone note. It looks back at most an hour (`ReliableBellLookBack`), so nothing older is ever back filled.
 - Changes and comments on reports a person posted, voted on or commented on.
+- Someone started following you (quick 261207-imq, owner 2026-12-07: "yes add it, bell only"). One row per follower, reading `{username} started following you`, which opens their profile. It is never a phone note and never an outbox row, whatever the device switch says. It shows only while that person still follows you, neither of you blocked the other, you have not muted them and their profile can be opened, so an unfollow, Remove follower, a block, a mute or a deleted account takes it out of the bell and its number at once. It never counts toward the hourly limit of report changes.
 - The confirmed update of a Reliable note, if one was sent before that date. A row of those kinds that was queued earlier is skipped when the worker reaches it.
 
 The four stored switch columns of the older versions (Reliable, Critical, Changes and official) are kept in the database for the SQL defaults and no longer decide delivery. A request that still carries their keys (an old cached page) is accepted and ignored.
