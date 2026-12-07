@@ -90,4 +90,4 @@ Files exist, commit `edcca7a8` is an ancestor of HEAD, gate results are in the f
 - td2 merged at 56bc2a73 with no conflicts.
 - Full gate on a fresh database (p11_td2_gate, created and dropped) at 56bc2a73: go build and go vet clean; node --test web/*.mjs 2241 pass, 0 fail; go test ./... -p 1 -count=1 exit 0, 7634 PASS, 0 FAIL, 3 SKIP (the usual live and fixture skips).
 - The test copy runs 56bc2a73. A test account whose rows were all about faded reports now gets an empty bell answer; its stored rows are untouched.
-- Owner look on the test copy: asked for, not yet answered.
+- Owner look on the test copy, 2026-12-07: asked for Clear all on the Updates heading line (002a37eb) and "make it little big" (64faef87, da5f7c39), then "looks good".
