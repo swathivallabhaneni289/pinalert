@@ -201,6 +201,13 @@ type activityUpdateRow struct {
 	When  string
 	// Label is the row's accessible name (UI-SPEC P32-C8).
 	Label string
+	// CreatedAt is the row's created_at exactly as GET /api/updates writes it
+	// (RFC 3339 with nanoseconds, UTC). The x and Clear all send it back
+	// verbatim as the dismiss and clear bound (quick 261207-td2).
+	CreatedAt string
+	// RemoveLabel is the x's accessible name: Remove plus the row's words
+	// without the leading New. (quick 261207-td2).
+	RemoveLabel string
 	// OwnPlain marks the plain row that says the reader's own report is hidden
 	// for review. Unlike the other plain rows it carries the new mark while
 	// unread, as the bell does (quick 261117-vvb review, 2026-11-18). Amended
@@ -238,6 +245,14 @@ func updateSeverityClass(s service.Severity) string {
 	default:
 		return ""
 	}
+}
+
+// updateRemoveLabel is the Updates page x's accessible name: "Remove " plus the
+// row's label with its leading "New." dropped, as the bell's removeLabel does
+// (quick 261207-td2). It reads a copy, so the row itself keeps its unread mark.
+func updateRemoveLabel(item service.UpdateItem, now time.Time) string {
+	item.Unread = false
+	return "Remove " + updateRowLabel(item, now)
 }
 
 // updatesHubSummary is the hub row's one line for the newest update: "{Line 1}
@@ -298,6 +313,8 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 				Trust:            item.Trust,
 				When:             profileRelativeTime(item.CreatedAt, now),
 				Label:            updateRowLabel(item, now),
+				CreatedAt:        item.CreatedAt.UTC().Format(time.RFC3339Nano),
+				RemoveLabel:      updateRemoveLabel(item, now),
 				ModeratorMessage: item.ModeratorMessage,
 				Why:              item.Why,
 			}

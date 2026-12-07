@@ -19,6 +19,13 @@
 // says yes, and a row that arrived or was raised again since the list was drawn
 // comes back on the poll that follows.
 //
+// Amended 2026-12-07 (owner, quick 261207-td2: "but the updates doesnt have
+// clear all or x"): the Updates page of My activity has the same x on each row
+// and the same Clear all in its head, through the same two requests and the same
+// box. The page reads each row's id and created_at from its own li
+// (data-update-id, data-created-at), never from the bell's last answer, since
+// the page lists up to 50 rows and the bell holds 10.
+//
 // Why this is its own file. app-bar.js opens and closes the list and must stay
 // request free (Phase 3.4 pins that). app.js is pinned at two network calls,
 // and its refresh timer runs on Nearby only, while the bell is on four pages
@@ -145,6 +152,7 @@
   var clearBusy = false; // a Clear is on its way
   var clearBounds = null; // { upTo, createdAt } of what was drawn when the box opened
   var clearByTap = false; // the box was opened and answered by pointer presses: no focus ring after it
+  var clearForPage = false; // the box was asked by the Updates page's Clear all (quick 261207-td2)
 
   // ---- Words --------------------------------------------------------------
 
@@ -627,10 +635,7 @@
       }
     }
 
-    writesInFlight += 1;
-    drawFrom = Infinity;
-    function done(ok) {
-      writesInFlight -= 1;
+    sendDismiss(id, shownAt, function (ok) {
       if (!ok && last !== null) {
         last.updates.splice(Math.min(index, last.updates.length), 0, saved);
         if (open) {
@@ -643,10 +648,33 @@
           showRemoveError();
         }
       }
-      if (writesInFlight === 0) {
-        drawFrom = pollSeq + 1;
-      }
-      poll();
+    });
+  }
+
+  // writeStarted and writeEnded are the bookkeeping of every remove and clear,
+  // the bell's and the page's (quick 261207-td2). While any write is on its way
+  // drawFrom is Infinity, so a poll answer asked before it finished never draws
+  // a row back; when the last one ends the script polls.
+  function writeStarted() {
+    writesInFlight += 1;
+    drawFrom = Infinity;
+  }
+
+  function writeEnded() {
+    writesInFlight -= 1;
+    if (writesInFlight === 0) {
+      drawFrom = pollSeq + 1;
+    }
+    poll();
+  }
+
+  // sendDismiss is the one dismiss request. done(ok) runs first, then the
+  // write ends and the poll runs.
+  function sendDismiss(id, shownAt, done) {
+    writeStarted();
+    function finish(ok) {
+      done(ok);
+      writeEnded();
     }
     request(DISMISS_URL, {
       method: 'POST',
@@ -654,9 +682,9 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: Number(id), created_at: shownAt })
     }, REQUEST_TIMEOUT_MS).then(function (answer) {
-      done(answer.ok === true);
+      finish(answer.ok === true);
     }, function () {
-      done(false);
+      finish(false);
     });
   }
 
@@ -722,7 +750,16 @@
     if (maxId <= 0 || newest === '') {
       return;
     }
-    clearBounds = { upTo: maxId, createdAt: newest };
+    askClear({ upTo: maxId, createdAt: newest }, evt, false);
+  }
+
+  // askClear opens the bell's own box (or window.confirm without dialog
+  // support) for the bounds it is given. forPage says the ask came from the
+  // Updates page's Clear all (quick 261207-td2): the box and its words are the
+  // same, only what happens after it differs.
+  function askClear(bounds, evt, forPage) {
+    clearBounds = bounds;
+    clearForPage = forPage;
     clearByTap = !!evt && evt.detail > 0;
     if (!clearUsable) {
       var words = clearTitle && text(clearTitle.textContent) !== '' ? clearTitle.textContent.trim() : 'Clear all updates?';
@@ -731,6 +768,7 @@
       } else {
         clearBounds = null;
         clearByTap = false;
+        clearForPage = false;
       }
       return;
     }
@@ -749,19 +787,32 @@
       return;
     }
     var bounds = clearBounds;
+    var forPage = clearForPage;
     clearBusy = true;
     if (clearUsable) {
       setClearButtonsDisabled(true);
     }
-    writesInFlight += 1;
-    drawFrom = Infinity;
+    writeStarted();
     function done(ok) {
       clearBusy = false;
       if (clearUsable) {
         setClearButtonsDisabled(false);
       }
-      writesInFlight -= 1;
-      if (ok) {
+      if (ok && forPage) {
+        // The page's own rows leave; the bell's answer is never touched, the
+        // poll that follows brings it up to date.
+        pageEmptyOut();
+        if (clearUsable && clearBox.open) {
+          clearBox.close();
+        } else {
+          clearBounds = null;
+          clearByTap = false;
+          clearForPage = false;
+          if (pageEmptyTitle) {
+            pageEmptyTitle.focus();
+          }
+        }
+      } else if (ok) {
         if (last !== null) {
           last.updates = [];
         }
@@ -786,15 +837,18 @@
       } else {
         clearBounds = null;
         clearByTap = false;
-        if (removeErrorEl) {
+        clearForPage = false;
+        if (forPage) {
+          if (pageError) {
+            pageError.textContent = text(pageError.getAttribute('data-failed-clear'));
+            pageError.hidden = false;
+          }
+        } else if (removeErrorEl) {
           removeErrorEl.textContent = text(clearError ? clearError.getAttribute('data-failed') : '');
           removeErrorEl.hidden = false;
         }
       }
-      if (writesInFlight === 0) {
-        drawFrom = pollSeq + 1;
-      }
-      poll();
+      writeEnded();
     }
     request(CLEAR_URL, {
       method: 'POST',
@@ -815,8 +869,12 @@
     clearBounds = null;
     var byTap = clearByTap;
     clearByTap = false;
+    var forPage = clearForPage;
+    clearForPage = false;
     var back = null;
-    if (open) {
+    if (forPage) {
+      back = pageClearBtn && !pageClearBtn.hidden ? pageClearBtn : pageEmptyTitle;
+    } else if (open) {
       back = clearBtn && !clearBtn.hidden ? clearBtn : closeXOfPanel();
     } else {
       back = trigger;
@@ -1146,6 +1204,175 @@
     }
     sendRead(maxId);
     return true;
+  }
+
+  // ---- My activity: the x and Clear all on the Updates rows (quick 261207-td2)
+
+  // The page's own parts, each of which may be missing. Words are written with
+  // textContent only, as the bell does: this file never loads the Pinalert
+  // global, since the bell runs on pages without app.js (TestUpdatesScriptContract).
+  // Every id and created_at comes from the page's own li, never from the bell's
+  // last answer, and the success paths never touch last or draw the bell.
+  var pageList = document.getElementById('updates-rows');
+  var pageError = document.getElementById('updates-remove-error');
+  var pageEmpty = document.getElementById('updates-empty');
+  var pageEmptyTitle = document.getElementById('updates-empty-title');
+  var pageCut = document.getElementById('updates-cut');
+  var pageCount = document.querySelector('#part-updates .activity-part__count');
+  var pageClearBtn = document.getElementById('updates-clear');
+
+  function pageRows() {
+    return pageList ? pageList.children : [];
+  }
+
+  // pageXOf is the x of one page row (the li's child that carries data-remove).
+  function pageXOf(li) {
+    if (!li || !li.children) {
+      return null;
+    }
+    for (var i = 0; i < li.children.length; i++) {
+      if (li.children[i].getAttribute('data-remove') !== null) {
+        return li.children[i];
+      }
+    }
+    return null;
+  }
+
+  // pageSync shows what the rows left say: the list, the count, the cut line and
+  // Clear all while there are rows, No updates yet when there are none.
+  function pageSync() {
+    var n = pageRows().length;
+    if (pageList) {
+      pageList.hidden = n === 0;
+    }
+    if (pageEmpty) {
+      pageEmpty.hidden = n !== 0;
+    }
+    if (pageClearBtn) {
+      pageClearBtn.hidden = n === 0;
+    }
+    if (pageCut && n === 0) {
+      pageCut.hidden = true;
+    }
+    if (pageCount) {
+      pageCount.textContent = String(n);
+      pageCount.hidden = n === 0;
+    }
+  }
+
+  function pageEmptyOut() {
+    while (pageList && pageList.children.length > 0) {
+      pageList.removeChild(pageList.children[0]);
+    }
+    pageSync();
+  }
+
+  function pageFocus(el, evt) {
+    if (!el || typeof el.focus !== 'function') {
+      return;
+    }
+    if (evt && evt.detail > 0) {
+      el.focus({ focusVisible: false });
+    } else {
+      el.focus();
+    }
+  }
+
+  // pageRemove takes one page row off the screen at once and tells the server,
+  // with the row's own id and created_at. A failed remove puts the row back at
+  // its old place and shows the short line; a failure does not move focus.
+  function pageRemove(button, id, evt) {
+    // The x is a child of its li, never of the row element.
+    var li = button.parentNode;
+    if (!li || !pageList || li.parentNode !== pageList) {
+      return;
+    }
+    var shownAt = text(li.getAttribute('data-created-at'));
+    if (shownAt === '') {
+      return;
+    }
+    var rows = pageList.children;
+    var at = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] === li) {
+        at = i;
+        break;
+      }
+    }
+    if (at < 0) {
+      return;
+    }
+    if (pageError) {
+      pageError.hidden = true;
+      pageError.textContent = '';
+    }
+    var active = document.activeElement;
+    var hadFocus = !!active && li.contains(active);
+    var focusTo = null;
+    if (hadFocus) {
+      focusTo = pageXOf(rows[at + 1]) || pageXOf(rows[at - 1]) || pageEmptyTitle;
+    }
+    pageList.removeChild(li);
+    pageSync();
+    if (hadFocus) {
+      pageFocus(focusTo, evt);
+    }
+    sendDismiss(id, shownAt, function (ok) {
+      if (ok) {
+        return;
+      }
+      pageList.insertBefore(li, pageList.children[at] || null);
+      pageSync();
+      if (pageError) {
+        pageError.textContent = text(pageError.getAttribute('data-failed'));
+        pageError.hidden = false;
+      }
+    });
+  }
+
+  function onPageRowsClick(e) {
+    var t = e.target;
+    var button = t && typeof t.closest === 'function' ? t.closest('[data-remove]') : null;
+    if (!button) {
+      return;
+    }
+    var id = text(button.getAttribute('data-remove'));
+    if (!ID_PATTERN.test(id)) {
+      return;
+    }
+    pageRemove(button, id, e);
+  }
+
+  // openPageClear freezes the bounds of the page's own rows: the largest id and
+  // the first (newest) row's created_at, then asks in the bell's box.
+  function openPageClear(evt) {
+    if (clearBusy || !pageList) {
+      return;
+    }
+    var rows = pageList.children;
+    var maxId = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var raw = text(rows[i].getAttribute('data-update-id'));
+      if (!ID_PATTERN.test(raw)) {
+        continue;
+      }
+      var id = Number(raw);
+      if (id > maxId) {
+        maxId = id;
+      }
+    }
+    var newest = rows.length > 0 ? text(rows[0].getAttribute('data-created-at')) : '';
+    if (maxId <= 0 || newest === '') {
+      return;
+    }
+    askClear({ upTo: maxId, createdAt: newest }, evt, true);
+  }
+
+  if (pageList) {
+    pageList.addEventListener('click', onPageRowsClick);
+  }
+  if (pageClearBtn) {
+    pageClearBtn.addEventListener('click', openPageClear);
   }
 
   // ---- The reader's box for their own removed report (quick 261118-rz6) ----

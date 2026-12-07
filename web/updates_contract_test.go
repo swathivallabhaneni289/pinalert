@@ -94,9 +94,14 @@ func TestBellCountMarkup(t *testing.T) {
 // attribute at some point, so any display rule naming them needs the guard.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): bell-list__error, the
 // failed x line, carries hidden; so does bell-list__clear, the Clear all button.
+//
+// Amended 2026-12-07 (owner, quick 261207-td2: "but the updates doesnt have
+// clear all or x"): urow-list (hidden when the page has no rows) and urow-clear
+// (the page's Clear all) carry hidden too.
 var updatesHiddenCapable = []string{
 	"bell-list__loading", "bell-list__state", "bell-list__stale", "bell-list__rows", "bell-list__empty",
 	"app-topbar__count", "mute-control", "muted-row", "activity-hub__new", "bell-list__error", "bell-list__clear",
+	"urow-list", "urow-clear",
 }
 
 // updatesAlertFillHeads are the only heads allowed to paint --color-alert-fill:
@@ -193,8 +198,13 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 // later plans; each must reach 44px through a rule of updates.css that names it.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): .bell-row__remove, the
 // x on each row, is 44px, and so is .bell-list__clear, the Clear all button.
+//
+// Amended 2026-12-07 (owner, quick 261207-td2: "but the updates doesnt have
+// clear all or x"): .urow__remove and .urow-clear, the same two controls on the
+// Updates page, are 44px too.
 var updatesTouchControls = []string{
 	".bell-row", ".bell-list__retry", ".urow__link", ".mute-control", ".place-select", ".bell-row__remove", ".bell-list__clear",
+	".urow__remove", ".urow-clear",
 }
 
 // TestUpdatesControlsMeetTouchTarget pins UI-SPEC Spacing: every row that is a
@@ -348,7 +358,7 @@ func TestUpdatesScriptContract(t *testing.T) {
 	// POST /api/updates/dismiss through the same one helper, and Clear all sends
 	// POST /api/updates/clear through it too.
 	for _, want := range []string{
-		"/api/updates", "/api/updates/read", "/api/updates/dismiss", "/api/updates/clear","pinalert:updates-refresh", "textContent",
+		"/api/updates", "/api/updates/read", "/api/updates/dismiss", "/api/updates/clear", "pinalert:updates-refresh", "textContent",
 		"visibilitychange", "pageshow", "data-poll-interval-ms", "setAttribute", "createElement",
 	} {
 		if !strings.Contains(code, want) {
@@ -388,5 +398,62 @@ func TestUpdatesScriptContract(t *testing.T) {
 	// nothing else.
 	if !strings.Contains(code, "KIND_COMMENT_LIKED") || !strings.Contains(code, `'&comment='`) {
 		t.Errorf("updates.js must build a like row's address from KIND_COMMENT_LIKED and '&comment=' with checked ids")
+	}
+}
+
+// TestUpdatesPageControlsMarkup pins the x and Clear all on the Updates page of
+// My activity (quick 261207-td2, owner 2026-12-07: "but the updates doesnt have
+// clear all or x"): each li carries the created_at the script sends back, the x
+// is the li's last child after the row element, never inside the link, and the
+// page's failure line, cut line and hidden empty state each exist once.
+func TestUpdatesPageControlsMarkup(t *testing.T) {
+	tmpl := p421ReadTemplate(t, "profile.html.tmpl")
+
+	start := strings.Index(tmpl, `{{else if and (eq .Key "updates") .Updates}}`)
+	end := strings.Index(tmpl, `<div class="empty-state profile-empty-state activity-empty">`)
+	if start == -1 || end == -1 || end < start {
+		t.Fatal("profile.html.tmpl has no Updates branch between the report rows and the shared empty state")
+	}
+	branch := tmpl[start:end]
+
+	p421InOrder(t, "the page row and its x", branch,
+		`data-update-id="{{.ID}}" data-created-at="{{.CreatedAt}}"`,
+		`{{if .Href}}</a>{{else if .ReviewReportID}}</button>{{else}}</div>{{end}}`,
+		`<button type="button" class="urow__remove" data-remove="{{.ID}}" aria-label="{{.RemoveLabel}}">`,
+		`</li>`)
+	for _, once := range []string{`id="updates-remove-error"`, `id="updates-empty"`, `id="updates-cut"`, `id="updates-empty-title"`} {
+		if n := strings.Count(branch, once); n != 1 {
+			t.Errorf("the Updates branch writes %s %d times, want 1", once, n)
+		}
+	}
+	// The script reads the line and the empty state by these ids and words.
+	p421InOrder(t, "the failure line before the list", branch,
+		`id="updates-remove-error"`, `data-failed="Couldn't remove. Try again."`, `data-failed-clear="Couldn't clear. Try again."`, ` hidden>`,
+		`<ul class="urow-list" id="updates-rows">`)
+	if !strings.Contains(branch, `<div class="empty-state profile-empty-state activity-empty" id="updates-empty" hidden>`) {
+		t.Errorf("the Updates branch lacks the hidden updates-empty block")
+	}
+	// A listed moderator uses both controls as in the bell, so no read only
+	// condition wraps them (design call 11).
+	if strings.Contains(branch, "ViewOnly") {
+		t.Errorf("the Updates branch holds ViewOnly; the x and Clear all stay open to a listed moderator")
+	}
+
+	// Clear all: once, in the Updates head after the part line, only while the
+	// part has rows.
+	if n := strings.Count(tmpl, `id="updates-clear"`); n != 1 {
+		t.Errorf("the template writes id=\"updates-clear\" %d times, want 1", n)
+	}
+	p421InOrder(t, "Clear all in the head", tmpl,
+		`class="activity-part__head"`, `class="activity-part__line"`,
+		`{{if and (eq .Key "updates") .Updates}}<button type="button" class="urow-clear" id="updates-clear">Clear all</button>{{end}}`,
+		`class="activity-part__body"`)
+
+	// No read only rule of main.css names either control.
+	mainCSS := p421ReadStatic(t, "css/main.css")
+	for _, line := range strings.Split(mainCSS, "\n") {
+		if strings.Contains(line, "data-read-only") && (strings.Contains(line, "urow__remove") || strings.Contains(line, "urow-clear")) {
+			t.Errorf("main.css hides a page control in the read only view: %s", strings.TrimSpace(line))
+		}
 	}
 }
