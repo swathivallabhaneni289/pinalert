@@ -663,7 +663,8 @@ test('child order across a resize', () => {
   assert.deepEqual(endNames(), ['comments', 'open'], 'the end row keeps Comments and Open full report');
   assert.equal(fixture.card.mute.el.getAttribute('role'), 'menuitem');
   assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
-  assert.deepEqual(shortCalls.splice(0), [['flag', false], ['mute', false]]);
+  // Amended 2026-12-07 (owner: "short"): the menu rows are short, so true on every placement.
+  assert.deepEqual(shortCalls.splice(0), [['flag', true], ['mute', true]]);
 
   sandbox.arrangeCard(fixture.card, false);
   assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
@@ -674,7 +675,8 @@ test('child order across a resize', () => {
   assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
   assert.deepEqual(endNames(), ['comments', 'open']);
   assert.deepEqual(pillNames(), ['badge', 'severity']);
-  assert.deepEqual(shortCalls.splice(0), [['flag', false], ['mute', false]]);
+  // Amended 2026-12-07 (owner: "short"): the menu rows are short, so true on every placement.
+  assert.deepEqual(shortCalls.splice(0), [['flag', true], ['mute', true]]);
 
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, true);

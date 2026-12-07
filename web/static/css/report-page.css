@@ -566,8 +566,32 @@
   cursor: pointer;
 }
 
+/* Each row is its glyph and a short word (owner, 2026-12-07, of the menu:
+   "instead of text in the ... keep the symbols", then "short"): the bell off
+   glyph and Stop updates, the bell and Get updates, the flag and Flag. */
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]),
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden]) {
+  gap: var(--space-sm);
+}
+
 .leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden])::before {
-  display: none;
+  width: 20px;
+  height: 20px;
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .mute-control[data-muted="true"]:not([hidden])::before {
+  -webkit-mask-image: url("/static/icons/bell.svg");
+  mask-image: url("/static/icons/bell.svg");
+}
+
+.leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden])::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("/static/icons/flag.svg") center / contain no-repeat;
+  mask: url("/static/icons/flag.svg") center / contain no-repeat;
 }
 
 .leaflet-container .popup-card__body > .popup-card__menu > .mute-control:not([hidden]):not([aria-disabled="true"]):hover,
@@ -658,6 +682,17 @@
 }
 
 @media (forced-colors: active) {
+  /* 2026-12-07: the bell and flag glyphs of the More menu rows. */
+  .leaflet-container .popup-card__body > .popup-card__menu > .mute-control[data-muted="true"]:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  .leaflet-container .popup-card__body > .popup-card__menu > .flag-control:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
   .report-timeline__dot::before {
     forced-color-adjust: none;
     background-color: CanvasText;

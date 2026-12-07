@@ -35,6 +35,11 @@ window.PinalertMute = (function () {
   var REFRESH_EVENT = 'pinalert:updates-refresh';
   var MUTE_TIMEOUT_MS = 10000;
   var SHORT_ATTRIBUTE = 'data-mute-short';
+  // The short words of the More menu row (owner, 2026-12-07, of the menu:
+  // "instead of text in the ... keep the symbols", then "short"): the bell
+  // glyph and these words. The button's name keeps the long words.
+  var MUTE_SHORT_LABEL = 'Stop updates';
+  var UNMUTE_SHORT_LABEL = 'Get updates';
 
   // Report id (as a string) to true, for this page session only. A saved mute
   // or unmute fills one of them, so a poll that left before the press cannot
@@ -73,6 +78,16 @@ window.PinalertMute = (function () {
     return report.viewer_muted === true;
   }
 
+  // wordFor is the words the control shows: the short ones while it carries
+  // the short mark, the long ones otherwise.
+  function wordFor(el, muted) {
+    var short = el.getAttribute(SHORT_ATTRIBUTE) === 'true';
+    if (muted) {
+      return short ? UNMUTE_SHORT_LABEL : UNMUTE_LABEL;
+    }
+    return short ? MUTE_SHORT_LABEL : MUTE_LABEL;
+  }
+
   function accessibleName(prefix, report) {
     return prefix + ', ' + (Pinalert.CATEGORY_LABELS[report.category] || report.category) +
       ', ' + Pinalert.relativeTime(report.created_at);
@@ -109,9 +124,11 @@ window.PinalertMute = (function () {
 
   // writeShortTitle gives the short (bell only) control its words as a tooltip,
   // and takes the tooltip away when the control is long again.
+  // Amended 2026-12-07 (owner: "short"): the short control shows short words,
+  // so its tooltip keeps the long ones.
   function writeShortTitle(el) {
     if (el.getAttribute(SHORT_ATTRIBUTE) === 'true') {
-      el.setAttribute('title', el.textContent);
+      el.setAttribute('title', el.dataset.muted === 'true' ? UNMUTE_LABEL : MUTE_LABEL);
     } else {
       el.removeAttribute('title');
     }
@@ -129,6 +146,10 @@ window.PinalertMute = (function () {
     } else {
       el.removeAttribute(SHORT_ATTRIBUTE);
     }
+    var word = wordFor(el, el.dataset.muted === 'true');
+    if (el.textContent !== word) {
+      Pinalert.setText(el, word);
+    }
     writeShortTitle(el);
   }
 
@@ -143,12 +164,12 @@ window.PinalertMute = (function () {
       return;
     }
     var muted = isMuted(report);
-    var word = muted ? UNMUTE_LABEL : MUTE_LABEL;
+    var word = wordFor(el, muted);
     if (el.textContent !== word) {
       Pinalert.setText(el, word);
     }
     el.dataset.muted = muted ? 'true' : 'false';
-    var name = accessibleName(word, report);
+    var name = accessibleName(muted ? UNMUTE_LABEL : MUTE_LABEL, report);
     if (el.getAttribute('aria-label') !== name) {
       el.setAttribute('aria-label', name);
     }
@@ -168,8 +189,9 @@ window.PinalertMute = (function () {
       if (el.dataset.muteReportId !== key) {
         continue;
       }
-      if (el.textContent !== word) {
-        Pinalert.setText(el, word);
+      var shown = wordFor(el, muted);
+      if (el.textContent !== shown) {
+        Pinalert.setText(el, shown);
       }
       el.dataset.muted = muted ? 'true' : 'false';
       var label = el.getAttribute('aria-label');

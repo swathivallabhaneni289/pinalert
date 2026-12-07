@@ -351,7 +351,10 @@ window.PinalertMap = (function () {
       }
     }
     if (flag && window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
-      window.PinalertFlag.setFlagShort(card.flag, pills !== null);
+      // Amended 2026-12-07 (owner, of the More menu: "instead of text in the
+      // ... keep the symbols", then "short"): the menu rows are short too, a
+      // glyph and a short word.
+      window.PinalertFlag.setFlagShort(card.flag, home !== null);
     }
     if (mute && home) {
       put(home, mute.el, flag && flag.parentNode === home ? flag : null);
@@ -362,7 +365,7 @@ window.PinalertMap = (function () {
       }
     }
     if (mute && window.PinalertMute && typeof window.PinalertMute.setMuteShort === 'function') {
-      window.PinalertMute.setMuteShort(card.mute, pills !== null);
+      window.PinalertMute.setMuteShort(card.mute, home !== null);
     }
     if (mute && mute.error) {
       var titleEl = card.title && card.title.parentNode === body ? card.title : null;
