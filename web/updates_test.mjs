@@ -1349,6 +1349,65 @@ test('a follower row that carries a report id never links to a report', async ()
   assert.equal(env.rows.children[0].children[0].getAttribute('href'), null);
 });
 
+// Quick 261207-niy (owner, 2026-12-07: "it should just say liked your comment"):
+// the like row opens the report at the liked comment, only from checked ids, and
+// never falls back to a bare report link.
+function likedRow(over = {}) {
+  return row({
+    id: 6, kind: 'comment_liked', report_id: 17, comment_id: 88, available: true, unread: true,
+    event: 'carol_c liked your comment', report_line: 'Water over the bridge', category: 'Flood', severity: 'Critical',
+    label: 'New. carol_c liked your comment. Flood, Critical. 5 minutes ago', ...over
+  });
+}
+
+test('a like row links to the report at the comment, carries the new mark and takes focus', async () => {
+  const env = load();
+  env.answer({ unread: 1, updates: [likedRow()] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const link = env.rows.children[0].children[0];
+  assert.equal(link.tagName, 'A');
+  assert.equal(link.getAttribute('href'), '/?report=17&comment=88');
+  assert.equal(link.find('bell-row__event').textContent, 'carol_c liked your comment');
+  assert.ok(link.getAttribute('class').split(' ').includes('bell-row--new'));
+  assert.equal(env.doc.activeElement, link, 'focus moves to the like row link');
+});
+
+test('a like row on a reply adds the thread only when its id passes', async () => {
+  const env = load();
+  env.answer({ unread: 0, updates: [likedRow({ unread: false, thread_id: 80 })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.rows.children[0].children[0].getAttribute('href'), '/?report=17&comment=88&thread=80');
+
+  for (const bad of ['0', 'javascript:alert(1)', '80;x', -4]) {
+    const e2 = load();
+    e2.answer({ unread: 0, updates: [likedRow({ unread: false, thread_id: bad })] });
+    await flush();
+    e2.clickBell();
+    await flush();
+    assert.equal(e2.rows.children[0].children[0].getAttribute('href'), '/?report=17&comment=88', `no thread for ${String(bad)}`);
+  }
+});
+
+test('a like row with a hostile or missing id is a plain row, never a bare report link', async () => {
+  const cases = [
+    { comment_id: undefined }, { comment_id: 'abc' }, { comment_id: 'javascript:alert(1)' }, { comment_id: 0 },
+    { comment_id: '88&x=1' }, { report_id: 'javascript:alert(1)' }, { report_id: undefined }, { available: false }
+  ];
+  for (const over of cases) {
+    const env = load();
+    env.answer({ unread: 0, updates: [likedRow({ unread: false, ...over })] });
+    await flush();
+    env.clickBell();
+    await flush();
+    const el = env.rows.children[0].children[0];
+    assert.equal(el.getAttribute('href'), null, `no href for ${JSON.stringify(over)}`);
+  }
+});
+
 // ---- The x on each row (quick 261207-mbh, owner 2026-12-07: "both") ---------------
 
 // openList opens the bell on read rows, so no read mark is pending.

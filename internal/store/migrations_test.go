@@ -4319,3 +4319,145 @@ func TestMigration00031(t *testing.T) {
 		t.Fatalf("goose up again: %v", err)
 	}
 }
+
+// TestMigration00034 proves the like row of quick 261207-niy: updates.comment_id,
+// the kind comment_liked, the four arm shape check and the one row per comment
+// index. Up refuses a like row with no comment, one with an actor, any other kind
+// with a comment, and a second row for one comment and account; Down removes the
+// like rows with the column, brings back the shape and kind list of 00032, and Up
+// again restores it all, with a like row present while it rolls back.
+func TestMigration00034(t *testing.T) {
+	const file = "migrations/00034_add_comment_liked_updates.sql"
+	contents, err := MigrationsFS.ReadFile(file)
+	if err != nil {
+		t.Fatalf("reading embedded %s: %v", file, err)
+	}
+	text := string(contents)
+	up := strings.Index(text, "+goose Up")
+	down := strings.Index(text, "+goose Down")
+	if up < 0 || down < 0 || down < up {
+		t.Fatalf("%s must carry +goose Up then +goose Down", file)
+	}
+	if strings.Index(text, "DELETE FROM updates WHERE kind = 'comment_liked'") < down {
+		t.Error("Down must delete the like rows before it restores the old checks")
+	}
+	var code []string
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			code = append(code, line)
+		}
+	}
+	if strings.Contains(strings.ToUpper(strings.Join(code, "\n")), "CONCURRENTLY") {
+		t.Error("migration 00034 must not use CONCURRENTLY: goose runs it inside a transaction")
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping the database part of the 00034 migration test")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening database: %v", err)
+	}
+	goose.SetBaseFS(MigrationsFS)
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	version, err := goose.NumericComponent("00034_add_comment_liked_updates.sql")
+	if err != nil {
+		t.Fatalf("parsing version: %v", err)
+	}
+
+	const sessionID = "migration-00034-session"
+	var writer, liker, reportID, commentID int64
+	t.Cleanup(func() {
+		_ = goose.Up(db, "migrations")
+		_, _ = db.Exec("DELETE FROM updates WHERE account_id IN ($1, $2)", writer, liker)
+		_, _ = db.Exec("DELETE FROM comments WHERE id = $1", commentID)
+		_, _ = db.Exec("DELETE FROM reports WHERE id = $1", reportID)
+		_, _ = db.Exec("DELETE FROM sessions WHERE session_id = $1", sessionID)
+		_, _ = db.Exec("DELETE FROM accounts WHERE id IN ($1, $2)", writer, liker)
+		_ = db.Close()
+	})
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00034-w@example.com') RETURNING id`).Scan(&writer); err != nil {
+		t.Fatalf("inserting the writer: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00034-l@example.com') RETURNING id`).Scan(&liker); err != nil {
+		t.Fatalf("inserting the liker: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions (session_id) VALUES ($1)`, sessionID); err != nil {
+		t.Fatalf("inserting session: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO reports (session_id, category, severity, description, latitude, longitude, geohash, expires_at)
+		VALUES ($1, 'road', 'info', 'for the 00034 test', 12.97, 77.59, 'tdr1w', now() + interval '1 hour')
+		RETURNING id`, sessionID).Scan(&reportID); err != nil {
+		t.Fatalf("inserting report: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body) VALUES ($1, $2, 'a comment to like') RETURNING id`,
+		reportID, writer).Scan(&commentID); err != nil {
+		t.Fatalf("inserting comment: %v", err)
+	}
+
+	wantCode := func(label, code, query string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(query, args...)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != code {
+			t.Errorf("%s: want SQLSTATE %s, got %v", label, code, err)
+		}
+	}
+	hasColumn := func() bool {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'updates' AND column_name = 'comment_id'`).Scan(&n); err != nil {
+			t.Fatalf("reading columns: %v", err)
+		}
+		return n == 1
+	}
+	const insertLike = `INSERT INTO updates (account_id, report_id, comment_id, kind) VALUES ($1, $2, $3, 'comment_liked')`
+
+	if !hasColumn() {
+		t.Fatal("after Up: updates.comment_id is missing")
+	}
+	if _, err := db.Exec(insertLike, writer, reportID, commentID); err != nil {
+		t.Fatalf("after Up: a like row was refused: %v", err)
+	}
+	wantCode("a like row with no comment", "23514",
+		`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, 'comment_liked')`, writer, reportID)
+	wantCode("a like row with an actor", "23514",
+		`INSERT INTO updates (account_id, report_id, comment_id, actor_id, kind) VALUES ($1, $2, $3, $4, 'comment_liked')`, liker, reportID, commentID, writer)
+	wantCode("another kind with a comment", "23514",
+		`INSERT INTO updates (account_id, report_id, comment_id, kind) VALUES ($1, $2, $3, 'reached_live')`, writer, reportID, commentID)
+	wantCode("a second like row for one comment and account", "23505", insertLike, writer, reportID, commentID)
+	if _, err := db.Exec(insertLike, liker, reportID, commentID); err != nil {
+		t.Errorf("a like row for another account was refused: %v", err)
+	}
+
+	// Down with like rows present: the rows and the column go, and the old
+	// checks are back.
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d: %v", version-1, err)
+	}
+	if hasColumn() {
+		t.Error("after Down: updates.comment_id is still there")
+	}
+	var left int
+	if err := db.QueryRow(`SELECT count(*) FROM updates WHERE kind = 'comment_liked'`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("after Down: %d like rows left (%v), want 0", left, err)
+	}
+	wantCode("a like row after Down", "23514",
+		`INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, 'comment_liked')`, writer, reportID)
+
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up again: %v", err)
+	}
+	if !hasColumn() {
+		t.Error("after Up again: updates.comment_id is missing")
+	}
+	if _, err := db.Exec(insertLike, writer, reportID, commentID); err != nil {
+		t.Errorf("after Up again: a like row was refused: %v", err)
+	}
+}

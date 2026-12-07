@@ -382,4 +382,11 @@ func TestUpdatesScriptContract(t *testing.T) {
 	if !strings.Contains(code, "PROFILE_PATH") {
 		t.Errorf("updates.js must check a follower row's profile path against PROFILE_PATH")
 	}
+	// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick
+	// 261207-niy): the like row opens a comment address, so a row address is a
+	// checked id address, a checked profile path or a checked comment address,
+	// nothing else.
+	if !strings.Contains(code, "KIND_COMMENT_LIKED") || !strings.Contains(code, `'&comment='`) {
+		t.Errorf("updates.js must build a like row's address from KIND_COMMENT_LIKED and '&comment=' with checked ids")
+	}
 }

@@ -41,6 +41,8 @@ const (
 // Amended 2026-12-07 (owner: "maybe say this user commented. like how Instagram
 // deals with these"; quick 261207-niy): the two comment lines are now the
 // fallback, used when nobody behind the row may be named (NamedCommentLine).
+// The like row (comment_liked, quick 261207-niy) has no line here: it always
+// needs a name, so it is never shown without one.
 func EventLine(k UpdateKind) string {
 	switch k {
 	case UpdateReachedLive:
@@ -144,7 +146,8 @@ func NewFollowerLine(username string) string {
 // Instagram deals with these"). The locked words, with no trailing period:
 // "{username} commented on your report", "{username} replied to your comment",
 // and with more than one person "{username} and 1 other ..." or "{username} and
-// N others ...". others is the number of people besides the one named; a
+// N others ...", and the like row "{username} liked your comment" in the same
+// pattern. others is the number of people besides the one named; a
 // negative number counts as 0. It answers "" for an empty username or any other
 // kind, so the caller keeps EventLine's words then. The caller passes a username
 // only when the reader may see that person named.
@@ -155,6 +158,9 @@ func NamedCommentLine(k UpdateKind, username string, others int) string {
 		verb = "commented on your report"
 	case UpdateReplyToYours:
 		verb = "replied to your comment"
+	case UpdateCommentLiked:
+		// Quick 261207-niy (owner: "it should just say liked your comment").
+		verb = "liked your comment"
 	default:
 		return ""
 	}
@@ -216,7 +222,7 @@ func UpdateTrustLine(k UpdateKind, t Trust, view FeedView, confirmedByPeople boo
 		}
 	case UpdateHidden:
 		return t.DisputedSentence
-	case UpdateReachedLive, UpdateCommentOnYours, UpdateReplyToYours:
+	case UpdateReachedLive, UpdateCommentOnYours, UpdateReplyToYours, UpdateCommentLiked:
 		// A comment row answers the report's trust now, the same line a
 		// reached_live row answers (Phase 8, D-16): the row never repeats the
 		// comment's words.

@@ -6,7 +6,13 @@ package service
 // (plan 08-14 settles the held comments). Plan 08-11 added NotifyCommentVisible
 // (the bell rows of D-16): Post calls it once for a comment that is stored
 // clear, and the worker of plan 08-14 calls it when a held comment becomes
-// visible. Like, Unlike and Flag never notify anyone.
+// visible. Unlike and Flag never notify anyone.
+//
+// Amended 2026-12-07 (owner: "there is option, they can just like it, so it
+// should just say liked your comment or something"; quick 261207-niy): a like
+// now raises the comment writer's one bell row, inside LikeComment's own
+// statement, bell only. The change notifier is never poked for a like and
+// setLike is otherwise unchanged.
 //
 // Who may comment: any signed in account that has a username, from anywhere.
 // There is deliberately no distance check, unlike a vote. A remote person can
@@ -791,7 +797,9 @@ func (s *CommentService) actOnComment(ctx context.Context, commentID int64) (sql
 // Like adds the account's like to a comment and returns the fresh count. One
 // like per account per comment is the primary key, so a second Like changes
 // nothing. Liking your own comment is allowed. A like touches no trust number
-// and sends no notification (D-02, D-16). The checks run in the order of
+// and sends no phone notification (D-02, D-16). Amended 2026-12-07 (quick
+// 261207-niy): it raises the writer's one bell row, never a phone note, and
+// your own like on your own comment writes none. The checks run in the order of
 // actOnComment, then a closed report is ErrCommentsClosed, then a comment that
 // is deleted, removed or held (even your own held one) is ErrCommentGone.
 func (s *CommentService) Like(ctx context.Context, commentID, accountID int64) (LikeState, error) {

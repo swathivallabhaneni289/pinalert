@@ -94,6 +94,13 @@
   var KIND_NEW_FOLLOWER = 'new_follower';
   var PROFILE_PATH = /^\/u\/[a-z\d_][a-z\d_.][a-z\d_.]+$/;
 
+  // The like row (quick 261207-niy, owner 2026-12-07: "it should just say liked
+  // your comment"): "{username} liked your comment". It opens the report at
+  // the liked comment, the address map.js reads since quick 261130-vb9
+  // (/?report=R&comment=C, plus &thread=T for a reply), built only from ids
+  // that pass ID_PATTERN and never falling back to a bare report address.
+  var KIND_COMMENT_LIKED = 'comment_liked';
+
   // The only severity classes a dot can get. Anything else gets none.
   var SEVERITY_CLASS = { low: 'sev-low', medium: 'sev-medium', critical: 'sev-critical' };
 
@@ -258,6 +265,19 @@
     if (u.kind === KIND_NEW_FOLLOWER) {
       if (u.available === true && typeof u.profile_path === 'string' && PROFILE_PATH.test(u.profile_path)) {
         return u.profile_path;
+      }
+      return '';
+    }
+    // A like row opens the report at the liked comment, only when the report
+    // and the comment ids both pass; the thread id is added only when it passes
+    // too. Anything else is a plain row, never a bare report link.
+    if (u.kind === KIND_COMMENT_LIKED) {
+      if (u.available === true && ID_PATTERN.test(String(u.report_id)) && ID_PATTERN.test(String(u.comment_id))) {
+        var href = '/?report=' + String(u.report_id) + '&comment=' + String(u.comment_id);
+        if (ID_PATTERN.test(String(u.thread_id))) {
+          href += '&thread=' + String(u.thread_id);
+        }
+        return href;
       }
       return '';
     }

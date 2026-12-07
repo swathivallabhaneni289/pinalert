@@ -264,6 +264,8 @@ func TestUpdateTrustLineChoices(t *testing.T) {
 		// kinds answer the same line a reached_live row answers.
 		{name: "comment on yours", kind: UpdateCommentOnYours, trust: trust, view: FeedViewActive, confirmed: true, want: "CONFIRMED"},
 		{name: "reply to yours", kind: UpdateReplyToYours, trust: trust, view: FeedViewActive, want: "CONFIRMED"},
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the like row answers the report's trust like the two comment rows.
+		{name: "comment liked", kind: UpdateCommentLiked, trust: trust, view: FeedViewActive, confirmed: true, want: "CONFIRMED"},
 		{name: "resolved with lead", kind: UpdateResolved, trust: trust, view: FeedViewResolved, want: "LEAD"},
 		{name: "resolved without lead", kind: UpdateResolved, trust: noLead, view: FeedViewResolved, want: "CONFIRMED"},
 		{name: "fading with lead", kind: UpdateFading, trust: trust, view: FeedViewActive, want: "LEAD"},
@@ -332,6 +334,10 @@ func TestNamedCommentLineIsTheLockedWording(t *testing.T) {
 		{UpdateReplyToYours, 0, "carol_c replied to your comment"},
 		{UpdateReplyToYours, 1, "carol_c and 1 other replied to your comment"},
 		{UpdateReplyToYours, 2, "carol_c and 2 others replied to your comment"},
+		// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): the like row's three forms.
+		{UpdateCommentLiked, 0, "carol_c liked your comment"},
+		{UpdateCommentLiked, 1, "carol_c and 1 other liked your comment"},
+		{UpdateCommentLiked, 2, "carol_c and 2 others liked your comment"},
 	}
 	for _, c := range cases {
 		got := NamedCommentLine(c.kind, "carol_c", c.others)

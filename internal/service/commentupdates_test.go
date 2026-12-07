@@ -371,8 +371,9 @@ func TestLikesNotify(t *testing.T) {
 	if got := cmuAnyRows(t, r); got != rowsBefore {
 		t.Errorf("comment update rows %d -> %d: likes and flags must tell nobody", rowsBefore, got)
 	}
-	if got := cmsSideRows(t, r); got != side {
-		t.Errorf("update and outbox rows %d -> %d: likes and flags must write none", side, got)
+	// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): no comment kind row and no poke still, but carol's like writes alice's one comment_liked row (bob's pending username writes none, and an unlike leaves the row stored).
+	if got := cmsSideRows(t, r); got != side+1 {
+		t.Errorf("update and outbox rows %d -> %d: likes and flags must write exactly the one comment_liked row", side, got)
 	}
 	if r.note.calls != calls {
 		t.Errorf("notifier calls %d -> %d, want no poke for a like or a flag", calls, r.note.calls)

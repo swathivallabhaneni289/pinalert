@@ -95,6 +95,16 @@ const (
 // UpdatesHourlyCeiling. It is in UpdateKinds.
 const UpdateNewFollower UpdateKind = "new_follower"
 
+// UpdateCommentLiked says someone liked the reader's comment (quick
+// 261207-niy, owner 2026-12-07: "it should just say liked your comment"). It
+// is bell only: it is never an event, never in UpdateEventKinds or
+// PushOnlyUpdateKinds, never passed to MayNotifyAboutReport and never queued
+// for a phone. It holds the liked comment's id beside its report, and one row
+// stands for the comment's whole life, raised in place by every new like. It
+// does not roll up into the "And N more changes" row and does not count toward
+// UpdatesHourlyCeiling. It is in UpdateKinds, last.
+const UpdateCommentLiked UpdateKind = "comment_liked"
+
 // UpdateOwnCommentKinds is the two rows about the reader's own comment.
 var UpdateOwnCommentKinds = []UpdateKind{UpdateOwnCommentKept, UpdateOwnCommentRemoved}
 
@@ -148,8 +158,8 @@ const NotifyFollowsCap = 50
 // follow note (Phase 9, D-09) after them.
 var UpdateEventKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted}
 
-// UpdateKinds is the nineteen kinds a list row can carry (the follower row of
-// quick 261207-imq last): the eight events,
+// UpdateKinds is the twenty kinds a list row can carry (the follower row of
+// quick 261207-imq, then the like row of quick 261207-niy last): the eight events,
 // the rolled up marker, the seven rows about the reader's own report (quick
 // 261117-vvb, quick 261118-rz6, quick 261127-kn7) and the two rows about the
 // reader's own comment (quick 261127-kn7), with the three of quick 261127-kn7
@@ -158,9 +168,9 @@ var UpdateEventKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResol
 // 00019 is their only cap (Phase 8 plan 11). The follow note is an ordinary
 // event for the ceiling. The Reliable reporter alert is not: it has its own cap,
 // ReliableHourlyCeiling (review WR-01, quick 261103-jal).
-var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt, UpdateOwnCommentKept, UpdateOwnCommentRemoved, UpdateNewFollower}
+var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt, UpdateOwnCommentKept, UpdateOwnCommentRemoved, UpdateNewFollower, UpdateCommentLiked}
 
-// Valid reports whether k is one of the nineteen kinds. Comparison is exact.
+// Valid reports whether k is one of the twenty kinds. Comparison is exact.
 func (k UpdateKind) Valid() bool {
 	for _, x := range UpdateKinds {
 		if x == k {

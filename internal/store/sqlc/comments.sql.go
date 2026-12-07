@@ -715,10 +715,40 @@ func (q *Queries) InsertCommentUpdate(ctx context.Context, arg InsertCommentUpda
 	return result.RowsAffected(), nil
 }
 
-const likeComment = `-- name: LikeComment :execrows
-INSERT INTO comment_likes (comment_id, account_id)
-VALUES ($1, $2)
-ON CONFLICT (comment_id, account_id) DO NOTHING
+const likeComment = `-- name: LikeComment :one
+WITH ins AS (
+    INSERT INTO comment_likes (comment_id, account_id)
+    VALUES ($1::bigint, $2::bigint)
+    ON CONFLICT (comment_id, account_id) DO NOTHING
+    RETURNING comment_id, account_id, created_at
+), bell AS (
+    INSERT INTO updates (account_id, report_id, comment_id, kind, created_at)
+    SELECT c.account_id, c.report_id, c.id, 'comment_liked', ins.created_at
+    FROM ins
+    JOIN comments c ON c.id = ins.comment_id
+    JOIN accounts writer ON writer.id = c.account_id
+    JOIN accounts liker ON liker.id = ins.account_id
+    WHERE c.account_id <> ins.account_id
+      AND writer.deleted_at IS NULL
+      AND liker.profile_public
+      AND liker.deleted_at IS NULL
+      AND liker.username IS NOT NULL
+      AND liker.username_screen = 'clear'
+      AND NOT EXISTS (
+          SELECT 1 FROM report_mutes rm
+          WHERE rm.account_id = c.account_id AND rm.report_id = c.report_id)
+      AND NOT EXISTS (
+          SELECT 1 FROM person_blocks b
+          WHERE (b.blocker_id = c.account_id AND b.blocked_id = ins.account_id)
+             OR (b.blocker_id = ins.account_id AND b.blocked_id = c.account_id))
+      AND NOT EXISTS (
+          SELECT 1 FROM person_mutes m
+          WHERE m.muter_id = c.account_id AND m.muted_id = ins.account_id)
+    ON CONFLICT (account_id, comment_id) WHERE kind = 'comment_liked' DO UPDATE
+    SET created_at = EXCLUDED.created_at,
+        read_at = NULL, dismissed_at = NULL
+)
+SELECT COUNT(*)::bigint FROM ins
 `
 
 type LikeCommentParams struct {
@@ -727,14 +757,30 @@ type LikeCommentParams struct {
 }
 
 // One like per account per comment, by the primary key: a second call changes
-// nothing (zero rows). A like is a personal row and is read by no trust query
-// (D-02).
+// nothing (the count is 0). A like is a personal row and is read by no trust
+// query (D-02). Returns how many likes were written, 1 or 0.
+// Quick 261207-niy (owner, 2026-12-07: "there is option, they can just like it,
+// so it should just say liked your comment or something"): in the same
+// statement, and only for a like actually written, the comment's writer gets
+// the one bell row of that comment (kind comment_liked). One row per comment
+// for its lifetime, raised in place by every new like: its time becomes the
+// like's own time, and it comes back unread and no longer removed (the plain
+// words: the read time and the removed time both go back to empty). A like and
+// its row can never disagree, because they are one statement.
+// The row is skipped when: the liker is the writer; the writer's account is
+// deleted; the writer muted the report (as InsertCommentUpdate); a block either
+// way; the writer muted the liker; the liker's account is not live or its
+// username is not set and clear. A listed moderator's like is not skipped here
+// (the service runs over the plain Queries); the bell read never names them,
+// so an accepted edge: such a like can raise the row, which then names another
+// liker or stays hidden.
+// The bell row never reaches a phone: every push enqueue query names a closed
+// kind list and push_outbox_kind_valid refuses any other kind.
 func (q *Queries) LikeComment(ctx context.Context, arg LikeCommentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, likeComment, arg.CommentID, arg.AccountID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, likeComment, arg.CommentID, arg.AccountID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const markCommentDeleted = `-- name: MarkCommentDeleted :execrows
@@ -805,7 +851,9 @@ type UnlikeCommentParams struct {
 	AccountID int64
 }
 
-// Takes the viewer's like back. Zero rows when there was none.
+// Takes the viewer's like back. Zero rows when there was none. Quick
+// 261207-niy: the writer's bell row of that comment stays stored; the read rule
+// of the bell hides it while nobody who may be named still likes the comment.
 func (q *Queries) UnlikeComment(ctx context.Context, arg UnlikeCommentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, unlikeComment, arg.CommentID, arg.AccountID)
 	if err != nil {
