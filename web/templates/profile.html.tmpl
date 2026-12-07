@@ -41,6 +41,12 @@
     {{end}}
 
     {{range .Parts}}
+    {{if and (eq .Key "updates") (ne $.CurrentPart "updates")}}
+    {{/* Owner, 2026-12-07, of the Updates part in the laptop stack: "Just like keep it as like, updates and an arrow, and when you open that, it's gonna show the same thing as it shows when we ... click the show all updates kind of thing in the bell". On My activity Updates is one row with its arrow that opens the Updates screen, as the phone list row does; the phone draws its own row in the list, so this one is the laptop's. */}}
+    <div class="activity-updates-entry">
+      <a class="activity-updates-entry__row" href="{{.Href}}"><span class="activity-hub__tile" aria-hidden="true"><span class="app-icon app-icon--{{.Icon}}"></span></span><span class="activity-hub__text"><span class="activity-hub__name">{{.Name}}</span><span class="activity-hub__summary">{{.Summary}}</span></span>{{if .ShowCount}}{{if .NewCount}}<span class="activity-hub__new">{{.NewCount}} new</span>{{else}}<span class="activity-hub__count">{{.Count}}</span>{{end}}{{end}}<span class="app-icon app-icon--chevron-right activity-hub__chevron" aria-hidden="true"></span></a>
+    </div>
+    {{else}}
     <section class="activity-part activity-part--{{.Key}}" id="part-{{.Key}}" data-part-key="{{.Key}}"{{if .Current}} data-current{{end}} aria-labelledby="activity-title-{{.Key}}">
       <div class="activity-part__head">
         <h2 class="activity-part__title" id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>
@@ -167,6 +173,7 @@
         {{end}}
       </div>
     </section>
+    {{end}}
     {{end}}
   </main>
   </div>

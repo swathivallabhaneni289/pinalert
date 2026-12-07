@@ -1562,6 +1562,10 @@ test('td2: the bell Clear all still sends the bell bounds after a page Clear was
 // Owner 2026-12-07: "just add the updates to my activity now". On the laptop My
 // activity stacks four parts with Updates first, so the x and Clear all work on
 // a page whose data-part is empty, found by id as on the Updates screen.
+// Amended 2026-12-07 (owner: "Just like keep it as like, updates and an
+// arrow"): the laptop stack now draws Updates as one row that opens the Updates
+// screen, so no page with an empty data-part holds the rows. These tests stay
+// as guards that the script does not depend on the screen it runs on.
 
 async function wgpStack(rows = td2Rows(), part = {}) {
   const env = load({ part: { data: '', controls: true, rows, ...part }, laptop: true });

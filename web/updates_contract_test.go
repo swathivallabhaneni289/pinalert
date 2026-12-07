@@ -198,9 +198,14 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 // the updates to my activity now"): the absolute Clear all belongs to the
 // Updates screen alone, so it never floats against the page on the laptop
 // stack, where Clear all sits in the Updates part head on the title's line.
+//
+// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+// updates and an arrow"): the stack draws Updates as one row with its arrow,
+// so it has no Updates head and no Clear all; Clear all stays on the Updates
+// screen alone, and no rule styles a stacked Updates part.
 func TestUpdatesStackClearAll(t *testing.T) {
 	const stack = `main.profile-page:not([data-part="updates"]) .activity-part--updates`
-	var sawAbsolute, sawHead, sawClear bool
+	var sawAbsolute bool
 	for _, r := range updatesCSSRules(t) {
 		for _, part := range p16HeadParts(r.Head) {
 			if strings.Contains(part, "urow-clear") && strings.Contains(r.Decls["position"], "absolute") {
@@ -209,22 +214,13 @@ func TestUpdatesStackClearAll(t *testing.T) {
 					t.Errorf("%q positions Clear all absolutely but is not scoped to the Updates screen", part)
 				}
 			}
-			if strings.HasPrefix(part, stack) && strings.HasSuffix(part, ".activity-part__head") {
-				sawHead = true
-				if r.Decls["display"] != "grid" {
-					t.Errorf("%q: display = %q, want grid", part, r.Decls["display"])
-				}
-			}
-			if strings.HasPrefix(part, stack) && strings.Contains(part, "urow-clear") {
-				sawClear = true
-				if r.Decls["grid-column"] != "2" {
-					t.Errorf("%q: grid-column = %q, want 2", part, r.Decls["grid-column"])
-				}
+			if strings.HasPrefix(part, stack) {
+				t.Errorf("%q styles a stacked Updates part, which the laptop no longer draws", part)
 			}
 		}
 	}
-	if !sawAbsolute || !sawHead || !sawClear {
-		t.Errorf("updates.css lacks a rule: absolute scoped %v, stack head %v, stack Clear all %v", sawAbsolute, sawHead, sawClear)
+	if !sawAbsolute {
+		t.Errorf("updates.css lacks the absolute Clear all scoped to the Updates screen")
 	}
 }
 
@@ -356,9 +352,17 @@ func TestUpdatesPartMarkup(t *testing.T) {
 	// activity now"): Updates is the first hub row again, so the hub writes the
 	// new tag once, in place of the count while anything is unread. The hub is
 	// still not drawn on the Updates screen.
-	if n := strings.Count(tmpl, "activity-hub__new"); n != 1 {
-		t.Errorf("the template writes activity-hub__new %d times, want 1 (the hub row)", n)
+	//
+	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
+	// updates and an arrow"): the laptop's Updates row writes the tag too, so
+	// twice in all: the phone hub row and the laptop row.
+	if n := strings.Count(tmpl, "activity-hub__new"); n != 2 {
+		t.Errorf("the template writes activity-hub__new %d times, want 2 (the hub row and the laptop row)", n)
 	}
+	p421InOrder(t, "the laptop Updates row", tmpl,
+		`{{if and (eq .Key "updates") (ne $.CurrentPart "updates")}}`, `<div class="activity-updates-entry">`,
+		`<a class="activity-updates-entry__row" href="{{.Href}}">`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
+		`app-icon--chevron-right`, `{{else}}`, `<section class="activity-part activity-part--{{.Key}}"`)
 	p421InOrder(t, "the hub row tag", tmpl,
 		`{{if ne .CurrentPart "updates"}}`, `<nav class="activity-hub"`,
 		`{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
