@@ -631,8 +631,8 @@ test('vb9: on a phone the link is used at once with no history entry; other repo
 
 // ---- Amended 2026-12-07 (owner: "refresh the after clicking the full
 // report option, it's disappearing. So I think we should fix that."): on a
-// laptop the full report is in the address as full=1, written and taken out
-// by replace only, and an address with a report and full=1 opens that report
+// laptop the full report is in the address as open=full, written and taken out
+// by replace only, and an address with a report and open=full opens that report
 // straight in the full report, once. The same part of map.js runs here with
 // the map's parts faked. ----
 
@@ -672,45 +672,45 @@ function fullLink({ start, phone }) {
   return sandbox;
 }
 
-test('full: on a laptop an address with full=1 opens the report in the full report one turn later and keeps full=1', () => {
-  const t = fullLink({ start: '/?report=7&full=1', phone: false });
+test('full: on a laptop an address with open=full opens the report in the full report one turn later and keeps open=full', () => {
+  const t = fullLink({ start: '/?report=7&open=full', phone: false });
   t.onOpen('8');
   assert.deepEqual(t.log, [], 'another report does not take it');
   t.onOpen('7');
   assert.deepEqual(t.log, [], 'nothing until one turn later');
   t.timers.shift()();
-  assert.deepEqual(t.log, ['enterPanel 7'], 'the address already says full=1, so it is not written again');
-  assert.equal(t.location.search, '?report=7&full=1');
+  assert.deepEqual(t.log, ['enterPanel 7'], 'the address already says open=full, so it is not written again');
+  assert.equal(t.location.search, '?report=7&open=full');
   assert.equal(t.pending(), null);
   assert.equal(t.history.pushes, 0);
 });
 
-test('full: opening and closing the full report writes and takes out full=1 by replace only', () => {
+test('full: opening and closing the full report writes and takes out open=full by replace only', () => {
   const t = fullLink({ start: '/?report=7&list=x', phone: false });
   assert.equal(t.pending(), null);
   t.writeFull(true);
   t.writeFull(true);
-  assert.deepEqual(t.log, ['replace /?report=7&list=x&full=1'], 'written once');
+  assert.deepEqual(t.log, ['replace /?report=7&list=x&open=full'], 'written once');
   t.writeFull(false);
   t.writeFull(false);
-  assert.deepEqual(t.log, ['replace /?report=7&list=x&full=1', 'replace /?report=7&list=x'], 'taken out once');
+  assert.deepEqual(t.log, ['replace /?report=7&list=x&open=full', 'replace /?report=7&list=x'], 'taken out once');
   const none = fullLink({ start: '/', phone: false });
   none.writeFull(true);
   assert.deepEqual(none.log, [], 'never without a report in the address');
   assert.equal(t.history.pushes + none.history.pushes, 0);
 });
 
-test('full: a phone only tidies full=1 away; bad values and no report are ignored', () => {
-  const t = fullLink({ start: '/?report=7&full=1', phone: true });
+test('full: a phone only tidies open=full away; bad values and no report are ignored', () => {
+  const t = fullLink({ start: '/?report=7&open=full', phone: true });
   t.onOpen('7');
   assert.deepEqual(t.log, ['replace /?report=7']);
   assert.equal(t.timers.length, 0);
-  for (const start of ['/?full=1', '/?report=7&full=2', '/?report=abc&full=1', '/?report=7&full=']) {
+  for (const start of ['/?open=full', '/?report=7&open=1', '/?report=abc&open=full', '/?report=7&open=']) {
     assert.equal(fullLink({ start, phone: false }).pending(), null, start);
   }
 });
 
-test('full: map.js writes full=1 on every report open in the panel, takes it out on the panel exit and a closed report, and back or forward reads it', () => {
+test('full: map.js writes open=full on every report open in the panel, takes it out on the panel exit and a closed report, and back or forward reads it', () => {
   const popup = between(mapSource, '  function onPopupOpen(evt) {', "    container.setAttribute('role', 'dialog');");
   assert.match(popup, /useCommentLink\(String\(id\)\);\n\s+\}\n\s+if \(pendingFull === String\(id\)\) \{\n\s+useFullLink\(String\(id\)\);\n\s+\}\n\s+if \(panelOpen\) \{\n\s+writeFullAddress\(true\);/);
   const exit = between(mapSource, '  function exitPanel() {', '  // panelNoteClose runs');

@@ -3079,14 +3079,15 @@ window.PinalertMap = (function () {
 
   // Amended 2026-12-07 (owner: "refresh the after clicking the full report
   // option, it's disappearing. So I think we should fix that."): on a laptop
-  // the full report is in the address as full=1, so a refresh opens it again.
+  // the full report is in the address as open=full, so a refresh opens it again.
+  // (Not full=1: the server keeps that address for leaving Low data.)
   // It is written whenever a report opens in the panel and taken out when
   // the panel closes or the report leaves the address, always by replace, so
   // no history entry is added. An address that arrives (or that back or
-  // forward brings) with a report and full=1 opens that report straight in
+  // forward brings) with a report and open=full opens that report straight in
   // the full report, once. A phone has no panel and only tidies it away.
-  var FULL_PARAM = 'full';
-  var FULL_VALUE = '1';
+  var FULL_PARAM = 'open';
+  var FULL_VALUE = 'full';
   var pendingFull = readFullLink();
 
   function readFullLink() {

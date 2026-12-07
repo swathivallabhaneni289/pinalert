@@ -273,8 +273,8 @@ test('list row keeps the bubble on a laptop', () => {
   // report"): and a moderator's comment link (useCommentLink), which opens the
   // full report with its comments; a list row still never enters the panel.
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's press (openReportComments) is the fourth.
-  // Amended 2026-12-07 (owner: "refresh the after clicking the full report option, it's disappearing. So I think we should fix that."): an address with full=1 (useFullLink) is the fifth.
-  assert.equal(callers, 5, "enterPanel is defined once and called by the row, the comment link, openReportComments and the full=1 address only");
+  // Amended 2026-12-07 (owner: "refresh the after clicking the full report option, it's disappearing. So I think we should fix that."): an address with open=full (useFullLink) is the fifth.
+  assert.equal(callers, 5, "enterPanel is defined once and called by the row, the comment link, openReportComments and the open=full address only");
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useFullLink(id) {', '  function writeFullAddress(on) {')), true);
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function openReportComments(id) {', '  // exitPanel puts')), true);
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useCommentLink(id) {', '  // writeReportAddress')), true);
