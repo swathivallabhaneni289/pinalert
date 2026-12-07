@@ -721,10 +721,11 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 		item.Trust = UpdateTrustLine(kind, trust, view, confirmed)
 		item.Area = areaOf(rep, finishedRescue)
 		if kind == UpdateFollowedPosted {
-			// Line 1 names the person, line 2 is the category and severity words
-			// and never the report's own text (UI-SPEC 2a).
+			// Line 1 names the person and the report's own text is never shown
+			// (UI-SPEC 2a). Amended 2026-12-07 (owner: "instead of showing the
+			// same thing twice ... simplify"): no line 2, because the type line
+			// under it already says the category, severity and area.
 			item.Event = FollowedPostedLine(followName)
-			item.ReportLine = FollowedPostedDetail(CategoryWord(meta.Category), SeverityWord(meta.Severity))
 			page.Items = append(page.Items, item)
 			continue
 		}

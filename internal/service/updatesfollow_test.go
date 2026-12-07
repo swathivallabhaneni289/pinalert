@@ -709,14 +709,20 @@ func TestFollowBellRowWords(t *testing.T) {
 	if it.Event != "bell.words posted a report." {
 		t.Errorf("line 1 = %q", it.Event)
 	}
-	if it.ReportLine != "Flood, Low." {
-		t.Errorf("line 2 = %q, want the category and severity words, never the report's text", it.ReportLine)
+	// Amended 2026-12-07 (owner: "instead of showing the same thing twice ...
+	// simplify"): no line 2; the type line built from Category and Severity
+	// says it once, and the report's own text is still never shown.
+	if it.ReportLine != "" {
+		t.Errorf("line 2 = %q, want none (the type line already says it)", it.ReportLine)
+	}
+	if it.Category != "flood" || it.Severity != SeverityLow {
+		t.Errorf("category and severity = %q and %q, want flood and low for the type line", it.Category, it.Severity)
 	}
 	if it.Trust != "Not confirmed yet." {
 		t.Errorf("trust line = %q, want Not confirmed yet.", it.Trust)
 	}
-	if got := r.listItem(reader, r.noteID(reader, critical)).ReportLine; got != "Flood, Critical." {
-		t.Errorf("line 2 of the critical report = %q", got)
+	if got := r.listItem(reader, r.noteID(reader, critical)); got.ReportLine != "" || got.Severity != SeverityCritical {
+		t.Errorf("critical row: line 2 = %q, severity = %q", got.ReportLine, got.Severity)
 	}
 
 	// Two people at different spots confirm it: the same row reads the confirmed
