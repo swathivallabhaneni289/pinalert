@@ -142,6 +142,19 @@ func (f *fakeUpdatesQuerier) MarkUpdatesRead(_ context.Context, a sqlcgen.MarkUp
 	return f.markedRows, nil
 }
 
+// DismissUpdate records the call (quick 261207-mbh). Every embedding fake
+// inherits it.
+func (f *fakeUpdatesQuerier) DismissUpdate(_ context.Context, a sqlcgen.DismissUpdateParams) (int64, error) {
+	f.rec("DismissUpdate", a.AccountID, true, a)
+	return f.markedRows, nil
+}
+
+// ClearUpdates records the call (quick 261207-mbh).
+func (f *fakeUpdatesQuerier) ClearUpdates(_ context.Context, a sqlcgen.ClearUpdatesParams) (int64, error) {
+	f.rec("ClearUpdates", a.AccountID, true, a)
+	return f.markedRows, nil
+}
+
 func (f *fakeUpdatesQuerier) ReportsForUpdates(_ context.Context, ids []int64) ([]sqlcgen.ReportsForUpdatesRow, error) {
 	f.rec("ReportsForUpdates", 0, false, ids)
 	return f.reports, nil
@@ -776,6 +789,74 @@ func TestMarkReadValidates(t *testing.T) {
 	}
 	if UpToMessage != "Send the id of the newest update shown." {
 		t.Errorf("UpToMessage = %q", UpToMessage)
+	}
+}
+
+// TestDismissValidates (quick 261207-mbh): a bad id and a missing created_at
+// are refused before the store is reached, and a good call passes the account,
+// the id, the shown time and the service clock through.
+func TestDismissValidates(t *testing.T) {
+	f := &fakeUpdatesQuerier{markedRows: 1}
+	s := newTestUpdatesService(f)
+	shown := time.Date(2026, 12, 7, 9, 0, 0, 123456000, time.UTC)
+
+	for _, bad := range []int64{0, -1} {
+		_, err := s.Dismiss(context.Background(), 7, bad, shown)
+		var ve ValidationError
+		if !errors.As(err, &ve) || ve.Field != "id" || ve.Message != RemoveIDMessage {
+			t.Errorf("Dismiss(id %d) error = %v, want a ValidationError on id", bad, err)
+		}
+	}
+	_, err := s.Dismiss(context.Background(), 7, 5, time.Time{})
+	var ve ValidationError
+	if !errors.As(err, &ve) || ve.Field != "created_at" || ve.Message != ShownAtMessage {
+		t.Errorf("Dismiss(zero time) error = %v, want a ValidationError on created_at", err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("an invalid call reached the store: %v", f.names())
+	}
+
+	n, err := s.Dismiss(context.Background(), 7, 5, shown)
+	if err != nil || n != 1 {
+		t.Fatalf("Dismiss = %d, %v", n, err)
+	}
+	p := f.named("DismissUpdate")[0].Params.(sqlcgen.DismissUpdateParams)
+	if p.AccountID != 7 || p.ID != 5 || !p.ShownAt.Equal(shown) || !p.Now.Equal(updatesNow) {
+		t.Errorf("dismiss params = %+v", p)
+	}
+}
+
+// TestClearValidates (quick 261207-mbh): a bad up_to and a missing created_at
+// are refused before the store is reached, and a good call passes the account,
+// both bounds and the service clock through.
+func TestClearValidates(t *testing.T) {
+	f := &fakeUpdatesQuerier{markedRows: 4}
+	s := newTestUpdatesService(f)
+	shown := time.Date(2026, 12, 7, 9, 0, 0, 123456000, time.UTC)
+
+	for _, bad := range []int64{0, -3} {
+		_, err := s.Clear(context.Background(), 7, bad, shown)
+		var ve ValidationError
+		if !errors.As(err, &ve) || ve.Field != "up_to" || ve.Message != UpToMessage {
+			t.Errorf("Clear(up_to %d) error = %v, want a ValidationError on up_to", bad, err)
+		}
+	}
+	_, err := s.Clear(context.Background(), 7, 9, time.Time{})
+	var ve ValidationError
+	if !errors.As(err, &ve) || ve.Field != "created_at" || ve.Message != ShownAtMessage {
+		t.Errorf("Clear(zero time) error = %v, want a ValidationError on created_at", err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("an invalid call reached the store: %v", f.names())
+	}
+
+	n, err := s.Clear(context.Background(), 7, 9, shown)
+	if err != nil || n != 4 {
+		t.Fatalf("Clear = %d, %v", n, err)
+	}
+	p := f.named("ClearUpdates")[0].Params.(sqlcgen.ClearUpdatesParams)
+	if p.AccountID != 7 || p.UpTo != 9 || !p.ShownAt.Equal(shown) || !p.Now.Equal(updatesNow) {
+		t.Errorf("clear params = %+v", p)
 	}
 }
 

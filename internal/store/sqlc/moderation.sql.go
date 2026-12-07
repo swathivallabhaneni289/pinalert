@@ -148,7 +148,7 @@ JOIN accounts a ON a.id = s.account_id
 WHERE $1::text IS NOT NULL
   AND a.deleted_at IS NULL
 ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
-DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
+DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL
 `
 
 type FinishCheckAndSetStateParams struct {
@@ -188,6 +188,8 @@ type FinishCheckAndSetStateParams struct {
 // row is an upsert: a row of the same kind that is already there moves to now,
 // becomes unread again and takes a fresh id, so it is never a second row and a
 // read mark sent for a list drawn before it cannot mark it read.
+// Quick 261207-mbh: a row the author removed from the bell comes back when it
+// is raised again here (the upsert also clears dismissed_at).
 func (q *Queries) FinishCheckAndSetState(ctx context.Context, arg FinishCheckAndSetStateParams) error {
 	_, err := q.db.Exec(ctx, finishCheckAndSetState,
 		arg.OwnKind,
@@ -449,7 +451,7 @@ JOIN accounts a ON a.id = s.account_id
 WHERE r.id = $2
   AND a.deleted_at IS NULL
 ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
-DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
+DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL
 `
 
 type InsertOwnReportUpdateParams struct {
@@ -468,6 +470,8 @@ type InsertOwnReportUpdateParams struct {
 // fresh id: MarkUpdatesRead marks every row up to the newest id shown, so a
 // row that kept its old id would be marked read by a list drawn before it
 // came back (review fix).
+// Quick 261207-mbh: a row the author removed from the bell comes back when it
+// is raised again here (the upsert also clears dismissed_at).
 func (q *Queries) InsertOwnReportUpdate(ctx context.Context, arg InsertOwnReportUpdateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertOwnReportUpdate, arg.Kind, arg.ReportID)
 	if err != nil {

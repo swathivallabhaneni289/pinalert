@@ -122,6 +122,24 @@ type MarkReadRequest struct {
 	UpTo int64 `json:"up_to" example:"41"`
 }
 
+// DismissUpdateRequest is the body of POST /updates/dismiss (quick 261207-mbh):
+// the id of the row to remove from the bell and its created_at exactly as GET
+// /updates sent it. A row raised again since then has a newer created_at and is
+// left, so a stale tap never hides news.
+type DismissUpdateRequest struct {
+	ID        int64     `json:"id" example:"41"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ClearUpdatesRequest is the body of POST /updates/clear (quick 261207-mbh):
+// the largest id the list showed and the created_at of its first (newest) row,
+// both exactly as GET /updates sent them. A row that arrived or was raised
+// again after the list was drawn is left.
+type ClearUpdatesRequest struct {
+	UpTo      int64     `json:"up_to" example:"41"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // MutedReportWire is one row of the Muted reports window of Settings. An
 // unavailable row carries report_id, available false and the mute time only:
 // report_id is always present because Unmute needs it.
@@ -387,6 +405,110 @@ func MarkUpdatesRead(updates *service.UpdatesService) http.HandlerFunc {
 				return
 			}
 			log.Printf("handlers: MarkUpdatesRead: %v", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// DismissUpdate produces the handler of POST /updates/dismiss (quick
+// 261207-mbh, owner 2026-12-07: "both"). It answers 204 for every well formed
+// body whether or not a row changed, so an id that is not the caller's reads
+// exactly like a missing one.
+//
+// @Summary Remove one update from your bell
+// @Description Hides one of the signed in account's own rows from the bell and from My activity
+// @Description and marks it read. Send the id and its created_at exactly as GET /updates sent
+// @Description them: a row that was raised again after it was shown is left. An id that is not
+// @Description yours or no longer exists answers the same 204 and changes nothing. A bad id or
+// @Description a missing created_at gets 400.
+// @Description Requires a session verified by email; an unverified caller receives 401.
+// @Tags updates
+// @Accept json
+// @Produce json
+// @Param body body DismissUpdateRequest true "The id of the update to remove and its created_at"
+// @Success 204 "Removed"
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /updates/dismiss [post]
+func DismissUpdate(updates *service.UpdatesService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		acc, ok := account.FromContext(r.Context())
+		if !ok {
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, maxUpdatesBodyBytes)
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		var req DismissUpdateRequest
+		if err := dec.Decode(&req); err != nil {
+			writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
+			return
+		}
+
+		if _, err := updates.Dismiss(r.Context(), acc.ID, req.ID, req.CreatedAt); err != nil {
+			var ve service.ValidationError
+			if errors.As(err, &ve) {
+				writeFieldError(w, http.StatusBadRequest, ve.Field, ve.Message)
+				return
+			}
+			log.Printf("handlers: DismissUpdate: %v", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// ClearUpdates produces the handler of POST /updates/clear (quick 261207-mbh,
+// owner 2026-12-07: "both", Clear all in the bell). Like DismissUpdate it
+// answers 204 for every well formed body whether or not a row changed.
+//
+// @Summary Clear your bell
+// @Description Hides every one of the signed in account's own rows at or below both values from
+// @Description the bell and from My activity and marks them read. Send the largest id the list
+// @Description showed as up_to and the created_at of its first row, exactly as GET /updates sent
+// @Description them: a row that arrived or was raised again after the list was drawn is left. It
+// @Description changes only your own rows and answers 204 whether or not a row changed. An up_to
+// @Description below 1 or a missing created_at gets 400.
+// @Description Requires a session verified by email; an unverified caller receives 401.
+// @Tags updates
+// @Accept json
+// @Produce json
+// @Param body body ClearUpdatesRequest true "The largest id shown and the newest created_at shown"
+// @Success 204 "Cleared"
+// @Failure 400 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /updates/clear [post]
+func ClearUpdates(updates *service.UpdatesService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		acc, ok := account.FromContext(r.Context())
+		if !ok {
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, maxUpdatesBodyBytes)
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		var req ClearUpdatesRequest
+		if err := dec.Decode(&req); err != nil {
+			writeFieldError(w, http.StatusBadRequest, "body", "Request body is missing or malformed.")
+			return
+		}
+
+		if _, err := updates.Clear(r.Context(), acc.ID, req.UpTo, req.CreatedAt); err != nil {
+			var ve service.ValidationError
+			if errors.As(err, &ve) {
+				writeFieldError(w, http.StatusBadRequest, ve.Field, ve.Message)
+				return
+			}
+			log.Printf("handlers: ClearUpdates: %v", err)
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}

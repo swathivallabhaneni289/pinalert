@@ -75,6 +75,52 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* Quick 261207-mbh (owner 2026-12-07: "small x beside all the notifications"):
+   each row's li holds the row and its own x side by side. The row takes the
+   width, the x keeps its 44px square at the top right. */
+.bell-list__rows:not([hidden]) > li {
+  display: flex;
+  align-items: flex-start;
+}
+
+.bell-list__rows > li > .bell-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Quick 261207-mbh: the x that removes one row. A separate button beside the
+   row, never inside it. 44px square on every size, muted, no border or fill. */
+.bell-row__remove {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin: var(--space-xs) var(--space-xs) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.bell-row__remove:hover {
+  color: var(--color-text);
+}
+
+.bell-row__remove .app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Quick 261207-mbh: the line a failed x shows under the list head. Three
+   classes outrank chrome.css's .inline-error:not([hidden]) margin. */
+.bell-list .bell-list__error:not([hidden]) {
+  margin: var(--space-sm) var(--space-12);
+}
+
 /* One row. A link or, for the "and N more" and "no longer available" shapes, a
    plain block. The whole row is pressable and at least 44px. No hover fill, so
    no muted line ever sits on grey. */
@@ -244,6 +290,37 @@
 
 .bell-list__retry:hover {
   background: var(--color-border);
+}
+
+/* Quick 261207-mbh (owner 2026-12-07: "a small button in the bell", "both"):
+   Clear all, in the list head between the title and the close X. It looks like
+   Try again (outlined, 8px corners, 44px high) and its auto left margin pushes
+   it and the X to the right. */
+.bell-list__clear:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  margin-left: auto;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bell-list__clear:not([hidden]):hover {
+  background: var(--color-border);
+}
+
+/* The failed Clear line sits between the question and the buttons of the box. */
+.logout-confirm.bell-clear .inline-error:not([hidden]) {
+  margin: 0 0 var(--space-lg);
 }
 
 /* ---- My activity, Updates part (UI-SPEC B1 to B3) ------------------------ */
@@ -778,7 +855,8 @@ button.urow__link {
 
   /* The outlined button keeps its outline in the system button text colour,
      as Flag does (chrome.css), so it still reads as a button (plan 42). */
-  .bell-list__retry {
+  .bell-list__retry,
+  .bell-list__clear {
     border-color: ButtonText;
   }
 

@@ -393,7 +393,7 @@ WITH ins AS (
     FROM ins
     ON CONFLICT (account_id, actor_id) WHERE kind = 'new_follower' DO UPDATE
     SET created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
 )
 SELECT COUNT(*)::bigint FROM ins
 `
@@ -420,7 +420,9 @@ type FollowAccountParams struct {
 // to follow right now, it's saying 12 minutes ago when I click the follow"): a
 // follow after an unfollow brings that same row back new, with the time of
 // this follow; a repeat while still following writes nothing. The row is
-// never queued for a phone.
+// never queued for a phone. Quick 261207-mbh: a row the followed person removed
+// from the bell comes back when it is raised again here (it also clears
+// dismissed_at).
 func (q *Queries) FollowAccount(ctx context.Context, arg FollowAccountParams) (int64, error) {
 	row := q.db.QueryRow(ctx, followAccount, arg.FollowerID, arg.Now, arg.FolloweeID)
 	var column_1 int64

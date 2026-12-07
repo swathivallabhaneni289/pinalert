@@ -408,7 +408,7 @@ JOIN accounts a ON a.id = c.account_id
 WHERE c.id = $2
   AND a.deleted_at IS NULL
 ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
-DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL
+DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL
 `
 
 type InsertOwnCommentUpdateParams struct {
@@ -424,7 +424,9 @@ type InsertOwnCommentUpdateParams struct {
 // queued for a phone, and it holds the comment's report id, never the
 // comment's words. A deleted writer account gets no row. A row of the same
 // kind that is already there moves to now, unread, with a fresh id, like
-// InsertOwnReportUpdate.
+// InsertOwnReportUpdate. Quick 261207-mbh: a row the writer removed from the
+// bell comes back when it is raised again here (the upsert also clears
+// dismissed_at).
 func (q *Queries) InsertOwnCommentUpdate(ctx context.Context, arg InsertOwnCommentUpdateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertOwnCommentUpdate, arg.Kind, arg.CommentID)
 	if err != nil {

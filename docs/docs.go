@@ -4135,6 +4135,104 @@ const docTemplate = `{
                 }
             }
         },
+        "/updates/clear": {
+            "post": {
+                "description": "Hides every one of the signed in account's own rows at or below both values from\nthe bell and from My activity and marks them read. Send the largest id the list\nshowed as up_to and the created_at of its first row, exactly as GET /updates sent\nthem: a row that arrived or was raised again after the list was drawn is left. It\nchanges only your own rows and answers 204 whether or not a row changed. An up_to\nbelow 1 or a missing created_at gets 400.\nRequires a session verified by email; an unverified caller receives 401.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "updates"
+                ],
+                "summary": "Clear your bell",
+                "parameters": [
+                    {
+                        "description": "The largest id shown and the newest created_at shown",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ClearUpdatesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Cleared"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/updates/dismiss": {
+            "post": {
+                "description": "Hides one of the signed in account's own rows from the bell and from My activity\nand marks it read. Send the id and its created_at exactly as GET /updates sent\nthem: a row that was raised again after it was shown is left. An id that is not\nyours or no longer exists answers the same 204 and changes nothing. A bad id or\na missing created_at gets 400.\nRequires a session verified by email; an unverified caller receives 401.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "updates"
+                ],
+                "summary": "Remove one update from your bell",
+                "parameters": [
+                    {
+                        "description": "The id of the update to remove and its created_at",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.DismissUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/updates/read": {
             "post": {
                 "description": "Marks the signed in account's own unread updates up to and including up_to as read.\nSend the id of the newest update shown, so an update that arrived after the list\nwas drawn stays unread. It changes only your own rows. An up_to below 1 gets 400.\nRequires a session verified by email; an unverified caller receives 401.",
@@ -4325,6 +4423,18 @@ const docTemplate = `{
                         "retracted"
                     ],
                     "example": "live"
+                }
+            }
+        },
+        "handlers.ClearUpdatesRequest": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "up_to": {
+                    "type": "integer",
+                    "example": 41
                 }
             }
         },
@@ -4566,6 +4676,18 @@ const docTemplate = `{
                 "deleted": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "handlers.DismissUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 41
                 }
             }
         },
@@ -6762,7 +6884,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api",
 	Schemes:          []string{},
 	Title:            "Pinalert API",
-	Description:      "Crowd-reported local emergency feed for floods, cyclones, and other disasters.\nReports are posted by nearby people and confirmed or disputed by other nearby\npeople; this API is the read/write surface for that data. Reading and writing\nreports both require a signed in session, an account signed in with an email\nand a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,\nunaffiliated project and is not a substitute for contacting emergency services.\nA moderator account (an address the server lists as a moderator) is view only: every\nwrite below other than consent, the name, first-run-done, marking updates read,\nthe device status and unsubscribe, log out and account deletion is refused for it\nwith 403, the field account and the sentence Moderator accounts can only view.\nThis document is Swagger 2.0: swag (the generator behind this spec) does not\nemit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account\nfor that; OPS-01's \"OpenAPI/Swagger spec\" requirement is satisfied by either\nformat.",
+	Description:      "Crowd-reported local emergency feed for floods, cyclones, and other disasters.\nReports are posted by nearby people and confirmed or disputed by other nearby\npeople; this API is the read/write surface for that data. Reading and writing\nreports both require a signed in session, an account signed in with an email\nand a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,\nunaffiliated project and is not a substitute for contacting emergency services.\nA moderator account (an address the server lists as a moderator) is view only: every\nwrite below other than consent, the name, first-run-done, marking updates read or removing them from your bell,\nthe device status and unsubscribe, log out and account deletion is refused for it\nwith 403, the field account and the sentence Moderator accounts can only view.\nThis document is Swagger 2.0: swag (the generator behind this spec) does not\nemit OpenAPI 3.x, so tooling that expects OpenAPI 3.x specifically should account\nfor that; OPS-01's \"OpenAPI/Swagger spec\" requirement is satisfied by either\nformat.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

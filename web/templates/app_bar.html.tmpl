@@ -48,8 +48,11 @@
   <div id="bell-list" class="bell-list" role="dialog" aria-label="Updates" hidden>
     <div class="bell-list__head">
       <p class="bell-list__title">Updates</p>
+      <button type="button" class="bell-list__clear" id="bell-clear" hidden>Clear all</button>
       <button type="button" class="bell-list__close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
     </div>
+    {{/* Quick 261207-mbh (owner 2026-12-07: "both"): the line a failed x shows. updates.js sets its words from data-failed. */}}
+    <p id="bell-remove-error" class="inline-error bell-list__error" role="alert" data-failed="Couldn't remove. Try again." hidden></p>
     <div id="bell-body" class="bell-list__body">
       <div id="bell-loading" class="bell-list__loading" hidden>
         <div class="skeleton-row"></div>
@@ -67,6 +70,17 @@
     </div>
     <a class="bell-list__all" href="/profile?part=updates">See all updates</a>
   </div>
+  {{/* Quick 261207-mbh (owner 2026-12-07: "both"): Clear all in the list head asks first in the Log out box style. updates.js moves this dialog to the end of the body (a hidden ancestor gives even an open modal dialog no box) and app-bar.js keeps the list open behind it. */}}
+  <dialog id="bell-clear-confirm" class="logout-confirm bell-clear" aria-labelledby="bell-clear-title">
+    <div class="logout-confirm__body">
+      <h2 class="logout-confirm__title" id="bell-clear-title" tabindex="-1">Clear all updates?</h2>
+      <p class="inline-error" id="bell-clear-error" role="alert" data-failed="Couldn't clear. Try again." hidden></p>
+      <div class="logout-confirm__actions">
+        <button type="button" class="btn" id="bell-clear-cancel">Cancel</button>
+        <button type="button" class="btn btn--destructive" id="bell-clear-yes">Clear</button>
+      </div>
+    </div>
+  </dialog>
   {{end}}
   {{template "theme_toggle.html.tmpl" .}}
   {{if not .Nav.Demo}}

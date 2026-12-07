@@ -506,7 +506,7 @@ var _ handlers.LoginState = (*service.CredentialService)(nil)
 // @description  and a password, and a session that is not signed in is refused with 401. Pinalert is an unofficial,
 // @description  unaffiliated project and is not a substitute for contacting emergency services.
 // @description  A moderator account (an address the server lists as a moderator) is view only: every
-// @description  write below other than consent, the name, first-run-done, marking updates read,
+// @description  write below other than consent, the name, first-run-done, marking updates read or removing them from your bell,
 // @description  the device status and unsubscribe, log out and account deletion is refused for it
 // @description  with 403, the field account and the sentence Moderator accounts can only view.
 // @description  This document is Swagger 2.0: swag (the generator behind this spec) does not
@@ -1072,6 +1072,13 @@ func NewRouter(deps Deps) *chi.Mux {
 		r.Get("/api/updates", handlers.GetUpdates(updates))
 		// POST /api/updates/read marks the caller's own rows read up to an id.
 		r.Post("/api/updates/read", handlers.MarkUpdatesRead(updates))
+		// POST /api/updates/dismiss removes one of the caller's own rows from the bell
+		// (quick 261207-mbh). No rate gate, like the read mark: one UPDATE scoped by
+		// the caller's account id.
+		r.Post("/api/updates/dismiss", handlers.DismissUpdate(updates))
+		// POST /api/updates/clear is Clear all in the bell: it removes the caller's own
+		// rows inside two bounds (quick 261207-mbh). No rate gate either.
+		r.Post("/api/updates/clear", handlers.ClearUpdates(updates))
 		// POST /api/reports/{id}/mute turns updates off for the caller only.
 		r.Post("/api/reports/{id}/mute", handlers.MuteReport(mutes))
 		// POST /api/reports/{id}/unmute turns them back on, whatever the report is now.

@@ -390,6 +390,7 @@ type Update struct {
 	BucketStart pgtype.Timestamptz
 	MoreCount   int32
 	ActorID     *int64
+	DismissedAt pgtype.Timestamptz
 }
 
 type UpdateCursor struct {

@@ -74,9 +74,9 @@ WITH moved AS (
     FROM moved m, recent
     WHERE recent.n >= $9::bigint
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
-    SET more_count = updates.more_count + 1,
+    SET more_count = CASE WHEN updates.dismissed_at IS NULL THEN updates.more_count + 1 ELSE 1 END,
         created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     RETURNING id
 )
 SELECT id FROM ins
@@ -115,6 +115,9 @@ type AdvanceCursorAndInsertUpdateParams struct {
 // ceiling is soft: two concurrent polls on different reports can each see
 // ceiling minus one and both insert, so one account can exceed it by one. Only
 // the per report rule is exact.
+// Quick 261207-mbh: a rolled up row the reader removed from the bell comes
+// back when it is raised again here (it also clears dismissed_at) and its
+// count restarts at 1, so it says And 1 more change, never the old total.
 func (q *Queries) AdvanceCursorAndInsertUpdate(ctx context.Context, arg AdvanceCursorAndInsertUpdateParams) (int64, error) {
 	row := q.db.QueryRow(ctx, advanceCursorAndInsertUpdate,
 		arg.NewState,
@@ -161,6 +164,48 @@ func (q *Queries) AlertsFromReporterInWindow(ctx context.Context, arg AlertsFrom
 	return column_1, err
 }
 
+const clearUpdates = `-- name: ClearUpdates :execrows
+UPDATE updates
+SET dismissed_at = $1::timestamptz,
+    read_at = COALESCE(read_at, $1::timestamptz)
+WHERE account_id = $2::bigint
+  AND id <= $3::bigint
+  AND created_at <= $4::timestamptz
+  AND dismissed_at IS NULL
+`
+
+type ClearUpdatesParams struct {
+	Now       time.Time
+	AccountID int64
+	UpTo      int64
+	ShownAt   time.Time
+}
+
+// Quick 261207-mbh (owner, 2026-12-07: "both", Clear all in the bell). Hides
+// every one of the account's own rows at or below both bounds, like
+// DismissUpdate for many rows: soft hide, marked read, limits unchanged.
+// up_to is the largest id the list drew and shown_at the created_at of the
+// list's first row (the newest). A row that arrived after the list was drawn
+// has a higher id; a row raised again in place keeps its id but has a newer
+// created_at; both stay. Both bounds fail safe: a mismatch leaves a row, never
+// hides one. Rows older than the 10 the bell draws are cleared too: "all"
+// means all, they are older than everything shown, and the bell would refill
+// with them otherwise. Accepted edge: a follower row the follower rule was
+// hiding at that moment (a mute, say) is cleared as well and stays cleared
+// after an unmute; a new follow still raises it.
+func (q *Queries) ClearUpdates(ctx context.Context, arg ClearUpdatesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearUpdates,
+		arg.Now,
+		arg.AccountID,
+		arg.UpTo,
+		arg.ShownAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countMutedReports = `-- name: CountMutedReports :one
 SELECT COUNT(*)::bigint
 FROM report_mutes
@@ -179,6 +224,7 @@ SELECT COUNT(*)::bigint
 FROM updates u
 WHERE u.account_id = $1::bigint
   AND u.created_at > $2::timestamptz
+  AND u.dismissed_at IS NULL
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -207,7 +253,8 @@ type CountUpdatesForAccountParams struct {
 }
 
 // How many updates the account has since a time, for the page count. Carries
-// the follower row rule of UpdatesForAccount (quick 261207-imq).
+// the follower row rule of UpdatesForAccount (quick 261207-imq) and its
+// removed row rule (quick 261207-mbh).
 func (q *Queries) CountUpdatesForAccount(ctx context.Context, arg CountUpdatesForAccountParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUpdatesForAccount, arg.AccountID, arg.Since, arg.ModeratorEmails)
 	var column_1 int64
@@ -233,6 +280,48 @@ type DisableReliableAlertsParams struct {
 func (q *Queries) DisableReliableAlerts(ctx context.Context, arg DisableReliableAlertsParams) error {
 	_, err := q.db.Exec(ctx, disableReliableAlerts, arg.Now, arg.AccountID)
 	return err
+}
+
+const dismissUpdate = `-- name: DismissUpdate :execrows
+UPDATE updates
+SET dismissed_at = $1::timestamptz,
+    read_at = COALESCE(read_at, $1::timestamptz)
+WHERE account_id = $2::bigint
+  AND id = $3::bigint
+  AND created_at <= $4::timestamptz
+  AND dismissed_at IS NULL
+`
+
+type DismissUpdateParams struct {
+	Now       time.Time
+	AccountID int64
+	ID        int64
+	ShownAt   time.Time
+}
+
+// Quick 261207-mbh (owner, 2026-12-07: "both", the small x beside a bell row).
+// Hides one of the account's own rows from the bell, its number and My
+// activity. A soft hide, never a delete: the first alert index and the follower
+// index keep seeing the row, and the hourly limits keep counting it. The row is
+// also marked read, because a dismissed row is always read (the check
+// updates_dismissed_is_read), which keeps an unread comment row from blocking
+// the next one through uq_updates_comment_unread.
+// Only a row at or below shown_at is touched: shown_at is the created_at the
+// list showed. A row raised again in place keeps its id but gets a newer
+// created_at, so a stale tap misses it and the next poll shows it new. The
+// count is 0 for a row that is not the account's, does not exist, is already
+// removed or was raised again; the caller answers the same for all of them.
+func (q *Queries) DismissUpdate(ctx context.Context, arg DismissUpdateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissUpdate,
+		arg.Now,
+		arg.AccountID,
+		arg.ID,
+		arg.ShownAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const followedOpenReports = `-- name: FollowedOpenReports :many
@@ -533,7 +622,7 @@ WITH moved AS (
 ), refreshed AS (
     UPDATE updates
     SET created_at = $2::timestamptz,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     WHERE id = (SELECT id FROM existing)
       AND EXISTS (SELECT 1 FROM moved m, recent WHERE recent.n < $7::bigint)
     RETURNING id
@@ -543,9 +632,9 @@ WITH moved AS (
     FROM moved m, recent
     WHERE recent.n >= $7::bigint
     ON CONFLICT (account_id, bucket_start) WHERE kind = 'more' DO UPDATE
-    SET more_count = updates.more_count + 1,
+    SET more_count = CASE WHEN updates.dismissed_at IS NULL THEN updates.more_count + 1 ELSE 1 END,
         created_at = EXCLUDED.created_at,
-        read_at = NULL
+        read_at = NULL, dismissed_at = NULL
     RETURNING id
 )
 SELECT id FROM ins
@@ -581,6 +670,10 @@ type MarkFadingAndInsertUpdateParams struct {
 // The ceiling and the roll up apply to a refresh like to a new row. The count
 // behind the ceiling leaves out the follower row (quick 261207-imq), like the
 // comment rows.
+// Quick 261207-mbh: a fading row, or a rolled up row, that the reader removed
+// from the bell comes back unread when it is refreshed or raised here (the two
+// re-raise lines also clear dismissed_at); a rolled up row that was removed
+// restarts its count at 1.
 func (q *Queries) MarkFadingAndInsertUpdate(ctx context.Context, arg MarkFadingAndInsertUpdateParams) (int64, error) {
 	row := q.db.QueryRow(ctx, markFadingAndInsertUpdate,
 		arg.ExpiresAt,
@@ -603,6 +696,7 @@ SET read_at = $1::timestamptz
 WHERE account_id = $2::bigint
   AND id <= $3::bigint
   AND read_at IS NULL
+  AND dismissed_at IS NULL
 `
 
 type MarkUpdatesReadParams struct {
@@ -613,7 +707,8 @@ type MarkUpdatesReadParams struct {
 
 // Marks the account's own unread updates up to and including up_to as read.
 // Scoped by account_id, so another account's rows are never touched. Returns
-// the affected count.
+// the affected count. A removed row (quick 261207-mbh) is already read and is
+// left alone.
 func (q *Queries) MarkUpdatesRead(ctx context.Context, arg MarkUpdatesReadParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markUpdatesRead, arg.Now, arg.AccountID, arg.UpTo)
 	if err != nil {
@@ -877,6 +972,7 @@ FROM (
     WHERE u.account_id = $1::bigint
       AND u.read_at IS NULL
       AND u.created_at > $2::timestamptz
+      AND u.dismissed_at IS NULL
       AND (u.kind <> 'new_follower' OR EXISTS (
           SELECT 1
           FROM account_follows f
@@ -910,7 +1006,8 @@ type UnreadUpdateCountParams struct {
 // The bell number (D-06). The inner LIMIT stops the count at cap, so a very
 // large backlog costs at most cap index entries. Served by
 // idx_updates_account_unread. Carries the follower row rule of
-// UpdatesForAccount (quick 261207-imq).
+// UpdatesForAccount (quick 261207-imq) and its removed row rule (quick
+// 261207-mbh).
 func (q *Queries) UnreadUpdateCount(ctx context.Context, arg UnreadUpdateCountParams) (int64, error) {
 	row := q.db.QueryRow(ctx, unreadUpdateCount,
 		arg.AccountID,
@@ -978,6 +1075,7 @@ FROM updates u
 LEFT JOIN accounts actor ON actor.id = u.actor_id
 WHERE u.account_id = $1::bigint
   AND u.created_at > $2::timestamptz
+  AND u.dismissed_at IS NULL
   AND (u.kind <> 'new_follower' OR EXISTS (
       SELECT 1
       FROM account_follows f
@@ -1031,6 +1129,9 @@ type UpdatesForAccountRow struct {
 // shows only while the follow is active, neither blocked the other, the reader
 // has not muted the follower, and the follower's profile can be opened (live,
 // clear username, not a listed moderator).
+// Quick 261207-mbh: a row the reader removed (the x) or cleared (Clear all)
+// never shows, in any of the three reads, so the red number still equals the
+// drawn rows. A row raised again later clears its own dismissed_at and shows.
 func (q *Queries) UpdatesForAccount(ctx context.Context, arg UpdatesForAccountParams) ([]UpdatesForAccountRow, error) {
 	rows, err := q.db.Query(ctx, updatesForAccount,
 		arg.AccountID,
