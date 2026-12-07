@@ -35,7 +35,6 @@ window.PinalertPeopleListPage = (function () {
   var TAG_RELIABLE = 'Reliable reporter';
   var NO_MATCH = 'No one matches';
   var LOAD_FAILED = 'Couldn\'t load this list';
-  var CURSOR_REFUSED_LINE = 'That page could not be read.';
   var MESSAGE_OFFLINE = 'You\'re offline, so this wasn\'t saved. Try again when you have a signal.';
   var FOLLOW_FAILED = 'Couldn\'t follow. Try again.';
   var UNFOLLOW_FAILED = 'Couldn\'t unfollow. Try again.';
@@ -50,6 +49,7 @@ window.PinalertPeopleListPage = (function () {
   var q = '';
   var loadSeq = 0;
   var inLoad = 0; // reads in flight; the observer never starts one alongside
+  var startingAgain = false; // a refused cursor is being answered; a second refusal fails
   var observer = null; // the end of list watcher, null without one
   var searchTimer = null;
   var busy = false;
@@ -445,8 +445,8 @@ window.PinalertPeopleListPage = (function () {
         return false;
       }
       if (!answer.ok) {
-        if (!first && answer.status === 400) {
-          return startAgain(answer);
+        if (!first && answer.status === 400 && !startingAgain) {
+          return startAgain();
         }
         failLoad(first, refusalLine(answer, LOAD_FAILED));
         return false;
@@ -461,18 +461,28 @@ window.PinalertPeopleListPage = (function () {
     });
   }
 
-  // startAgain answers a Show more the server refused with a 400: the cursor no
-  // longer opens (one issued before a server restart). The list is read again
-  // from the top and the server's sentence is shown once after the read.
-  function startAgain(answer) {
-    var error = answer && answer.body && answer.body.error;
-    var sentence = error && typeof error.message === 'string' && error.message !== '' ? error.message : CURSOR_REFUSED_LINE;
-    clearRows();
-    return load('').then(function (read) {
-      if (read) {
-        showError(sentence);
-      }
-      return read;
+  // startAgain answers a next page the server refused with a 400: the cursor
+  // no longer opens (one issued before a server restart). Amended 2026-12-07
+  // (owner: "why will i even see that page could not be read?", then "ok"):
+  // the rows already drawn are read again from the top, 50 at a time, and
+  // replace the old ones in place, with no line and no jump; the list then
+  // goes on as before. A second refusal while this runs is a real failure and
+  // shows as one (startingAgain), so it never loops.
+  function startAgain() {
+    startingAgain = true;
+    var want = Math.min(Math.max(els.rows.children.length, PAGE_SIZE), RESTORE_MAX);
+    function step(after, have) {
+      return load(after, Math.min(RESTORE_PAGE, want - have)).then(function (ok) {
+        var now = els.rows.children.length;
+        if (!ok || now >= want || next === '' || now <= have) {
+          return ok;
+        }
+        return step(next, now);
+      });
+    }
+    return step('', 0).then(function (ok) {
+      startingAgain = false;
+      return ok;
     });
   }
 

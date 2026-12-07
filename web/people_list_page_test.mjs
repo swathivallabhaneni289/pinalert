@@ -505,7 +505,31 @@ test('Show more sends the cursor with q, appends and moves focus to the first ne
   assert.equal(h2.calls[2].address, '/api/people/asha_k/followers?limit=30&after=n&q=r');
 });
 
-test('a refused cursor starts again from the top and says the server sentence once', async () => {
+// Amended 2026-12-07 (owner: "why will i even see that page could not be
+// read?", then "ok"): a refused cursor reads the drawn rows again from the top
+// and goes on quietly, with no line.
+test('a refused cursor reads the rows again from the top, quietly', async () => {
+  let restarted = false;
+  const h = load({
+    route: (m, a) => {
+      if (a.includes('after=old')) {
+        restarted = true;
+        return { status: 400, body: { error: { field: 'after', message: 'That page could not be read.' } } };
+      }
+      if (a.includes('after=new')) { return { status: 200, body: page(['p2']) }; }
+      return { status: 200, body: page(['p1'], restarted ? 'new' : 'old') };
+    }
+  });
+  await flush();
+  h.els['people-page-more'].fire('click');
+  await flush();
+  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30');
+  assert.equal(rowsOf(h).length, 2, 'the drawn row again, then the next page');
+  assert.equal(h.els['people-page-error'].hidden, true, 'no line');
+  assert.equal(h.els['people-page-more'].hidden, true);
+});
+
+test('a cursor refused again while starting over fails once and never loops', async () => {
   const h = load({
     route: (m, a) => (a.includes('after=')
       ? { status: 400, body: { error: { field: 'after', message: 'That page could not be read.' } } }
@@ -514,9 +538,9 @@ test('a refused cursor starts again from the top and says the server sentence on
   await flush();
   h.els['people-page-more'].fire('click');
   await flush();
-  assert.equal(h.calls[2].address, '/api/people/asha_k/followers?limit=30');
-  assert.equal(rowsOf(h).length, 1);
-  assert.equal(h.els['people-page-error'].textContent, 'That page could not be read.');
+  assert.equal(h.calls.length, 4, 'page 1, the refused page, page 1 again, the refused page: then it stops');
+  assert.equal(h.els['people-page-more'].hidden, false, 'Show more is there to try again');
+  assert.equal(h.els['people-page-error'].hidden, false);
 });
 
 test('Follow flips the same button to Following and says it; unfollow mirrors it', async () => {
