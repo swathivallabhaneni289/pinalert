@@ -984,7 +984,11 @@ test('an unread own hidden row carries the new mark and hidden New.; a read one 
   assert.equal(gone.find('visually-hidden'), null);
 });
 
-test('while open the rows are frozen but the badge follows the poll; closing drops the marks', async () => {
+// Amended 2026-12-07 (owner, after an unfollow: "didn't disappear
+// automatically. I had to refresh"): the open list is no longer frozen. An
+// answer with changed rows draws it again; the same rows leave it alone; a row
+// keeps its new mark until the list closes.
+test('while open the rows follow the poll when they change; closing drops the marks', async () => {
   const env = load();
   env.answer({ unread: 1, updates: [row({ id: 5, unread: true })] });
   await flush();
@@ -999,28 +1003,41 @@ test('while open the rows are frozen but the badge follows the poll; closing dro
   assert.equal(env.count.hidden, true);
   const before = env.rows.children[0].children[0];
   assert.ok(before.getAttribute('class').split(' ').includes('bell-row--new'), 'the row keeps its new mark while open');
+  assert.equal(env.rows.children[0].children[0], before, 'the same rows are not drawn again');
 
-  // An update arrives while the list is open.
+  // An update arrives while the list is open: it is drawn at once and read.
   env.api.refresh();
-  env.answer({ unread: 1, updates: [row({ id: 6, unread: true, event: 'Now disputed' }), row({ id: 5, unread: false })] });
+  env.answer({ unread: 1, updates: [row({ id: 6, report_id: 18, unread: true, event: 'Now disputed' }), row({ id: 5, unread: false })] });
   await flush();
-  assert.equal(env.count.hidden, false, 'the badge rises behind the list');
-  assert.equal(env.count.textContent, '1');
-  assert.equal(env.rows.children.length, 1, 'the rows are not redrawn while open');
-  assert.equal(env.rows.children[0].children[0], before);
+  assert.equal(env.count.hidden, true, 'the open list shows it, so the badge stays clear');
+  assert.equal(env.rows.children.length, 2, 'the new row is drawn while open');
+  const [fresh, old] = env.rows.children.map((li) => li.children[0]);
+  assert.ok(fresh.getAttribute('class').split(' ').includes('bell-row--new'));
+  assert.ok(old.getAttribute('class').split(' ').includes('bell-row--new'), 'the first row keeps its mark for this open');
+  const posts = env.fetches.filter((f) => f.url === '/api/updates/read');
+  assert.deepEqual(JSON.parse(posts[posts.length - 1].init.body), { up_to: 6 });
+  env.answer({}, 204);
+  await flush();
 
-  // Close, then open again: the new row appears, the old one has no mark.
+  // A row the server no longer sends (an unfollow, say) goes away while open,
+  // and focus on a row that stays stays on it.
+  env.answer({ unread: 0, updates: [row({ id: 6, report_id: 18, unread: false, event: 'Now disputed' }), row({ id: 5, unread: false })] });
+  await flush();
+  env.rows.children[1].children[0].focus();
+  env.api.refresh();
+  env.answer({ unread: 0, updates: [row({ id: 5, unread: false })] });
+  await flush();
+  assert.equal(env.rows.children.length, 1, 'the row the server dropped is gone');
+  assert.equal(env.doc.activeElement, env.rows.children[0].children[0], 'focus stays on the row that is still there');
+
+  // Close, then open again: no row has a mark.
   env.pressEscape();
   await flush();
   assert.equal(env.isOpen(), false);
   env.clickBell();
   await flush();
-  assert.equal(env.rows.children.length, 2);
-  const [fresh, old] = env.rows.children.map((li) => li.children[0]);
-  assert.ok(fresh.getAttribute('class').split(' ').includes('bell-row--new'));
-  assert.equal(old.getAttribute('class').split(' ').includes('bell-row--new'), false);
-  const posts = env.fetches.filter((f) => f.url === '/api/updates/read');
-  assert.deepEqual(JSON.parse(posts[posts.length - 1].init.body), { up_to: 6 });
+  assert.equal(env.rows.children.length, 1);
+  assert.equal(env.rows.children[0].children[0].getAttribute('class').split(' ').includes('bell-row--new'), false);
 });
 
 test('a poll answer that was asked before the read mark finished does not bring the count back', async () => {

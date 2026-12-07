@@ -90,6 +90,8 @@
   var queued = false;
   var open = false;
   var shownRows = false; // rows were drawn in the current open session
+  var shownKey = ''; // rowsKey of the rows on screen in this open session
+  var sessionNew = {}; // ids drawn with the new mark in this open session
   var firstLink = null;
   var intervalId = null;
   var pollSeq = 0; // how many polls have started
@@ -441,9 +443,50 @@
 
   // ---- Opening and closing ------------------------------------------------
 
+  // rowsKey is what the rows say, without the read flag, the time words and
+  // the label that holds both, so two answers with the same rows give the same
+  // key and the open list is not drawn again for nothing.
+  function rowsKey(updates) {
+    return JSON.stringify(updates, function (key, value) {
+      return key === 'unread' || key === 'when' || key === 'label' ? undefined : value;
+    });
+  }
+
+  // rowTarget names the focused row by its address or its box, or '' when
+  // focus is not on a row.
+  function rowTarget() {
+    var el = document.activeElement;
+    if (!el || !rowsEl || el === rowsEl || !rowsEl.contains(el)) {
+      return '';
+    }
+    return text(el.getAttribute('href')) || text(el.getAttribute('data-review-ask'));
+  }
+
+  // refocus puts focus back on the row with that address or box, if it is
+  // still drawn; otherwise on the first row, so focus never falls to the page.
+  function refocus(target) {
+    var rows = rowsEl ? rowsEl.children : [];
+    for (var i = 0; i < rows.length; i++) {
+      var el = rows[i].children[0];
+      if (el && (el.getAttribute('href') === target || el.getAttribute('data-review-ask') === target)) {
+        el.focus();
+        return;
+      }
+    }
+    if (firstLink !== null) {
+      firstLink.focus();
+    }
+  }
+
   // renderOpen draws the last good answer for this open session, clears the
   // count and marks the shown updates read. moveFocus is false when the rows
   // arrive while the person is already reading, so focus does not jump.
+  //
+  // Amended 2026-12-07 (owner, after an unfollow: "didn't disappear
+  // automatically. I had to refresh"): the open list is no longer frozen
+  // (UI-SPEC 03.2 left that default to the owner). Every poll answer while it
+  // is open draws it again, but only when the rows changed; a row keeps its new
+  // mark for the rest of this open session, and a focused row keeps focus.
   function renderOpen(moveFocus) {
     var updates = last.updates;
     var newIds = {};
@@ -465,7 +508,20 @@
         }
       }
     }
-    render(updates, newIds);
+    for (var n in newIds) {
+      if (Object.prototype.hasOwnProperty.call(newIds, n)) {
+        sessionNew[n] = true;
+      }
+    }
+    var key = rowsKey(updates);
+    if (!shownRows || key !== shownKey) {
+      var target = shownRows ? rowTarget() : '';
+      render(updates, sessionNew);
+      shownKey = key;
+      if (target !== '') {
+        refocus(target);
+      }
+    }
     setStale(lastFailed);
     shownRows = true;
     setBadge(0);
@@ -481,6 +537,8 @@
   function onOpen() {
     open = true;
     shownRows = false;
+    shownKey = '';
+    sessionNew = {};
     if (stopped) {
       setStale(false);
       showOnly('empty');
@@ -497,6 +555,8 @@
   function onClose() {
     open = false;
     shownRows = false;
+    shownKey = '';
+    sessionNew = {};
   }
 
   // syncOpenState compares the panel with what this script last saw and runs
@@ -559,7 +619,9 @@
     if (fresh) {
       setBadge(last.unread);
     }
-    if (open && !shownRows) {
+    // Amended 2026-12-07 (owner): the open list follows each answer, see
+    // renderOpen; it used to be drawn once per open session.
+    if (open) {
       renderOpen(false);
     }
   }
