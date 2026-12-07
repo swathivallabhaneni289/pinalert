@@ -144,3 +144,11 @@ On a test copy (not ports 8080, 8090, 8784), laptop Safari at window widths 1000
 None.
 
 ## Self-Check: PASSED
+
+## Orchestrator checks (2026-12-07)
+
+- Merged into main with --no-ff at 8fdb4233, on top of the bell x and Clear all merge (1fc0ef3d) and the Clear all box fix (efd18e39). The Low data byte budget test still passes after both merges.
+- Full gate on a fresh database (p11_ne9_gate, created and dropped) at 8fdb4233: go build and go vet clean; node --test web/*.mjs 2222 pass, 0 fail; go test ./... -p 1 -count=1 exit 0, 7560 PASS, 0 FAIL, 3 SKIP (the usual live and fixture skips).
+- WebKit, laptop 1440x900, dark and light, signed in as a test voter, report with 3 comments: the bubble's bottom row holds the Comments symbol (51 by 44, "Comments, 3 comments", shows 3), the small Flag (44 by 44, "Flag this report, Traffic, 7 hours ago") and Open full report (44 high, no count). Pressing the Comments symbol opened the full report with the comments column and focus on the Comments heading.
+- Owner look on the test copy: asked for, not yet answered.
+- The Low data view has about 261 bytes of budget left; the next growth there needs the owner's word on the budget.
