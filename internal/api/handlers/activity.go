@@ -251,6 +251,9 @@ func updateSeverityClass(s service.Severity) string {
 //
 // Amended 2026-11-27 (quick 261127-kn7): a row about the reader's own comment
 // is a whole sentence too.
+//
+// Amended 2026-12-07 (quick 261207-imq): a follower row has no category, so its
+// summary is the event line itself, "{username} started following you".
 func updatesHubSummary(item service.UpdateItem) string {
 	switch {
 	case item.Kind == service.UpdateReliableNearby, item.Kind == service.UpdateFollowedPosted, !item.Available, item.Kind == service.UpdateMore, item.Category == "", item.Kind.IsOwnReport(), item.Kind.IsOwnComment():
@@ -309,6 +312,11 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 			// report is gone. OwnPlain then only matters on that plain row.
 			if item.ReviewReportID != nil {
 				row.ReviewReportID = *item.ReviewReportID
+			}
+			// Quick 261207-imq: a follower row opens the follower's profile, never
+			// a report. The template is unchanged; it links a row by Href.
+			if item.Kind == service.UpdateNewFollower && item.Available && item.ProfilePath != "" {
+				row.Href = item.ProfilePath
 			}
 			rows = append(rows, row)
 		}
