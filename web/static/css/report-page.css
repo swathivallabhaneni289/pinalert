@@ -158,65 +158,14 @@
   border-color: transparent;
 }
 
-/* The bubble's Comments button (quick 261207-t68). Owner, 2026-12-07: "i
-   think the comments thing should be more visible", then "remove those boxes
-   for comment and flag", then, the bubble being cut off, the bottom of the
-   bubble is one row. It is the left end of that row: the message glyph, the
-   word Comments and the count as plain words in the text colour, at least
-   44px tall, with no outline and no fill; Open full report is the right end.
-   It is not a vote button (that class belongs to votes.js), so it states its
-   own font and has no generic hover to outrank; hover and press draw nothing.
-   Amended 2026-12-07 (owner, on the bubble: "the comment and like open the
-   full report thing is like just a random line", "make it a little bit more
-   specific"): Comments and Open full report are two buttons of one size side
-   by side at the end of the card, under Mark resolved, and drawn like it:
-   the surface fill, the hairline border, 8px corners, the body size in
-   semibold, glyph and words centred. */
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
-  display: inline-flex;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: var(--touch-target-min);
-  margin: 0;
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-family: var(--font-family);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-semibold);
-  text-align: left;
-  cursor: pointer;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
-  content: "";
-  flex: none;
-  width: 20px;
-  height: 20px;
-  background-color: currentColor;
-  -webkit-mask: url("/static/icons/message-square.svg") center / contain no-repeat;
-  mask: url("/static/icons/message-square.svg") center / contain no-repeat;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments .popup-card__comments-count:not([hidden]) {
-  font-weight: var(--font-weight-regular);
-  font-variant-numeric: tabular-nums;
-}
-
-.leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
-  outline-offset: -2px;
-}
-
-/* Open full report, the right one of the two (owner, 2026-12-07: "make it a
-   little bit more specific"): the same button as Comments beside it. The
-   word takes its own width so the word and the chevron sit centred. */
+/* The bubble's Open full report button (quick 261207-t68; owner,
+   2026-12-07: "the comment and like open the full report thing is like just
+   a random line", "make it a little bit more specific", then, of the two
+   buttons, "At the end of the day, they're both opening the same thing"):
+   the one full width button at the end of the card, under Mark resolved,
+   drawn like it: the surface fill, the hairline border, 8px corners, the body
+   size in semibold, the words, the comment count words and the chevron
+   centred. The Comments button is gone. */
 .leaflet-container .popup-card__end-row > .popup-card__open-report:not([hidden]) {
   flex: 1 1 0;
   justify-content: center;
@@ -230,6 +179,22 @@
 .leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-label {
   flex: none;
   font-size: var(--font-size-body);
+}
+
+/* The count words after a dot, in the regular weight. The dot is read as
+   nothing. */
+.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden]) {
+  flex: none;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.leaflet-container .popup-card__end-row > .popup-card__open-report .popup-card__open-count:not([hidden])::before {
+  content: "\00B7\00A0";
+  content: "\00B7\00A0" / "";
 }
 
 /* ---- The comments host (quick 261128-0cw) ----
@@ -648,12 +613,6 @@
 
   /* Quick 261128-0cw: the Comments button glyph, the same way. */
   .popup-card__actions .report-page__comments-toggle:not([hidden])::before {
-    forced-color-adjust: none;
-    background-color: ButtonText;
-  }
-
-  /* Quick 261207-t68: the bubble's Comments button glyph, the same way. */
-  .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

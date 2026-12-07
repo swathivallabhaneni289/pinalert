@@ -125,78 +125,42 @@ test('count words', () => {
   assert.equal(ctx.openReportWords(1204), '1204 comments');
 });
 
-// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the name and the count moved from the Open report row to the Comments symbol.
-test('comments symbol name', () => {
+// Amended 2026-12-07 (owner, on the two bubble buttons: "At the end of the
+// day, they're both opening the same thing"): the Comments button is gone.
+// Open full report is the one button: its name says the count words, and its
+// count words are written from comment_count only, into the same node.
+test('open full report name', () => {
   const { ctx } = load();
-  assert.equal(ctx.commentsButtonName(undefined), 'Comments');
-  assert.equal(ctx.commentsButtonName(null), 'Comments');
-  assert.equal(ctx.commentsButtonName('3'), 'Comments');
-  assert.equal(ctx.commentsButtonName(-1), 'Comments');
-  assert.equal(ctx.commentsButtonName(2.5), 'Comments');
-  assert.equal(ctx.commentsButtonName(0), 'Comments');
-  assert.equal(ctx.commentsButtonName(1), 'Comments, 1 comment');
-  assert.equal(ctx.commentsButtonName(3), 'Comments, 3 comments');
-});
-
-// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the count is written on the Comments symbol, from comment_count only, as digits.
-test('comments symbol count is written from comment_count only and never replaces the node', () => {
-  const { ctx } = load();
-  const built = ctx.buildCommentsButton('7');
-  const card = { commentsButton: built.el, commentsCount: built.count };
-  assert.equal(built.el.tagName, 'button');
-  assert.equal(built.el.type, 'button');
-  // Amended 2026-12-07 (owner, quick 261207-t68: "i think the comments thing should be more visible"): the symbol is a full width Comments button with the word on it, so it has no tooltip, and a word span before the count.
-  assert.equal(built.el.className, 'popup-card__comments');
-  assert.equal(built.el.getAttribute('title'), null);
-  assert.equal(built.el.getAttribute('aria-label'), 'Comments');
-  assert.equal(built.el.children.length, 2);
-  assert.equal(built.el.children[0].className, 'popup-card__comments-word');
-  assert.equal(built.el.children[0].textContent, 'Comments');
-  assert.equal(built.el.children[1], built.count);
-  assert.equal(built.count.className, 'popup-card__comments-count');
-  assert.equal(built.count.hidden, true, 'no count shows before the server sends one');
-  ctx.writeCommentsButton(card, { id: 7, comment_count: 12 });
-  assert.equal(built.count.textContent, '12');
-  assert.equal(built.count.hidden, false);
-  assert.equal(built.el.getAttribute('aria-label'), 'Comments, 12 comments');
-  for (const bad of [0, undefined, '3', 2.5]) {
-    ctx.writeCommentsButton(card, bad === undefined ? { id: 7 } : { id: 7, comment_count: bad });
-    assert.equal(built.count.textContent, '', 'no digits for ' + String(bad));
-    assert.equal(built.count.hidden, true);
-    assert.equal(built.el.getAttribute('aria-label'), 'Comments');
-    ctx.writeCommentsButton(card, { id: 7, comment_count: 12 });
+  for (const bad of [undefined, null, '3', -1, 2.5, 0]) {
+    assert.equal(ctx.openReportName(bad), 'Open full report', String(bad));
   }
-  assert.equal(card.commentsButton, built.el, 'the same node throughout');
-  assert.equal(card.commentsCount, built.count, 'the same count node throughout');
-  ctx.writeCommentsButton(null, { id: 7, comment_count: 1 });
-  ctx.writeCommentsButton({}, { id: 7, comment_count: 1 });
+  assert.equal(ctx.openReportName(1), 'Open full report, 1 comment');
+  assert.equal(ctx.openReportName(3), 'Open full report, 3 comments');
 });
 
-test('the Open report row has no count and keeps its name', () => {
+test('the Open full report count is written from comment_count only and never replaces the node', () => {
   const { ctx } = load();
   const built = ctx.buildOpenReportRow('7');
-  assert.equal(built.count, undefined);
+  const card = { openRow: built.el, openCount: built.count };
   assert.equal(built.el.getAttribute('aria-label'), 'Open full report');
-  assert.equal(built.el.children.some((c) => /open-count/.test(c.className)), false);
-  assert.equal(built.el.children.length, 2, 'the label and the chevron');
-});
-
-// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the symbol enters the panel like the row; a phone does nothing.
-test('the Comments symbol enters the panel on a laptop and does nothing on a phone', () => {
-  const t = load();
-  const { ctx, log, state } = t;
-  const sym = ctx.buildCommentsButton('7');
-  ctx.popupOpener = { id: '7', kind: 'list' };
-  sym.el.click();
-  assert.equal(ctx.panelOpen, true);
-  assert.deepEqual(log.filter((l) => l.startsWith('close') || l.startsWith('open')), ['close 7', 'open 7']);
-  assert.deepEqual(state.hostSwitchSeen, ['close:true', 'open:true']);
-  assert.deepEqual(ctx.popupOpener, { id: '7', kind: 'list' });
-  const p = load({ wide: false });
-  const psym = p.ctx.buildCommentsButton('7');
-  psym.el.click();
-  assert.equal(p.ctx.panelOpen, false);
-  assert.equal(p.log.length, 0);
+  assert.equal(built.el.children.length, 3, 'the label, the count and the chevron');
+  assert.equal(built.el.children[1], built.count);
+  assert.equal(built.count.className, 'popup-card__open-count');
+  assert.equal(built.count.hidden, true, 'no count shows before the server sends one');
+  ctx.writeOpenReportCount(card, { id: 7, comment_count: 12 });
+  assert.equal(built.count.textContent, '12 comments');
+  assert.equal(built.count.hidden, false);
+  assert.equal(built.el.getAttribute('aria-label'), 'Open full report, 12 comments');
+  for (const bad of [0, undefined, '3', 2.5]) {
+    ctx.writeOpenReportCount(card, bad === undefined ? { id: 7 } : { id: 7, comment_count: bad });
+    assert.equal(built.count.textContent, '', 'no words for ' + String(bad));
+    assert.equal(built.count.hidden, true);
+    assert.equal(built.el.getAttribute('aria-label'), 'Open full report');
+    ctx.writeOpenReportCount(card, { id: 7, comment_count: 12 });
+  }
+  assert.equal(card.openCount, built.count, 'the same count node throughout');
+  ctx.writeOpenReportCount(null, { id: 7, comment_count: 1 });
+  ctx.writeOpenReportCount({}, { id: 7, comment_count: 1 });
 });
 
 test('enter and exit', () => {
@@ -274,9 +238,9 @@ test('list row keeps the bubble on a laptop', () => {
   // full report with its comments; a list row still never enters the panel.
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's press (openReportComments) is the fourth.
   // Amended 2026-12-07 (owner: "refresh the after clicking the full report option, it's disappearing. So I think we should fix that."): an address with open=full (useFullLink) is the fifth.
-  assert.equal(callers, 5, "enterPanel is defined once and called by the row, the comment link, openReportComments and the open=full address only");
+  // Amended 2026-12-07 (owner: "At the end of the day, they're both opening the same thing"): the Comments button and openReportComments are gone, so four.
+  assert.equal(callers, 4, "enterPanel is defined once and called by the row, the comment link and the open=full address only");
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useFullLink(id) {', '  function writeFullAddress(on) {')), true);
-  assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function openReportComments(id) {', '  // exitPanel puts')), true);
   assert.equal(/enterPanel\(id\)/.test(between(mapSource, '  function useCommentLink(id) {', '  // writeReportAddress')), true);
 });
 
