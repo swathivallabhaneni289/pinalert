@@ -640,7 +640,11 @@ test('child order across a resize', () => {
   // setFlagShort is told which, on every placement.
   const fixture = buildOrderFixture();
   const shortCalls = [];
-  sandbox.window = { PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } } };
+  // Amended 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just the button is fine ig"): Stop updates is told too, true in the full report and false in the bubble, on every placement.
+  sandbox.window = {
+    PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } },
+    PinalertMute: { setMuteShort(control, on) { shortCalls.push([control.el.className, on]); } }
+  };
   // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bottom row sits between the actions and the page; in the bubble Flag is its small symbol between the Comments symbol and Open full report, and setFlagShort is told true on every placement.
   // Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): in the full report Stop updates then Flag end the badge row and the Stop updates error line sits under the header; in the bubble both are rows of the More menu (role menuitem), the error line sits just above the bottom row, and the short form is asked for in the full report only.
   const pane = ['header', 'mute-error', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page'];
@@ -657,7 +661,7 @@ test('child order across a resize', () => {
   assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open'], 'the end row keeps the symbol, More and Open full report');
   assert.equal(fixture.card.mute.el.hasAttribute('role'), false);
   assert.equal(fixture.card.flag.el.hasAttribute('role'), false);
-  assert.deepEqual(shortCalls.pop(), ['flag', true]);
+  assert.deepEqual(shortCalls.splice(0), [['flag', true], ['mute', true]]);
 
   sandbox.arrangeCard(fixture.card, false);
   assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
@@ -668,7 +672,7 @@ test('child order across a resize', () => {
   assert.equal(fixture.card.flag.el.getAttribute('role'), 'menuitem');
   assert.deepEqual(endNames(), ['comments', 'more', 'menu', 'open']);
   assert.deepEqual(pillNames(), ['badge', 'severity']);
-  assert.deepEqual(shortCalls.pop(), ['flag', false]);
+  assert.deepEqual(shortCalls.splice(0), [['flag', false], ['mute', false]]);
 
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, true);

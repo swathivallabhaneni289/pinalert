@@ -321,6 +321,9 @@ window.PinalertMap = (function () {
         mute.el.removeAttribute('role');
       }
     }
+    if (mute && window.PinalertMute && typeof window.PinalertMute.setMuteShort === 'function') {
+      window.PinalertMute.setMuteShort(card.mute, pills !== null);
+    }
     if (mute && mute.error) {
       var titleEl = card.title && card.title.parentNode === body ? card.title : null;
       var endEl = card.endRow && card.endRow.parentNode === body ? card.endRow : null;

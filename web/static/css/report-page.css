@@ -481,6 +481,58 @@
   box-shadow: none;
 }
 
+/* ---- Stop updates as a small bell in the full report (quick 261207-t68) ----
+   Owner, 2026-12-07: "keep the bell also small just the button is fine ig",
+   then "remove those boxes for comment and flag". It is a 32px bell with no
+   outline and no fill just before the small Flag at the right end of the badge
+   row, with a 44 by 44 tap area from ::after. The slashed bell (bell-off, drawn
+   by updates.css) means Stop updates; the plain bell means Get updates again,
+   so the two states differ by shape, never by colour alone. The word stays the
+   text, so it is the accessible name and the tooltip (mute.js setMuteShort).
+   The error line is a body child under the badge row (map.js arrangeCard). */
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden]) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0;
+  line-height: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden])::after {
+  content: "";
+  position: absolute;
+  inset: calc((32px - var(--touch-target-min)) / 2);
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden])::before {
+  width: 18px;
+  height: 18px;
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted="true"]:not([hidden])::before {
+  -webkit-mask-image: url("/static/icons/bell.svg");
+  mask-image: url("/static/icons/bell.svg");
+}
+
+.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control:not([hidden]) + .flag-control:not([hidden]) {
+  margin-left: var(--space-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .report-timeline__bar {
     animation: none;
@@ -491,6 +543,13 @@
   .report-timeline__dot::before {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  /* Quick 261207-t68: the plain bell's glyph, the same way (the slashed bell
+     is covered by updates.css's forced rule for the Stop updates glyph). */
+  .leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted="true"]:not([hidden])::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
   }
 
   /* Quick 261207-t68: the More button's ellipsis glyph, the same way. */

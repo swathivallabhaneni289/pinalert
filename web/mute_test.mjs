@@ -392,3 +392,42 @@ test('the refresh event is skipped, not thrown, where CustomEvent does not exist
   assert.equal(control.el.textContent, 'Get updates about this report again');
   assert.equal(m.doc.events.length, 0);
 });
+
+// Added 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just the
+// button is fine ig"): in the full report the control is a small bell and the
+// word stays its text, so it is also its tooltip while it is short.
+test('t68: setMuteShort marks the control short and gives it its words as a tooltip', async () => {
+  const m = load();
+  const control = mounted(m);
+  assert.equal(control.el.hasAttribute('title'), false, 'a long control has no tooltip');
+  m.Mute.setMuteShort(control, true);
+  assert.equal(control.el.getAttribute('data-mute-short'), 'true');
+  assert.equal(control.el.getAttribute('title'), 'Stop updates about this report');
+  // A mute press turns the words, and the tooltip follows.
+  control.el.fire('click');
+  m.fetches[0].resolve(answer(204));
+  await flush();
+  assert.equal(control.el.textContent, 'Get updates about this report again');
+  assert.equal(control.el.getAttribute('title'), 'Get updates about this report again');
+  // A poll keeps it too.
+  m.Mute.updateMuteControl(control, report({ viewer_muted: true }));
+  assert.equal(control.el.getAttribute('title'), 'Get updates about this report again');
+  m.Mute.setMuteShort(control.el, false);
+  assert.equal(control.el.hasAttribute('data-mute-short'), false);
+  assert.equal(control.el.hasAttribute('title'), false);
+});
+
+test('t68: a long control never gets a tooltip, and a null or attribute less argument does nothing', async () => {
+  const m = load();
+  const control = mounted(m);
+  control.el.fire('click');
+  m.fetches[0].resolve(answer(204));
+  await flush();
+  assert.equal(control.el.hasAttribute('title'), false);
+  m.Mute.updateMuteControl(control, report({ viewer_muted: true }));
+  assert.equal(control.el.hasAttribute('title'), false);
+  m.Mute.setMuteShort(null, true);
+  m.Mute.setMuteShort({}, true);
+  m.Mute.setMuteShort({ el: {} }, true);
+  m.Mute.setMuteShort(undefined, false);
+});

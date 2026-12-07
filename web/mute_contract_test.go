@@ -24,7 +24,9 @@ func TestMuteControlShape(t *testing.T) {
 		t.Errorf("mute.js assigns window.PinalertMute %d times, want 1", n)
 	}
 	p424Contains(t, "mute.js", mute,
-		"createMuteControl: createMuteControl", "updateMuteControl: updateMuteControl", "shouldShow: shouldShow")
+		"createMuteControl: createMuteControl", "updateMuteControl: updateMuteControl", "shouldShow: shouldShow",
+		// Amended 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just the button is fine ig"): the full report draws the control as a small bell, told by setMuteShort.
+		"setMuteShort: setMuteShort", "data-mute-short")
 
 	// Every word of the two controls and the four lines appears once.
 	// Amended 2026-10-22 by plan 04-30 (owner): the two control labels say
@@ -172,7 +174,7 @@ func TestMuteMountedBeforeFlag(t *testing.T) {
 	p424Ordered(t, "arrangeCard", arrange,
 		// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): Flag and Mute go to the badge row in the full report and to the More menu in the bubble (home), Flag first and Mute just before it; the Mute error line is a body child.
 		"var home = pills || menu;", "put(home, flag, null);",
-		"put(home, mute.el,", "put(body, mute.error,")
+		"put(home, mute.el,", "PinalertMute.setMuteShort(card.mute, pills !== null)", "put(body, mute.error,")
 
 	// The list rows and the Past cards never build the control: it lives in the
 	// opened report only, as Flag does.

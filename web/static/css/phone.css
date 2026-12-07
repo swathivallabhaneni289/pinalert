@@ -1166,13 +1166,6 @@
     margin-top: 0;
   }
 
-  /* The Mute row (plan 04-30, updates.css) is the last row of the report,
-     under the history. Amended 2026-11-28 (owner, quick 261128-0cw): Flag is
-     a small button in the badge row now (trust.css). */
-  .leaflet-container .leaflet-detail-pane .popup-card__body > .mute-control:not([hidden]) {
-    margin-top: var(--space-lg);
-  }
-
   /* Mark resolved spans both columns as an outlined button on the page colour,
      never an underlined link (owner, 2026-10-21: no underlined text). The good
      tone clears 4.5 to 1 on the page colour; a Critical report keeps the

@@ -158,6 +158,8 @@ var f3cMaskCovers = map[string]f3cCover{
 	"trust.css|.trust-block__chevron:not([hidden])": {"trust.css", ".trust-block__chevron:not([hidden])"},
 	"trust.css|.trust-icon--clock":                  {"trust.css", ".trust-icon:not([hidden])"},
 	"trust.css|.trust-panel__profile-chevron":       {"trust.css", ".trust-panel__profile-chevron"},
+	// Added 2026-12-07 (owner, quick 261207-t68: "keep the bell also small just the button is fine ig"): the plain bell of a muted report in the full report's badge row.
+	"report-page.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted=\"true\"]:not([hidden])::before": {"report-page.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .mute-control[data-muted=\"true\"]:not([hidden])::before"},
 	// Amended 2026-12-07 (owner, quick 261207-t68: "keep no bell and flag there for these cards"): the bubble's Flag is a More menu row with no glyph; the More button's ellipsis glyph is drawn in report-page.css.
 	"report-page.css|.leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])": {"report-page.css", ".leaflet-container .popup-card__end-row > .popup-card__more .popup-card__more-icon:not([hidden])"},
 	// Amended 2026-11-28 (owner, quick 261128-0cw): the full report's Flag
