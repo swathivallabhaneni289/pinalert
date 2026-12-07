@@ -590,25 +590,33 @@ function buildOrderFixture() {
   const muteError = make('mute-error');
   const flag = make('flag');
   const pageEl = make('page');
+  // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bubble's bottom row, holding the Comments symbol, Flag and Open full report.
+  const endRow = make('end-row');
+  const commentsEl = make('comments');
+  const openEl = make('open');
   // Added 2026-11-28 (quick 261128-0cw): the badge row inside the header.
   const pills = make('pills');
   pills.appendChild(make('badge'));
   pills.appendChild(make('severity'));
   header.appendChild(pills);
-  [header, title, meta, trust, fade, actions, pageEl].forEach((n) => body.appendChild(n));
+  [header, title, meta, trust, fade, actions, endRow, pageEl].forEach((n) => body.appendChild(n));
   actions.appendChild(muteEl);
   actions.appendChild(muteError);
-  actions.appendChild(flag);
+  endRow.appendChild(commentsEl);
+  endRow.appendChild(flag);
+  endRow.appendChild(openEl);
   const card = {
     trust: { el: trust },
     fade,
     actions,
+    endRow,
+    openRow: openEl,
     pills,
     mute: { el: muteEl, error: muteError },
     flag: { el: flag },
     page: { el: pageEl }
   };
-  return { body, card, pills, names: () => body.children.map((n) => n.className) };
+  return { body, card, pills, endRow, names: () => body.children.map((n) => n.className) };
 }
 
 test('child order across a resize', () => {
@@ -625,35 +633,41 @@ test('child order across a resize', () => {
   const fixture = buildOrderFixture();
   const shortCalls = [];
   sandbox.window = { PinalertFlag: { setFlagShort(control, on) { shortCalls.push([control.el.className, on]); } } };
-  const pane = ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'page', 'mute', 'mute-error'];
-  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'page'];
+  // Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the bottom row sits between the actions and the page; in the bubble Flag is its small symbol between the Comments symbol and Open full report, and setFlagShort is told true on every placement.
+  const pane = ['header', 'title', 'meta', 'fade', 'actions', 'trust', 'end-row', 'page', 'mute', 'mute-error'];
+  const bubble = ['header', 'title', 'meta', 'trust', 'fade', 'actions', 'end-row', 'page'];
   const pillNames = () => fixture.pills.children.map((n) => n.className);
   const actionNames = () => fixture.card.actions.children.map((n) => n.className);
+  const endNames = () => fixture.endRow.children.map((n) => n.className);
   sandbox.arrangeCard(fixture.card, true);
   assert.deepEqual(fixture.names(), pane, 'the pane order: Stop updates under the page');
   assert.deepEqual(pillNames(), ['badge', 'severity', 'flag'], 'Flag ends the badge row');
   assert.deepEqual(actionNames(), [], 'nothing left in the actions block');
+  assert.deepEqual(endNames(), ['comments', 'open'], 'the end row keeps the symbol and Open full report');
   assert.deepEqual(shortCalls.pop(), ['flag', true]);
 
   sandbox.arrangeCard(fixture.card, false);
   assert.equal(fixture.body.lastChild.className, 'page', 'the laptop bubble leaves the page last');
   assert.deepEqual(fixture.names(), bubble);
-  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag'], 'the bubble keeps its rows');
+  assert.deepEqual(actionNames(), ['mute', 'mute-error'], 'the bubble keeps Stop updates in the actions block');
+  assert.deepEqual(endNames(), ['comments', 'flag', 'open'], 'Flag sits between the symbol and Open full report');
   assert.deepEqual(pillNames(), ['badge', 'severity']);
-  assert.deepEqual(shortCalls.pop(), ['flag', false]);
+  assert.deepEqual(shortCalls.pop(), ['flag', true]);
 
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, true);
   }
   assert.deepEqual(fixture.names(), pane, 'back to the pane after a resize, three placements');
   assert.deepEqual(pillNames(), ['badge', 'severity', 'flag']);
+  assert.deepEqual(endNames(), ['comments', 'open']);
   for (let i = 0; i < 3; i += 1) {
     sandbox.arrangeCard(fixture.card, false);
   }
   assert.deepEqual(fixture.names(), bubble, 'three bubble placements');
-  assert.deepEqual(actionNames(), ['mute', 'mute-error', 'flag']);
+  assert.deepEqual(actionNames(), ['mute', 'mute-error']);
+  assert.deepEqual(endNames(), ['comments', 'flag', 'open']);
   const all = walk(fixture.body).map((n) => n.className);
-  for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade']) {
+  for (const name of ['mute', 'mute-error', 'flag', 'page', 'trust', 'fade', 'end-row', 'comments', 'open']) {
     assert.equal(all.filter((c) => c === name).length, 1, 'one ' + name);
   }
 });

@@ -138,8 +138,9 @@ func TestReportPageNodeStaysLast(t *testing.T) {
 	p13Ordered(t, arrange, "arrangeCard",
 		"var lastParent = phone ? body : actions;",
 		"function put(parent, node, ref) {", "node.nextSibling !== ref", "parent.insertBefore(node, ref)",
-		"put(pills, flag, null)", "put(actions, flag, null)",
-		"PinalertFlag.setFlagShort(card.flag, pills !== null)",
+		// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): in the bubble Flag goes into the bottom row before Open full report, and the short form is asked for on every placement.
+		"put(pills, flag, null)", "put(card.endRow, flag, card.openRow || null)",
+		"PinalertFlag.setFlagShort(card.flag, true)",
 		"put(lastParent, mute.error, end)", "put(lastParent, mute.el, end)")
 	p13MustNotContain(t, "arrangeCard", arrange, "insertBefore(node, pageEl)", "lastParent.appendChild(flag)",
 		"lastParent.appendChild(mute.el)", "body.insertBefore(actions, trust)")

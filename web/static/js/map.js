@@ -284,10 +284,15 @@ window.PinalertMap = (function () {
     // Stop updates is the last row, under the history. The comments are no
     // longer in the page node (they open in their own host), so the page node
     // is no longer the body's last child there (research Pitfall 5b,
-    // amended). The laptop bubble keeps Stop updates and Flag as the last
-    // rows of its actions block, as before. Every move is to a fixed place,
-    // so placing the card again, a resize across 900px included, leaves one
-    // of each node in the same order.
+    // amended). The laptop bubble keeps Stop updates as the last row of its
+    // actions block. Every move is to a fixed place, so placing the card
+    // again, a resize across 900px included, leaves one of each node in the
+    // same order.
+    // Amended 2026-12-07 (owner, quick 261207-ne9: "maybe we can reduce the
+    // flag this report to smothing small. instead giving it a whole line"):
+    // the bubble's Flag is the small symbol in its bottom row, between the
+    // Comments symbol and Open report, and the short form is asked for on
+    // every placement.
     var pills = phone && card.pills && card.pills.parentNode ? card.pills : null;
     // The last rows are placed from the end backwards, each before the one
     // after it: Flag, then the Mute error line, then Mute.
@@ -295,14 +300,11 @@ window.PinalertMap = (function () {
     if (flag) {
       if (pills) {
         put(pills, flag, null);
-      } else {
-        put(actions, flag, null);
-        if (!phone) {
-          end = flag;
-        }
+      } else if (card.endRow) {
+        put(card.endRow, flag, card.openRow || null);
       }
       if (window.PinalertFlag && typeof window.PinalertFlag.setFlagShort === 'function') {
-        window.PinalertFlag.setFlagShort(card.flag, pills !== null);
+        window.PinalertFlag.setFlagShort(card.flag, true);
       }
     }
     if (mute) {
@@ -1552,14 +1554,14 @@ window.PinalertMap = (function () {
       actions.appendChild(muteControl.el);
       actions.appendChild(muteControl.error);
     }
-    // The Flag control is the last element of the actions block, outside the
-    // vote controls. Phase 3.1 moved it off the list row into the opened report.
+    // The Flag control sits outside the vote controls. Phase 3.1 moved it off
+    // the list row into the opened report. Amended 2026-12-07 (owner, quick
+    // 261207-ne9: "maybe we can reduce the flag this report to smothing small.
+    // instead giving it a whole line"): in the laptop bubble it is the small
+    // symbol in the bottom row, between the Comments symbol and Open report.
     // A failed flag.js load leaves the card without it rather than stopping
     // the map after its first pin (WR-W04).
     var flagControl = window.PinalertFlag && !window.PinalertDemoPage ? PinalertFlag.createFlagControl(report) : null;
-    if (flagControl) {
-      actions.appendChild(flagControl.el);
-    }
 
     body.appendChild(header);
     body.appendChild(titleEl);
@@ -1580,6 +1582,9 @@ window.PinalertMap = (function () {
     var openReport = page ? buildOpenReportRow(report.id) : null;
     if (commentsButton) {
       endRow.appendChild(commentsButton.el);
+    }
+    if (flagControl) {
+      endRow.appendChild(flagControl.el);
     }
     if (openReport) {
       endRow.appendChild(openReport.el);
