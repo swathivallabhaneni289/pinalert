@@ -21,6 +21,8 @@ The District file is built offline by `cmd/buildareas` from the compiler's downl
 
 Two steps, always. The RSS list is a pointer only: each item gives a guid, a title in the issuer's language, the issuer's name, a link and a publication date, and nothing else. Severity, end time, area, codes and language live in the CAP message the guid points to, so every new or changed item costs one more request. The list is a sliding window of 100 items covering about 24 hours, so an alert missing from the list has not been cancelled; the window only moved on.
 
+Since 2026-12-03 the list address answers an HTML page instead of RSS. Pinalert reads both: the body picks the reader, its content type must name xml or html, and the page's issuer comes from the CAP sender (quick 261207-hko, 2026-12-07).
+
 Bounds on what the server asks and accepts:
 
 - The CAP address is built from the guid only after it matches 10 to 20 digits, on one fixed https host. The link in the feed is never followed. Redirects are refused.

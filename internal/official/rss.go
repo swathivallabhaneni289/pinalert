@@ -1,6 +1,6 @@
 // Package official reads the government alert feeds Pinalert shows beside
-// reader reports. This file and cap.go are pure parsing; sachet.go is the
-// bounded HTTP client that feeds them. The package never logs: callers log
+// reader reports. This file, listpage.go and cap.go are pure parsing; sachet.go
+// is the bounded HTTP client that feeds them. The package never logs: callers log
 // closed error words only (see ErrorClass).
 package official
 
