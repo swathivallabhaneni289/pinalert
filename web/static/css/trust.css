@@ -1737,10 +1737,6 @@
 }
 
 @media (forced-colors: active) {
-  .leaflet-container .popup-card .flag-control:not([hidden]) {
-    border-top-color: ButtonText;
-  }
-
   .leaflet-container .popup-card .flag-control:not([hidden])::before {
     forced-color-adjust: none;
     background-color: ButtonText;
@@ -1748,25 +1744,16 @@
 }
 
 /* ---- Flag at the top of the full report (quick 261128-0cw) ----
-   Amended 2026-11-28 (owner: "move the flag this report to top or something
-   when we open the full report", "i wamt smaller ver of flag in the side
-   ver"): in the full report (the phone and the laptop panel) Flag is a small
-   outlined button at the right end of the badge row, reading Flag, with the
-   alert glyph; its name and tooltip keep Flag this report (flag.js
-   setFlagShort). Its block margins take back the 12px it is taller than the
-   badge row's 32px, so the row keeps its height and Confirm does not move
-   down. Flagged drops the outline and the fill. The laptop bubble keeps its
-   Flag row above. The badge row needs no close button clearance here: Back
-   has its own place.
-   Amended 2026-12-01 (owner, gsd-fast, "i think we can reduce the size of
-   the flag it looks too big"): the box is 32px like the severity pill, with
-   label size words and a 16px glyph, so it needs no block margins; an
-   invisible ::after reaches 6px above and below, which keeps the 44px tap
-   area. Then "maybe keep a symbol" and "maybe use a flag instead": the box is
-   a 32px square showing only the flag glyph, like the Share icon button; the word (Flag, or Flagged) is
-   still its text, so it stays the accessible name, and the tooltip stays
-   Flag this report (flag.js). The ::after reaches 6px on every side, a 44 by
-   44 tap area. */
+   Owner, 2026-11-28: "move the flag this report to top or something when we
+   open the full report", "i wamt smaller ver of flag in the side ver"; then,
+   2026-12-01, "i think we can reduce the size of the flag it looks too big",
+   "maybe keep a symbol", "maybe use a flag instead": in the full report Flag
+   is a 32px outlined square at the right end of the badge row showing only
+   the flag glyph. The word (Flag, or Flagged) stays its text, so it is the
+   accessible name, and the tooltip stays Flag this report (flag.js
+   setFlagShort). The ::after reaches 6px on every side, a 44 by 44 tap area.
+   Flagged drops the outline and the fill. The bubble's Flag is the 44px
+   symbol of the bottom row (quick 261207-ne9). */
 .leaflet-container .leaflet-detail-pane .popup-card__pills:not([hidden]) {
   padding-right: 0;
 }
@@ -1839,28 +1826,19 @@
   margin-top: var(--space-xs);
 }
 
-/* The Open report row (Phase 8 plan 07, D-18 default A, UI-SPEC Surface 8): the
-   laptop bubble's one new row, last in the card. It bleeds to the card edges
-   (the body pads one medium space) under a 1px border hairline and is a button
-   with no underline. map.js hides it whenever the card is in the detail pane,
-   so every display rule here keeps :not([hidden]). The count is the server's
-   comment_count in words, never a made up number. No class name here contains
-   the word footer.
-   Amended 2026-11-19 (owner: "could've displayed them better", then "yes do
-   just that"): the row is drawn like the See this reporter row, inside the
-   card's padding with room below, instead of bleeding to the card edges.
+/* The Open report row (Phase 8 plan 07, D-18 default A, UI-SPEC Surface 8):
+   a button with no underline, drawn like the See this reporter row (amended
+   2026-11-19, owner: "could've displayed them better", then "yes do just
+   that"). map.js hides it in the detail pane, so every display rule keeps
+   :not([hidden]). No class name here contains the word footer.
    Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments
-   option like a symbol on this will look better"): the row is now the right
-   end of the bubble's bottom row (.popup-card__end-row). Its own line and the
-   count moved: the row carries the one line, and the count is on the Comments
-   symbol. */
+   option like a symbol on this will look better"): it is the right end of
+   .popup-card__end-row; its line and count moved. */
 .leaflet-container .popup-card__open-report:not([hidden]) {
   display: flex;
-  flex: 0 1 auto;
   align-items: center;
   gap: var(--space-sm);
   box-sizing: border-box;
-  width: auto;
   min-width: 0;
   min-height: var(--touch-target-min);
   margin: 0 0 0 auto;
@@ -1884,7 +1862,6 @@
   outline-offset: -2px;
 }
 
-.leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]),
 .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
   display: block;
   flex: none;
@@ -1897,11 +1874,6 @@
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
-}
-
-.leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]) {
-  -webkit-mask-image: url("/static/icons/message-square.svg");
-  mask-image: url("/static/icons/message-square.svg");
 }
 
 .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
@@ -1918,14 +1890,10 @@
   color: var(--color-text);
 }
 
-/* The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "but showing
-   the comments option like a symbol on this will look better and maybe we can
+/* The bubble's bottom row (quick 261207-ne9, owner, 2026-12-07: "maybe we can
    reduce the flag this report to smothing small. instead giving it a whole
-   line"): the Comments symbol and Flag on the left, Open full report on the
-   right, under the one line the Flag row used to carry (the muted token, 3 to
-   1, plan 04-30). The margin is where the Flag line sat (audit 03.4-29
-   finding 6). The row is hidden in the detail pane, so the display rules keep
-   :not([hidden]). */
+   line"): the one line the Flag row carried (muted token, plan 04-30) is its
+   top line. */
 .leaflet-container .popup-card__end-row:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -1936,9 +1904,7 @@
   border-top: 1px solid var(--color-text-muted);
 }
 
-/* The Comments symbol: drawn like the full report's Comments button, an
-   outlined box with the message glyph and the count digits. With no comments
-   it is a 44px square with the glyph alone. */
+/* The Comments symbol, drawn like the full report's Comments button. */
 .leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden]) {
   display: inline-flex;
   flex: none;
@@ -1958,7 +1924,6 @@
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   font-weight: var(--font-weight-regular);
-  text-decoration: none;
   cursor: pointer;
 }
 
@@ -1982,20 +1947,13 @@
   background: var(--color-border);
 }
 
-/* The ring is drawn inside, because the popup clips an outset one. */
 .leaflet-container .popup-card__end-row > .popup-card__comments:focus-visible {
   outline-offset: -2px;
 }
 
-/* The Flag symbol of the bottom row (quick 261207-ne9, owner, 2026-12-07:
-   "maybe we can reduce the flag this report to smothing small. instead giving
-   it a whole line"): flag.js's short form, a 44px outlined square that shows
-   only the flag glyph. The word (Flag, or Flagged) is still its text, so it
-   stays part of the accessible name (font-size 0 hides it), and the tooltip
-   stays Flag this report. It is as tall as the Comments symbol beside it.
-   Flagged drops the outline and the fill, so flagged and not flagged differ by
-   more than colour. The hover fill and the inset focus ring are the generic
-   popup Flag rules above. */
+/* The Flag symbol (quick 261207-ne9): flag.js's short form, a 44px square with
+   the glyph only; font-size 0 hides the word, which stays its name. Flagged
+   drops the outline and fill. Hover and focus are the generic Flag rules. */
 .leaflet-container .popup-card__end-row > .flag-control:not([hidden]) {
   display: inline-flex;
   flex: none;
@@ -2003,9 +1961,7 @@
   justify-content: center;
   box-sizing: border-box;
   width: var(--touch-target-min);
-  min-width: var(--touch-target-min);
   height: var(--touch-target-min);
-  min-height: var(--touch-target-min);
   margin: 0;
   padding: 0;
   border: 1px solid var(--color-border);
@@ -2014,8 +1970,6 @@
   color: var(--color-text);
   font-size: 0;
   line-height: 0;
-  text-decoration: none;
-  white-space: nowrap;
 }
 
 .leaflet-container .popup-card__end-row > .flag-control:not([hidden])::before {
@@ -2034,14 +1988,12 @@
   cursor: default;
 }
 
-/* Under a shown Stop updates row the bottom row takes no margin of its own,
-   so the two read as one list of rows, as Flag did under Mute before. */
+/* Under a shown Stop updates row, no extra gap above the bottom row. */
 .leaflet-container .popup-card__actions:has(> .mute-control:not([hidden])) + .popup-card__end-row:not([hidden]) {
   margin-top: 0;
 }
 
 @media (forced-colors: active) {
-  .leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]),
   .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden]) {
     forced-color-adjust: none;
     background-color: ButtonText;

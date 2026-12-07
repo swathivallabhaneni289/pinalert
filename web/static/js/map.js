@@ -752,10 +752,10 @@ window.PinalertMap = (function () {
       return false;
     }
     var opened = typeof cards === 'object' && cards ? cards[String(id)] : null;
-    var page = opened ? opened.page : null;
-    if (page && typeof page.openComments === 'function' && typeof page.focusComments === 'function') {
-      page.openComments('reader');
-      page.focusComments();
+    var reportPage = opened ? opened.page : null;
+    if (reportPage && typeof reportPage.openComments === 'function' && typeof reportPage.focusComments === 'function') {
+      reportPage.openComments('reader');
+      reportPage.focusComments();
     }
     return true;
   }

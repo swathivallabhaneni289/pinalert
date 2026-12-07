@@ -166,9 +166,9 @@ var f3cMaskCovers = map[string]f3cCover{
 	"trust.css|.leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-detail-pane .popup-card__pills > .flag-control:not([hidden])::before"},
 	// Added 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the Comments symbol's glyph in the bubble's bottom row.
 	"trust.css|.leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before": {"trust.css", ".leaflet-container .popup-card__end-row > .popup-card__comments:not([hidden])::before"},
-	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden])":      {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
-	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":   {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-icon:not([hidden]), .leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
-	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before":  {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
+	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
+	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
+	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
 	"trust.css|.check-mark__glyph":                    {"trust.css", ".check-mark__glyph"},
 	"updates.css|.mute-control:not([hidden])::before": {"updates.css", ".mute-control:not([hidden])::before"},
 	"welcome.css|.welcome .app-icon--check":           f3cAppIcon,
