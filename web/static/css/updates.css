@@ -320,6 +320,13 @@
   cursor: pointer;
 }
 
+/* Amended 2026-12-07 (owner, on the Updates page: "make it little big"): the
+   page's Clear all reads at body size; the bell's stays at label size. */
+.urow-clear:not([hidden]) {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
 /* The failed Clear line sits between the question and the buttons of the box. */
 .logout-confirm.bell-clear .inline-error:not([hidden]) {
   margin: 0 0 var(--space-lg);
