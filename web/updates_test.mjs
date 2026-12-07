@@ -1558,6 +1558,66 @@ test('td2: the bell Clear all still sends the bell bounds after a page Clear was
   assert.equal(td2List(env).children.length, 3, 'the page rows stay: a bell clear is not live on the page');
 });
 
+// ---- The Updates part inside the laptop stack (quick 261207-wgp) --------------
+// Owner 2026-12-07: "just add the updates to my activity now". On the laptop My
+// activity stacks four parts with Updates first, so the x and Clear all work on
+// a page whose data-part is empty, found by id as on the Updates screen.
+
+async function wgpStack(rows = td2Rows(), part = {}) {
+  const env = load({ part: { data: '', controls: true, rows, ...part }, laptop: true });
+  env.answer({ unread: 0, updates: [] });
+  await flush();
+  return env;
+}
+
+test('wgp: on the laptop stack an x press removes the li at once and sends one POST with the row strings', async () => {
+  const env = await wgpStack();
+  td2X(env, 0).fire('click', { detail: 1 });
+  assert.equal(td2List(env).children.length, 2, 'the row is gone before the server answers');
+  const posts = td2Posts(env, '/api/updates/dismiss');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.method, 'POST');
+  assert.equal(posts[0].init.body, `{"id":5,"created_at":"${TD2_A}"}`);
+});
+
+test('wgp: on the laptop stack Clear all opens the bell box and Clear sends one POST with the largest page id', async () => {
+  const env = await wgpStack();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  assert.equal(env.clearDialog.open, true);
+  assert.equal(td2Posts(env, '/api/updates/clear').length, 0, 'asking sends nothing');
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  const posts = td2Posts(env, '/api/updates/clear');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].init.body, `{"up_to":9,"created_at":"${TD2_A}"}`);
+});
+
+test('wgp: on the laptop stack a successful Clear empties the page and shows No updates yet', async () => {
+  const env = await wgpStack();
+  td2Id(env, 'updates-clear').fire('click', { detail: 0 });
+  td2Id(env, 'bell-clear-yes').fire('click', { detail: 0 });
+  env.answer({}, 204);
+  await flush();
+  assert.equal(env.clearDialog.open, false);
+  assert.equal(td2List(env).children.length, 0);
+  assert.equal(td2List(env).hidden, true);
+  assert.equal(td2Id(env, 'updates-empty').hidden, false);
+  assert.equal(td2Id(env, 'updates-clear').hidden, true);
+});
+
+test('wgp: on the laptop stack new rows are marked read once on load', async () => {
+  const rows = [{ id: 12, createdAt: TD2_A, isNew: true }, { id: 9, createdAt: TD2_B, isNew: false }];
+  const env = load({ part: { data: '', controls: true, rows }, laptop: true });
+  const posts = env.fetches.filter((f) => f.url === '/api/updates/read');
+  assert.equal(posts.length, 1);
+  assert.deepEqual(JSON.parse(posts[0].init.body), { up_to: 12 });
+});
+
+test('wgp: on a phone Confirmed screen new Updates rows are not marked read', async () => {
+  const rows = [{ id: 12, createdAt: TD2_A, isNew: true }];
+  const env = load({ part: { data: 'confirmed', controls: true, rows }, laptop: false });
+  assert.equal(env.fetches.some((f) => f.url === '/api/updates/read'), false);
+});
+
 test('a page without the bell does nothing', () => {
   const sandbox = { window: {}, document: { getElementById: () => null, addEventListener() {} } };
   vm.createContext(sandbox);

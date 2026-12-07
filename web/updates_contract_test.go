@@ -194,6 +194,40 @@ func TestUpdatesCSSTokensOnly(t *testing.T) {
 	}
 }
 
+// TestUpdatesStackClearAll pins quick 261207-wgp (owner, 2026-12-07: "just add
+// the updates to my activity now"): the absolute Clear all belongs to the
+// Updates screen alone, so it never floats against the page on the laptop
+// stack, where Clear all sits in the Updates part head on the title's line.
+func TestUpdatesStackClearAll(t *testing.T) {
+	const stack = `main.profile-page:not([data-part="updates"]) .activity-part--updates`
+	var sawAbsolute, sawHead, sawClear bool
+	for _, r := range updatesCSSRules(t) {
+		for _, part := range p16HeadParts(r.Head) {
+			if strings.Contains(part, "urow-clear") && strings.Contains(r.Decls["position"], "absolute") {
+				sawAbsolute = true
+				if !strings.Contains(part, `[data-part="updates"]`) || strings.Contains(part, `:not([data-part="updates"])`) {
+					t.Errorf("%q positions Clear all absolutely but is not scoped to the Updates screen", part)
+				}
+			}
+			if strings.HasPrefix(part, stack) && strings.HasSuffix(part, ".activity-part__head") {
+				sawHead = true
+				if r.Decls["display"] != "grid" {
+					t.Errorf("%q: display = %q, want grid", part, r.Decls["display"])
+				}
+			}
+			if strings.HasPrefix(part, stack) && strings.Contains(part, "urow-clear") {
+				sawClear = true
+				if r.Decls["grid-column"] != "2" {
+					t.Errorf("%q: grid-column = %q, want 2", part, r.Decls["grid-column"])
+				}
+			}
+		}
+	}
+	if !sawAbsolute || !sawHead || !sawClear {
+		t.Errorf("updates.css lacks a rule: absolute scoped %v, stack head %v, stack Clear all %v", sawAbsolute, sawHead, sawClear)
+	}
+}
+
 // updatesTouchControls are the controls of this plan and the ones it styles for
 // later plans; each must reach 44px through a rule of updates.css that names it.
 // Amended 2026-12-07 (owner, quick 261207-mbh: "both"): .bell-row__remove, the
