@@ -277,8 +277,11 @@
 }
 
 /* Reply sits right after the dot, so it keeps no 44px width of empty air on
-   its left; its height stays the touch target. */
-.leaflet-container .report-page .comments .comment__reply:not([hidden]) {
+   its left; its height stays the touch target. Amended 2026-12-07 (owner:
+   "those dots should be aligned near the comment"): More does the same, so
+   its dots sit just after Reply instead of in the middle of a 44px box. */
+.leaflet-container .report-page .comments .comment__reply:not([hidden]),
+.leaflet-container .report-page .comments .comment__more:not([hidden]) {
   min-width: 0;
   padding: 0 var(--space-xs);
 }
