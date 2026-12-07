@@ -292,8 +292,9 @@ func TestClientErrorClasses(t *testing.T) {
 			}
 		}, "timeout", ""},
 		{"garbage", func(w http.ResponseWriter, r *http.Request) { serveXML(w, []byte("this is not xml")) }, "parse", ""},
-		{"not an xml content type", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/html")
+		// Amended 2026-12-07 (quick 261207-hko, owner: read the list either way): text/html is now a list type.
+		{"not an xml or html content type", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(rssPad(10))
 		}, "parse", ""},
 		{"oversize rss", func(w http.ResponseWriter, r *http.Request) {
