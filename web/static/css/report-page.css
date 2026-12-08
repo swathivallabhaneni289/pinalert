@@ -83,8 +83,10 @@
    button grey after the sheet closed with the browser back. */
 .popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):hover,
 .popup-card__actions .vote-btn.report-page__share:not([hidden]):not([aria-pressed="true"]):not([aria-disabled="true"]):not(:disabled):not(.vote-btn--confirm-resolve):active {
-  background: var(--color-bg);
-  border-color: currentColor;
+  /* Amended 2026-12-08 (owner): Share has no box, so hover and press draw no
+     fill and no edge either. */
+  background: transparent;
+  border-color: transparent;
 }
 
 
@@ -105,6 +107,9 @@
    smaller maybe just the symbol is enough", "no need to keep a big box for
    share"): in the tools row Share is a 44px square with the share glyph
    alone; its name and tooltip say Share (report-page.js). */
+/* Amended 2026-12-08 (owner: "just give the symbol dont surround it with box
+   and everythings opens fine"): the square has no edge and no fill, only the
+   glyph, like the Comments button beside it; the 44px tap area stays. */
 .popup-card__actions .report-page__tools > .report-page__share:not([hidden]) {
   flex: none;
   align-items: center;
@@ -115,6 +120,8 @@
   height: var(--touch-target-min);
   margin-top: 0;
   padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .popup-card__actions .report-page__comments-toggle:not([hidden]) {
