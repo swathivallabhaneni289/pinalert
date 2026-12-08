@@ -27,10 +27,17 @@
 // typed in one write, and nothing moves: the ring is a steady outline in every
 // mode, never a pointer.
 //
+// Plan 02 (steps 3 to 7) adds: confirming a nearby report, the Too far to vote
+// line of a far report (looked at, never voted on), the full report with its
+// history and comments, Mark resolved on the nearby report (never on the
+// practice report, so the bell keeps its row) and the bell's Now confirmed row.
+// Which reports are used is chosen by two rules over the app's own feed state
+// (nearReport and farReport); the tour never names a report id or report words.
+//
 // demo.js loads first and owns the address and the step line; this file reads
 // the address through window.PinalertDemoSteps and hides the step line while it
-// plays (setTourPlaying). Plans 02 and 03 add the rest of the beats to the same
-// beat list.
+// plays (setTourPlaying). Plan 03 adds the rest of the beats to the same beat
+// list.
 (function () {
   'use strict';
 
@@ -93,12 +100,20 @@
   // The open report: the popup (the laptop bubble, the laptop panel and the
   // phone report view alike) that map.js marks as open.
   var OPEN = '.leaflet-popup[data-popup-open="true"]';
+  var REPORT_ID_RE = /^[1-9][0-9]{0,17}$/;
+  var EARTH_KM = 6371;
+  var TOO_FAR_WORDS = 'Too far to vote';
 
-  // The beats of Nearby (steps 1 and 2 and the end), in order. A beat is
-  // { key, caption (index), kind, find, text, after, until, cap, hold, when,
-  // warm }. The kinds are tap, type, look, close and end. when() false skips the
-  // beat at once. warm waits for the first rows and a short hold before the
-  // first ring.
+  // The beats of Nearby (steps 1 to 7 and the end), in order. A beat is
+  // { key, caption (index), kind, find, pick, text, after, until, cap, hold,
+  // when, choose, closed, before, warm }. The kinds are tap, type, look, close
+  // and end. find is a selector, or a function that answers one; pick is a
+  // function that answers the element itself. when() false skips the beat at
+  // once; choose() false ends the tour quietly (no report to use); closed()
+  // true skips a close beat at once. warm waits for the first rows and a short
+  // hold before the first ring.
+  var CLOSE_REPORT = OPEN + ' a.leaflet-popup-close-button';
+  var COMMENTS = OPEN + ' .report-comments';
   var NEARBY_BEATS = [
     {
       key: 'post-open', caption: 0, kind: 'tap', warm: true, find: '[data-open-report]',
@@ -120,6 +135,70 @@
     {
       key: 'neighbours', caption: 1, kind: 'look', find: OPEN + ' .trust-card',
       until: function () { return ownReportConfirmed(); }, cap: CONFIRM_WAIT_MS, hold: CONFIRMED_HOLD_MS
+    },
+    // Step 3: confirm a report nearby.
+    { key: 'close-own', caption: 2, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
+    {
+      key: 'near-row', caption: 2, kind: 'tap', choose: chooseNear,
+      find: function () { return rowSelector(run.nearId); }, after: reportDrawn
+    },
+    {
+      key: 'near-confirm', caption: 2, kind: 'tap', find: OPEN + ' .vote-btn--confirm',
+      after: function () { return yourVote(run.nearId) === 'confirm'; }
+    },
+    // Step 4: a report too far to vote on. Its line is looked at, its buttons
+    // are never pressed.
+    { key: 'close-near', caption: 3, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
+    {
+      key: 'far-row', caption: 3, kind: 'tap', choose: chooseFar,
+      find: function () { return rowSelector(run.farId); }, after: reportDrawn
+    },
+    { key: 'far-note', caption: 3, kind: 'look', pick: pickTooFarLine },
+    // Step 5: the full report, its history and its comments.
+    { key: 'close-far', caption: 4, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
+    {
+      key: 'near-row-2', caption: 4, kind: 'tap',
+      find: function () { return rowSelector(run.nearId); }, after: reportDrawn
+    },
+    {
+      key: 'open-full', caption: 4, kind: 'tap', find: OPEN + ' .popup-card__open-report',
+      when: function () { return !!findShown(OPEN + ' .popup-card__open-report'); },
+      after: function () { return !!findShown(OPEN + ' .report-page__timeline'); }
+    },
+    { key: 'history', caption: 4, kind: 'look', find: OPEN + ' .report-page__timeline' },
+    {
+      key: 'comments-open', caption: 4, kind: 'tap', find: OPEN + ' .report-page__comments-toggle',
+      when: function () { return !findShown(COMMENTS); },
+      before: function () { run.openedComments = true; },
+      after: function () { return !!findShown(COMMENTS); }
+    },
+    { key: 'comments', caption: 4, kind: 'look', find: COMMENTS },
+    {
+      key: 'comments-close', caption: 4, kind: 'close', find: COMMENTS + ' .comments__close-button',
+      when: function () { return run.openedComments === true; },
+      closed: function () { return !findShown(COMMENTS); },
+      after: function () { return !findShown(COMMENTS); }
+    },
+    // Step 6: Mark resolved, on the nearby report and never on the practice
+    // report, so the bell keeps the practice report's row.
+    {
+      key: 'resolve', caption: 5, kind: 'tap', find: OPEN + ' .vote-btn--resolve',
+      after: function () { return !!findShown(OPEN + ' .vote-btn--confirm-resolve'); }
+    },
+    {
+      key: 'resolve-yes', caption: 5, kind: 'tap', find: OPEN + ' .vote-btn--confirm-resolve',
+      after: function () {
+        var report = reportById(run.nearId);
+        return (!!report && report.your_resolution === 'resolve') || !!findShown(OPEN + ' .vote-takeback');
+      }
+    },
+    // Step 7: the bell.
+    { key: 'close-resolved', caption: 6, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
+    { key: 'bell', caption: 6, kind: 'tap', find: '#bell-trigger', after: function () { return isOpen('bell-list'); } },
+    { key: 'bell-row', caption: 6, kind: 'look', find: '#bell-rows > li' },
+    {
+      key: 'bell-close', caption: 6, kind: 'close', find: '#bell-list .bell-list__close',
+      closed: function () { return !isOpen('bell-list'); }, after: function () { return !isOpen('bell-list'); }
     },
     { key: 'end', caption: END_CAPTION, kind: 'end' }
   ];
@@ -170,19 +249,196 @@
     }
   }
 
-  // findShown is the first element for the selector that takes part in layout
-  // and has no inert ancestor, or null.
+  // isShown says whether an element takes part in layout and has no inert
+  // ancestor.
+  function isShown(el) {
+    if (typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) {
+      return false;
+    }
+    return !(typeof el.closest === 'function' && el.closest('[inert]'));
+  }
+
+  // findShown is the first element for the selector that is shown, or null.
   function findShown(selector) {
     var list = document.querySelectorAll(selector);
     for (var i = 0; i < list.length; i += 1) {
-      var el = list[i];
-      if (typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) {
+      if (isShown(list[i])) {
+        return list[i];
+      }
+    }
+    return null;
+  }
+
+  // locate is the element a beat acts on: its pick answer, or the first shown
+  // element of its selector.
+  function locate(beat) {
+    if (typeof beat.pick === 'function') {
+      return beat.pick();
+    }
+    return findShown(typeof beat.find === 'function' ? beat.find() : beat.find);
+  }
+
+  function reportOpen() {
+    return !!findShown(OPEN);
+  }
+
+  function noReportOpen() {
+    return !reportOpen();
+  }
+
+  // reportDrawn says the open report's card is drawn: the popup is marked open a
+  // moment before its content is in, and the next beats read that content.
+  function reportDrawn() {
+    return !!findShown(OPEN + ' .trust-card');
+  }
+
+  // ---- The reports the tour uses ---------------------------------------------
+
+  function reportList() {
+    var pinalert = window.Pinalert;
+    var list = pinalert && pinalert.state && pinalert.state.reports;
+    return Array.isArray(list) ? list : [];
+  }
+
+  function reportById(id) {
+    var list = reportList();
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && String(list[i].id) === String(id)) {
+        return list[i];
+      }
+    }
+    return null;
+  }
+
+  function yourVote(id) {
+    var report = reportById(id);
+    return report ? report.your_vote : null;
+  }
+
+  function rowSelector(id) {
+    return '#report-list li.report-row[data-report-id="' + id + '"]';
+  }
+
+  // hasRow says whether the list shows a row for the report. The id is checked
+  // before it enters a selector.
+  function hasRow(id) {
+    return REPORT_ID_RE.test(String(id)) && document.querySelectorAll(rowSelector(id)).length > 0;
+  }
+
+  function toRadians(degrees) {
+    return degrees * Math.PI / 180;
+  }
+
+  // distanceKm is the great circle distance on a 6371 km sphere.
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    var dLat = toRadians(lat2 - lat1);
+    var dLon = toRadians(lon2 - lon1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  // candidates are the reports a visitor could be sent to: not their own, in the
+  // active view, with a list row and a safe id, each with its distance from the
+  // pretend position.
+  function candidates(reports, ctx) {
+    var out = [];
+    for (var i = 0; i < reports.length; i += 1) {
+      var report = reports[i];
+      if (!report || report.is_own_report === true || report.view !== 'active') {
         continue;
       }
-      if (typeof el.closest === 'function' && el.closest('[inert]')) {
+      if (!REPORT_ID_RE.test(String(report.id)) || typeof ctx.hasRow !== 'function' || !ctx.hasRow(report.id)) {
         continue;
       }
-      return el;
+      var lat = Number(report.latitude);
+      var lon = Number(report.longitude);
+      if (!isFinite(lat) || !isFinite(lon)) {
+        continue;
+      }
+      out.push({ report: report, km: distanceKm(ctx.lat, ctx.lon, lat, lon) });
+    }
+    return out;
+  }
+
+  // nearReport is the id of the report to confirm: not the visitor's own, no
+  // confirm or dispute of theirs yet, active, with a row, within the vote
+  // radius; the one with the most comments, ties to the nearest. null for none.
+  function nearReport(reports, ctx) {
+    var best = null;
+    var list = candidates(reports, ctx);
+    for (var i = 0; i < list.length; i += 1) {
+      var vote = list[i].report.your_vote;
+      if (list[i].km > ctx.radiusKm || vote === 'confirm' || vote === 'dispute') {
+        continue;
+      }
+      var count = Number(list[i].report.comment_count) || 0;
+      if (best === null || count > best.count || (count === best.count && list[i].km < best.km)) {
+        best = { id: String(list[i].report.id), count: count, km: list[i].km };
+      }
+    }
+    return best === null ? null : best.id;
+  }
+
+  // farReport is the id of the nearest active report with a row that lies beyond
+  // the vote radius and is not the visitor's own. null for none.
+  function farReport(reports, ctx) {
+    var best = null;
+    var list = candidates(reports, ctx);
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].km > ctx.radiusKm && (best === null || list[i].km < best.km)) {
+        best = { id: String(list[i].report.id), km: list[i].km };
+      }
+    }
+    return best === null ? null : best.id;
+  }
+
+  // pageContext reads the vote radius and the pretend position the page carries.
+  function pageContext() {
+    var shell = byId('app-shell');
+    if (!shell) {
+      return null;
+    }
+    var ctx = {
+      radiusKm: parseFloat(shell.getAttribute('data-vote-radius-km')),
+      lat: parseFloat(shell.getAttribute('data-fixed-lat')),
+      lon: parseFloat(shell.getAttribute('data-fixed-lon')),
+      hasRow: hasRow
+    };
+    return isFinite(ctx.radiusKm) && isFinite(ctx.lat) && isFinite(ctx.lon) ? ctx : null;
+  }
+
+  // chooseNear and chooseFar run when their beat starts; false ends the tour
+  // quietly. The choice is made once and kept.
+  function chooseNear() {
+    var ctx = pageContext();
+    var id = ctx ? nearReport(reportList(), ctx) : null;
+    if (id === null) {
+      return false;
+    }
+    run.nearId = id;
+    return true;
+  }
+
+  function chooseFar() {
+    var ctx = pageContext();
+    var id = ctx ? farReport(reportList(), ctx) : null;
+    if (id === null) {
+      return false;
+    }
+    run.farId = id;
+    return true;
+  }
+
+  // pickTooFarLine is the shown line of the open report that says it is too far
+  // to vote. Nothing is pressed on that report.
+  function pickTooFarLine() {
+    var list = document.querySelectorAll(OPEN + ' .popup-card__actions > .vote-note');
+    for (var i = 0; i < list.length; i += 1) {
+      var words = typeof list[i].textContent === 'string' ? list[i].textContent : '';
+      if (isShown(list[i]) && words.indexOf(TOO_FAR_WORDS) === 0) {
+        return list[i];
+      }
     }
     return null;
   }
@@ -278,11 +534,11 @@
     poll();
   }
 
-  // findTarget polls for a shown element for the selector.
-  function findTarget(selector, cap, ok) {
+  // findTarget polls for the element a beat acts on.
+  function findTarget(beat, cap, ok) {
     var found = null;
     waitFor(function () {
-      found = findShown(selector);
+      found = locate(beat);
       return found !== null;
     }, cap, function () { ok(found); }, stop);
   }
@@ -323,8 +579,29 @@
     return a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left;
   }
 
-  // scrollIfNeeded brings a target to the middle when it lies under the bar or
-  // outside the screen. No smooth option: nothing moves slowly.
+  // covered says the point at the middle of a target (kept inside the screen)
+  // belongs to something else: a target scrolled partly under the page's own
+  // top row is not seen, though it is on the screen (found in the browser look,
+  // 2026-12-09, phone: the Comments button after the history was centred).
+  function covered(el, rect, width, height) {
+    if (typeof document.elementFromPoint !== 'function') {
+      return false;
+    }
+    var x = rect.left + (rect.width || (rect.right - rect.left)) / 2;
+    var y = rect.top + (rect.height || (rect.bottom - rect.top)) / 2;
+    if (width > 0) {
+      x = Math.min(Math.max(x, 0), width - 1);
+    }
+    if (height > 0) {
+      y = Math.min(Math.max(y, 0), height - 1);
+    }
+    var hit = document.elementFromPoint(x, y);
+    return !!hit && hit !== el && !(typeof el.contains === 'function' && el.contains(hit));
+  }
+
+  // scrollIfNeeded brings a target to the middle when it lies under the bar,
+  // outside the screen or under something else. No smooth option: nothing
+  // moves slowly.
   function scrollIfNeeded(el) {
     if (typeof el.getBoundingClientRect !== 'function' || typeof el.scrollIntoView !== 'function') {
       return;
@@ -335,7 +612,7 @@
     var height = window.innerHeight || (root && root.clientHeight) || 0;
     var width = window.innerWidth || (root && root.clientWidth) || 0;
     var outside = rect.bottom < 0 || rect.right < 0 || (height > 0 && rect.top > height) || (width > 0 && rect.left > width);
-    if (outside || rectsMeet(rect, barRect)) {
+    if (outside || rectsMeet(rect, barRect) || covered(el, rect, width, height)) {
       el.scrollIntoView({ block: 'center', inline: 'nearest' });
     }
   }
@@ -493,6 +770,10 @@
       runBeat(index + 1);
       return;
     }
+    if (typeof beat.choose === 'function' && !beat.choose()) {
+      stop();
+      return;
+    }
     run.key = beat.key;
     unring();
     setCaption(beat.caption);
@@ -529,10 +810,10 @@
   // playTap rings the control, waits, finds it again at that moment and
   // presses it, then waits until the press has taken effect.
   function playTap(beat, next) {
-    findTarget(beat.find, FIND_WAIT_MS, function (target) {
+    findTarget(beat, FIND_WAIT_MS, function (target) {
       ring(target);
       gate(RING_MS, function () {
-        var again = findShown(beat.find);
+        var again = locate(beat);
         if (!again) {
           stop();
           return;
@@ -561,10 +842,10 @@
   // playType rings the box and then types the line into it, one letter every
   // TYPE_MS (the whole line in one write with Reduce motion).
   function playType(beat, next) {
-    findTarget(beat.find, FIND_WAIT_MS, function (target) {
+    findTarget(beat, FIND_WAIT_MS, function (target) {
       ring(target);
       gate(RING_MS, function () {
-        var box = findShown(beat.find);
+        var box = locate(beat);
         if (!box) {
           stop();
           return;
@@ -595,7 +876,7 @@
   // playLook rings what is to be looked at, waits for the thing it shows to
   // happen when there is one, and holds so it can be read.
   function playLook(beat, next) {
-    findTarget(beat.find, FIND_WAIT_MS, function (target) {
+    findTarget(beat, FIND_WAIT_MS, function (target) {
       ring(target);
       var hold = function () { gate(beat.hold || LOOK_MS, next); };
       if (typeof beat.until !== 'function') {
@@ -633,7 +914,7 @@
           return;
         }
         if (target.isConnected === false) {
-          var fresh = findShown(beat.find);
+          var fresh = locate(beat);
           if (fresh) {
             target = fresh;
             ring(fresh);
@@ -796,6 +1077,9 @@
       ringEl: null,
       ringWatch: null,
       ownId: null,
+      nearId: null,
+      farId: null,
+      openedComments: false,
       postedSeen: false,
       bar: null,
       captionEl: null,
@@ -822,6 +1106,8 @@
     beats: function () {
       return isDemoPage() && isNearby() ? NEARBY_BEATS.map(function (beat) { return beat.key; }) : [];
     },
+    nearReport: nearReport,
+    farReport: farReport,
     playing: function () { return run !== null; },
     beat: function () { return run ? run.key : null; },
     stop: stop,

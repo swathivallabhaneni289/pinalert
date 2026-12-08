@@ -45,9 +45,23 @@ const CAPTIONS = [
 // arrived with (name to value); visit is the page's own data-visit; demoPage and
 // nearby say what kind of page it is; reduced is the Reduce motion setting.
 // The sandbox defines no request API and no storage at all.
+//
+// Amended 2026-12-09 (quick 261209-2jt, plan 02): the page now also holds a
+// small world for steps 3 to 7: the shell's vote radius and fixed position, a
+// feed state with a near report (31, 6 comments), a nearer one with fewer
+// comments (32) and a far one (41), a row for each, the open report's parts
+// (close arrow, vote buttons, the too far line, Open full report, the history,
+// the comments toggle and column, Mark resolved and its Yes, the take back
+// block) and the bell (trigger, list, one row, close). layout says where the
+// report opens: 'phone' (the report view is the full report: history shown,
+// comments behind a button) or 'laptop' (a bubble with Open full report;
+// commentsColumn true shows the comments column beside the panel from the
+// start). world false leaves the page as plan 01 left it.
 function load({
   params = {}, visit = VISIT, demoPage = true, nearby = true, reduced = false, rows = true, steps = true,
-  openerShown = true, postMode = 'now', reportId = 26, withResizeObserver = true
+  openerShown = true, postMode = 'now', reportId = 26, withResizeObserver = true,
+  world = true, layout = 'phone', commentsColumn = false, confirmSetsState = true, resolveSetsState = true,
+  takebackShows = true, bellRows = true, reports = null
 } = {}) {
   const log = {
     rings: [], clicks: [], inputs: [], scrolls: [], focus: [], violations: [], tourPlaying: [], errors: [],
@@ -206,6 +220,7 @@ function load({
       return (select[sel] || [])[0] || null;
     },
     querySelectorAll(sel) { return (select[sel] || []).slice(); },
+    elementFromPoint(x, y) { return typeof m.hitFn === "function" ? m.hitFn(x, y) : null; },
     createElement(tag) { return new El(tag); },
     addEventListener(type, fn) { docListeners.push({ type, fn }); log.docAdds.push(type); },
     removeEventListener(type, fn) {
@@ -254,12 +269,155 @@ function load({
   if (withResizeObserver) { sandbox.ResizeObserver = FakeResizeObserver; }
   vm.createContext(sandbox);
 
+  // ---- The world of steps 3 to 7 ----
+  const W = { near: 31, nearer: 32, far: 41, openId: null };
+  const parts = {};
+  const part = (key, tag, id, extra = {}) => {
+    parts[key] = mk(tag, id, { shown: false, ...extra });
+    return parts[key];
+  };
+  const reportAt = (id, lat, comments, extra = {}) => ({
+    id, is_own_report: false, view: 'active', latitude: lat, longitude: 80.6386, comment_count: comments,
+    your_vote: null, your_resolution: null, confirmed_by_people: false, ...extra
+  });
+  const worldRows = {};
+  const bellList = mk('div', 'bell-list', { hidden: true });
+  const bellTrigger = mk('button', 'bell-trigger');
+  const bellRow = mk('li', 'bell-row-1', { shown: false });
+  const bellClose = mk('button', 'bell-close');
+  const setBell = (open) => { bellList.hidden = !open; bellRow.shown = open && bellRows; };
+  let noteWords = '';
+  const hideParts = () => { Object.values(parts).forEach((p) => { p.shown = false; }); };
+  const closeReport = () => { hideParts(); W.openId = null; };
+  const openReport = (id) => {
+    hideParts();
+    W.openId = id;
+    parts.popup.shown = true;
+    const own = id === reportId;
+    select[OPEN + ' .trust-card'] = [own ? card : parts.card2];
+    card.shown = own;
+    parts.card2.shown = !own;
+    parts.close.shown = true;
+    if (id === W.near || id === W.nearer) {
+      parts.nearConfirm.shown = true;
+      parts.nearResolve.shown = true;
+      parts.note.shown = false;
+    }
+    if (id === W.far) {
+      parts.farConfirm.shown = true;
+      parts.farDispute.shown = true;
+      parts.farResolve.shown = true;
+      parts.note.shown = true;
+      parts.note.textContent = noteWords;
+    }
+    if (layout === 'laptop') {
+      parts.openFull.shown = true;
+      parts.timeline.shown = false;
+      parts.toggle.shown = false;
+      parts.comments.shown = false;
+    } else {
+      parts.timeline.shown = true;
+      parts.toggle.shown = true;
+      parts.comments.shown = false;
+    }
+  };
+  const nearEntry = () => state.reports.find((r) => r.id === W.near);
+  const notifyAll = () => { subscribers.slice().forEach((fn) => fn(state)); };
+  if (world) {
+    shell.attrs['data-vote-radius-km'] = '1';
+    shell.attrs['data-fixed-lat'] = '16.5424';
+    shell.attrs['data-fixed-lon'] = '80.6386';
+    state.reports = reports || [
+      reportAt(W.near, 16.5434, 6),
+      reportAt(W.nearer, 16.5500, 2),
+      reportAt(W.far, 16.5560, 9)
+    ];
+    [W.near, W.nearer, W.far].forEach((id) => {
+      const r = mk('li', 'row-' + id);
+      r.onClick = () => openReport(id);
+      worldRows[id] = r;
+      select['#report-list li.report-row[data-report-id="' + id + '"]'] = [r];
+    });
+    part('popup', 'div', 'popup');
+    part('close', 'a', 'popup-close');
+    part('card2', 'div', 'trust-card-2');
+    part('nearConfirm', 'button', 'near-confirm-btn');
+    part('nearResolve', 'button', 'near-resolve-btn');
+    part('confirmResolve', 'button', 'near-resolve-yes-btn');
+    part('takeback', 'div', 'near-takeback');
+    part('farConfirm', 'button', 'far-confirm-btn');
+    part('farDispute', 'button', 'far-dispute-btn');
+    part('farResolve', 'button', 'far-resolve-btn');
+    part('note', 'p', 'vote-note');
+    part('openFull', 'button', 'open-full-btn');
+    part('timeline', 'section', 'timeline');
+    part('toggle', 'button', 'comments-toggle');
+    part('comments', 'div', 'comments');
+    part('commentsClose', 'button', 'comments-close-btn');
+    noteWords = 'Too far to vote. You need to be within 1 km of this report.';
+    select[OPEN] = [parts.popup];
+    select[OPEN + ' a.leaflet-popup-close-button'] = [parts.close];
+    select[OPEN + ' .vote-btn--confirm'] = [parts.nearConfirm, parts.farConfirm];
+    select[OPEN + ' .vote-btn--dispute'] = [parts.farDispute];
+    select[OPEN + ' .vote-btn--resolve'] = [parts.nearResolve, parts.farResolve];
+    select[OPEN + ' .vote-btn--confirm-resolve'] = [parts.confirmResolve];
+    select[OPEN + ' .vote-takeback'] = [parts.takeback];
+    select[OPEN + ' .popup-card__actions > .vote-note'] = [parts.note];
+    select[OPEN + ' .popup-card__open-report'] = [parts.openFull];
+    select[OPEN + ' .report-page__timeline'] = [parts.timeline];
+    select[OPEN + ' .report-page__comments-toggle'] = [parts.toggle];
+    select[OPEN + ' .report-comments'] = [parts.comments];
+    select[OPEN + ' .report-comments .comments__close-button'] = [parts.commentsClose];
+    select['#bell-trigger'] = [bellTrigger];
+    select['#bell-rows > li'] = [bellRow];
+    select['#bell-list .bell-list__close'] = [bellClose];
+
+    parts.close.onClick = closeReport;
+    parts.nearConfirm.onClick = () => {
+      if (confirmSetsState) { nearEntry().your_vote = 'confirm'; notifyAll(); }
+    };
+    parts.nearResolve.onClick = () => {
+      parts.nearConfirm.shown = false;
+      parts.nearResolve.shown = false;
+      parts.confirmResolve.shown = true;
+    };
+    parts.confirmResolve.onClick = () => {
+      parts.confirmResolve.shown = false;
+      parts.takeback.shown = takebackShows;
+      if (resolveSetsState) { nearEntry().view = 'resolved'; nearEntry().your_resolution = 'resolve'; notifyAll(); }
+    };
+    parts.openFull.onClick = () => {
+      parts.openFull.shown = false;
+      parts.timeline.shown = true;
+      parts.toggle.shown = true;
+      parts.comments.shown = commentsColumn;
+      parts.commentsClose.shown = false;
+    };
+    parts.toggle.onClick = () => {
+      parts.comments.shown = true;
+      parts.commentsClose.shown = true;
+    };
+    parts.commentsClose.onClick = () => {
+      parts.comments.shown = false;
+      parts.commentsClose.shown = false;
+    };
+    bellTrigger.onClick = () => setBell(true);
+    bellClose.onClick = () => setBell(false);
+  }
+
   // The submit button: the real window posts through the Demo API and the app
   // raises the posted event; here the page does that by hand.
   const fireCreated = () => {
+    if (world) {
+      state.reports = state.reports.concat([{
+        id: reportId, is_own_report: true, view: 'active', latitude: 16.5424, longitude: 80.6386,
+        comment_count: 0, your_vote: null, confirmed_by_people: false
+      }]);
+    }
     docListeners.filter((l) => l.type === 'pinalert:report-posted')
       .forEach((l) => l.fn({ type: 'pinalert:report-posted', detail: { report: { id: reportId } } }));
     select[OPEN + ' .trust-card'] = [card];
+    if (world) { openReport(reportId); }
   };
   submit.onClick = () => {
     if (postMode === 'now') {
@@ -273,6 +431,7 @@ function load({
     win, doc, log, state, body, root, rootProps, rootAttrs, select, shell, list, modal, title, laptopOpener,
     phoneOpener, tile, description, card, submit, link, exit, all, row,
     docListeners, winListeners, subscribers,
+    hitFn: null,
     get tour() { return win.PinalertDemoTour; },
     bar() { return all.find((e) => e.id === 'demo-tour' && e.isConnected) || null; },
     caption() { const c = all.find((e) => e.id === 'demo-tour-caption' && e.isConnected); return c ? c.textContent : null; },
@@ -307,10 +466,16 @@ function load({
     // resized tells every live observer of el that its size changed.
     resized(el) { observers.filter((o) => !o.disconnected && o.targets.includes(el)).forEach((o) => o.cb([{ target: el }])); },
     notify() { subscribers.slice().forEach((fn) => fn(state)); },
+    // confirm makes the neighbours' votes reach the practice report. With the
+    // world of steps 3 to 7 it keeps every other report of the feed state.
     confirm() {
-      state.reports = [{ id: reportId, is_own_report: true, confirmed_by_people: true }];
+      const mine = { id: reportId, is_own_report: true, view: 'active', confirmed_by_people: true };
+      state.reports = world ? state.reports.filter((r) => r.id !== reportId).concat([mine]) : [mine];
       m.notify();
     },
+    W, parts, worldRows, bellList, bellRow, bellTrigger, bellClose, openReport, closeReport, setBell,
+    nearEntry,
+    openId() { return W.openId; },
     keydown(init) {
       const event = {
         type: 'keydown', key: 'Tab', shiftKey: false, ...init, defaultPrevented: false, stopped: false,
@@ -333,6 +498,16 @@ function atBeat(m, key) {
   m.advanceUntil(() => m.tour.beat() === key);
 }
 
+// walkToEnd presses Next, with a short wait between presses for the page to
+// answer, until a reduced motion tour is at its end beat.
+function walkToEnd(m, limit = 80) {
+  for (let i = 0; i < limit && m.tour.beat() !== 'end'; i += 1) {
+    m.advance(200);
+    m.nextBtn().click();
+  }
+  assert.equal(m.tour.beat(), 'end', 'the walk reached the end beat');
+}
+
 // ---- The hooks ---------------------------------------------------------------
 
 test('hooks: the twelve captions, the timing table and the pinned line', () => {
@@ -344,7 +519,16 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
     START_HOLD_MS: 1200, RING_MS: 1000, AFTER_MS: 500, TYPE_MS: 40, LOOK_MS: 2500, CONFIRMED_HOLD_MS: 2000,
     END_MS: 3000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000
   });
-  assert.deepEqual(Array.from(t.beats()), ['post-open', 'post-flood', 'post-type', 'post-send', 'neighbours', 'end']);
+  // Amended 2026-12-09 (plan 02): the beat list now runs on through steps 3 to 7.
+  assert.deepEqual(Array.from(t.beats()), [
+    'post-open', 'post-flood', 'post-type', 'post-send', 'neighbours',
+    'close-own', 'near-row', 'near-confirm',
+    'close-near', 'far-row', 'far-note',
+    'close-far', 'near-row-2', 'open-full', 'history', 'comments-open', 'comments', 'comments-close',
+    'resolve', 'resolve-yes',
+    'close-resolved', 'bell', 'bell-row', 'bell-close',
+    'end'
+  ]);
 });
 
 // ---- The start rule ------------------------------------------------------------
@@ -531,8 +715,11 @@ test('step 2: the trust block is ringed, nothing moves on until the report reads
   m.advance(t.CONFIRMED_HOLD_MS - 1);
   assert.equal(m.tour.beat(), 'neighbours', 'it holds so the words can be read');
   m.advance(1);
-  assert.equal(m.tour.beat(), 'end');
-  assert.equal(m.caption(), 'Now try it yourself');
+  // Amended 2026-12-09 (plan 02): the tour goes on to step 3 after the hold (it
+  // used to reach the end beat here). The practice report is still open, so the
+  // step 3 beat that follows is the one that closes it.
+  assert.equal(m.tour.beat(), 'close-own');
+  assert.equal(m.caption(), 'Confirm a report nearby');
 });
 
 test('step 2: an other report confirming does not count, only the practice report with the posted id', () => {
@@ -550,7 +737,7 @@ test('step 2: a report already confirmed when the look begins is seen at once', 
   const t = timing();
   atBeat(m, 'neighbours');
   m.advance(t.CONFIRMED_HOLD_MS);
-  assert.equal(m.tour.beat(), 'end');
+  assert.equal(m.tour.beat(), 'close-own', 'amended 2026-12-09 (plan 02): step 3 follows, it used to be end');
 });
 
 test('step 2: with no confirmation the tour moves on at CONFIRM_WAIT_MS and never waits longer', () => {
@@ -561,7 +748,7 @@ test('step 2: with no confirmation the tour moves on at CONFIRM_WAIT_MS and neve
   m.advance(t.CONFIRM_WAIT_MS - 10);
   assert.equal(m.tour.beat(), 'neighbours');
   m.advance(10);
-  assert.equal(m.tour.beat(), 'end');
+  assert.equal(m.tour.beat(), 'close-own', 'amended 2026-12-09 (plan 02): step 3 follows, it used to be end');
   assert.ok(m.now() - began <= t.CONFIRM_WAIT_MS);
 });
 
@@ -575,7 +762,7 @@ test('step 2: the confirmation is seen even when the app never calls the subscri
   m.state.reports = [{ id: 26, is_own_report: true, confirmed_by_people: true }];
   m.advance(t.FIND_POLL_MS);
   m.advance(t.CONFIRMED_HOLD_MS);
-  assert.equal(m.tour.beat(), 'end');
+  assert.equal(m.tour.beat(), 'close-own', 'amended 2026-12-09 (plan 02): step 3 follows, it used to be end');
 });
 
 test('step 2: a block that grows under the bar after it reads confirmed is scrolled clear', () => {
@@ -669,16 +856,26 @@ test('end: the closing words show for END_MS and then the tour cleans up like St
   assert.equal(m.pending(), 0);
 });
 
-test('end: the whole run in normal motion presses each control once, in order, in about 21 seconds when the neighbours take 8', () => {
+test('end: the whole run in normal motion presses each control once, in order, in about 51 seconds when the neighbours take 8', () => {
+  // Amended 2026-12-09 (plan 02): the run now goes through steps 3 to 7 too (it
+  // used to end after the three presses of step 1), so the list of presses and
+  // the planned time grew.
   const m = load();
   atBeat(m, 'neighbours');
   m.advance(8000);
   m.confirm();
   m.advanceUntil(() => !m.tour.playing());
-  assert.deepEqual(m.log.clicks, ['open-phone', 'tile-flood', 'submit-report']);
+  assert.deepEqual(m.log.clicks, [
+    'open-phone', 'tile-flood', 'submit-report',
+    'popup-close', 'row-31', 'near-confirm-btn',
+    'popup-close', 'row-41',
+    'popup-close', 'row-31', 'comments-toggle', 'comments-close-btn',
+    'near-resolve-btn', 'near-resolve-yes-btn',
+    'popup-close', 'bell-trigger', 'bell-close'
+  ]);
   assert.equal(m.description.value, LINE);
   assert.deepEqual(m.log.violations, []);
-  assert.ok(m.now() < 30000, 'ends within the planned time: ' + m.now());
+  assert.ok(m.now() > 40000 && m.now() < 62000, 'ends within the planned time: ' + m.now());
   assert.deepEqual(m.ringed(), []);
 });
 
@@ -833,7 +1030,11 @@ test('reduced motion: the neighbours beat waits for the confirmation before Next
   m.advance(60000);
   assert.equal(m.tour.beat(), 'neighbours', 'confirmed, and still nothing moves until Next');
   m.nextBtn().click();
-  assert.equal(m.tour.beat(), 'end');
+  // Amended 2026-12-09 (plan 02): Next now leads into step 3 (it used to reach the
+  // end beat); the walk to the end is checked in the step 3 to 7 tests.
+  assert.equal(m.tour.beat(), 'close-own');
+  assert.equal(m.caption(), 'Confirm a report nearby');
+  walkToEnd(m);
   assert.equal(m.caption(), 'Now try it yourself');
   m.advance(60000);
   assert.equal(m.tour.playing(), true, 'the end waits for Next as well');
@@ -996,6 +1197,32 @@ test('the ring: a target off the screen is scrolled to the middle', () => {
   assert.equal(m.log.scrolls.length, 1);
 });
 
+test('the ring: a target on the screen but under something else is scrolled to the middle (plan 02, 2026-12-09)', () => {
+  // Found in the phone look: the Comments button was scrolled partly under the
+  // page's own top row by the step before it, and the point at its middle was
+  // not its own.
+  const under = load();
+  under.bar().rect = { top: 748, bottom: 800, left: 0, right: 390 };
+  under.hitFn = () => under.body;
+  under.advanceUntil(() => under.ringed().length === 1);
+  assert.equal(under.log.scrolls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(under.log.scrolls[0].opts)), { block: 'center', inline: 'nearest' });
+
+  const own = load();
+  own.bar().rect = { top: 748, bottom: 800, left: 0, right: 390 };
+  own.hitFn = () => own.phoneOpener;
+  own.advanceUntil(() => own.ringed().length === 1);
+  assert.deepEqual(own.log.scrolls, [], 'the point belongs to the target');
+
+  const child = load();
+  child.bar().rect = { top: 748, bottom: 800, left: 0, right: 390 };
+  const inner = child.doc.createElement('span');
+  child.phoneOpener.appendChild(inner);
+  child.hitFn = () => inner;
+  child.advanceUntil(() => child.ringed().length === 1);
+  assert.deepEqual(child.log.scrolls, [], 'the point belongs to a part of the target');
+});
+
 // ---- Replay ----------------------------------------------------------------------------------
 
 test('replay: the script never rewrites the Watch tour link, and a second load with no visit starts again', () => {
@@ -1011,12 +1238,403 @@ test('replay: the script never rewrites the Watch tour link, and a second load w
   assert.equal(again.caption(), 'Post a report');
 });
 
+// ---- Steps 3 to 7 (plan 02, 2026-12-09) ---------------------------------------------------------
+
+const CTX = { radiusKm: 1, lat: 16.5424, lon: 80.6386, hasRow: () => true };
+const rep = (id, lat, extra = {}) => ({
+  id, is_own_report: false, view: 'active', latitude: lat, longitude: 80.6386, comment_count: 0, ...extra
+});
+
+// beatLog walks a normal motion tour and records every beat once, with the
+// caption it showed, until the tour ends.
+function walkLog(m, limit = 200000) {
+  const seen = [];
+  let spent = 0;
+  while (m.tour.playing() && spent < limit) {
+    const key = m.tour.beat();
+    if (key !== null && (seen.length === 0 || seen[seen.length - 1][0] !== key)) { seen.push([key, m.caption()]); }
+    m.advance(10);
+    spent += 10;
+  }
+  return seen;
+}
+
+test('near rule: the most comments win, ties go to the nearest, within the vote radius only', () => {
+  const t = load().tour;
+  const near = (list, ctx = CTX) => t.nearReport(list, ctx);
+  assert.equal(near([rep(1, 16.5434, { comment_count: 2 }), rep(2, 16.5440, { comment_count: 5 })]), '2');
+  assert.equal(near([rep(1, 16.5440, { comment_count: 3 }), rep(2, 16.5434, { comment_count: 3 })]), '2', 'a tie goes to the nearest');
+  assert.equal(near([rep(1, 16.5434), rep(2, 16.5440)]), '1', 'missing and zero counts tie on distance');
+  assert.equal(near([rep(1, 16.5434, { comment_count: undefined }), rep(2, 16.5440, { comment_count: 1 })]), '2', 'a missing count is 0');
+  assert.equal(near([rep(1, 16.5560, { comment_count: 9 }), rep(2, 16.5434, { comment_count: 1 })]), '2', 'beyond the radius is not near');
+  assert.equal(near([rep(1, 16.5560, { comment_count: 9 })]), null, 'nothing near gives null');
+  assert.equal(near([]), null);
+});
+
+test('near rule: own, voted, disputed, past and rowless reports are skipped', () => {
+  const t = load().tour;
+  const base = { comment_count: 50 };
+  const list = [
+    rep(1, 16.5434, { ...base, is_own_report: true }),
+    rep(2, 16.5434, { ...base, your_vote: 'confirm' }),
+    rep(3, 16.5434, { ...base, your_vote: 'dispute' }),
+    rep(4, 16.5434, { ...base, view: 'disputed' }),
+    rep(5, 16.5434, { ...base, view: 'past' }),
+    rep(6, 16.5434, { ...base, view: 'resolved' }),
+    rep(7, 16.5434, { ...base }),
+    rep(8, 16.5436, { comment_count: 1 })
+  ];
+  assert.equal(t.nearReport(list, { ...CTX, hasRow: (id) => id !== 7 }), '8', 'the best one has no row, so the next goes');
+  assert.equal(t.nearReport(list.slice(0, 6), CTX), null);
+  assert.equal(t.nearReport([rep(9, 16.5434, { your_vote: null })], CTX), '9');
+});
+
+test('far rule: the nearest report beyond the radius, active, with a row, not the visitor\'s own', () => {
+  const t = load().tour;
+  const far = (list, ctx = CTX) => t.farReport(list, ctx);
+  assert.equal(far([rep(1, 16.5700), rep(2, 16.5560), rep(3, 16.5434)]), '2');
+  assert.equal(far([rep(1, 16.5434), rep(2, 16.5500)]), null, 'nothing far gives null');
+  assert.equal(far([rep(1, 16.5560, { is_own_report: true }), rep(2, 16.5700)]), '2');
+  assert.equal(far([rep(1, 16.5560, { view: 'past' }), rep(2, 16.5560, { view: 'disputed' }), rep(3, 16.5700)]), '3');
+  assert.equal(far([rep(1, 16.5560), rep(2, 16.5700)], { ...CTX, hasRow: (id) => id !== 1 }), '2');
+  assert.equal(far([rep(1, 16.5560, { your_vote: 'confirm' })]), '1', 'a vote does not make a report not far');
+  assert.equal(far([]), null);
+});
+
+test('the rules use a 6371 km sphere and the page radius', () => {
+  const t = load().tour;
+  // 0.01 degrees of latitude is 1.112 km on that sphere.
+  assert.equal(t.nearReport([rep(1, 16.5524)], CTX), null);
+  assert.equal(t.farReport([rep(1, 16.5524)], CTX), '1');
+  assert.equal(t.nearReport([rep(1, 16.5524)], { ...CTX, radiusKm: 1.2 }), '1');
+  assert.equal(t.farReport([rep(1, 16.5524)], { ...CTX, radiusKm: 1.2 }), null);
+});
+
+test('the rules refuse an unsafe report id, so it never enters a selector', () => {
+  const t = load().tour;
+  for (const id of ['0', '01', '12"]', '1e3', '', -4, 1234567890123456789012, null, undefined]) {
+    assert.equal(t.nearReport([rep(id, 16.5434)], CTX), null, String(id));
+    assert.equal(t.farReport([rep(id, 16.5700)], CTX), null, String(id));
+  }
+  assert.equal(t.nearReport([rep(123456789012345678, 16.5434)], CTX), '123456789012345680', 'a long number is read as the page reads it');
+});
+
+test('steps 3 to 7: the beats run in order with their captions', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  const seen = walkLog(m);
+  const expected = [
+    ['neighbours', 'Neighbours confirm it'],
+    ['close-own', 'Confirm a report nearby'], ['near-row', 'Confirm a report nearby'], ['near-confirm', 'Confirm a report nearby'],
+    ['close-near', 'Too far to vote'], ['far-row', 'Too far to vote'], ['far-note', 'Too far to vote'],
+    ['close-far', 'History and comments'], ['near-row-2', 'History and comments'],
+    ['history', 'History and comments'], ['comments-open', 'History and comments'],
+    ['comments', 'History and comments'], ['comments-close', 'History and comments'],
+    ['resolve', 'Mark resolved'], ['resolve-yes', 'Mark resolved'],
+    ['close-resolved', 'Your updates'], ['bell', 'Your updates'], ['bell-row', 'Your updates'], ['bell-close', 'Your updates'],
+    ['end', 'Now try it yourself']
+  ];
+  assert.deepEqual(seen, expected, 'the phone has no Open full report beat');
+});
+
+test('steps 3 to 7: each target shows its ring before it is pressed, and only one ring is ever set', () => {
+  const m = load();
+  const ringsBeforeClicks = [];
+  const clicksSeen = new Set();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  while (m.tour.playing()) {
+    m.advance(10);
+    for (const id of m.log.clicks) {
+      if (!clicksSeen.has(id + m.log.clicks.indexOf(id))) { clicksSeen.add(id + m.log.clicks.indexOf(id)); }
+    }
+    const ringed = m.ringed().map((e) => e.id);
+    if (ringed.length) { ringsBeforeClicks.push(ringed[0]); }
+  }
+  for (const id of ['popup-close', 'row-31', 'near-confirm-btn', 'row-41', 'comments-toggle', 'comments-close-btn',
+    'near-resolve-btn', 'near-resolve-yes-btn', 'bell-trigger', 'bell-close']) {
+    assert.ok(ringsBeforeClicks.includes(id), id + ' was ringed before it was pressed');
+  }
+  assert.deepEqual(m.log.violations, []);
+});
+
+test('steps 3 to 7: the far report is only looked at, no vote button of it is ever pressed', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'far-note');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['vote-note'], 'the Too far to vote line is ringed');
+  m.advanceUntil(() => !m.tour.playing());
+  for (const id of ['far-confirm-btn', 'far-dispute-btn', 'far-resolve-btn']) {
+    assert.ok(!m.log.clicks.includes(id), id + ' is never pressed');
+  }
+  assert.equal(m.nearEntry().your_vote, 'confirm');
+});
+
+test('steps 3 to 7: only a line that starts with Too far to vote is the far note', () => {
+  const m = load();
+  m.worldRows[41].onClick = () => { m.openReport(41); m.parts.note.textContent = 'Closed on purpose.'; };
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'far-note');
+  m.advance(7000);
+  assert.deepEqual(m.ringed(), [], 'another line is not rung');
+  assert.equal(m.tour.playing(), true);
+  m.advance(1200);
+  assert.equal(m.tour.playing(), false, 'no such line: the tour ends quietly');
+  assert.ok(!(m.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+});
+
+test('steps 3 to 7: the near report is chosen once and kept for step 5 and step 6', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'close-near');
+  // Another report becomes the best candidate by the rule; the tour keeps its own pick.
+  m.state.reports.find((r) => r.id === 32).comment_count = 99;
+  m.advanceUntil(() => !m.tour.playing());
+  assert.deepEqual(m.log.clicks.filter((c) => c.startsWith('row-')), ['row-31', 'row-41', 'row-31']);
+  assert.equal(m.nearEntry().your_resolution, 'resolve');
+  assert.equal(m.state.reports.find((r) => r.id === 32).your_resolution, null);
+});
+
+test('steps 3 to 7: Mark resolved is pressed on the nearby report only, never on the practice report', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => !m.tour.playing());
+  const practice = m.state.reports.find((r) => r.id === 26);
+  assert.ok(!practice.your_resolution && practice.view === 'active', 'the practice report is untouched');
+  assert.equal(m.nearEntry().view, 'resolved');
+  assert.ok(m.log.clicks.indexOf('near-resolve-btn') > m.log.clicks.indexOf('row-31'));
+});
+
+test('steps 3 to 7: the laptop opens the full report into the panel, and the comments column that is open from the start is not toggled', () => {
+  const m = load({ layout: 'laptop', commentsColumn: true });
+  atBeat(m, 'neighbours');
+  m.confirm();
+  const seen = walkLog(m).map((s) => s[0]);
+  assert.ok(seen.includes('open-full'));
+  assert.ok(seen.includes('comments'), 'the column is looked at');
+  assert.ok(!seen.includes('comments-open'), 'no beat opens a column that is open');
+  assert.ok(!seen.includes('comments-close'), 'and none closes it');
+  assert.ok(m.log.clicks.includes('open-full-btn'));
+  assert.ok(!m.log.clicks.includes('comments-toggle'));
+  assert.ok(!m.log.clicks.includes('comments-close-btn'));
+  assert.ok(m.log.clicks.indexOf('open-full-btn') > m.log.clicks.lastIndexOf('row-41'));
+});
+
+test('steps 3 to 7: the comments are opened with their button and closed again where the tour opened them', () => {
+  for (const layout of ['phone', 'laptop']) {
+    const m = load({ layout });
+    atBeat(m, 'neighbours');
+    m.confirm();
+    const seen = walkLog(m).map((s) => s[0]);
+    assert.equal(seen.includes('open-full'), layout === 'laptop', layout);
+    assert.ok(seen.includes('comments-open') && seen.includes('comments-close'), layout);
+    const open = m.log.clicks.indexOf('comments-toggle');
+    const close = m.log.clicks.indexOf('comments-close-btn');
+    assert.ok(open !== -1 && close > open, layout + ': opened, then closed');
+    assert.equal(m.parts.comments.shown, false, layout + ': closed again');
+  }
+});
+
+test('steps 3 to 7: the phone report view is already the full report, so there is no Open full report press', () => {
+  const m = load({ layout: 'phone' });
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => !m.tour.playing());
+  assert.ok(!m.log.clicks.includes('open-full-btn'));
+});
+
+test('steps 3 to 7: the full report waits for the card to be drawn before the Open full report check', () => {
+  // The popup is marked open a moment before its content is in; a check made at
+  // that moment would skip the laptop's Open full report.
+  const m = load({ layout: 'laptop' });
+  m.worldRows[31].onClick = () => {
+    m.openReport(31);
+    m.parts.card2.shown = false;
+    m.parts.openFull.shown = false;
+    m.win.setTimeout(() => { m.parts.card2.shown = true; m.parts.openFull.shown = true; }, 600);
+  };
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => !m.tour.playing());
+  assert.ok(m.log.clicks.includes('near-confirm-btn'), 'the confirm waited for the card too');
+  assert.ok(m.log.clicks.includes('open-full-btn'), 'the late button was found');
+});
+
+test('steps 3 to 7: nothing near ends the tour quietly at the near report, and nothing far at the far report', () => {
+  const noNear = load({ reports: [rep(41, 16.5560, { comment_count: 3 })] });
+  atBeat(noNear, 'neighbours');
+  noNear.confirm();
+  noNear.advanceUntil(() => !noNear.tour.playing());
+  assert.ok(!noNear.log.clicks.includes('row-41'));
+  assert.ok(!(noNear.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+
+  const noFar = load({ reports: [rep(31, 16.5434, { comment_count: 3 })] });
+  atBeat(noFar, 'neighbours');
+  noFar.confirm();
+  noFar.advanceUntil(() => !noFar.tour.playing());
+  assert.ok(noFar.log.clicks.includes('near-confirm-btn'), 'the confirm still happened');
+  assert.ok(!noFar.log.clicks.includes('near-resolve-btn'));
+  assert.equal(noFar.bar(), null);
+  assert.ok(!(noFar.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+});
+
+test('steps 3 to 7: a confirm that never shows in the state ends the tour quietly after FIND_WAIT_MS', () => {
+  const t = timing();
+  const m = load({ confirmSetsState: false });
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.log.clicks.includes('near-confirm-btn'));
+  m.advance(t.FIND_WAIT_MS - 100);
+  assert.equal(m.tour.playing(), true, 'still waiting for the vote to show');
+  m.advance(200);
+  assert.equal(m.tour.playing(), false);
+  assert.ok(!m.log.clicks.includes('row-41'), 'nothing further is pressed');
+});
+
+test('steps 3 to 7: the take back block alone is enough for Yes, mark resolved, and so is the state alone', () => {
+  for (const options of [{ resolveSetsState: false }, { takebackShows: false }]) {
+    const m = load(options);
+    atBeat(m, 'neighbours');
+    m.confirm();
+    m.advanceUntil(() => !m.tour.playing());
+    assert.ok(m.log.clicks.includes('bell-close'), JSON.stringify(options) + ': the tour went on to the bell');
+  }
+  const neither = load({ resolveSetsState: false, takebackShows: false });
+  atBeat(neither, 'neighbours');
+  neither.confirm();
+  neither.advanceUntil(() => !neither.tour.playing());
+  assert.ok(!neither.log.clicks.includes('bell-trigger'), 'with no sign of the resolve the tour stops quietly');
+});
+
+test('steps 3 to 7: a close beat whose thing is already closed is skipped at once', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'bell-row');
+  m.advanceUntil(() => m.ringed().length === 1);
+  m.setBell(false);
+  m.advanceUntil(() => m.tour.beat() === 'end');
+  assert.ok(!m.log.clicks.includes('bell-close'), 'the list was closed by something else, so nothing is pressed');
+  const nothingOpen = load();
+  atBeat(nothingOpen, 'neighbours');
+  nothingOpen.closeReport();
+  nothingOpen.confirm();
+  nothingOpen.advanceUntil(() => nothingOpen.tour.beat() === 'near-row');
+  assert.equal(nothingOpen.log.clicks.filter((c) => c === 'popup-close').length, 0, 'no report is open, so close-own presses nothing');
+});
+
+test('steps 3 to 7: the bell waits for its list to open and its row to show', () => {
+  const m = load({ bellRows: false });
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'bell-row');
+  m.advance(3000);
+  assert.deepEqual(m.ringed(), [], 'no row yet, so no ring');
+  assert.equal(m.tour.playing(), true);
+  m.bellRow.shown = true;
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['bell-row-1']);
+});
+
+test('steps 3 to 7: Stop during step 5 leaves the open report and its comments as they are', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'comments');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.equal(m.parts.comments.shown, true);
+  m.stopBtn().click();
+  const clicks = m.log.clicks.length;
+  m.advance(120000);
+  assert.equal(m.log.clicks.length, clicks, 'nothing is pressed after Stop');
+  assert.equal(m.parts.popup.shown, true, 'the report stays open');
+  assert.equal(m.parts.comments.shown, true, 'and so do its comments');
+  assert.deepEqual(m.ringed(), []);
+  assert.equal(m.pending(), 0);
+});
+
+test('steps 3 to 7: Stop at any moment of the run leaves no timer, no ring and no further press', () => {
+  for (const stopAt of [2000, 6000, 12000, 20000, 27000, 33000]) {
+    const m = load();
+    atBeat(m, 'neighbours');
+    m.confirm();
+    m.advance(stopAt);
+    assert.equal(m.tour.playing(), true, 'the run is still going at ' + stopAt);
+    m.stopBtn().click();
+    const clicks = m.log.clicks.slice();
+    m.advance(120000);
+    assert.deepEqual(m.log.clicks, clicks, 'nothing pressed after Stop at ' + stopAt);
+    assert.equal(m.pending(), 0);
+    assert.deepEqual(m.ringed(), []);
+    assert.equal(m.bar(), null);
+  }
+});
+
+test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing at a time', () => {
+  const m = load({ reduced: true, layout: 'laptop' });
+  const pressed = () => m.log.clicks.filter((c) => !c.startsWith('demo-tour-'));
+  m.advance(1300);
+  for (let i = 0; i < 4; i += 1) { m.nextBtn().click(); }
+  m.confirm();
+  m.advance(100);
+  m.nextBtn().click();
+  assert.equal(m.tour.beat(), 'close-own');
+  const keys = [];
+  const clicksAt = [];
+  while (m.tour.beat() !== 'end') {
+    m.advance(500);
+    const before = pressed().length;
+    const key = m.tour.beat();
+    keys.push(key);
+    const ringed = m.ringed().map((e) => e.id);
+    assert.equal(ringed.length, 1, key + ' has one ring waiting');
+    m.advance(60000);
+    assert.equal(pressed().length, before, key + ' presses nothing until Next');
+    m.nextBtn().click();
+    clicksAt.push(pressed().length - before);
+    assert.ok(keys.length < 40, 'the walk ends');
+  }
+  assert.deepEqual(keys, ['close-own', 'near-row', 'near-confirm', 'close-near', 'far-row', 'far-note',
+    'close-far', 'near-row-2', 'open-full', 'history', 'comments-open', 'comments', 'comments-close',
+    'resolve', 'resolve-yes', 'close-resolved', 'bell', 'bell-row', 'bell-close']);
+  assert.ok(clicksAt.every((n) => n === 0 || n === 1), 'each Next presses at most one control: ' + clicksAt);
+  assert.equal(m.caption(), 'Now try it yourself');
+});
+
+test('steps 3 to 7 with Reduce motion: a Next press that closes the bell list (the page closes it on any click) skips Close', () => {
+  const m = load({ reduced: true });
+  m.advance(1300);
+  for (let i = 0; i < 4; i += 1) { m.nextBtn().click(); }
+  m.confirm();
+  m.advance(100);
+  m.nextBtn().click();
+  while (m.tour.beat() !== 'bell-row') {
+    m.advance(300);
+    m.nextBtn().click();
+  }
+  m.advance(500);
+  assert.equal(m.bellList.hidden, false, 'the list is open at the row beat');
+  // The page's own outside click rule runs before Next gets the click.
+  m.setBell(false);
+  m.nextBtn().click();
+  assert.equal(m.tour.beat(), 'end', 'the close beat is skipped because the list is closed');
+  assert.ok(!m.log.clicks.includes('bell-close'));
+  assert.equal(m.tour.playing(), true);
+});
+
 // ---- No requests, no storage ---------------------------------------------------------------------
 
 test('the script sends nothing, stores nothing and holds no markup string', () => {
   const code = source.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   for (const word of ['fetch(', 'XMLHttpRequest', 'sendBeacon', '/api/', 'localStorage', 'sessionStorage', 'indexedDB',
-    'document.cookie', 'innerHTML', 'insertAdjacentHTML', 'history.back', 'history.go', 'location.']) {
+    'document.cookie', 'innerHTML', 'insertAdjacentHTML', 'history.back', 'history.go', 'location.', 'showModal',
+    'bell-clear']) {
     assert.ok(!code.includes(word), 'the script must not use ' + word);
   }
   // The sandbox defines no request API; a whole run works with none.

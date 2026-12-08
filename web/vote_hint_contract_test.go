@@ -175,6 +175,14 @@ func TestVoteHint(t *testing.T) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".js") {
 			continue
 		}
+		// Amended 2026-12-09 (quick 261209-2jt plan 02): the Demo's guided tour
+		// (demo-tour.js) measures the same sphere once, only to pick which Demo
+		// report to press (a nearby one and a far one). It decides no vote and
+		// shows no distance; the server still owns every refusal. Its numbers
+		// are pinned against the Go rules in demo_tour_e2e_test.go.
+		if e.Name() == "demo-tour.js" {
+			continue
+		}
 		raw, err := fs.ReadFile(StaticFS, "static/js/"+e.Name())
 		if err != nil {
 			t.Fatalf("read %s: %v", e.Name(), err)
@@ -304,6 +312,12 @@ func TestVoteRadiusReadWithoutConfig(t *testing.T) {
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".js") || e.Name() == "votes.js" {
+			continue
+		}
+		// Amended 2026-12-09 (quick 261209-2jt plan 02): the Demo's guided tour
+		// reads the same shell attribute, only to choose a nearby and a far Demo
+		// report to press. It enforces nothing and shows no sentence about it.
+		if e.Name() == "demo-tour.js" {
 			continue
 		}
 		raw, err := fs.ReadFile(StaticFS, "static/js/"+e.Name())

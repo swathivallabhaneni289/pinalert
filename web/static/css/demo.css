@@ -293,6 +293,25 @@ html[data-demo-tour] .modal-backdrop.post-window:not([hidden]) {
   html[data-demo-tour] #toast:not([hidden]) {
     bottom: calc(max(calc(var(--touch-target-min) + var(--space-sm) + var(--space-md)), calc(var(--app-bottombar-height) + env(safe-area-inset-bottom))) + var(--demo-tour-height, 0px));
   }
+
+  /* 2026-12-09 (quick 261209-2jt plan 02): the phone's comments sheet covers
+     the whole screen, so the tour bar sat over its box at the foot. Its bottom
+     edge ends where the tour bar starts. report-page.js writes the sheet's
+     height inline (it follows the visual viewport for the soft keyboard), so
+     the limit is a max-height, which an inline height does not beat. */
+  html[data-demo-tour] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
+    max-height: calc(100dvh - var(--demo-tour-height, 0px));
+  }
+}
+
+/* 2026-12-09 (quick 261209-2jt plan 02): the laptop's report panel and its
+   comments column run to the bottom of the screen, so the tour bar sat over the
+   foot of both. They end where the tour bar starts. */
+@media (min-width: 900px) {
+  html[data-demo-tour][data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup,
+  html[data-demo-tour][data-report-panel] .leaflet-container .leaflet-detail-pane .leaflet-popup .report-comments:not([hidden]) {
+    height: calc(100dvh - var(--disclaimer-bar-height) - var(--app-topbar-height) - var(--demo-tour-height, 0px));
+  }
 }
 
 /* ---- Forced colours ----------------------------------------------------------- */
