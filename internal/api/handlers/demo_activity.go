@@ -62,7 +62,7 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 			return
 		}
 		part := parseActivityPart(r.URL.Query().Get("part"), "")
-		if part == activityPartUpdates || part == activityPartResolved {
+		if part == activityPartUpdates {
 			part = ""
 		}
 		view, err := buildActivityPage(page, part, world.Now())
@@ -79,12 +79,12 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 		// first again, but the Demo has no account and so no updates, so it keeps
 		// its own three parts and skips the Updates part here. Amended
 		// 2026-12-09: the real list gained Marked resolved (owner: "i think my
-		// activity should have marked resolve also"); the Demo's activity read
-		// carries only confirms and disputes, so the Demo keeps its three parts
-		// and skips that part too, as it does Updates.
+		// activity should have marked resolve also"), and the Demo shows it too
+		// (owner, the same day: "i think the demo is not updated yet"), so the
+		// Demo has four parts: Confirmed, Disputed, Marked resolved and Ended.
 		parts := make([]activityPart, 0, len(view.Parts))
 		for _, p := range view.Parts {
-			if p.Key == activityPartUpdates || p.Key == activityPartResolved {
+			if p.Key == activityPartUpdates {
 				continue
 			}
 			// The part screen's address stays in the Demo and in this visit. The
@@ -135,6 +135,34 @@ func demoActivityData(ctx context.Context, world *demo.World) (service.ActivityP
 	for _, id := range voted {
 		v, standing := votes[id]
 		if !standing || !v.Value.ValidFor(service.VoteKindContent) {
+			continue
+		}
+		ar, ok, err := demoActivityReport(ctx, world, id)
+		if err != nil {
+			return service.ActivityPage{}, err
+		}
+		if ok {
+			page.Votes = append(page.Votes, service.VotedReport{ActivityReport: ar, Vote: v.Value, VotedAt: v.At})
+		}
+	}
+
+	// The reports the visitor marked resolved (2026-12-09), as the real page
+	// reads them: the standing resolution vote is a resolve, and the visitor's
+	// own practice reports are left out.
+	own := make(map[int64]struct{}, len(act.Posted))
+	for _, id := range act.Posted {
+		own[id] = struct{}{}
+	}
+	marks, err := world.VisitorResolutionVotes(ctx, act.Resolved)
+	if err != nil {
+		return service.ActivityPage{}, err
+	}
+	for _, id := range act.Resolved {
+		if _, mine := own[id]; mine {
+			continue
+		}
+		v, standing := marks[id]
+		if !standing || v.Value != service.VoteResolve {
 			continue
 		}
 		ar, ok, err := demoActivityReport(ctx, world, id)

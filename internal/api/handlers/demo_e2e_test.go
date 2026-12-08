@@ -506,8 +506,9 @@ func demoPartsOf(page string) map[string]string {
 }
 
 // TestDemoActivityPageParts (plan 05-19, D-05, UI-SPEC 4c): a fresh visit shows
-// the four parts with their empty states and no Updates part, no queue strip and
-// no reporter record. After a practice post, a confirm and a dispute in the same
+// the four parts (Confirmed, Disputed, Marked resolved, Ended) with their empty
+// states and no Updates part, no queue strip and no reporter record. After a
+// practice post, a confirm, a dispute and a resolve (2026-12-09) in the same
 // visit the cards are in the right parts, each with the Demo tag, and the part
 // the address names is the one marked current. A part word the Demo has no part
 // for (updates) reads as the list. The page sets no cookie and needs no account.
@@ -531,21 +532,24 @@ func TestDemoActivityPageParts(t *testing.T) {
 	// Amended 2026-11-17 (quick 261117-vuf, owner on the 7.1 UAT): the Demo
 	// mirrors the real page, three parts with one word names, Confirmed,
 	// Disputed and Ended, and no Posted, so the practice report is no card here.
+	// Amended 2026-12-09 (owner: "i think the demo is not updated yet"): the
+	// Demo has Marked resolved too, as the real page does, so four parts.
 	fresh := get("")
 	parts := demoPartsOf(fresh)
-	if len(parts) != 3 {
-		t.Fatalf("the page has %d parts, want 3 (%v)", len(parts), parts)
+	if len(parts) != 4 {
+		t.Fatalf("the page has %d parts, want 4 (%v)", len(parts), parts)
 	}
 	for key, empty := range map[string]string{
 		"confirmed": "No confirmations yet",
 		"disputed":  "No disputes yet", "ended": "No ended reports nearby",
+		"resolved": "Nothing marked resolved yet",
 	} {
 		if !strings.Contains(parts[key], empty) {
 			t.Errorf("part %s lacks its empty state %q", key, empty)
 		}
 	}
 	last := -1
-	for _, name := range []string{"Confirmed", "Disputed", "Ended"} {
+	for _, name := range []string{"Confirmed", "Disputed", "Marked resolved", "Ended"} {
 		at := strings.Index(fresh, `activity-hub__name">`+name+`</span>`)
 		if at <= last {
 			t.Errorf("hub name %q is missing or out of order", name)
@@ -578,8 +582,8 @@ func TestDemoActivityPageParts(t *testing.T) {
 		t.Fatalf("decoding the feed: %v", err)
 	}
 	near := nearSeedReports(feed.Reports)
-	if len(near) < 2 {
-		t.Fatalf("only %d near seed reports, want at least 2", len(near))
+	if len(near) < 3 {
+		t.Fatalf("only %d near seed reports, want at least 3", len(near))
 	}
 	status, raw := demoPostJSON(t, client, api+"/reports", map[string]any{
 		"category": "flood", "severity": "low", "description": "Water rising near the bridge",
@@ -604,10 +608,14 @@ func TestDemoActivityPageParts(t *testing.T) {
 	if status, raw = demoPostJSON(t, client, api+"/reports/"+strconv.FormatInt(disputeID, 10)+"/dispute", pos); status != http.StatusOK {
 		t.Fatalf("dispute = %d: %s", status, raw)
 	}
+	resolveID := reportIDOf(near[2])
+	if status, raw = demoPostJSON(t, client, api+"/reports/"+strconv.FormatInt(resolveID, 10)+"/resolve", pos); status != http.StatusOK {
+		t.Fatalf("resolve = %d: %s", status, raw)
+	}
 
 	busy := get("")
 	parts = demoPartsOf(busy)
-	want := map[string]int64{"confirmed": confirmID, "disputed": disputeID}
+	want := map[string]int64{"confirmed": confirmID, "disputed": disputeID, "resolved": resolveID}
 	for key, id := range want {
 		section := parts[key]
 		ids := demoReportRe.FindAllStringSubmatch(section, -1)
@@ -617,15 +625,16 @@ func TestDemoActivityPageParts(t *testing.T) {
 		if !strings.Contains(section, `class="demo-tag"`) {
 			t.Errorf("part %s: the card has no Demo tag", key)
 		}
-		if strings.Contains(section, "No reports yet") || strings.Contains(section, "No confirmations yet") || strings.Contains(section, "No disputes yet") {
+		if strings.Contains(section, "No reports yet") || strings.Contains(section, "No confirmations yet") || strings.Contains(section, "No disputes yet") || strings.Contains(section, "Nothing marked resolved yet") {
 			t.Errorf("part %s still shows an empty state beside its card", key)
 		}
 	}
 	if !strings.Contains(parts["confirmed"], "You confirmed just now") ||
-		!strings.Contains(parts["disputed"], "You disputed just now") {
-		t.Errorf("the When cells do not read from the times of this visit: %q %q", parts["confirmed"], parts["disputed"])
+		!strings.Contains(parts["disputed"], "You disputed just now") ||
+		!strings.Contains(parts["resolved"], "You marked it resolved just now") {
+		t.Errorf("the When cells do not read from the times of this visit: %q %q %q", parts["confirmed"], parts["disputed"], parts["resolved"])
 	}
-	if len(parts) != 3 || strings.Contains(busy, `data-report-id="`+strconv.FormatInt(posted.Report.ID, 10)+`"`) {
+	if len(parts) != 4 || strings.Contains(busy, `data-report-id="`+strconv.FormatInt(posted.Report.ID, 10)+`"`) {
 		t.Errorf("the practice report is listed on the Demo's My activity; Posted left")
 	}
 
@@ -633,6 +642,9 @@ func TestDemoActivityPageParts(t *testing.T) {
 	// phone title; updates and posted are not Demo parts.
 	if got := get("&part=confirmed"); !strings.Contains(got, `data-part="confirmed"`) || !strings.Contains(got, `<h1 class="app-topbar__title">Confirmed</h1>`) {
 		t.Errorf("part=confirmed is not the current part titled Confirmed")
+	}
+	if got := get("&part=resolved"); !strings.Contains(got, `data-part="resolved"`) || !strings.Contains(got, `<h1 class="app-topbar__title">Marked resolved</h1>`) {
+		t.Errorf("part=resolved is not the current part titled Marked resolved")
 	}
 	for _, query := range []string{"&part=updates", "&part=posted", "&part=nonsense", "&tab=votes"} {
 		if got := get(query); !strings.Contains(got, `data-part=""`) {
