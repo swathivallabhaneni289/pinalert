@@ -78,10 +78,12 @@ func TestReporterPathOnFeedAndVote(t *testing.T) {
 		t.Errorf("private reporter's row carries reporter_profile_path %s, want the key absent", privRow["reporter_profile_path"])
 	}
 
-	// Your own report links nowhere.
+	// Amended 2026-12-08 (owner: "my report should also open with my username
+	// and the ring like anyother report"): your own report carries your path.
 	ownRows := rpeFeedRows(t, p07GetFeedRaw(t, pub, srv.URL, false))
-	if _, present := ownRows[pubReport]["reporter_profile_path"]; present {
-		t.Errorf("the reporter's own row carries reporter_profile_path, want the key absent")
+	var ownPath string
+	if err := json.Unmarshal(ownRows[pubReport]["reporter_profile_path"], &ownPath); err != nil || ownPath != "/u/ravi.k" {
+		t.Errorf("the reporter's own row reporter_profile_path = %s, want \"/u/ravi.k\"", ownRows[pubReport]["reporter_profile_path"])
 	}
 
 	// The path is never inside the trust object, and the vote response (which has
