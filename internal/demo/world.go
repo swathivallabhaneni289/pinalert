@@ -80,6 +80,10 @@ type World struct {
 	// and stays set: the Demo's step line reads it through Steps, so a
 	// practice report resolved or filtered out of the feed still counts.
 	ownConfirmed bool
+	// updates are the bell's rows (updates.go): one reached_live row per
+	// practice report that reached the threshold, never one per neighbour.
+	updates      []worldUpdate
+	nextUpdateID int64
 
 	// created and lastUsed are kept by the Store under its own lock.
 	created  time.Time
@@ -320,6 +324,8 @@ func (w *World) ApplyDue(ctx context.Context) error {
 		if reached {
 			// Plans exist only for the visitor's practice reports (PostPractice).
 			w.ownConfirmed = true
+			// The real app's one reached_live row (updates.go).
+			w.addUpdateLocked(pv.ReportID)
 		}
 		if err != nil || reached {
 			delete(w.plans, pv.ReportID)

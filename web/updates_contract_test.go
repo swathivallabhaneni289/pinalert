@@ -501,3 +501,46 @@ func TestUpdatesPageControlsMarkup(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdatesDemoSeam pins the Demo wiring of the bell (quick 261208-wsz plan
+// 03, 2026-12-09, owner: "yes build both"). The four real addresses and the real
+// report prefix stay as the declared defaults, so a real page is unchanged; on a
+// page that says data-demo="1" the script reads its addresses from the page's
+// Demo API base and the bell's data-report-href, each checked against a closed
+// pattern, and it starts nothing when either check fails. Every Demo template
+// loads the bell's stylesheet and script in the real pages' order.
+func TestUpdatesDemoSeam(t *testing.T) {
+	code := stripJSComments(p421ReadStatic(t, "js/updates.js"))
+	for _, want := range []string{
+		"var LIST_URL = '/api/updates';", "var READ_URL = '/api/updates/read';",
+		"var DISMISS_URL = '/api/updates/dismiss';", "var CLEAR_URL = '/api/updates/clear';",
+		"var REPORT_HREF = '/?report=';",
+		`/^\/demo\/api\/v\/[A-Za-z0-9_-]{22}$/`,
+		`/^\/demo\?(?:[A-Za-z0-9_-]+=[A-Za-z0-9_-]*&)*report=$/`,
+		"data-api-base", "data-report-href", "data-demo", "PinalertApiBase",
+		"'/updates'", "'/updates/read'", "'/updates/dismiss'", "'/updates/clear'",
+		"if (!demoPageOk)", "plainOnly",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("updates.js lacks %q", want)
+		}
+	}
+	// The row address is built from REPORT_HREF only: no second '/?report=' literal.
+	if n := strings.Count(code, `'/?report='`); n != 1 {
+		t.Errorf("updates.js holds the '/?report=' literal %d times, want 1 (the REPORT_HREF default)", n)
+	}
+	for _, name := range []string{"demo.html.tmpl", "demo_alerts.html.tmpl", "demo_activity.html.tmpl",
+		"demo_person.html.tmpl", "demo_people_list.html.tmpl", "demo_settings.html.tmpl", "demo_settings_list.html.tmpl"} {
+		tmpl := p421ReadTemplate(t, name)
+		if n := strings.Count(tmpl, "/static/css/updates.css"); n != 1 {
+			t.Errorf("%s links updates.css %d times, want 1", name, n)
+		}
+		if n := strings.Count(tmpl, "/static/js/updates.js"); n != 1 {
+			t.Errorf("%s loads updates.js %d times, want 1", name, n)
+		}
+		p421InOrder(t, name+" stylesheet order", tmpl,
+			`/static/css/updates.css?v={{.AssetVersion}}`, `/static/css/phone.css?v={{.AssetVersion}}`)
+		p421InOrder(t, name+" script order", tmpl,
+			`/static/js/app-bar.js?v={{.AssetVersion}}" defer`, `/static/js/updates.js?v={{.AssetVersion}}" defer`, `/static/js/demo.js?v={{.AssetVersion}}" defer`)
+	}
+}

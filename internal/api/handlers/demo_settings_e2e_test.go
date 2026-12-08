@@ -102,7 +102,10 @@ func TestDemoSettingsPages(t *testing.T) {
 		// No account script, no push script, no install script.
 		for _, m := range demoScriptSrcRe.FindAllStringSubmatch(body, -1) {
 			switch m[1] {
-			case "/static/js/theme.js", "/static/js/api-base.js", "/static/js/account-menu.js", "/static/js/app-bar.js", "/static/js/reader.js", "/static/js/demo.js":
+			// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js is the
+			// bell's script, which the Demo bars draw now; it takes its addresses
+			// from the page's Demo base.
+			case "/static/js/theme.js", "/static/js/api-base.js", "/static/js/account-menu.js", "/static/js/app-bar.js", "/static/js/updates.js", "/static/js/reader.js", "/static/js/demo.js":
 			default:
 				t.Errorf("GET %s: the page loads %s, which is not on the Demo Settings list", path, m[1])
 			}
@@ -144,10 +147,16 @@ func TestDemoSettingsPages(t *testing.T) {
 			if !strings.Contains(body, `class="app-topbar__back" href="/demo/settings?v=`+visit) {
 				t.Errorf("GET %s: the phone back arrow does not go to the Demo Settings", lp)
 			}
-			for _, banned := range []string{"Remove all", "settings-list-page.js", "people-page__list", "skeleton-row"} {
+			for _, banned := range []string{"Remove all", "settings-list-page.js", "people-page__list"} {
 				if strings.Contains(body, banned) {
 					t.Errorf("GET %s: the Demo list page must not hold %q", lp, banned)
 				}
+			}
+			// Amended 2026-12-09 (quick 261208-wsz plan 03): the old ban on
+			// skeleton-row stood for the list's own loading rows. The bell now
+			// draws its three, so the page holds exactly those and no more.
+			if n := strings.Count(body, "skeleton-row"); n != 3 {
+				t.Errorf("GET %s: the Demo list page holds %d skeleton rows, want only the bell's 3", lp, n)
 			}
 		}
 	}

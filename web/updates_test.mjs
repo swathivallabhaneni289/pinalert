@@ -137,7 +137,11 @@ class FakeText {
 //            a standalone fake dialog; 'plain' builds it with no showModal, so
 //            the script asks with window.confirm.
 //   confirmAnswer: what window.confirm answers in the plain case.
-function load({ hidden = false, part = null, laptop = false, interval = '30000', box = false, clearBox = 'dialog', confirmAnswer = true } = {}) {
+//   demo:    (2026-12-09, quick 261208-wsz plan 03) { base, reportHref } makes the
+//            page a Demo page: main carries data-demo="1" and the given
+//            data-api-base, and the bell's trigger the given data-report-href.
+//            An undefined member leaves that attribute off.
+function load({ hidden = false, part = null, laptop = false, interval = '30000', box = false, clearBox = 'dialog', confirmAnswer = true, demo = null } = {}) {
   const doc = {
     activeElement: null,
     hidden,
@@ -174,6 +178,18 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
   count.setAttribute('aria-hidden', 'true');
   count.hidden = true;
   trigger.appendChild(count);
+  if (demo) {
+    const demoMain = new FakeEl(doc, 'main');
+    demoMain.setAttribute('data-demo', '1');
+    doc.queries['main[data-demo]'] = demoMain;
+    if (demo.base !== undefined) {
+      demoMain.setAttribute('data-api-base', demo.base);
+      doc.queries['main[data-api-base]'] = demoMain;
+    }
+    if (demo.reportHref !== undefined) {
+      trigger.setAttribute('data-report-href', demo.reportHref);
+    }
+  }
 
   const panel = new FakeEl(doc, 'div', 'bell-list');
   panel.hidden = true;
@@ -2525,4 +2541,107 @@ test('mbh: without dialog support Clear all asks with confirm', async () => {
   no.clearButton.fire('click', { detail: 0 });
   assert.equal(clearPosts(no).length, 0, 'no sends nothing');
   assert.equal(no.rows.children.length, 2);
+});
+
+// ---- The Demo bell (2026-12-09, quick 261208-wsz plan 03) ---------------------
+//
+// A Demo page is drawn for a real signed in visitor, so the bell must never
+// reach the real account's bell. On a page that says data-demo="1" every address
+// comes from the page's Demo API base and the trigger's data-report-href, each
+// checked against a closed pattern, and a page that fails the check sends
+// nothing. A real page is unchanged (the tests above all run on one).
+
+const DEMO_BASE = '/demo/api/v/abcDEF123_-xyzABCDEF12';
+const DEMO_REPORT = '/demo?v=abcDEF123_-xyzABCDEF12&from=welcome&report=';
+
+test('demo: the list, read, remove and clear requests go to the page\'s Demo base and a row opens the Demo report', async () => {
+  const env = load({ demo: { base: DEMO_BASE, reportHref: DEMO_REPORT } });
+  assert.equal(env.fetches.length, 1);
+  assert.equal(env.fetches[0].url, DEMO_BASE + '/updates', 'the first poll');
+  env.answer({ unread: 1, updates: [row({ id: 9, report_id: 26, unread: true }), row({ id: 8, report_id: 27, unread: false })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const first = env.rows.children[0].children[0];
+  assert.equal(first.tagName, 'A');
+  assert.equal(first.getAttribute('href'), DEMO_REPORT + '26', 'a Demo address, never /?report=');
+  const read = env.pending().find((f) => f.url === DEMO_BASE + '/updates/read');
+  assert.ok(read, 'the read mark goes to the Demo base');
+  assert.deepEqual(JSON.parse(read.init.body), { up_to: 9 });
+
+  // The x on the second row.
+  env.rows.children[1].children[1].fire('click', { detail: 1 });
+  const dismiss = env.fetches.filter((f) => f.url === DEMO_BASE + '/updates/dismiss');
+  assert.equal(dismiss.length, 1);
+  assert.equal(dismiss[0].init.body, '{"id":8,"created_at":"2026-12-07T10:00:00.123456Z"}');
+
+  // Clear all, asked in the box.
+  env.clearButton.fire('click', { detail: 0 });
+  env.doc.byId['bell-clear-yes'].fire('click', { detail: 0 });
+  const clear = env.fetches.filter((f) => f.url === DEMO_BASE + '/updates/clear');
+  assert.equal(clear.length, 1);
+  assert.equal(JSON.parse(clear[0].init.body).up_to, 9);
+
+  const real = env.fetches.filter((f) => f.url.startsWith('/api/'));
+  assert.deepEqual(real.map((f) => f.url), [], 'no request names a real /api/ address');
+});
+
+test('demo: a comment row and a like row take the Demo report prefix too, and a follower or box row is plain', async () => {
+  const env = load({ demo: { base: DEMO_BASE, reportHref: DEMO_REPORT } });
+  env.answer({
+    unread: 0,
+    updates: [
+      row({ id: 5, kind: 'comment_liked', report_id: 26, comment_id: 4, unread: false }),
+      row({ id: 4, kind: 'new_follower', report_id: undefined, profile_path: '/u/someone', unread: false }),
+      row({ id: 3, kind: 'own_removed', report_id: 26, review_report_id: 26, unread: false })
+    ]
+  });
+  await flush();
+  env.clickBell();
+  await flush();
+  const els = env.rows.children.map((li) => li.children[0]);
+  assert.equal(els[0].getAttribute('href'), DEMO_REPORT + '26&comment=4');
+  assert.equal(els[1].hasAttribute('href'), false, 'no /u/ link on a Demo page');
+  assert.equal(els[2].hasAttribute('href'), false);
+  assert.equal(els[2].hasAttribute('data-review-ask'), false, 'no review box row on a Demo page');
+});
+
+test('demo: a Demo page with no base, an unsafe base or no safe report address sends nothing and draws nothing', async () => {
+  const cases = [
+    { demo: { reportHref: DEMO_REPORT } },
+    { demo: { base: '/api', reportHref: DEMO_REPORT } },
+    { demo: { base: '//evil.example/demo/api/v/abcDEF123_-xyzABCDEF12', reportHref: DEMO_REPORT } },
+    { demo: { base: '/demo/api/v/short', reportHref: DEMO_REPORT } },
+    { demo: { base: DEMO_BASE + '/x', reportHref: DEMO_REPORT } },
+    { demo: { base: DEMO_BASE } },
+    { demo: { base: DEMO_BASE, reportHref: '/?report=' } },
+    { demo: { base: DEMO_BASE, reportHref: '/demo?v=abc&report' } },
+    { demo: { base: DEMO_BASE, reportHref: 'https://evil.example/demo?report=' } }
+  ];
+  for (const opts of cases) {
+    const env = load(opts);
+    assert.equal(env.fetches.length, 0, `no request for ${JSON.stringify(opts)}`);
+    assert.equal(env.intervals.length, 0, 'no timer');
+    env.clickBell();
+    await flush();
+    assert.equal(env.fetches.length, 0, 'the bell opens nothing and asks nothing');
+    assert.equal(env.rows.children.length, 0, 'no row, so no link');
+    assert.equal(env.api, undefined, 'the script did not start');
+  }
+});
+
+test('demo: a real page is unchanged: the four /api/updates literals and /?report= links', async () => {
+  const env = load();
+  assert.equal(env.fetches[0].url, '/api/updates');
+  env.answer({ unread: 1, updates: [row({ id: 9, report_id: 17, unread: true }), row({ id: 8, report_id: 18, unread: false })] });
+  await flush();
+  env.clickBell();
+  await flush();
+  assert.equal(env.rows.children[0].children[0].getAttribute('href'), '/?report=17');
+  assert.ok(env.pending().find((f) => f.url === '/api/updates/read'));
+  env.rows.children[1].children[1].fire('click', { detail: 1 });
+  assert.equal(env.fetches.filter((f) => f.url === '/api/updates/dismiss').length, 1);
+  env.clearButton.fire('click', { detail: 0 });
+  env.doc.byId['bell-clear-yes'].fire('click', { detail: 0 });
+  assert.equal(env.fetches.filter((f) => f.url === '/api/updates/clear').length, 1);
 });

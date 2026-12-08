@@ -240,3 +240,119 @@ func TestDemoPersonMenuMatchesReal(t *testing.T) {
 		t.Errorf("the Demo person menu reads %v, want %v", got, want)
 	}
 }
+
+// ---- Plan 03 (2026-12-09): the My activity parts and the bell ----------------
+
+var driftHubKeyRe = regexp.MustCompile(`data-part-link="([a-z]+)"[^>]*>.*?class="activity-hub__name">([^<]*)<`)
+
+// TestDemoActivityPartsMatchReal compares the Demo My activity list with
+// activityPartSpecs, the Go source the real page builds its parts from: the
+// same keys, the same names and the same order. A part added, renamed or moved
+// in the real list fails here until the Demo follows. part=updates shows the
+// Updates part alone, as activityShownParts does on the real page.
+func TestDemoActivityPartsMatchReal(t *testing.T) {
+	srv := driftDemoServer(t)
+	start := driftGet(t, srv.URL+"/demo")
+	m := regexp.MustCompile(`data-visit="([^"]+)"`).FindStringSubmatch(start)
+	if m == nil {
+		t.Fatal("GET /demo names no visit")
+	}
+	visit := m[1]
+
+	list := driftGet(t, srv.URL+"/demo/activity?v="+visit)
+	var gotKeys, gotNames []string
+	for _, h := range driftHubKeyRe.FindAllStringSubmatch(list, -1) {
+		gotKeys = append(gotKeys, h[1])
+		gotNames = append(gotNames, h[2])
+	}
+	var wantKeys, wantNames []string
+	for _, spec := range activityPartSpecs {
+		wantKeys = append(wantKeys, spec.Key)
+		wantNames = append(wantNames, spec.Name)
+	}
+	if !slices.Equal(gotKeys, wantKeys) || !slices.Equal(gotNames, wantNames) {
+		t.Errorf("the Demo My activity lists %v %v, the real activityPartSpecs are %v %v: the Demo must follow",
+			gotKeys, gotNames, wantKeys, wantNames)
+	}
+
+	screen := driftGet(t, srv.URL+"/demo/activity?part=updates&v="+visit)
+	sections := regexp.MustCompile(`data-part-key="([a-z]+)"`).FindAllStringSubmatch(screen, -1)
+	if len(sections) != 1 || sections[0][1] != activityPartUpdates {
+		t.Errorf("part=updates draws the sections %v, want the Updates part alone", sections)
+	}
+	if strings.Contains(screen, `class="activity-hub"`) {
+		t.Errorf("part=updates draws the hub")
+	}
+	// Every other part draws its own section with the list's four, as the real
+	// page: a part screen keeps the full list of sections.
+	for _, spec := range activityPartSpecs {
+		if spec.Key == activityPartUpdates {
+			continue
+		}
+		page := driftGet(t, srv.URL+"/demo/activity?part="+spec.Key+"&v="+visit)
+		if !strings.Contains(page, `data-part="`+spec.Key+`"`) || !strings.Contains(page, `<h1 class="app-topbar__title">`+spec.Name+`</h1>`) {
+			t.Errorf("part=%s is not the current part titled %s", spec.Key, spec.Name)
+		}
+	}
+}
+
+// TestDemoBellIsTheRealBell renders app_topbar for the real bar and for the Demo
+// bar and compares the bell, from its trigger to the end of the Clear all box.
+// With the Demo's one extra attribute (data-report-href) taken off and its See
+// all updates address replaced by one placeholder, the two regions must be byte
+// for byte the same, so a real change to the bell fails here until the Demo
+// follows.
+func TestDemoBellIsTheRealBell(t *testing.T) {
+	tmpl, err := ParsePageTemplate()
+	if err != nil {
+		t.Fatalf("parsing the page templates: %v", err)
+	}
+	render := func(nav NavView) string {
+		t.Helper()
+		var buf bytes.Buffer
+		data := struct {
+			Chrome Chrome
+			Nav    NavView
+		}{Chrome{}.withDefaults(), nav}
+		if err := tmpl.ExecuteTemplate(&buf, "app_topbar", data); err != nil {
+			t.Fatalf("rendering app_topbar: %v", err)
+		}
+		return buf.String()
+	}
+	region := func(page string) string {
+		t.Helper()
+		from := strings.Index(page, `id="bell-trigger"`)
+		endMark := `</dialog>`
+		to := strings.Index(page, `id="bell-clear-confirm"`)
+		if from < 0 || to < from {
+			t.Fatalf("the bell is not drawn: %.300s", page)
+		}
+		end := strings.Index(page[to:], endMark)
+		if end < 0 {
+			t.Fatalf("the Clear all box does not end")
+		}
+		return page[from : to+end+len(endMark)]
+	}
+	allRe := regexp.MustCompile(`(<a class="bell-list__all" href=")[^"]*(")`)
+	normal := func(r string) string {
+		r = regexp.MustCompile(` data-report-href="[^"]*"`).ReplaceAllString(r, "")
+		return allRe.ReplaceAllString(r, "${1}ADDRESS${2}")
+	}
+
+	visit := "abcDEF123_-xyzABCDEF12"
+	real := render(navFor(NavNearby))
+	demoBar := render(demoNavFor(NavNearby, visit, ""))
+	if r, d := normal(region(real)), normal(region(demoBar)); r != d {
+		t.Errorf("the Demo bell differs from the real bell:\nreal: %s\ndemo: %s", r, d)
+	}
+	// The two Demo only branches are what they should be.
+	if !strings.Contains(demoBar, `data-report-href="/demo?v=`+visit+`&amp;report="`) && !strings.Contains(demoBar, `data-report-href="/demo?v=`+visit+`&report="`) {
+		t.Errorf("the Demo bell's data-report-href is not the Demo report prefix: %.400s", region(demoBar))
+	}
+	if !strings.Contains(demoBar, `class="bell-list__all" href="/demo/activity?v=`+visit) {
+		t.Errorf("the Demo bell's See all updates does not open the Demo Updates screen")
+	}
+	if strings.Contains(real, "data-report-href") || !strings.Contains(real, `class="bell-list__all" href="/profile?part=updates"`) {
+		t.Errorf("the real bell changed: it must keep /profile?part=updates and no data-report-href")
+	}
+}

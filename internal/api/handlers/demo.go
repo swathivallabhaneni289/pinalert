@@ -178,6 +178,13 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 	for _, verb := range []string{"like", "unlike", "delete"} {
 		r.With(limiter.Middleware()).Post("/api/v/{visit}/comments/{id}/"+verb, demoCommentAction(store, verb))
 	}
+	// The practice bell (quick 261208-wsz plan 03, 2026-12-09): the list and the
+	// three writes of the real bell, from the world's own rows. Each write is
+	// behind the limiter like the other Demo POSTs.
+	r.Get("/api/v/{visit}/updates", demoGetUpdates(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/read", demoMarkUpdatesRead(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/dismiss", demoDismissUpdate(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/clear", demoClearUpdates(store))
 	return r
 }
 

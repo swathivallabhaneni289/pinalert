@@ -3,9 +3,11 @@
   profile.html.tmpl, so the real stylesheet and the real scripts (activity.js,
   ended-nearby.js and the trust and visibility builders) find every class and id
   they expect. It shows what the visitor did in this visit and nothing else:
-  Confirmed, Disputed and Ended, each with the real layout and the real empty
-  state (amended 2026-11-17, quick 261117-vuf: the same three parts and one word
-  names as the real page, and no Posted). It differs in what the Demo needs:
+  Updates, Confirmed, Disputed, Marked resolved and Ended, each with the real
+  layout and the real empty state (amended 2026-11-17, quick 261117-vuf: the
+  same one word names as the real page, and no Posted). Amended 2026-12-09
+  (quick 261208-wsz plan 03): the Updates part is drawn again, over the practice
+  bell's rows, with the real part's markup. It differs in what the Demo needs:
 
     - the Demo strip is the first element, as on every Demo screen, and every
       card carries the Demo tag in its status cell;
@@ -14,9 +16,10 @@
       data-fixed-lon). ended-nearby.js reads that position before any stored one,
       so Ended nearby is asked for from Singh Nagar and the browser is never asked
       for a location;
-    - there is no Updates part, no reporter record, no Waiting to send strip and
-      no moderation note, because the Demo has no person, no bell and no offline
-      queue; the scripts for those are not loaded;
+    - there is no reporter record, no Waiting to send strip and no moderation
+      note, because the Demo has no person and no offline queue; the scripts for
+      those are not loaded; updates.js is, and takes its addresses from the
+      page's Demo API base;
     - no app head (it would register the service worker).
 
   The parts and the cards are built on the server by the same code the signed in
@@ -28,7 +31,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
-  <title>Pinalert Demo: My activity</title>
+  {{if eq .CurrentPart "updates"}}<title>Pinalert Demo: Updates</title>{{else}}<title>Pinalert Demo: My activity</title>{{end}}
   <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/feed.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/trust.css?v={{.AssetVersion}}">
@@ -36,6 +39,7 @@
   <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/activity.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/css/demo.css?v={{.AssetVersion}}">
   <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
@@ -60,16 +64,21 @@
     {{if .CurrentPart}}<a class="activity-back" href="{{.Nav.BackHref}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
     <h1 class="activity-heading">{{.Nav.Title}}</h1>{{else}}<h1 class="activity-heading">My activity</h1>{{end}}
 
+    {{if ne .CurrentPart "updates"}}
     <nav class="activity-hub" aria-label="My activity">
       {{range .Parts}}
-      <a class="activity-hub__row" href="{{.Href}}" data-part-link="{{.Key}}"><span class="activity-hub__tile" aria-hidden="true"><span class="app-icon app-icon--{{.Icon}}"></span></span><span class="activity-hub__text"><span class="activity-hub__name">{{.Name}}</span><span class="activity-hub__summary">{{.Summary}}</span></span>{{if .ShowCount}}<span class="activity-hub__count">{{.Count}}</span>{{else if eq .Key "ended"}}<span class="activity-hub__count" id="ended-hub-count" hidden></span>{{end}}<span class="app-icon app-icon--chevron-right activity-hub__chevron" aria-hidden="true"></span></a>
+      <a class="activity-hub__row" href="{{.Href}}" data-part-link="{{.Key}}"><span class="activity-hub__tile" aria-hidden="true"><span class="app-icon app-icon--{{.Icon}}"></span></span><span class="activity-hub__text"><span class="activity-hub__name">{{.Name}}</span><span class="activity-hub__summary">{{.Summary}}</span></span>{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}<span class="activity-hub__new">{{.NewCount}} new</span>{{else}}<span class="activity-hub__count">{{.Count}}</span>{{end}}{{else if eq .Key "ended"}}<span class="activity-hub__count" id="ended-hub-count" hidden></span>{{end}}<span class="app-icon app-icon--chevron-right activity-hub__chevron" aria-hidden="true"></span></a>
       {{end}}
     </nav>
+    {{end}}
 
     {{range .Parts}}
+    {{/* The Updates rows are drawn on the Updates screen alone, as on the real page; every other screen reaches them through the Updates row of the list. */}}
+    {{if or (ne .Key "updates") (eq $.CurrentPart "updates")}}
     <section class="activity-part activity-part--{{.Key}}" id="part-{{.Key}}" data-part-key="{{.Key}}"{{if .Current}} data-current{{end}} aria-labelledby="activity-title-{{.Key}}">
       <div class="activity-part__head">
         <h2 class="activity-part__title" id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>
+        {{if and (eq .Key "updates") .Updates}}<button type="button" class="urow-clear" id="updates-clear">Clear all</button>{{end}}
       </div>
       <div class="activity-part__body">
         {{if eq .Key "ended"}}
@@ -110,6 +119,40 @@
             <h3>Couldn't load reports</h3>
             <p>Check your connection and try again.</p>
             <button type="button" class="activity-retry" id="ended-retry">Try again</button>
+          </div>
+        </div>
+        {{else if and (eq .Key "updates") .UpdatesFailed}}
+        <div class="activity-box">
+          <div class="error-state activity-empty" id="updates-error">
+            <h3>Couldn't load updates</h3>
+            <p class="activity-empty__text">Check your connection and try again.</p>
+            <a class="activity-retry" href="{{$.Nav.DemoLinks.Updates}}">Try again</a>
+          </div>
+        </div>
+        {{else if and (eq .Key "updates") .Updates}}
+        <div class="activity-box">
+          <p id="updates-remove-error" class="inline-error urow-error" role="alert" data-failed="Couldn't remove. Try again." data-failed-clear="Couldn't clear. Try again." hidden></p>
+          <ul class="urow-list" id="updates-rows">
+            {{range .Updates}}
+            <li class="urow{{if and .Unread .Href}} urow--new{{end}}{{if not .Href}} urow--plain{{end}}{{if .IsMore}} urow--more{{end}}" data-update-id="{{.ID}}" data-created-at="{{.CreatedAt}}"{{if .Unread}} data-unread="true"{{end}}>
+              {{if .Href}}<a class="urow__link" href="{{.Href}}" aria-label="{{.Label}}">{{else}}<div class="urow__link">{{end}}
+                <span class="urow__dot" aria-hidden="true"></span>
+                <span class="urow__text">
+                  <span class="urow__event">{{.Event}}</span>
+                  {{if .ReportLine}}<span class="urow__line">{{.ReportLine}}</span>{{end}}
+                  {{if .Category}}<span class="urow__what"><span class="urow__sev {{.SeverityClass}}" aria-hidden="true"></span>{{.Category}}{{if .Severity}} &middot; {{.Severity}}{{end}}{{if .Area}} &middot; {{.Area}}{{end}}</span>{{end}}
+                  {{if .Trust}}<span class="urow__trust">{{.Trust}}</span>{{end}}
+                </span>
+                <span class="urow__when">{{.When}}</span>
+              {{if .Href}}</a>{{else}}</div>{{end}}
+              <button type="button" class="urow__remove" data-remove="{{.ID}}" aria-label="{{.RemoveLabel}}"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+            </li>
+            {{end}}
+          </ul>
+          {{if .UpdatesCut}}<p id="updates-cut" class="urow-cut">Showing the newest 50.</p>{{end}}
+          <div class="empty-state profile-empty-state activity-empty" id="updates-empty" hidden>
+            <h3 id="updates-empty-title" tabindex="-1">{{.EmptyTitle}}</h3>
+            <p>{{.EmptyText}}</p>
           </div>
         </div>
         {{else}}
@@ -154,6 +197,7 @@
       </div>
     </section>
     {{end}}
+    {{end}}
   </main>
   </div>
 
@@ -171,6 +215,7 @@
   <script src="/static/js/activity.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/demo.js?v={{.AssetVersion}}" defer></script>
 </body>
 </html>

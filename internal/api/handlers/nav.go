@@ -59,7 +59,8 @@ type NavView struct {
 	// draws no back arrow (D-11).
 	BackHref string
 	// Demo is true on the Demo's pages (plan 05-13). The bars then draw no
-	// Search a place field, no bell, no gear and no person menu, and the
+	// Search a place field and no moderator back link, draw the Demo's own
+	// person menu, gear and bell (amended 2026-12-09, quick 261208-wsz), and the
 	// wordmark and the Post a report links point at the Demo.
 	Demo bool
 	// DemoLinks are the Demo's own addresses, filled only by demoNavFor (quick
@@ -70,8 +71,9 @@ type NavView struct {
 
 // DemoNavLinks are the addresses a Demo page links to, each already carrying
 // the visit (v=) and from=welcome when the visitor came from the first-time flow.
-// Settings and Updates are filled now and first drawn by later plans of quick
-// 261208-wsz. ReportPrefix ends in "report=", so the page adds a decimal id.
+// Settings is drawn by the gear and the person menu, Updates by the bell's See
+// all updates link (quick 261208-wsz). ReportPrefix ends in "report=", so the
+// page adds a decimal id.
 type DemoNavLinks struct {
 	Nearby       string
 	Profile      string
@@ -219,8 +221,9 @@ func demoPlaceHref(path, visit, from string) string {
 // demoNavFor builds the bar data for a Demo page. The places and their order
 // are the real list (mainNavItems), so a place added or renamed there appears
 // in the Demo too; only the addresses change. Demo is true, which makes
-// app_bar.html.tmpl leave out the Search a place field, the bell and the gear,
-// draw the Demo's own person menu (demo_bar.html.tmpl) and point the wordmark
+// app_bar.html.tmpl leave out the Search a place field and draw the bell (with
+// Demo addresses) and the gear,
+// draw the Demo's own person menu (demo_bar.html.tmpl), and point the wordmark
 // and the Post a report links at the Demo. Each place's address carries the
 // visit (and from=welcome when the visitor came from the first-time flow), so
 // Nearby, Official alerts and Profile show one world in one visit. Every word

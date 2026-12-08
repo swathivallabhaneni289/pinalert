@@ -305,13 +305,17 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 		// Amended 2026-10-29 by the Phase 5 review fix (WR-T07): Exit demo is named by
 		// its visible text, so the aria-label "Exit the demo" is gone (WCAG 2.5.3).
 		`>Exit demo</a>`, `id="theme-toggle"`, `/static/js/api-base.js`,
+		// Amended 2026-12-09 (quick 261208-wsz plan 03): the bell is drawn on the
+		// Demo bars, with the Demo report prefix and a See all updates link that
+		// opens the Demo Updates screen.
+		`id="bell-trigger"`, `data-report-href="/demo?v=`, `class="bell-list__all" href="/demo/activity?v=`, `part=updates"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the Demo page is missing %s", want)
 		}
 	}
 	for _, banned := range []string{
-		`aria-label="Exit the demo"`, "data-account-id", "data-push-key", "tel:", "bell-trigger",
+		`aria-label="Exit the demo"`, "data-account-id", "data-push-key", "tel:",
 		// Amended 2026-12-09 (quick 261208-wsz): the Demo draws the person menu now
 		// (My profile, Exit demo), so the account-menu ids are allowed; the real
 		// menu's log out form and box stay banned.

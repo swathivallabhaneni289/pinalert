@@ -52,6 +52,14 @@ func demoNewPageChecks(t *testing.T, path, visit string, resp *http.Response, bo
 	if !strings.Contains(body, `/static/js/demo.js`) {
 		t.Errorf("GET %s: the page does not load demo.js, so the hidden steps would not carry on", path)
 	}
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): every Demo page draws the bell
+	// from the real markup, with the Demo report prefix, and loads updates.js and
+	// the page's own Demo API base, which is where the bell's requests go.
+	for _, want := range []string{`id="bell-trigger"`, `data-report-href="/demo?v=` + visit, `/static/js/updates.js`, `data-api-base="/demo/api/v/` + visit + `"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET %s: the page lacks %s", path, want)
+		}
+	}
 	for at := 0; ; {
 		i := strings.Index(body[at:], "/api/")
 		if i < 0 {
@@ -149,7 +157,7 @@ func TestDemoProfilePages(t *testing.T) {
 		if strings.Contains(body, "person-stars--none") {
 			t.Errorf("GET %s: the stars box has no stars (person-stars--none)", path)
 		}
-		for _, banned := range []string{"Edit profile", "person-edit", "person-more", `id="person-follow"`, "person-back", "bell-trigger"} {
+		for _, banned := range []string{"Edit profile", "person-edit", "person-more", `id="person-follow"`, "person-back"} {
 			if strings.Contains(body, banned) {
 				t.Errorf("GET %s: the Demo profile must not hold %s", path, banned)
 			}
@@ -162,7 +170,9 @@ func TestDemoProfilePages(t *testing.T) {
 		}
 		// The bars: Nearby, Official alerts and Profile, the person menu.
 		for _, want := range []string{`class="app-topbar__link" href="/demo?v=`, `href="/demo/alerts?v=`, `href="/demo/profile?v=`,
-			`id="account-menu-trigger"`, `>Exit demo</a>`, "My profile"} {
+			`id="account-menu-trigger"`, `>Exit demo</a>`, "My profile",
+			// Amended 2026-12-09 (quick 261208-wsz plan 03): the bell is on the bars.
+			`id="bell-trigger"`, `data-report-href="/demo?v=`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET %s: the bars lack %s", path, want)
 			}

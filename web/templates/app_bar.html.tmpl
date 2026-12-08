@@ -42,9 +42,9 @@
   {{template "place_search.html.tmpl" .}}
   {{end}}
   {{end}}
-  {{if not .Nav.Demo}}
-  {{with .Chrome.BackToList}}<a class="btn app-topbar__mod-back" id="mod-back" href="{{.Href}}" hidden>{{.Label}}</a>{{end}}
-  <button type="button" id="bell-trigger" class="app-topbar__bell" aria-label="Updates" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-list" data-poll-interval-ms="30000"><span class="app-icon app-icon--bell" aria-hidden="true"></span><span class="app-topbar__count" id="bell-count" aria-hidden="true" hidden></span></button>
+  {{if not .Nav.Demo}}{{with .Chrome.BackToList}}<a class="btn app-topbar__mod-back" id="mod-back" href="{{.Href}}" hidden>{{.Label}}</a>{{end}}{{end}}
+  {{/* Amended 2026-12-09 (quick 261208-wsz plan 03, owner: "yes build both"): the bell is drawn on the Demo's bars from this same markup. Two Demo only branches, the trigger's data-report-href (the Demo address a row opens, read by updates.js) and the address of the link under the list; every other byte is the real bell's. */}}
+  <button type="button" id="bell-trigger" class="app-topbar__bell" aria-label="Updates" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-list" data-poll-interval-ms="30000"{{if .Nav.Demo}} data-report-href="{{.Nav.DemoLinks.ReportPrefix}}"{{end}}><span class="app-icon app-icon--bell" aria-hidden="true"></span><span class="app-topbar__count" id="bell-count" aria-hidden="true" hidden></span></button>
   <div id="bell-list" class="bell-list" role="dialog" aria-label="Updates" hidden>
     <div class="bell-list__head">
       <p class="bell-list__title">Updates</p>
@@ -68,7 +68,7 @@
       <ul id="bell-rows" class="bell-list__rows" hidden></ul>
       <p class="bell-list__empty">No updates yet</p>
     </div>
-    <a class="bell-list__all" href="/profile?part=updates">See all updates</a>
+    <a class="bell-list__all" href="{{if .Nav.Demo}}{{.Nav.DemoLinks.Updates}}{{else}}/profile?part=updates{{end}}">See all updates</a>
   </div>
   {{/* Quick 261207-mbh (owner 2026-12-07: "both"): Clear all in the list head asks first in the Log out box style. updates.js moves this dialog to the end of the body (a hidden ancestor gives even an open modal dialog no box) and app-bar.js keeps the list open behind it. */}}
   <dialog id="bell-clear-confirm" class="logout-confirm bell-clear" aria-labelledby="bell-clear-title">
@@ -81,7 +81,6 @@
       </div>
     </div>
   </dialog>
-  {{end}}
   {{template "theme_toggle.html.tmpl" .}}
   {{if not .Nav.Demo}}
   {{if .Nav.ShowGear}}
@@ -89,7 +88,7 @@
   {{end}}
   <div class="app-header">{{template "account_header_menu" .}}</div>
   {{else}}
-  {{/* Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's corner is the person menu, drawn by demo_bar.html.tmpl with the real menu's ids and classes. The gear and the bell come in later plans of the same quick task. */}}
+  {{/* Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's corner is the person menu, drawn by demo_bar.html.tmpl with the real menu's ids and classes. The gear is drawn by that corner too (plan 02) and the bell above it (plan 03). */}}
   {{template "demo_corner" .}}
   {{end}}
 </header>
