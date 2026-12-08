@@ -1930,8 +1930,14 @@
    heads add a pseudo class for (0,5,1), so they win whatever the link order.
    The multiplication sign is hidden and the X is a 20px mask of x.svg. The
    accessible name stays on the anchor. Leaflet paints every link blue through
-   its container rule, so the anchor names its own colour. */
+   its container rule, so the anchor names its own colour.
+   Amended 2026-12-08 (owner: "why is x on the report [not] working"): the
+   card body is a positioned box since quick 261207-t68 (More sits in it), and
+   it comes after the anchor, so it was painted over the X and took its clicks.
+   The anchor is lifted above the body and More (2); the open menu (30) stays
+   above it. */
 .leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden]) {
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
