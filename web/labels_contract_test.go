@@ -256,9 +256,11 @@ func p16HeadParts(head string) []string {
 }
 
 // p16NamesLabel is true for a head that names a severity label or a state
-// label.
+// label. Amended 2026-12-08 (owner: "add being checked like how critical is
+// looking"): the Being checked words are a read only label of the same shape,
+// so every label rule here covers them too.
 func p16NamesLabel(head string) bool {
-	return strings.Contains(head, ".severity-label") || strings.Contains(head, ".visibility-tag")
+	return strings.Contains(head, ".severity-label") || strings.Contains(head, ".visibility-tag") || strings.Contains(head, ".check-mark")
 }
 
 // p16IsPseudoOnly is true when every part of the head ends in ::before.
@@ -294,7 +296,7 @@ const (
 	p16LevelLow     = ".severity-label.severity-label--low"
 	p16DotHead      = ".severity-label.severity-label--medium::before, .severity-label.severity-label--low::before"
 	p16RowLabelHead = ".report-row .severity-label:not([hidden])"
-	p16ForcedHead   = ".severity-label:not([hidden]), .report-row .severity-label:not([hidden]), .visibility-tag:not([hidden])"
+	p16ForcedHead   = ".severity-label:not([hidden]), .report-row .severity-label:not([hidden]), .visibility-tag:not([hidden]), .check-mark:not([hidden]), .report-row .check-mark:not([hidden])"
 )
 
 var p16PxValue = regexp.MustCompile(`^(-?[0-9.]+)(px|%)$`)

@@ -79,7 +79,10 @@ func TestCheckMarkContract(t *testing.T) {
 	for _, r := range rules {
 		if r.Media == "" && r.Head == ".check-mark:not([hidden])" {
 			found = true
-			for prop, want := range map[string]string{"font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-semibold)", "white-space": "nowrap", "color": "var(--color-text)"} {
+			// Amended 2026-12-08 (owner: "add being checked like how critical
+			// is looking"): the severity tag's shape and size, grey.
+			for prop, want := range map[string]string{"font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-semibold)", "white-space": "nowrap", "color": "var(--color-text)",
+				"min-height": "24px", "border-radius": "12px", "padding": "0 var(--space-sm)", "background": "var(--color-surface)"} {
 				if r.Decls[prop] != want {
 					t.Errorf("trust.css .check-mark %s = %q, want %q", prop, r.Decls[prop], want)
 				}

@@ -1079,6 +1079,13 @@
     border-color: var(--severity-current);
   }
 
+  /* The Being checked tag beside it is outlined the same way, in grey
+     (owner 2026-12-08: "like how critical is looking"). */
+  .leaflet-container .leaflet-detail-pane .check-mark:not([hidden]) {
+    background: var(--color-bg);
+    border-color: var(--color-text);
+  }
+
   .leaflet-container .leaflet-detail-pane .severity-label.severity-label--critical::before {
     content: "";
     flex: none;

@@ -1367,7 +1367,9 @@
 @media (forced-colors: active) {
   .severity-label:not([hidden]),
   .report-row .severity-label:not([hidden]),
-  .visibility-tag:not([hidden]) {
+  .visibility-tag:not([hidden]),
+  .check-mark:not([hidden]),
+  .report-row .check-mark:not([hidden]) {
     border: 1px solid CanvasText;
     color: CanvasText;
   }
@@ -2121,15 +2123,33 @@
  * different places flagged this Critical report and no moderator has looked
  * yet: the words sit right after the severity tag. Amended 2026-12-08 (owner:
  * "keep the wording only"): words in place of the flag button and its line.
- * Grayscale only: colour is for severity.
+ * Amended 2026-12-08 (owner: "add being checked like how critical is
+ * looking"): the words are a tag of the severity tag's shape and size, grey
+ * where Critical is red (colour is for severity): a grey fill on the card,
+ * an outline on a row (below) and on the phone's card (phone.css), and the
+ * plain word of a Nearby row (feed.css).
  * ---------------------------------------------------------------------- */
 .check-mark:not([hidden]) {
-  display: inline-block;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--color-surface);
   color: var(--color-text);
+  font-family: var(--font-family);
   font-size: var(--font-size-label);
   line-height: var(--line-height-label);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
+  vertical-align: top;
+}
+
+.report-row .check-mark:not([hidden]) {
+  background: var(--color-bg);
+  border-color: var(--color-text);
 }
 
