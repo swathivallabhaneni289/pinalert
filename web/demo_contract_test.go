@@ -178,9 +178,13 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	// app-bar.js and before demo.js, the real pages' order, because the Demo bars
 	// draw the bell now. It takes every address from the page's Demo base and the
 	// bell's data-report-href, and is no longer banned here.
+	//
+	// Amended 2026-12-09 (quick 261209-2jt, the guided tour): demo-tour.js loads
+	// immediately after demo.js, which it needs first (demo.js owns the address
+	// and the step line). On the Nearby page that makes it the last script.
 	want := []string{"api-base.js", "app.js", "official-banner.js", "votes.js", "visibility.js", "trust.js",
 		"report-page.js", "comments.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
-		"map-tools.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+		"map-tools.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -219,11 +223,21 @@ func TestDemoPageHasNoAccountAndNoStorageWrites(t *testing.T) {
 	//
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): the scan also covers
 	// updates.js and reader.js, which the Demo pages load now.
-	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js", "account-menu.js", "person-reports.js", "updates.js", "reader.js"} {
+	//
+	// Amended 2026-12-09 (quick 261209-2jt): the scan also covers demo-tour.js,
+	// the guided tour. A second scan below holds it to the stronger rule that it
+	// sends no request of any kind and names no real API address: it only presses
+	// controls that already send to the visit's own Demo base.
+	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js", "account-menu.js", "person-reports.js", "updates.js", "reader.js", "demo-tour.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustNotContain(t, name, code, "localStorage", "sessionStorage", "indexedDB", "IndexedDB",
 			"lowLastPosition", "document.cookie", "navigator.geolocation", "serviceWorker")
 	}
+	tour := dm13Code(p13ReadStatic(t, "static/js/demo-tour.js"))
+	p13MustNotContain(t, "demo-tour.js", tour,
+		"fetch(", "XMLHttpRequest", "sendBeacon", "EventSource", "WebSocket", "importScripts", "navigator.",
+		"/api/", "/demo/api", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function",
+		"history.back", "history.go", "history.pushState", "history.replaceState", "window.open", "location.")
 }
 
 // TestDemoStripCopyAndExit pins the strip's words and the Exit button, and the
@@ -255,6 +269,58 @@ func TestDemoStripCopyAndExit(t *testing.T) {
 	p13MustContain(t, ".demo-strip__exit", exit, "font-size: var(--font-size-body)", "line-height: var(--line-height-body)")
 	p13MustNotContain(t, ".demo-strip__exit", exit, "--font-size-label", "--line-height-label")
 	p13MustNotContain(t, "demo.css", css, "border-radius: 999", "border-radius: 50%", "border-radius: 9999", "opacity:")
+
+	// Amended 2026-12-09 (quick 261209-2jt, the guided tour): the strip also
+	// holds the Watch tour link, drawn hidden right before Exit demo. It is a link
+	// because it loads a new page (the strip still bans button elements), its
+	// address is the handler's constant, and it shares the Exit demo button's
+	// 44px outlined look (the same rule, so it can never drift).
+	p13MustContain(t, "demo strip", strip,
+		`<a class="btn demo-strip__tour" href="{{.TourHref}}" hidden>Watch tour</a>`)
+	if strings.Index(strip, "demo-strip__tour") > strings.Index(strip, "demo-strip__exit") {
+		t.Error("Watch tour must come right before Exit demo in the strip")
+	}
+	head := css[:strings.Index(css, "\n.demo-strip__exit {")]
+	head = head[strings.LastIndex(head, "}")+1:]
+	p13MustContain(t, "the Exit demo rule's selector list", head, ".demo-strip__tour", ".demo-tour__next", ".demo-tour__stop")
+	// The hidden attribute needs a rule of its own where the shared look sits on
+	// the .btn base, which sets display.
+	p13MustContain(t, "demo.css", css, ".demo-strip__tour[hidden]", ".demo-tour__next[hidden]")
+}
+
+// TestDemoTourBarLook pins the tour bar's stylesheet rules (quick 261209-2jt,
+// 2026-12-09): the bar sits above every other layer, the ring is a steady
+// outline with no animation, and the page keeps clear of the bar.
+func TestDemoTourBarLook(t *testing.T) {
+	css := p13ReadStatic(t, "static/css/demo.css")
+	bar := dm13Rule(t, css, ".demo-tour:not([hidden]) {")
+	p13MustContain(t, ".demo-tour", bar, "position: fixed", "bottom: 0", "z-index: 1300", "display: flex",
+		"min-height: 52px", "background: var(--color-surface)", "border-top: 2px solid var(--color-text)",
+		"env(safe-area-inset-bottom)")
+	ring := dm13Rule(t, css, "html[data-demo-tour] .demo-tour-ring {")
+	p13MustContain(t, "the ring", ring, "outline: 3px solid var(--color-focus-ring)", "outline-offset: -3px")
+	p13MustNotContain(t, "the ring", ring, "animation", "transition")
+	p13MustNotContain(t, "demo.css", css, "@keyframes", "transition:", "animation:")
+	p13MustContain(t, "demo.css", css,
+		"html[data-demo-tour] #toast:not([hidden])",
+		"html[data-demo-tour] .modal-backdrop.post-window:not([hidden])",
+		"html[data-demo-tour] body > .app-bar",
+		"--demo-tour-height",
+		"outline-color: Highlight")
+	p13MustContain(t, "app.js", p13ReadStatic(t, "static/js/app.js"), "var LOCK_EXEMPT_IDS = ['toast', 'notice-live', 'demo-tour'];")
+}
+
+// TestDemoPageLoadsTourScriptOnce pins that the Demo Nearby page names the tour
+// script exactly once (its script tag) and no template comment names the file.
+func TestDemoPageLoadsTourScriptOnce(t *testing.T) {
+	page := p13ReadTemplate(t, "demo.html.tmpl")
+	if n := strings.Count(page, "demo-tour.js"); n != 1 {
+		t.Errorf("demo.html.tmpl names demo-tour.js %d times, want exactly once (its script tag)", n)
+	}
+	strip := p13ReadTemplate(t, "demo_strip.html.tmpl")
+	if strings.Contains(strip, "demo-tour.js") {
+		t.Error("the strip template names the tour script's file")
+	}
 }
 
 // TestDemoNavHidesBellGearSearch pins that the app bar draws no Search a place
@@ -398,7 +464,11 @@ func TestDemoMarksInFeedAndMap(t *testing.T) {
 			t.Errorf("demo.css %q: a Demo pin has no rule of its own, it is the crowd pin", rule.Head)
 		}
 		for prop, value := range rule.Decls {
-			if strings.HasPrefix(prop, "outline") {
+			// Amended 2026-12-09 (quick 261209-2jt, the guided tour): the tour's
+			// ring around the control it is about to press is an outline, and
+			// only its own rule (html[data-demo-tour] .demo-tour-ring, with
+			// its forced colours twin) may set one. A Demo pin still has none.
+			if strings.HasPrefix(prop, "outline") && !strings.Contains(rule.Head, "demo-tour-ring") {
 				t.Errorf("demo.css %q sets %s: a Demo pin has no ring", rule.Head, prop)
 			}
 			if strings.Contains(value, "dashed") {
@@ -527,7 +597,9 @@ func TestDemoAlertsPageMarkup(t *testing.T) {
 	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads before app-bar.js for the
 	// person menu.
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js loads after app-bar.js, the bell's script.
-	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "official-alerts.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads immediately
+	// after demo.js; official-alerts.js stays after it.
+	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js", "official-alerts.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -666,8 +738,9 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 		`id="updates-remove-error"`, `id="updates-empty"`, `id="updates-error"`, `class="urow__remove"`, `{{$.Nav.DemoLinks.Updates}}`)
 
 	names := dm13Scripts(page)
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
 	want := []string{"api-base.js", "app.js", "votes.js", "visibility.js", "trust.js", "ended-cards.js",
-		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -738,7 +811,8 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 
 	names := dm13Scripts(person)
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after person-reports.js.
-	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "updates.js", "demo.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
+	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "updates.js", "demo.js", "demo-tour.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -766,7 +840,8 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 		"people-page-more", "people-list-page.js", `template "app_head"`, "data-account-id", `href="/u/`, `action=`, "<form")
 	listNames := dm13Scripts(list)
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after app-bar.js.
-	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
+	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js"}
 	var listLocal []string
 	for _, n := range listNames {
 		if n != "theme.js" {

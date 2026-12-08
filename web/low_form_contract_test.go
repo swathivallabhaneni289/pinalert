@@ -242,7 +242,10 @@ func TestPageLockPairs(t *testing.T) {
 	form := p419JS(t, "report-form.js")
 	css := p419CSS(t, "modal.css")
 
-	p419Has(t, "app.js", app, "var LOCK_EXEMPT_IDS = ['toast', 'notice-live'];", "var lockedNodes = [];",
+	// Amended 2026-12-09 (quick 261209-2jt, the guided tour): the exempt list
+	// also holds 'demo-tour', the Demo tour bar's id, so its Stop stays clickable
+	// over an open window. The id exists only on Demo pages.
+	p419Has(t, "app.js", app, "var LOCK_EXEMPT_IDS = ['toast', 'notice-live', 'demo-tour'];", "var lockedNodes = [];",
 		"function lockOutsideNode(node)", "function lockPage(backdrop)", "function unlockPage()",
 		"lockPage: lockPage", "unlockPage: unlockPage")
 

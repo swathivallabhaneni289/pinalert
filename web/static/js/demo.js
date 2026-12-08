@@ -291,6 +291,10 @@
   // STEPS_PARAM carries the step line's Hide steps choice to the next Demo page
   // of the visit (quick 261126-x3r). It is a hand over like v, so it goes too.
   var STEPS_PARAM = 'steps';
+  // TOUR_PARAM carries the guided tour's hand over to the next Demo page of the
+  // visit (quick 261209-2jt, 2026-12-09). Like v and steps it is only a hand
+  // over, so dropVisit takes it off the address and a reload never resumes it.
+  var TOUR_PARAM = 'tour';
 
   function searchOf() {
     var loc = window.location;
@@ -300,7 +304,9 @@
   // dropVisit rewrites the address without the v parameter. An address without
   // it, and a page without history, are left as they are. Amended by quick
   // 261126-x3r: the steps parameter goes with it, so a reload starts a new
-  // visit with the step line shown from Step 1.
+  // visit with the step line shown from Step 1. Amended 2026-12-09 (quick
+  // 261209-2jt): the tour parameter goes with them, so a reload starts the
+  // tour again from step 1 and never resumes a hand over.
   function dropVisit() {
     var loc = window.location;
     var hist = window.history;
@@ -313,7 +319,7 @@
     });
     var kept = pairs.filter(function (pair) {
       var name = pair.split('=')[0];
-      return name !== VISIT_PARAM && name !== STEPS_PARAM;
+      return name !== VISIT_PARAM && name !== STEPS_PARAM && name !== TOUR_PARAM;
     });
     if (kept.length === pairs.length) {
       return;
@@ -616,6 +622,40 @@
     link.setAttribute('href', base + (base.indexOf('?') === -1 ? '?' : '&') + STEPS_PARAM + '=' + STEPS_HIDDEN + hash);
   }
 
+  // tourPaused is true while the guided tour plays (quick 261209-2jt,
+  // 2026-12-09). The tour owns the screen's words then, so the step line is
+  // hidden without being hidden by the visitor: hiddenForVisit stays as it was,
+  // so a clicked Demo link that carries the visit gets no steps=off from the
+  // tour's hiding, and Hide steps still means what the visitor pressed.
+  var tourPaused = false;
+
+  // setTourPlaying is called by the tour script. On true the line goes and the
+  // token shrinks to the strip alone. On false the line comes back unless the
+  // visitor hid it, is written again with the true step on the next tick
+  // through setText (the flags kept moving while it was hidden), and the token
+  // counts it again. Calling it twice with the same value changes nothing.
+  function setTourPlaying(on) {
+    var playing = on === true;
+    if (playing === tourPaused) {
+      return;
+    }
+    tourPaused = playing;
+    var box = stepsLine();
+    if (!box) {
+      return;
+    }
+    if (playing) {
+      box.hidden = true;
+    } else {
+      box.hidden = hiddenForVisit;
+      if (!box.hidden && steps) {
+        steps.shown = -1;
+        scheduleStep();
+      }
+    }
+    measureStrip();
+  }
+
   // initSteps starts the line where the page draws one and the app can tell
   // about the feed, and on every Demo page carries a Hide steps choice on.
   function initSteps() {
@@ -663,7 +703,13 @@
     STEP_LINES: STEP_LINES,
     stepIndex: function () { return steps ? stepIndex() : null; },
     hiddenForVisit: function () { return hiddenForVisit; },
-    onHide: onHide
+    onHide: onHide,
+    // Amended 2026-12-09 (quick 261209-2jt): what the tour script reads and
+    // calls. arrivedParam reads the address as it arrived, pageVisit the visit
+    // the page itself names.
+    setTourPlaying: setTourPlaying,
+    arrivedParam: arrivedParam,
+    pageVisit: pageVisit
   };
 
   window.PinalertDemoPractice = {
