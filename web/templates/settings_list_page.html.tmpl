@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"{{if .Chrome.ViewOnly}} data-read-only{{end}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  {{template "app_head" .AssetVersion}}
+  <title>{{.PageTitle}}</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/people-list-page.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  {{/* Owner 2026-12-08: "i think the blocked page should open in like a new page instead of pop up", then, of the People and reports rows of Settings: "all these should open in a new page instead of pop ups". Muted reports, Muted people and Blocked people are each this page, /settings/muted-reports, /settings/muted-people and /settings/blocked, in the shell of the Followers and Following page (people-list-page.css): the same top bar, the laptop's own Back arrow, one card of rows, the loading rows, the empty and the error state. On the phone the top bar carries the title and the Back. The rows, their buttons and every word are the ones the window of that list had; settings-list-page.js reads the rows from the list API and fills them with textContent. Every value below is a fixed word of the kind, escaped by html/template. */}}
+  <main id="settings-list" class="people-page settings-list" data-kind="{{.Kind}}">
+    <div class="people-page__head settings-list__head">
+      <a id="settings-list-back" class="btn people-page__back" href="/settings" aria-label="Back" data-history-back><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
+      <h1 id="settings-list-title" class="settings-list__title">{{.Words.Title}}</h1>
+    </div>
+    <p class="inline-error" id="settings-list-error" role="alert" hidden></p>
+    <div class="people-page__card">
+      <div id="settings-list-loading" class="people-page__loading" aria-hidden="true">
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+      </div>
+      <ul id="settings-list-rows" class="people-page__list{{if eq .Kind "muted-reports"}} muted-list{{end}}" hidden></ul>
+    </div>
+    <div id="settings-list-empty" hidden>
+      <div class="empty-state">
+        <h2 id="settings-list-empty-title" tabindex="-1">{{.Words.EmptyTitle}}</h2>
+        <p>{{.Words.EmptyLine}}</p>
+      </div>
+    </div>
+    <div id="settings-list-load-error" hidden>
+      <div class="error-state">
+        <h2>{{.Words.ErrorTitle}}</h2>
+        <p>Check your connection and try again.</p>
+        <button type="button" class="btn" id="settings-list-retry">Try again</button>
+      </div>
+    </div>
+  </main>
+  </div>
+
+  {{template "review_ask_box.html.tmpl" .}}
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/settings-list-page.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

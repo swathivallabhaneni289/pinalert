@@ -127,29 +127,30 @@
       {{/* One classless wrapper, so on the laptop grid the box and the error line are one item beside the title. */}}
       <div id="settings-people-wrap" data-username="{{.MyUsername}}">
       {{/* Phase 9 plan 12 (D-04, 03.4 D-25, UI-SPEC 7a): the rows in the owner's order, the same on both sizes: Muted reports (built in Phase 3.2), Muted people, Blocked people. There is no follow posts switch here (D-11): the bell on a profile replaces it. Amended 2026-11-17 (quick 261117-lq0, owner: "I don't think the followers and following list should be on the settings"): the Following, Followers and View my profile rows are gone, all three are on your profile. Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the profile switch is gone; its line about your reports from the last 30 days moved into the Policy. */}}
+      {{/* Amended 2026-12-08 (owner: "i think the blocked page should open in like a new page instead of pop up", then, of these rows: "all these should open in a new page instead of pop ups"): each row is a link to its own page, /settings/muted-reports, /settings/muted-people and /settings/blocked, built like the Policy and Low data view rows, with its label, its count and its chevron in the same order. The windows they opened are gone. */}}
       <div class="place-box" id="settings-people-box">
-        <button type="button" class="place-row" id="settings-muted-row" aria-haspopup="dialog">
+        <a class="place-row" id="settings-muted-row" href="/settings/muted-reports">
           <span class="place-row__text">
             <span class="place-row__label">Muted reports</span>
           </span>
           <span class="place-row__value" id="settings-muted-value">{{.MutedCount}}</span>
           <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
-        </button>
-        {{/* Phase 9 plan 20 (D-12, UI-SPEC 7a row 5): Muted people, right after Muted reports and before Blocked people. It opens the shared list window with kind muted, where each row names the person and has an Unmute button. */}}
-        <button type="button" class="place-row" id="settings-muted-people-row" aria-haspopup="dialog" data-kind="muted">
+        </a>
+        {{/* Phase 9 plan 20 (D-12, UI-SPEC 7a row 5): Muted people, right after Muted reports and before Blocked people. Its page names each person with an Unmute button (amended 2026-12-08, a page, no longer the shared list window). */}}
+        <a class="place-row" id="settings-muted-people-row" href="/settings/muted-people">
           <span class="place-row__text">
             <span class="place-row__label">Muted people</span>
           </span>
           <span class="place-row__value" id="settings-muted-people-value">{{.MutedPeopleCount}}</span>
           <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="place-row" id="settings-blocked-row" aria-haspopup="dialog" data-kind="blocked">
+        </a>
+        <a class="place-row" id="settings-blocked-row" href="/settings/blocked">
           <span class="place-row__text">
             <span class="place-row__label">Blocked people</span>
           </span>
           <span class="place-row__value" id="settings-blocked-value">{{.BlockedCount}}</span>
           <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
-        </button>
+        </a>
       </div>
       <p class="inline-error" id="settings-people-error" role="alert" hidden></p>
       </div>
@@ -265,9 +266,6 @@
     </div>
   </dialog>
 
-  {{/* Phase 9 plan 12 (D-04): the shared list window, opened by settings-people.js from the Muted people and Blocked people rows (quick 261117-lq0: Following and Followers now open it from your profile only). It must sit at the body level. */}}
-  {{template "people_list_window" .}}
-
   {{if .Chrome.ViewOnly}}
   {{/* Quick 261124-v8n: the Name window of a moderator account, the same look and ids as the Name window of the profile page (profile_edit_windows.html.tmpl), driven by settings-name.js. */}}
   <div class="app-window app-window--edit" id="settings-name-window" hidden>
@@ -287,37 +285,6 @@
     </div>
   </div>
   {{end}}
-
-  <div class="app-window app-window--edit" id="settings-muted-window" hidden>
-    <div class="app-window__panel" role="dialog" aria-modal="true" aria-labelledby="settings-muted-title">
-      <div class="app-window__head">
-        <h2 class="app-window__title" id="settings-muted-title" tabindex="-1">Muted reports</h2>
-        <button type="button" class="app-window__close" id="settings-muted-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
-      </div>
-      <div class="app-window__body">
-        <div id="settings-muted-loading" aria-hidden="true" hidden>
-          <div class="skeleton-row"></div>
-          <div class="skeleton-row"></div>
-          <div class="skeleton-row"></div>
-          <div class="skeleton-row"></div>
-        </div>
-        <ul class="muted-list" id="settings-muted-list" hidden></ul>
-        <div id="settings-muted-empty" hidden>
-          <div class="empty-state profile-empty-state">
-            <h3 id="settings-muted-empty-title" tabindex="-1">No muted reports</h3>
-            <p>Reports you mute show here, with a way to turn them back on.</p>
-          </div>
-        </div>
-        <div id="settings-muted-error" hidden>
-          <div class="error-state profile-empty-state">
-            <h3>Couldn't load muted reports</h3>
-            <p>Check your connection and try again.</p>
-            <button type="button" class="btn" id="settings-muted-retry">Try again</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <div class="app-window app-window--edit" id="settings-logout-all-window" hidden>
     <div class="app-window__panel" role="dialog" aria-modal="true" aria-labelledby="settings-logout-all-title">
@@ -376,7 +343,6 @@
   <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/settings-alerts.js?v={{.AssetVersion}}" defer></script>
-  <script src="/static/js/people-list.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/settings-people.js?v={{.AssetVersion}}" defer></script>
   <script src="/static/js/reader.js?v={{.AssetVersion}}" defer></script>
   {{if .Chrome.ViewOnly}}<script src="/static/js/settings-name.js?v={{.AssetVersion}}" defer></script>{{end}}

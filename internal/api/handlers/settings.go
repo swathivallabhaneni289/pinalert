@@ -53,7 +53,11 @@ type settingsViewModel struct {
 	// your own lists. Both are the caller's own; nothing about anyone else enters
 	// this model. html/template escapes the username. Amended 2026-12-01 (owner,
 	// quick 261201-jle): every profile is public, so the switch state and the
-	// Followers count it read are gone.
+	// Followers count it read are gone. Amended 2026-12-08 (owner: "all these
+	// should open in a new page instead of pop ups"): the list windows are gone
+	// and the rows are links to their own pages, so no script reads the
+	// username any more; it is still written as data-username on the people
+	// box.
 	BlockedCount int
 	MyUsername   string
 	// MutedPeopleCount is how many people the caller muted (Phase 9 plan 20, D-12),

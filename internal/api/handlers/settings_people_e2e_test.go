@@ -59,6 +59,11 @@ func p912Value(t *testing.T, body, id string) string {
 // Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
 // page renders for an account with no switch, no turn off box and no
 // data-followers; the rows are Muted reports, Muted people and Blocked people.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the three rows are links to /settings/muted-reports,
+// /settings/muted-people and /settings/blocked with no aria-haspopup, and the
+// list window and people-list.js are gone from the page.
 func TestSettingsPeopleRows(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	me, meID := p907Person(t, srv, mailer, pool, "p912-rows@example.com", "rows_me", false)
@@ -97,8 +102,10 @@ func TestSettingsPeopleRows(t *testing.T) {
 		"Reports and people you muted or blocked.",
 		"Muted reports", "Muted people", "Blocked people",
 		`data-username="rows_me">`,
-		`id="people-list-window"`,
-		`/static/js/settings-people.js`, `/static/js/people-list.js`, `/static/css/person.css`,
+		`<a class="place-row" id="settings-muted-row" href="/settings/muted-reports">`,
+		`<a class="place-row" id="settings-muted-people-row" href="/settings/muted-people">`,
+		`<a class="place-row" id="settings-blocked-row" href="/settings/blocked">`,
+		`/static/js/settings-people.js`, `/static/css/person.css`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/settings lacks %q", want)
@@ -130,6 +137,9 @@ func TestSettingsPeopleRows(t *testing.T) {
 		`id="settings-following-row"`, `id="settings-followers-row"`, `id="settings-view-profile-row"`,
 		`id="settings-following-value"`, `id="settings-followers-value"`,
 		"Let others follow me", "View my profile",
+		// Amended 2026-12-08: the list window, its script and the Muted reports
+		// window are gone.
+		`id="people-list-window"`, `/static/js/people-list.js`, `id="settings-muted-window"`,
 	} {
 		if strings.Contains(body, gone) {
 			t.Errorf("/settings still holds %q", gone)

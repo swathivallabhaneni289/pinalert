@@ -59,8 +59,12 @@ var noiseCheckedFiles = []string{
 	"templates/person.html.tmpl",
 	"static/js/person.js",
 	// Phase 9 plan 11: the list window, its script and the distance script.
-	"templates/people_list_window.html.tmpl",
-	"static/js/people-list.js",
+	// Amended 2026-12-08 (owner: "all these should open in a new page instead
+	// of pop ups"): the window and its script are gone; the Settings list page
+	// and its script, which took over Muted people and Blocked people, are
+	// scanned in their place.
+	"templates/settings_list_page.html.tmpl",
+	"static/js/settings-list-page.js",
 	"static/js/person-reports.js",
 	// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
 	// page and its script are scanned too.

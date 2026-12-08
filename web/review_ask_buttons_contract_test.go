@@ -84,10 +84,13 @@ func TestReviewAskBoxIsAWindow(t *testing.T) {
 	if strings.Contains(markup, "logout-confirm__") {
 		t.Error("the box still uses the Log out box's inner parts; it takes the window head and body")
 	}
-	// The X is the same control as the Settings windows' X.
+	// The X is the same control as the Settings windows' X. Amended 2026-12-08
+	// (owner: "all these should open in a new page instead of pop ups"): the
+	// Muted reports window is a page now, so the X is read from the Log out of
+	// all devices window, which has the same control.
 	settings := p421ReadTemplate(t, "settings.html.tmpl")
-	if !strings.Contains(settings, `class="app-window__close" id="settings-muted-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>`) {
-		t.Error("the Settings Muted reports window no longer has the X this box copies")
+	if !strings.Contains(settings, `class="app-window__close" id="settings-logout-all-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>`) {
+		t.Error("the Settings Log out of all devices window no longer has the X this box copies")
 	}
 
 	// The size: full screen on the phone, centred 480 wide on the laptop, the

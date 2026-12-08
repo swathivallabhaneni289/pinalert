@@ -1,96 +1,47 @@
 // settings-people.js: the people rows of the Settings page, People and reports
 // (Phase 9 plan 12, D-04, D-12, UI-SPEC Surface 7).
 //
-//   - The Muted people and Blocked people rows open the shared list window
-//     (people-list.js) with own true. After the list changed something the
-//     row's count is taken down by one for the one Unmute or Unblock that was
-//     done (the count can exceed the list by the people whose new username is
-//     pending, so reading the list length would lose them). Amended 2026-11-17
-//     (quick 261117-lq0, owner: "I don't think the followers and following list
-//     should be on the settings"): the Following and Followers rows left
-//     Settings, so their openers and count writes are gone; both lists open
-//     from your profile.
-//   - Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
-//     the profile switch, its confirm box and its save are gone.
+// Amended 2026-12-08 (owner: "i think the blocked page should open in like a
+// new page instead of pop up", then, of the People and reports rows: "all these
+// should open in a new page instead of pop ups"): the Muted reports, Muted
+// people and Blocked people rows are plain links to their own pages, so this
+// script no longer opens a window or lowers a count after an Unmute or an
+// Unblock. What it keeps is the counts: they are the server's, written into
+// the page, and a person who unblocks someone and goes Back would otherwise
+// see the old number when the browser brings Settings back from its
+// back-forward cache (Safari keeps a no-store page there; the owner saw the
+// same on a profile, 2026-12-02: "i had to refresh to see 3 followers"). So a
+// Settings page shown again from that cache is loaded again, and its counts
+// come from the server. An ordinary load has persisted false and does nothing.
+// It reads no list and counts nothing itself (09-REVIEW WR-B04: the list leaves
+// out a person whose name is still being checked, so its length is not the
+// count).
 //
-// A separate file from settings.js and settings-alerts.js on purpose, so both
-// stay as built. It is self contained: it needs only the ids settings.html.tmpl
-// renders and window.PinalertPeopleList, and it leaves quietly on a page that
-// does not have them.
+// Earlier amendments: 2026-11-17 (quick 261117-lq0) the Following and
+// Followers rows left Settings; 2026-12-01 (quick 261201-jle) the profile
+// switch is gone.
 //
-// SECURITY (T-09-46): textContent only, no markup sink of any kind. It sends
-// nothing itself; the lists are read and changed by people-list.js.
+// It is self contained and leaves quietly on a page without the People and
+// reports rows. SECURITY (T-09-46): no markup sink of any kind, and it sends
+// nothing.
 window.PinalertSettingsPeople = (function () {
   'use strict';
 
-  var wrap = document.getElementById('settings-people-wrap');
-  var blockedRow = document.getElementById('settings-blocked-row');
-  var blockedValue = document.getElementById('settings-blocked-value');
-  // The Muted people row (plan 20). It is optional here so a page drawn without
-  // it still gets the other rows.
-  var mutedPeopleRow = document.getElementById('settings-muted-people-row');
-  var mutedPeopleValue = document.getElementById('settings-muted-people-value');
-  if (!wrap || !blockedRow || !blockedValue) {
+  if (!document.getElementById('settings-people-box')) {
     return undefined;
   }
 
-  var username = wrap.getAttribute('data-username') || '';
-
-  function setText(node, value) {
-    node.textContent = value === null || value === undefined ? '' : String(value);
-  }
-
-  // ---- The list rows ---------------------------------------------------------
-
-  // refreshCounts updates a row's count after its list changed something.
-  // Amended 2026-11-17 (quick 261117-lq0): only Muted people and Blocked people
-  // open a list from Settings now, so the read of the Followers and Following
-  // counts is gone with their rows.
-  function refreshCounts(kind) {
-    if (kind === 'muted' || kind === 'blocked') {
-      // One Unmute or Unblock was done in the window. Take the shown count down
-      // by one and never below zero. The list is not read for this: it leaves
-      // out a person whose name is still being checked and stops at a cap, so
-      // its length is not the count (09-REVIEW WR-B04).
-      var target = kind === 'muted' ? mutedPeopleValue : blockedValue;
-      var shown = parseInt(target ? target.textContent : '0', 10);
-      if (target) {
-        setText(target, isNaN(shown) || shown < 1 ? 0 : shown - 1);
-      }
+  // onShow loads the page again when the browser showed it from its
+  // back-forward cache.
+  function onShow(evt) {
+    if (evt && evt.persisted === true && window.location && typeof window.location.reload === 'function') {
+      window.location.reload();
     }
-    return Promise.resolve();
   }
 
-  // openList opens the shared list window for one row. Followers and Following
-  // are read through the person's own username; a person with no username has
-  // no lists yet, so those two kinds do nothing (the first time flow gives every
-  // account a username before Settings can be reached). Since quick 261117-lq0
-  // no Settings row opens those two kinds; openList still takes them.
-  function openList(kind, opener) {
-    var lists = typeof window !== 'undefined' ? window.PinalertPeopleList : null;
-    if (!lists || typeof lists.open !== 'function') {
-      return;
-    }
-    var mine = kind === 'blocked' || kind === 'muted';
-    if (!mine && username === '') {
-      return;
-    }
-    lists.open({
-      kind: kind,
-      username: mine ? '' : username,
-      own: true,
-      opener: opener,
-      onChange: function () { refreshCounts(kind); }
-    });
-  }
-
-  if (mutedPeopleRow) {
-    mutedPeopleRow.addEventListener('click', function () { openList('muted', mutedPeopleRow); });
-  }
-  blockedRow.addEventListener('click', function () { openList('blocked', blockedRow); });
+  window.addEventListener('pageshow', onShow);
 
   return {
-    openList: openList,
-    refreshCounts: refreshCounts
+    onShow: onShow
   };
 }());

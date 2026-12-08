@@ -10,23 +10,37 @@ import (
 )
 
 // TestTrustModelSaysARefusedCursorStartsTheListAgain pins SK-W02: the doc says
-// what people-list.js does, and the script does it.
+// what the list does with a refused cursor, and the script does it.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the list window and people-list.js are gone. The paged lists are
+// the Followers and Following pages, so the doc names what
+// people-list-page.js does (it starts again from the top quietly, since the
+// owner's 2026-12-07 change) and the script is read for it.
 func TestTrustModelSaysARefusedCursorStartsTheListAgain(t *testing.T) {
 	trust := round2Doc(t, "TRUST-MODEL.md")
 	for _, want := range []string{
-		"the list window reads the list again from the top (an empty cursor) and shows the server's sentence once",
+		"the page reads the rows it already drew again from the top (an empty cursor)",
 		"it never sends the dead cursor a second time",
+		"a refused cursor reads the rows again from the top, quietly",
 	} {
 		if !strings.Contains(trust, want) {
 			t.Errorf("docs/TRUST-MODEL.md lacks %q", want)
 		}
 	}
-	script, err := os.ReadFile("static/js/people-list.js")
+	script, err := os.ReadFile("static/js/people-list-page.js")
 	if err != nil {
-		t.Fatalf("reading people-list.js: %v", err)
+		t.Fatalf("reading people-list-page.js: %v", err)
 	}
-	if !strings.Contains(string(script), "startAgain(answer)") || !strings.Contains(string(script), "load('')") {
-		t.Error("people-list.js no longer starts the list again on a refused cursor")
+	if !strings.Contains(string(script), "return startAgain();") || !strings.Contains(string(script), "step('', 0)") {
+		t.Error("people-list-page.js no longer starts the list again on a refused cursor")
+	}
+	tests, err := os.ReadFile("people_list_page_test.mjs")
+	if err != nil {
+		t.Fatalf("reading people_list_page_test.mjs: %v", err)
+	}
+	if !strings.Contains(string(tests), "test('a refused cursor reads the rows again from the top, quietly'") {
+		t.Error("the test the doc names is gone from people_list_page_test.mjs")
 	}
 }
 

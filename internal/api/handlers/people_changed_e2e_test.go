@@ -17,13 +17,18 @@ import (
 
 // TestChangedHeaderIsAgreedInOnePlace pins that the browser script reads the
 // same header name the handler writes and that the swagger text names it.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): Unmute and Unblock moved from the list window (people-list.js,
+// gone) to the Muted people and Blocked people pages of Settings, so the
+// script read is settings-list-page.js.
 func TestChangedHeaderIsAgreedInOnePlace(t *testing.T) {
-	script, err := os.ReadFile("../../../web/static/js/people-list.js")
+	script, err := os.ReadFile("../../../web/static/js/settings-list-page.js")
 	if err != nil {
-		t.Fatalf("reading people-list.js: %v", err)
+		t.Fatalf("reading settings-list-page.js: %v", err)
 	}
 	if !strings.Contains(string(script), "var CHANGED_HEADER = '"+handlers.ChangedHeader+"';") {
-		t.Errorf("people-list.js does not read the header %q the handler writes", handlers.ChangedHeader)
+		t.Errorf("settings-list-page.js does not read the header %q the handler writes", handlers.ChangedHeader)
 	}
 	spec, err := os.ReadFile("../../../docs/swagger.yaml")
 	if err != nil {

@@ -228,7 +228,7 @@ func TestSettingsRows(t *testing.T) {
 	// are gone. The one that is left is the distance row's button, which sits
 	// after the install row, so the list holds settings-device-install and then
 	// settings-radius-nohome where the three were.
-		// Amended 2026-11-13 by quick 261113-t4y (owner decision 2026-11-13, the compact
+	// Amended 2026-11-13 by quick 261113-t4y (owner decision 2026-11-13, the compact
 	// profile): About you left Settings, so the Username, Name and Home area button
 	// rows are on the profile page behind Edit profile and the list starts with the
 	// install row.
@@ -241,8 +241,13 @@ func TestSettingsRows(t *testing.T) {
 	// About Pinalert row is two buttons, Add to Dock and Install app, both
 	// rendered hidden and shown by the script on Mac Safari or where the browser
 	// offers an install, so they sit after Blocked people.
-	if strings.Join(buttonIDs, ",") != "settings-device-install,settings-radius-nohome,settings-muted-row,settings-muted-people-row,settings-blocked-row,settings-dock-row,settings-install-row,settings-logout-all-row,settings-delete-row" {
-		t.Errorf("Settings button rows are %v, want the Alerts on this device install row, the distance row's Add a home area first, Muted reports, Muted people, Blocked people, Add to Dock, Install app, Log out of all devices, Delete my account", buttonIDs)
+	//
+	// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+	// pop ups"): Muted reports, Muted people and Blocked people are links to
+	// their own pages, so they left this list (TestSettingsPeopleRows checks
+	// them as links).
+	if strings.Join(buttonIDs, ",") != "settings-device-install,settings-radius-nohome,settings-dock-row,settings-install-row,settings-logout-all-row,settings-delete-row" {
+		t.Errorf("Settings button rows are %v, want the Alerts on this device install row, the distance row's Add a home area first, Add to Dock, Install app, Log out of all devices, Delete my account", buttonIDs)
 	}
 	for _, want := range []string{
 		// Amended 2026-10-22 (owner: "too much details under the heading for

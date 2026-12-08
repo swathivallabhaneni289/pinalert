@@ -58,13 +58,19 @@ func settingsSectionRegion(t *testing.T, page, titleID string) string {
 // Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
 // Public profile row is gone. The line reads "Reports and people you muted or
 // blocked." and no row carries a second line.
+//
+// Amended 2026-12-08 (owner: "i think the blocked page should open in like a
+// new page instead of pop up", then of these rows: "all these should open in a
+// new page instead of pop ups"): Muted reports is a link row to
+// /settings/muted-reports, built like the Policy and Low data view rows, with
+// no aria-haspopup; its count and its chevron stay.
 func TestPeopleAndReportsSection(t *testing.T) {
 	page := p421ReadTemplate(t, "settings.html.tmpl")
 	region := settingsSectionRegion(t, page, "settings-people-title")
 	for _, want := range []string{
 		`id="settings-people-title">People and reports</h2>`,
 		`<p class="place-section__line">Reports and people you muted or blocked.</p>`,
-		`<button type="button" class="place-row" id="settings-muted-row" aria-haspopup="dialog">`,
+		`<a class="place-row" id="settings-muted-row" href="/settings/muted-reports">`,
 		`<span class="place-row__label">Muted reports</span>`,
 		`<span class="place-row__value" id="settings-muted-value">{{.MutedCount}}</span>`,
 		"app-icon--chevron-right",
@@ -74,7 +80,14 @@ func TestPeopleAndReportsSection(t *testing.T) {
 		}
 	}
 	if got := strings.Count(region, `class="place-row"`); got != 3 {
-		t.Errorf("the People and reports section has %d button rows, want exactly 3 (Muted reports, Muted people, Blocked people)", got)
+		t.Errorf("the People and reports section has %d rows, want exactly 3 (Muted reports, Muted people, Blocked people)", got)
+	}
+	// Amended 2026-12-08: the three rows are links, so the section opens no
+	// dialog and holds no button row.
+	for _, gone := range []string{"aria-haspopup", "<button"} {
+		if strings.Contains(region, gone) {
+			t.Errorf("the People and reports section still holds %q: its rows are links to pages", gone)
+		}
 	}
 	// No second line under any row but the switch's: a simple option carries no
 	// hint text. Amended 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1):
@@ -111,6 +124,11 @@ func TestPeopleAndReportsSection(t *testing.T) {
 // Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so the
 // Public profile row is gone and the order is Muted reports, Muted people,
 // Blocked people.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the three rows keep this order, their labels, counts and
+// chevrons, and are links to their own pages instead of buttons that open a
+// dialog.
 func TestPeopleAndReportsRowOrder(t *testing.T) {
 	page := p421ReadTemplate(t, "settings.html.tmpl")
 	region := settingsSectionRegion(t, page, "settings-people-title")
@@ -126,10 +144,22 @@ func TestPeopleAndReportsRowOrder(t *testing.T) {
 		`id="settings-blocked-value">{{.BlockedCount}}</span>`,
 		`id="settings-people-error" role="alert" hidden`,
 	)
-	for _, id := range []string{"settings-muted-people-row", "settings-blocked-row"} {
-		row := regexp.MustCompile(`<button type="button" class="place-row" id="` + id + `" aria-haspopup="dialog"[^>]*>`).FindString(region)
-		if row == "" {
-			t.Errorf("%s is not a button row that opens a dialog", id)
+	// Amended 2026-12-08 (owner: "i think the blocked page should open in like
+	// a new page instead of pop up", then of these rows: "all these should open
+	// in a new page instead of pop ups"): each row is a link to its own page,
+	// in the same order, with no aria-haspopup.
+	for id, href := range map[string]string{
+		"settings-muted-row":        "/settings/muted-reports",
+		"settings-muted-people-row": "/settings/muted-people",
+		"settings-blocked-row":      "/settings/blocked",
+	} {
+		want := `<a class="place-row" id="` + id + `" href="` + href + `">`
+		if !strings.Contains(region, want) {
+			t.Errorf("%s is not the link row %s", id, want)
+		}
+		row := regexp.MustCompile(`<[a-z]+ [^>]*id="` + id + `"[^>]*>`).FindString(region)
+		if strings.Contains(row, "aria-haspopup") || strings.HasPrefix(row, "<button") {
+			t.Errorf("%s still opens a dialog: %s", id, row)
 		}
 	}
 	// Amended 2026-11-13 by quick 261113-t4y (owner decision 2026-11-13): the phone's
@@ -211,20 +241,26 @@ func TestAccountSectionOnBothSizes(t *testing.T) {
 // reports and Log out of all devices: each is a modal dialog with the X as the
 // only way out, the exact words, and in the confirm window exactly one filled
 // button. The Delete box is pinned by TestDeleteAccountConfirmBox.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): Muted reports is its own page, so its window entry left this
+// table and settings.html.tmpl holds no settings-muted-window. Its words (No
+// muted reports, the line under it, Couldn't load muted reports, Check your
+// connection and try again., Try again) are pinned on the page by
+// TestSettingsListPageTemplate. The Log out of all devices window is unchanged.
 func TestAccountConfirmWindows(t *testing.T) {
 	page := p421ReadTemplate(t, "settings.html.tmpl")
+	for _, gone := range []string{`id="settings-muted-window"`, `id="settings-muted-list"`, `id="settings-muted-close"`} {
+		if strings.Contains(page, gone) {
+			t.Errorf("settings.html.tmpl still holds %s: Muted reports is a page now", gone)
+		}
+	}
 	windows := []struct {
 		id      string
 		title   string
 		wants   []string
 		primary int
 	}{
-		{"settings-muted-window", "Muted reports", []string{
-			`id="settings-muted-loading"`, `id="settings-muted-list"`, `class="muted-list"`,
-			`id="settings-muted-empty"`, "No muted reports", "Reports you mute show here, with a way to turn them back on.",
-			`id="settings-muted-error"`, "Couldn't load muted reports", "Check your connection and try again.",
-			`id="settings-muted-retry"`, ">Try again</button>",
-		}, 0},
 		{"settings-logout-all-window", "Log out of all devices", []string{
 			"This logs you out of Pinalert on every phone and computer, including this one. You can sign in again any time with your email.",
 			`id="settings-logout-all-go"`, `<p class="inline-error" id="settings-logout-all-error" role="alert" hidden></p>`,
@@ -330,7 +366,11 @@ func TestDeleteAccountConfirmBox(t *testing.T) {
 	}
 	// A direct child of the body: after main, before the first window, so it is
 	// never inside a hidden ancestor and never inside a window's region.
-	p421InOrder(t, "Delete box position", page, "</main>", open, `id="settings-muted-window"`)
+	//
+	// Amended 2026-12-08 (owner: "all these should open in a new page instead
+	// of pop ups"): the Muted reports window is gone, so the first window after
+	// the box is Log out of all devices.
+	p421InOrder(t, "Delete box position", page, "</main>", open, `id="settings-logout-all-window"`)
 }
 
 // TestDeleteRuleSentenceIsOneString pins the owner's answer to Q2 (2026-10-18):
@@ -360,17 +400,27 @@ func TestDeleteRuleSentenceIsOneString(t *testing.T) {
 // only to the two fixed sign in addresses, and binds no click handler on a
 // window element, so a click on the backdrop closes nothing. profile-edit.js is not
 // edited by this plan, so TestSettingsScriptContract stays as it is.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the Muted reports window left settings-alerts.js, so its list
+// read, its unmute address, its encodeURIComponent and its createElement moved
+// to settings-list-page.js, where TestSettingsListPageScript pins them. The
+// muted reports address and the unmute path must not come back here.
 func TestSettingsAlertsScriptContract(t *testing.T) {
 	raw := p421ReadStatic(t, "js/settings-alerts.js")
 	js := stripJSComments(raw)
 	for _, want := range []string{
-		"/api/me/muted-reports", "/unmute", "/api/me/logout-all", "/api/me/delete",
+		"/api/me/logout-all", "/api/me/delete",
 		"JSON.stringify({ confirm: true })", "/login?done=all-devices", "/login?done=deleted",
-		"textContent", "'Escape'", "encodeURIComponent", "window.PinalertSettingsAlerts = ",
-		"createElement",
+		"textContent", "'Escape'", "window.PinalertSettingsAlerts = ",
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("settings-alerts.js lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"/api/me/muted-reports", "/unmute", "settings-muted-window", "loadMuted"} {
+		if strings.Contains(js, gone) {
+			t.Errorf("settings-alerts.js still holds %q: the Muted reports window is a page now", gone)
 		}
 	}
 	for _, banned := range []string{

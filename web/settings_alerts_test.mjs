@@ -1,19 +1,19 @@
 // settings_alerts_test.mjs - runs the real web/static/js/settings-alerts.js in a
-// Node sandbox and checks the Muted reports window, the Log out of all devices
-// window and the Delete my account box of the Settings page (Phase 3.2 plan 12,
-// D-11, D-23, UI-SPEC E2, E3):
+// Node sandbox and checks the Log out of all devices window and the Delete my
+// account box of the Settings page (Phase 3.2 plan 12, D-11, D-23, UI-SPEC E3):
 //
-//   - Muted reports loads GET /api/me/muted-reports, lists each report with its
-//     text, category and severity or "This report is no longer available", and
-//     shows the empty and error states;
-//   - Unmute this report posts to the report's own unmute address, removes the
-//     row at once, lowers the count, moves focus on and says so politely;
+//   - Amended 2026-12-08 (owner: "all these should open in a new page instead
+//     of pop ups"): the Muted reports window is gone. Its row is a link to
+//     /settings/muted-reports, and its tests (the list read, the rows, Unmute
+//     this report, the empty and error states) moved to
+//     settings_list_page_test.mjs. Here the script must still wire everything
+//     else with no Muted reports window on the page;
 //   - Log out of all devices and Delete my account each post once, show their
 //     busy word, go to their fixed sign in address on success and show their
 //     sentence on failure;
-//   - every window (Muted reports, Log out of all devices) opens with focus on
-//     its title, locks the page, keeps Tab inside and closes with the X or
-//     Escape only;
+//   - every window (Log out of all devices, and the install guide and Add to
+//     Dock windows) opens with focus on its title, locks the page, keeps Tab
+//     inside and closes with the X or Escape only;
 //   - Delete my account is not a window: it is a small native box like Log out
 //     (owner, 2026-10-25), answered by Cancel, Delete or Escape. Focus starts on
 //     the question, a tap on the dim page does nothing, and Escape is refused
@@ -149,26 +149,11 @@ function buildPage({ count = 0, withMarkup = true, home = true, radius = 5, dial
   const bottom = make('nav', 'bottom-bar', doc.body);
   if (!withMarkup) { return { doc, bar, main, bottom }; }
 
-  make('button', 'settings-muted-row', main);
+  // Amended 2026-12-08: the Muted reports row is a link to its own page.
+  make('a', 'settings-muted-row', main).setAttribute('href', '/settings/muted-reports');
   make('span', 'settings-muted-value', main).textContent = String(count);
   make('button', 'settings-logout-all-row', main);
   make('button', 'settings-delete-row', main);
-
-  const muted = make('div', 'settings-muted-window', doc.body);
-  muted.hidden = true;
-  const mutedPanel = make('div', '', muted);
-  const mutedHead = make('div', '', mutedPanel);
-  make('h2', 'settings-muted-title', mutedHead);
-  make('button', 'settings-muted-close', mutedHead);
-  const mutedBody = make('div', '', mutedPanel);
-  make('div', 'settings-muted-loading', mutedBody).hidden = true;
-  make('ul', 'settings-muted-list', mutedBody).hidden = true;
-  const empty = make('div', 'settings-muted-empty', mutedBody);
-  empty.hidden = true;
-  make('h3', 'settings-muted-empty-title', empty);
-  const error = make('div', 'settings-muted-error', mutedBody);
-  error.hidden = true;
-  make('button', 'settings-muted-retry', error);
 
   const logout = make('div', 'settings-logout-all-window', doc.body);
   logout.hidden = true;
@@ -260,7 +245,7 @@ function buildPage({ count = 0, withMarkup = true, home = true, radius = 5, dial
   }
 
   return {
-    doc, bar, main, bottom, muted, logout, del, select,
+    doc, bar, main, bottom, logout, del, select,
     radiusRow, radiusNoHome, deviceOn, deviceSwitch,
     deviceInstall, deviceBlocked, deviceUnsupported, guide,
     appWrap, dockRow, installRow, dock
@@ -394,190 +379,37 @@ const pressEscape = (page) => {
   return event;
 };
 
-const REPORTS = [
-  { report_id: 17, available: true, text: 'Water over the bridge', category: 'Flood', severity: 'Critical', severity_level: 'critical' },
-  { report_id: 18, available: false, text: '', category: '', severity: '', severity_level: '' },
-  { report_id: 19, available: true, text: 'Road open again', category: 'Road', severity: 'Low', severity_level: 'low' }
-];
-
-const openMuted = async (page, reports) => {
-  fire(byId(page, 'settings-muted-row'), 'click');
-  await flush();
-  assert.equal(page.requests.length, 1);
-  answer(page.requests[0], 200, { reports });
-  await flush();
-};
-
-const rows = (page) => byId(page, 'settings-muted-list').children;
-
 test('the script leaves quietly on a page without the new markup', () => {
   const page = loadAlerts({ withMarkup: false });
   assert.equal(page.api, undefined);
 });
 
-test('opening Muted reports focuses the title, locks the page and asks for the list', async () => {
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the Muted reports window is gone from Settings. Its row is a link
+// to /settings/muted-reports, and its list, rows, Unmute this report, empty and
+// error tests moved with it to settings_list_page_test.mjs. What stays here is
+// that the script still wires Log out of all devices and Delete with no Muted
+// reports window on the page, opens nothing for the Muted reports link and
+// sends nothing for it.
+test('with no Muted reports window the script still wires Log out of all devices and Delete, and leaves the Muted reports link alone', async () => {
   const page = loadAlerts({ count: 3 });
-  fire(byId(page, 'settings-muted-row'), 'click');
+  assert.equal(typeof page.api, 'object');
+  const link = byId(page, 'settings-muted-row');
+  assert.equal(link.tagName, 'A');
+  assert.equal((link.handlers.click || []).length, 0, 'no handler on the link: the browser follows it');
+  assert.equal(page.api.loadMuted, undefined);
+  assert.equal(page.api.unmute, undefined);
   await flush();
+  assert.deepEqual(page.requests.filter((r) => /muted/.test(r.url)), [], 'no muted list is read on Settings');
 
-  assert.equal(page.muted.hidden, false);
-  assert.equal(page.doc.activeElement, byId(page, 'settings-muted-title'));
-  assert.equal(page.main.inert, true);
-  assert.equal(page.bar.inert, true);
-  assert.equal(page.bottom.inert, true);
-  assert.equal(page.muted.inert, false);
-  assert.equal(page.doc.documentElement.getAttribute('data-modal-open'), 'true');
-  assert.equal(byId(page, 'settings-muted-loading').hidden, false);
-  assert.equal(page.requests.length, 1);
-  assert.match(page.requests[0].url, /\/api\/me\/muted-reports$/);
-  assert.equal(page.requests[0].init.method || 'GET', 'GET');
-  assert.equal(page.requests[0].init.credentials, 'same-origin');
-});
-
-test('each muted report is one row with its words and an Unmute this report button', async () => {
-  const page = loadAlerts({ count: 3 });
-  await openMuted(page, REPORTS);
-
-  assert.equal(byId(page, 'settings-muted-loading').hidden, true);
-  assert.equal(byId(page, 'settings-muted-list').hidden, false);
-  assert.equal(byId(page, 'settings-muted-empty').hidden, true);
-  assert.equal(rows(page).length, 3);
-
-  const first = rows(page)[0].textContent;
-  assert.ok(first.includes('Water over the bridge'));
-  assert.ok(first.includes('Flood · Critical'));
-  assert.ok(first.includes('Unmute this report'));
-  const gone = rows(page)[1].textContent;
-  assert.ok(gone.includes('This report is no longer available'));
-  assert.ok(!gone.includes('·'));
-  assert.ok(gone.includes('Unmute this report'));
-
-  for (const li of rows(page)) {
-    const button = li.querySelectorAll()[0];
-    assert.equal(button.textContent, 'Unmute this report');
-    const target = button.getAttribute('aria-describedby');
-    assert.ok(target && byId(page, target), 'aria-describedby points at a text block');
-    assert.ok(li.contains(byId(page, target)));
-  }
-});
-
-test('a reporter\'s words reach the page as text, never as markup', async () => {
-  const page = loadAlerts({ count: 1 });
-  await openMuted(page, [{ report_id: 5, available: true, text: '<img src=x onerror=alert(1)>', category: '<b>Flood</b>', severity: 'Low', severity_level: 'low' }]);
-  assert.equal(rows(page).length, 1);
-  assert.ok(rows(page)[0].textContent.includes('<img src=x onerror=alert(1)>'));
-  assert.ok(rows(page)[0].textContent.includes('<b>Flood</b> · Low'));
-});
-
-test('an empty answer shows the empty state', async () => {
-  const page = loadAlerts({ count: 0 });
-  await openMuted(page, []);
-  assert.equal(byId(page, 'settings-muted-empty').hidden, false);
-  assert.equal(byId(page, 'settings-muted-list').hidden, true);
-  assert.equal(byId(page, 'settings-muted-error').hidden, true);
-});
-
-test('a failed load shows the error and Try again asks again', async () => {
-  const page = loadAlerts({ count: 2 });
-  fire(byId(page, 'settings-muted-row'), 'click');
+  fire(byId(page, 'settings-logout-all-row'), 'click');
   await flush();
-  answer(page.requests[0], 500, {});
-  await flush();
-  assert.equal(byId(page, 'settings-muted-error').hidden, false);
-  assert.equal(byId(page, 'settings-muted-loading').hidden, true);
-  assert.equal(byId(page, 'settings-muted-list').hidden, true);
-
-  fire(byId(page, 'settings-muted-retry'), 'click');
-  await flush();
-  assert.equal(page.requests.length, 2);
-  assert.equal(byId(page, 'settings-muted-error').hidden, true);
-  answer(page.requests[1], 200, { reports: REPORTS });
-  await flush();
-  assert.equal(rows(page).length, 3);
-});
-
-test('a load that never answers still ends in the error state', async () => {
-  const page = loadAlerts({ count: 2 });
-  fire(byId(page, 'settings-muted-row'), 'click');
-  await flush();
-  page.advance(11000);
-  await flush();
-  assert.equal(byId(page, 'settings-muted-error').hidden, false);
-});
-
-test('a report id that is not digits is never listed or requested', async () => {
-  const page = loadAlerts({ count: 2 });
-  await openMuted(page, [
-    { report_id: '../x', available: true, text: 'Bad', category: 'Flood', severity: 'Low', severity_level: 'low' },
-    { report_id: 0, available: true, text: 'Zero', category: 'Flood', severity: 'Low', severity_level: 'low' },
-    { report_id: 42, available: true, text: 'Good', category: 'Flood', severity: 'Low', severity_level: 'low' }
-  ]);
-  assert.equal(rows(page).length, 1);
-  assert.ok(rows(page)[0].textContent.includes('Good'));
-});
-
-test('Unmute this report posts, removes the row, lowers the count, moves focus and says so', async () => {
-  const page = loadAlerts({ count: 3 });
-  await openMuted(page, REPORTS);
-  const nextButton = rows(page)[1].querySelectorAll()[0];
-
-  fire(rows(page)[0].querySelectorAll()[0], 'click');
-  await flush();
-  assert.equal(page.requests.length, 2);
-  assert.match(page.requests[1].url, /\/api\/reports\/17\/unmute$/);
-  assert.equal(page.requests[1].init.method, 'POST');
-  assert.equal(page.requests[1].init.credentials, 'same-origin');
-  answer(page.requests[1], 204);
-  await flush();
-
-  assert.equal(rows(page).length, 2);
-  assert.ok(!byId(page, 'settings-muted-list').textContent.includes('Water over the bridge'));
-  assert.equal(byId(page, 'settings-muted-value').textContent, '2');
-  assert.equal(page.doc.activeElement, nextButton);
-  assert.equal(byId(page, 'notice-live').textContent, 'Updates are on again for that report.');
-});
-
-test('clearing the last mute shows the empty state and focuses its heading', async () => {
-  const page = loadAlerts({ count: 1 });
-  await openMuted(page, [REPORTS[0]]);
-  fire(rows(page)[0].querySelectorAll()[0], 'click');
-  await flush();
-  answer(page.requests[1], 204);
-  await flush();
-  assert.equal(byId(page, 'settings-muted-value').textContent, '0');
-  assert.equal(byId(page, 'settings-muted-empty').hidden, false);
-  assert.equal(byId(page, 'settings-muted-list').hidden, true);
-  assert.equal(page.doc.activeElement, byId(page, 'settings-muted-empty-title'));
-});
-
-test('a failed Unmute this report keeps the row and says so under it', async () => {
-  const page = loadAlerts({ count: 3 });
-  await openMuted(page, REPORTS);
-  fire(rows(page)[0].querySelectorAll()[0], 'click');
-  await flush();
-  answer(page.requests[1], 500, {});
-  await flush();
-  assert.equal(rows(page).length, 3);
-  assert.ok(rows(page)[0].textContent.includes('Couldn\'t turn updates back on. Try again.'));
+  assert.equal(page.logout.hidden, false);
+  fire(byId(page, 'settings-logout-all-close'), 'click');
+  assert.equal(page.logout.hidden, true);
+  fire(byId(page, 'settings-delete-row'), 'click');
+  assert.equal(page.del.open, true);
   assert.equal(byId(page, 'settings-muted-value').textContent, '3');
-  assert.equal(rows(page)[0].querySelectorAll()[0].disabled, false);
-  // A second try is allowed and a success clears the row.
-  fire(rows(page)[0].querySelectorAll()[0], 'click');
-  await flush();
-  assert.equal(page.requests.length, 3);
-  answer(page.requests[2], 204);
-  await flush();
-  assert.equal(rows(page).length, 2);
-});
-
-test('the count never drops below zero', async () => {
-  const page = loadAlerts({ count: 0 });
-  await openMuted(page, [REPORTS[0]]);
-  fire(rows(page)[0].querySelectorAll()[0], 'click');
-  await flush();
-  answer(page.requests[1], 204);
-  await flush();
-  assert.equal(byId(page, 'settings-muted-value').textContent, '0');
 });
 
 test('Log out of all devices shows its busy word, posts once and goes to the sign in page', async () => {
@@ -809,7 +641,6 @@ test('Escape closes a window; a click on the window itself closes nothing', asyn
   fire(row, 'click');
   await flush();
   assert.equal((page.logout.handlers.click || []).length, 0, 'no click handler on a window element');
-  assert.equal((page.muted.handlers.click || []).length, 0);
   assert.equal((page.del.handlers.click || []).length, 0);
   fire(page.logout, 'click');
   assert.equal(page.logout.hidden, false);
@@ -837,7 +668,8 @@ test('the script never asks for the device position and exposes its handles', ()
   const page = loadAlerts();
   // Amended 2026-10-18 by Phase 3.3 plan 14 (D-12): drawDevice is exported too.
   // Amended 2026-11-03 by quick 261103-jal (D1): saveKind left with the switches.
-  for (const name of ['openWindow', 'closeWindow', 'loadMuted', 'unmute', 'logOutAll', 'openDeleteConfirm', 'deleteAccount', 'saveAlerts', 'redrawAlerts', 'drawDevice']) {
+  // Amended 2026-12-08: loadMuted and unmute left with the Muted reports window.
+  for (const name of ['openWindow', 'closeWindow', 'logOutAll', 'openDeleteConfirm', 'deleteAccount', 'saveAlerts', 'redrawAlerts', 'drawDevice']) {
     assert.equal(typeof page.api[name], 'function', name);
   }
 });
