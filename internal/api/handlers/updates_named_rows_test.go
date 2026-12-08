@@ -119,3 +119,70 @@ func TestBellCommentRowNamesTheCommenter(t *testing.T) {
 		}
 	}
 }
+
+// nrCommentRow polls the reporter's bell and answers its one comment_on_yours
+// row, with the comment fields.
+func nrCommentRow(t *testing.T, e *p813Env) nrLikeWire {
+	t.Helper()
+	_, raw := p32uPoll(t, "reporter", e.reporter, e.srv.URL)
+	var wire struct {
+		Updates []nrLikeWire `json:"updates"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatalf("decoding %s: %v", raw, err)
+	}
+	var rows []nrLikeWire
+	for _, u := range wire.Updates {
+		if u.Kind == "comment_on_yours" {
+			rows = append(rows, u)
+		}
+	}
+	if len(rows) != 1 {
+		t.Fatalf("comment_on_yours rows = %+v in %s, want exactly one", rows, raw)
+	}
+	return rows[0]
+}
+
+// Owner, 2026-12-08, on the bell row "{username} replied to your comment": "i
+// think when we click the notification it shuld open the comment section".
+// Over the router, the comment row carries the newest comment the reader's
+// list shows, and My activity links the row to the same address; with every
+// comment deleted the row still opens the report, at its comments.
+func TestBellCommentRowOpensTheComment(t *testing.T) {
+	e := p813Setup(t)
+	first := e.postComment(t, e.ann, "water is rising here")
+	second := e.postComment(t, e.ben, "same here")
+
+	row := nrCommentRow(t, e)
+	if row.ReportID == nil || *row.ReportID != e.report {
+		t.Fatalf("report = %v, want %d", row.ReportID, e.report)
+	}
+	if row.CommentID == nil || *row.CommentID != second.ID || row.ThreadID != nil {
+		t.Errorf("comment %v thread %v, want the newest comment %d and no thread", row.CommentID, row.ThreadID, second.ID)
+	}
+	at := fmt.Sprintf(`href="/?report=%d&amp;comment=%d"`, e.report, second.ID)
+	if body := getProfileQuery(t, e.reporter, e.srv.URL, "part=updates"); !strings.Contains(body, at) {
+		t.Errorf("My activity does not link the row with %s", at)
+	}
+
+	// The newest is deleted: the row moves to the one still shown.
+	p20Status(t, "delete the newest", e.send(t, e.ben, http.MethodPost, fmt.Sprintf("/api/comments/%d/delete", second.ID), ""), http.StatusOK)
+	row = nrCommentRow(t, e)
+	if row.CommentID == nil || *row.CommentID != first.ID {
+		t.Errorf("after the newest was deleted: comment %v, want %d", row.CommentID, first.ID)
+	}
+
+	// None is left: no comment id, the report still opens, at its comments.
+	p20Status(t, "delete the other", e.send(t, e.ann, http.MethodPost, fmt.Sprintf("/api/comments/%d/delete", first.ID), ""), http.StatusOK)
+	row = nrCommentRow(t, e)
+	if row.CommentID != nil || row.ThreadID != nil {
+		t.Errorf("with no comment left: comment %v thread %v, want none", row.CommentID, row.ThreadID)
+	}
+	if row.ReportID == nil || *row.ReportID != e.report {
+		t.Errorf("with no comment left: report %v, want %d so the row still opens it", row.ReportID, e.report)
+	}
+	open := fmt.Sprintf(`href="/?report=%d&amp;comments=open"`, e.report)
+	if body := getProfileQuery(t, e.reporter, e.srv.URL, "part=updates"); !strings.Contains(body, open) {
+		t.Errorf("My activity does not link the row with %s", open)
+	}
+}

@@ -107,13 +107,18 @@ type UpdateWire struct {
 	// follower's profile, "/u/" plus their public username. The row opens it
 	// instead of a report. Absent on every other row.
 	ProfilePath string `json:"profile_path,omitempty" example:"/u/testingg"`
-	// CommentID is set only on a comment_liked row (quick 261207-niy): the
-	// liked comment. The row opens /?report={report_id}&comment={comment_id},
-	// with &thread={thread_id} added when the comment is a reply. Absent on
+	// CommentID is set on a comment_liked row (quick 261207-niy): the liked
+	// comment. The row opens /?report={report_id}&comment={comment_id}, with
+	// &thread={thread_id} added when the comment is a reply. Amended 2026-12-08
+	// (owner: "i think when we click the notification it shuld open the comment
+	// section"): a comment_on_yours or reply_to_yours row carries it too, for
+	// the newest comment the row is about that the reader's comment list still
+	// shows, and opens the same address. Such a row with none left opens
+	// /?report={report_id}&comments=open, the report at its comments. Absent on
 	// every other row.
 	CommentID *int64 `json:"comment_id,omitempty" example:"88"`
-	// ThreadID is set only on a comment_liked row whose liked comment is a
-	// reply: the root of its thread. Absent on every other row.
+	// ThreadID is set only beside a comment_id that is a reply: the root of its
+	// thread. Absent on every other row.
 	ThreadID *int64 `json:"thread_id,omitempty" example:"80"`
 }
 

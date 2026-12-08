@@ -618,6 +618,76 @@ SELECT DISTINCT ON (n.update_id)
 FROM named n
 ORDER BY n.update_id, n.seen_at DESC, n.person_id DESC;
 
+-- name: BellRowComments :many
+-- Amended 2026-12-08 (owner, on the bell row "{username} replied to your
+-- comment": "i think when we click the notification it shuld open the comment
+-- section"). For each comment and reply row of one page, the comment the row
+-- opens the report at: the newest comment the row is about that the reader's
+-- comment list shows. The rows store no comment id (updates_more_shape forbids
+-- one on these two kinds), so it is worked out here at read time and nothing is
+-- stored. One read answers the whole page, and the list calls it only when the
+-- page holds such a row.
+-- Which comments a row is about: the window of BellRowPeople, word for word.
+-- Top level for a comment row, answering one of the reader's own comments for a
+-- reply row, seen by the server (the later of written and checked) after the
+-- largest read time of an earlier row of the same account, report and kind,
+-- and, when the row itself was read, no later than its own read time. So an
+-- unread row opens at the newest such comment, and an older read row keeps
+-- opening at the comments it stood for, not at one a newer row is about.
+-- Which of them may be opened: the rule of CommentsForReport for the reader, so
+-- the link never names a comment the list does not show. Not deleted and clear
+-- (a held or removed comment is skipped), not the reader's own, not by someone
+-- the reader blocked (the list hides only those, one way), and for a reply, its
+-- thread root still listed (clear, removed or deleted, or the reader's own held
+-- comment). A mute, a username that is not clear and a listed moderator change
+-- only who a row names, never what the list shows, so they are not read here.
+-- The newest is the latest seen time, ties broken by the larger comment id.
+-- thread_id is a reply's thread root (parent_id) and NULL for a top level
+-- comment. A row with no such comment has no answer row; the list then opens
+-- it at the report's comments with no comment named. Bounded like
+-- BellRowPeople: at most the page's update ids, all the reader's own; comments
+-- through idx_comments_report; earlier rows through idx_updates_account_created.
+WITH page AS (
+    SELECT u.id, u.account_id, u.report_id, u.kind, u.read_at,
+           COALESCE((
+               SELECT max(p.read_at)
+               FROM updates p
+               WHERE p.account_id = u.account_id
+                 AND p.report_id = u.report_id
+                 AND p.kind = u.kind
+                 AND p.id < u.id
+                 AND p.read_at IS NOT NULL
+           ), '-infinity'::timestamptz) AS floor_at
+    FROM updates u
+    WHERE u.account_id = sqlc.arg(account_id)::bigint
+      AND u.id = ANY(sqlc.arg(update_ids)::bigint[])
+      AND u.kind IN ('comment_on_yours', 'reply_to_yours')
+)
+SELECT DISTINCT ON (pg.id)
+       pg.id::bigint AS update_id,
+       c.id::bigint AS comment_id,
+       c.parent_id AS thread_id
+FROM page pg
+JOIN comments c ON c.report_id = pg.report_id
+LEFT JOIN comments t ON t.id = c.reply_to_id
+LEFT JOIN comments root ON root.id = c.parent_id
+WHERE c.deleted_at IS NULL
+  AND c.moderation_state = 'clear'
+  AND c.account_id <> pg.account_id
+  AND (CASE WHEN pg.kind = 'reply_to_yours'
+            THEN t.account_id IS NOT DISTINCT FROM pg.account_id
+            ELSE c.reply_to_id IS NULL END)
+  AND (c.parent_id IS NULL
+       OR root.deleted_at IS NOT NULL
+       OR root.moderation_state IN ('clear', 'removed')
+       OR (root.moderation_state = 'pending' AND root.account_id = pg.account_id))
+  AND NOT EXISTS (
+      SELECT 1 FROM person_blocks pb
+      WHERE pb.blocker_id = pg.account_id AND pb.blocked_id = c.account_id)
+  AND GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) > pg.floor_at
+  AND (pg.read_at IS NULL OR GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) <= pg.read_at)
+ORDER BY pg.id, GREATEST(c.created_at, COALESCE(c.checked_at, c.created_at)) DESC, c.id DESC;
+
 -- name: MarkUpdatesRead :execrows
 -- Marks the account's own unread updates up to and including up_to as read.
 -- Scoped by account_id, so another account's rows are never touched. Returns

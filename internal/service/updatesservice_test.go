@@ -53,6 +53,8 @@ type fakeUpdatesQuerier struct {
 
 	// Quick 261207-niy: the people BellRowPeople answers.
 	people []sqlcgen.BellRowPeopleRow
+	// Owner, 2026-12-08: the comments BellRowComments answers.
+	rowComments []sqlcgen.BellRowCommentsRow
 	// Quick 261207-sz9: the reports BellReportsToCheck answers, and its error.
 	toCheck    []int64
 	toCheckErr error
@@ -782,6 +784,113 @@ func TestListBatchesReadsAndSkipsThemForOnlyMoreRows(t *testing.T) {
 func (f *fakeUpdatesQuerier) BellRowPeople(_ context.Context, a sqlcgen.BellRowPeopleParams) ([]sqlcgen.BellRowPeopleRow, error) {
 	f.rec("BellRowPeople", a.AccountID, true, a)
 	return f.people, nil
+}
+
+// BellRowComments records the call and answers the canned comments (owner,
+// 2026-12-08). Every embedding fake inherits it.
+func (f *fakeUpdatesQuerier) BellRowComments(_ context.Context, a sqlcgen.BellRowCommentsParams) ([]sqlcgen.BellRowCommentsRow, error) {
+	f.rec("BellRowComments", a.AccountID, true, a)
+	return f.rowComments, nil
+}
+
+// TestListAsksForCommentTargetsOnlyWithCommentRows pins the read budget of the
+// comment a comment or reply row opens at (owner, 2026-12-08: "i think when we
+// click the notification it shuld open the comment section"): no comment or
+// reply row on the page means no BellRowComments call, a like row alone makes
+// none either, one call carries just the comment and reply rows' ids, and an
+// answer fills the row's comment and thread while no answer leaves both nil.
+func TestListAsksForCommentTargetsOnlyWithCommentRows(t *testing.T) {
+	exp := updatesNow.Add(5 * time.Hour)
+	reports := []sqlcgen.ReportsForUpdatesRow{
+		reportRow(1, SeverityLow, CategoryFlood, "Water over the road", exp, ModerationClear),
+		reportRow(2, SeverityLow, CategoryFlood, "Bridge closed", exp, ModerationClear),
+	}
+	reporters := []sqlcgen.ReporterAccountsForReportsRow{{ReportID: 1}, {ReportID: 2}}
+
+	t.Run("no comment or reply row makes no call", func(t *testing.T) {
+		liked := updateRow(6, i64(2), UpdateCommentLiked, false, 0)
+		liked.CommentID = i64(88)
+		f := &fakeUpdatesQuerier{
+			updates:   []sqlcgen.UpdatesForAccountRow{liked, updateRow(5, i64(1), UpdateReachedLive, false, 0)},
+			reports:   reports,
+			reporters: reporters,
+			people:    []sqlcgen.BellRowPeopleRow{{UpdateID: 6, Username: "carol_c", People: 1}},
+		}
+		page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if got := f.named("BellRowComments"); len(got) != 0 {
+			t.Errorf("BellRowComments ran %d times for a page with no comment or reply row", len(got))
+		}
+		if page.Items[0].CommentID == nil || *page.Items[0].CommentID != 88 {
+			t.Errorf("the like row's comment = %v, want 88 as before", page.Items[0].CommentID)
+		}
+		if page.Items[1].CommentID != nil || page.Items[1].ThreadID != nil {
+			t.Errorf("a reached_live row carries a comment: %+v", page.Items[1])
+		}
+	})
+
+	t.Run("one call for the comment and reply rows, each filled from its own answer", func(t *testing.T) {
+		f := &fakeUpdatesQuerier{
+			updates: []sqlcgen.UpdatesForAccountRow{
+				updateRow(8, i64(2), UpdateReachedLive, false, 0),
+				updateRow(7, i64(2), UpdateReplyToYours, false, 0),
+				updateRow(5, i64(1), UpdateCommentOnYours, false, 0),
+			},
+			reports:   reports,
+			reporters: reporters,
+			rowComments: []sqlcgen.BellRowCommentsRow{
+				{UpdateID: 7, CommentID: 91, ThreadID: i64(80)},
+				{UpdateID: 5, CommentID: 70},
+			},
+		}
+		page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		calls := f.named("BellRowComments")
+		if len(calls) != 1 {
+			t.Fatalf("BellRowComments ran %d times, want 1", len(calls))
+		}
+		p := calls[0].Params.(sqlcgen.BellRowCommentsParams)
+		if p.AccountID != 7 || len(p.UpdateIds) != 2 || p.UpdateIds[0] != 7 || p.UpdateIds[1] != 5 {
+			t.Errorf("params = %+v, want account 7 and updates 7 and 5", p)
+		}
+		if got := page.Items[0]; got.CommentID != nil || got.ThreadID != nil {
+			t.Errorf("the reached_live row carries a comment: %+v", got)
+		}
+		reply := page.Items[1]
+		if reply.CommentID == nil || *reply.CommentID != 91 || reply.ThreadID == nil || *reply.ThreadID != 80 {
+			t.Errorf("reply row comment %v thread %v, want 91 and 80", reply.CommentID, reply.ThreadID)
+		}
+		comment := page.Items[2]
+		if comment.CommentID == nil || *comment.CommentID != 70 || comment.ThreadID != nil {
+			t.Errorf("comment row comment %v thread %v, want 70 and none", comment.CommentID, comment.ThreadID)
+		}
+		if comment.ReportID == nil || *comment.ReportID != 1 || !comment.Available {
+			t.Errorf("comment row report %v available %v, want report 1 and available", comment.ReportID, comment.Available)
+		}
+	})
+
+	t.Run("no answer leaves the row with no comment, still opening the report", func(t *testing.T) {
+		f := &fakeUpdatesQuerier{
+			updates:   []sqlcgen.UpdatesForAccountRow{updateRow(5, i64(1), UpdateReplyToYours, false, 0)},
+			reports:   reports,
+			reporters: reporters,
+		}
+		page, err := newTestUpdatesService(f).List(context.Background(), 7, 10)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		got := page.Items[0]
+		if got.CommentID != nil || got.ThreadID != nil {
+			t.Errorf("comment %v thread %v, want none", got.CommentID, got.ThreadID)
+		}
+		if got.ReportID == nil || *got.ReportID != 1 || !got.Available {
+			t.Errorf("report %v available %v, want report 1 and available", got.ReportID, got.Available)
+		}
+	})
 }
 
 // TestListAsksForNamesOnlyWithCommentRows pins the read budget of quick
