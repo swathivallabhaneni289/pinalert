@@ -137,7 +137,8 @@
 
 /* Tags in this view are 4px cornered boxes, not pills (03.4-29 finding 12). */
 .low-list .severity-label:not([hidden]),
-.low-list .visibility-tag:not([hidden]) {
+.low-list .visibility-tag:not([hidden]),
+.low-list .check-mark:not([hidden]) {
   border-radius: 4px;
 }
 
