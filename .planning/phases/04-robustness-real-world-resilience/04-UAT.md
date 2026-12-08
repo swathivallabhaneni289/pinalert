@@ -3,16 +3,31 @@ status: testing
 phase: 04-robustness-real-world-resilience
 source: [04-VERIFICATION.md, 04-27-SUMMARY.md, 04-REVIEW-SERVER.md, 04-REVIEW-WEB.md]
 started: 2026-10-16T18:40:00+05:30
-updated: 2026-11-19T22:15:00+05:30
+updated: 2026-12-08T16:50:00+05:30
 ---
 
 ## Current Test
 
-number: 10
-name: The flag and review flow, then the Being checked mark (moderator screen part of test 10)
+number: 13
+name: Low data view and the offline queue, in a browser (the phone and weak network part was dropped by the owner on 2026-11-26)
 expected: |
-  Paused 2026-11-19 at the owner's word ("we will complete them tomorroq"). Resume with check 14 step 1: as testing.10 post a Low Traffic report "Test report for the review check" near Benz Circle; Claude flags it from three made up accounts at three places; the poster's bell says it is being reviewed; the moderator (testing.2 in a Private window, localhost:8782/moderate) removes it with a reason; the poster opens the bell row (Why: the reason, an optional note, Ask for review) and asks; the moderator restores it from Review asks; the poster's bell says Your report is back. Then a Critical report flagged from three places stays visible with the flag mark (hover or tap: Being checked.), is first on the moderator list tagged Still showing, and Keep clears the mark. Then the deferral answer for tests 12, 13 and 15.
-awaiting: owner, next session
+  On the test copy in Mac Safari: Settings, Low data view opens the text only list; post a report while the
+  server cannot be reached and it is saved on the device; once the server answers again it is sent once and
+  shows in the list.
+awaiting: owner
+
+Done 2026-12-08 on the test copy (port 8784, database p9_owner_uat2), the three short looks of test 10:
+- Stop updates in the report's More menu: pass ("it's working").
+- Being checked: pass. On the owner's word the flag became the words "Being checked" as a grey tag shaped
+  like the Critical tag ("keep the wording only", "add being checked like how critical is looking"), and a
+  page asks for the list as soon as the reader comes back to it, so a moderator's Keep shows at once
+  ("without reloading it being checked should be gone"). The moderator kept report 51.
+- The flag and review flow: pass ("works"). The owner's Low Traffic report "Test report for the review
+  check" (54) was flagged from three places and hidden for review, the bell said so, the moderator removed
+  it, the owner asked for review, the moderator restored it, and the bell said it is back. On the way the
+  owner asked for, and got: the review window showing the report as its map card ("whatever the details are
+  there while its posted"), and reason filters on the moderator's flagged lists ("a filter for flagged
+  reports or comments").
 
 ## Tests
 

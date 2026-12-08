@@ -37,11 +37,10 @@ Status: 9 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7). 3.1 and 3.2
 owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
 ("i think notifications will come cause we are getting them on the mac"); its three real phone checks
 are done after launch. Still open, check by check:
-- 4: Stop updates row PASSED (2026-12-08). Being checked PASSED (2026-12-08); on the owner's word it is now
-  the words "Being checked" as a grey tag shaped like the Critical tag, in place of the flag, and a page
-  asks for the list as soon as the reader comes back to it, so a moderator's Keep shows at once. Left:
-  the bell review look, CONTACT_EMAIL on Render or an owner yes to none, the Low data view and offline
-  queue run in a browser.
+- 4: the three short looks PASSED 2026-12-08 (Stop updates row; Being checked, now a grey tag in words, and
+  a page asks for the list when the reader comes back; the flag and review flow, with the review window
+  now showing the report as its map card and reason filters on the moderator's flagged lists). Left:
+  CONTACT_EMAIL on Render or an owner yes to none, the Low data view and offline queue run in a browser.
 - 5: SACHET read fixed (quick 261207-hko, pushed in 93342c35), still to be seen on the live site; Demo
   from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
 - 7.1: sign in pages on the phone, in dark and Low data; a real code email (needs the Resend domain).
