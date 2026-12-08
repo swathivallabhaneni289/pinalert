@@ -18,7 +18,11 @@
 //   - Hide steps hides the line for the rest of the visit: the token shrinks,
 //     focus moves on only when it was in the line and never falls to the page,
 //     and the Demo links that carry the visit carry steps=off; and
-//   - a reload starts fresh: the address loses steps and v, and Step 1 shows.
+//   - a reload starts fresh: the address loses steps and v, and Step 1 shows;
+//   - amended 2026-12-09 (quick 261209-2jt): the guided tour hides the line while
+//     it plays (setTourPlaying) without that counting as Hide steps, and gives it
+//     back with the true step; a reload also loses the tour hand over; and the
+//     Watch tour link in the strip is never rewritten.
 //
 // Run it with: node --test web/demo_steps_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -57,7 +61,7 @@ const other = (id, { vote = null, resolution = null } = {}) => ({
 // are the data-posted, data-confirmed and data-voted the server drew on the line.
 function load({
   demoPage = true, withSteps = true, stepsHidden = false, reports = [], search = '', visit = VISIT,
-  stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true, marks = {}
+  stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true, marks = {}, links = []
 } = {}) {
   const log = { writes: [], focus: [], history: [], timeouts: 0, events: [] };
   const timeouts = [];
@@ -122,7 +126,14 @@ function load({
     documentElement: { style: { setProperty(n, v) { rootProps[n] = v; } } },
     getElementById(id) { return nodes[id] || null; },
     querySelector(sel) { return Object.hasOwn(select, sel) ? select[sel] : null; },
-    querySelectorAll() { return []; },
+    // 2026-12-09 (quick 261209-2jt): links are the page's <a> elements; the
+    // bar link selector of carryVisit matches an opener or the wordmark only.
+    querySelectorAll(sel) {
+      if (sel === 'a[data-open-report], a.app-topbar__brand') {
+        return links.filter((a) => a.hasAttribute('data-open-report') || a.cls === 'app-topbar__brand');
+      }
+      return [];
+    },
     addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); },
     // 2026-12-09 (quick 261208-wsz plan 03): the events demo.js dispatches.
     dispatchEvent(event) { log.events.push(event.type); return true; }
@@ -182,7 +193,16 @@ function load({
       listeners.filter((l) => l.type === 'click').forEach((l) => l.fn({ type: 'click', target: a.span }));
       return a.getAttribute('href');
     },
-    pressHide() { m0.hide.click(); }
+    pressHide() { m0.hide.click(); },
+    // anchor builds an <a> for the page's links option.
+    anchor(href, cls = '') {
+      const a = el('anchor');
+      if (href !== undefined) {
+        a.attrs.href = href;
+      }
+      a.cls = cls;
+      return a;
+    }
   };
   return m0;
 }
@@ -498,6 +518,15 @@ test('reload: dropVisit takes steps and v off and keeps from and post', () => {
   assert.deepEqual(m.log.history, ['/demo?from=welcome&post=1']);
 });
 
+// Amended 2026-12-09 (quick 261209-2jt): the tour parameter, the guided tour's
+// hand over to the next Demo page, goes off the address with v and steps.
+test('reload: dropVisit takes the tour hand over off too, and keeps from and post', () => {
+  const m = load({ search: '?from=welcome&v=' + VISIT + '&tour=profile&post=1' });
+  assert.deepEqual(m.log.history, ['/demo?from=welcome&post=1']);
+  const only = load({ search: '?tour=settings' });
+  assert.deepEqual(only.log.history, ['/demo']);
+});
+
 test('reload: a fresh load with no steps and an empty state shows Step 1', () => {
   const m = load({ search: '?from=welcome' });
   m.notify();
@@ -629,4 +658,136 @@ test('bell: the visit mark in a Demo-Steps answer counts as the first sight too'
   m.state.demoSteps = 'posted,confirmed';
   m.notify();
   assert.deepEqual(m.log.events, ['pinalert:updates-refresh']);
+});
+
+// ---- The guided tour hides and gives back the line (quick 261209-2jt) ----------
+//
+// 2026-12-09: setTourPlaying(true) hides the line while the tour plays without
+// making Hide steps true; setTourPlaying(false) gives it back unless the
+// visitor hid it, writes the true step through setText on the next tick, and
+// measures the strip again. The tour script also reads the address through
+// arrivedParam and pageVisit, exported for it.
+
+test('tour: playing hides the line and shrinks the token, and Hide steps is not set', () => {
+  const m = load();
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px');
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  assert.equal(m.box.hidden, true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px', 'the strip alone');
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), false, 'the tour is not the visitor hiding it');
+});
+
+test('tour: a clicked Demo link that carries the visit gets no steps=off from the tour hiding the line', () => {
+  const m = load();
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  const href = '/demo/activity?v=' + VISIT;
+  assert.equal(m.clickLink(m.link(href)), href);
+});
+
+test('tour: stopping gives the line back with the true step, written through setText on the next tick', () => {
+  const m = load();
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  m.post(own(26));
+  m.state.reports = [own(26, { confirmed: true })];
+  m.notify();
+  m.flush();
+  assert.deepEqual(m.stepWrites(), [], 'nothing is written while the line is hidden');
+  assert.equal(m.text.textContent, LINES[0]);
+  m.win.PinalertDemoSteps.setTourPlaying(false);
+  assert.equal(m.box.hidden, false);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '96px', 'the token counts the line again');
+  assert.deepEqual(m.stepWrites(), [], 'the words come on the next tick');
+  m.flush();
+  assert.deepEqual(m.stepWrites(), ['Step 3 of 3: Confirm or dispute a report near you']);
+  assert.equal(m.log.focus.length, 0, 'never moves focus');
+});
+
+test('tour: with nothing done the line comes back reading Step 1', () => {
+  const m = load();
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  m.win.PinalertDemoSteps.setTourPlaying(false);
+  m.flush();
+  assert.deepEqual(m.stepWrites(), [LINES[0]]);
+  assert.equal(m.text.textContent, LINES[0]);
+});
+
+test('tour: a line the visitor hid stays hidden after the tour ends', () => {
+  const m = load();
+  m.pressHide();
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  m.win.PinalertDemoSteps.setTourPlaying(false);
+  m.flush();
+  assert.equal(m.box.hidden, true);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px');
+  assert.deepEqual(m.stepWrites(), []);
+  assert.equal(m.win.PinalertDemoSteps.hiddenForVisit(), true);
+
+  const arrivedHidden = load({ stepsHidden: true, search: '?v=' + VISIT + '&steps=off' });
+  arrivedHidden.win.PinalertDemoSteps.setTourPlaying(true);
+  arrivedHidden.win.PinalertDemoSteps.setTourPlaying(false);
+  assert.equal(arrivedHidden.box.hidden, true);
+});
+
+test('tour: the same value twice changes nothing', () => {
+  const m = load();
+  const steps = m.win.PinalertDemoSteps;
+  steps.setTourPlaying(false);
+  m.flush();
+  assert.deepEqual(m.stepWrites(), [], 'false while not playing is a no-op');
+  assert.equal(m.box.hidden, false);
+  steps.setTourPlaying(true);
+  steps.setTourPlaying(true);
+  assert.equal(m.box.hidden, true);
+  steps.setTourPlaying(false);
+  steps.setTourPlaying(false);
+  m.flush();
+  assert.deepEqual(m.stepWrites(), [LINES[0]], 'one write for the one return');
+});
+
+test('tour: a page without the line takes the call without a fault', () => {
+  const m = load({ withSteps: false });
+  m.win.PinalertDemoSteps.setTourPlaying(true);
+  m.win.PinalertDemoSteps.setTourPlaying(false);
+  assert.equal(m.rootProps['--disclaimer-bar-height'], '52px');
+});
+
+test('tour: arrivedParam and pageVisit are exported for the tour script', () => {
+  const m = load({ search: '?from=welcome&v=' + VISIT + '&post=1&empty' });
+  const steps = m.win.PinalertDemoSteps;
+  assert.equal(steps.arrivedParam('v'), VISIT, 'read after dropVisit took it off the address');
+  assert.equal(steps.arrivedParam('from'), 'welcome');
+  assert.equal(steps.arrivedParam('post'), '1');
+  assert.equal(steps.arrivedParam('empty'), '');
+  assert.equal(steps.arrivedParam('report'), null);
+  assert.equal(steps.pageVisit(), VISIT);
+  const fresh = load();
+  assert.equal(fresh.win.PinalertDemoSteps.arrivedParam('v'), null);
+  const notDemo = load({ demoPage: false });
+  assert.equal(notDemo.win.PinalertDemoSteps.pageVisit(), null);
+});
+
+test('tour: carryVisit and carryHidden leave the Watch tour link exactly as the server drew it', () => {
+  const tour = (href) => { const a = load().anchor(href, 'demo-strip__tour'); return a; };
+  const links = [tour('/demo'), tour('/demo?from=welcome')];
+  const opener = (() => { const a = load().anchor('/demo?post=1', ''); a.attrs['data-open-report'] = ''; return a; })();
+  const m = load({ links: links.concat([opener]) });
+  assert.equal(links[0].getAttribute('href'), '/demo');
+  assert.equal(links[1].getAttribute('href'), '/demo?from=welcome');
+  assert.equal(opener.getAttribute('href'), '/demo?post=1&v=' + VISIT, 'the opener still carries the visit');
+  // After Hide steps a click on it carries nothing either: it names no visit.
+  m.pressHide();
+  const press = (a) => {
+    const inner = m.anchor();
+    inner.parent = a;
+    m.listeners.filter((l) => l.type === 'click').forEach((l) => l.fn({ type: 'click', target: inner }));
+  };
+  for (const a of links) {
+    const href = a.getAttribute('href');
+    press(a);
+    assert.equal(a.getAttribute('href'), href);
+  }
+  // The control: the same press does change a link that carries the visit.
+  const carried = m.anchor('/demo/activity?v=' + VISIT);
+  press(carried);
+  assert.equal(carried.getAttribute('href'), '/demo/activity?v=' + VISIT + '&steps=off');
 });

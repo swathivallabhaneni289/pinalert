@@ -12,7 +12,13 @@
  * gap and the 24px tag height are the named literals of the UI-SPEC table; the
  * steps line repeats the strip's 4px by 16px padding and the house close
  * button's 8px corner and 20px icon (quick 261126-x3r). This
- * file loads last, after phone.css. Every display rule on an element that can
+ * file loads last, after phone.css.
+ *
+ * Amended 2026-12-09 (quick 261209-2jt): the guided tour. The Watch tour link
+ * in the strip shares the Exit demo button's look, and the tour's own bar (a
+ * fixed row at the bottom mirroring the strip), its ring and the insets that
+ * keep the page's own parts clear of the bar are at the end of the file. The
+ * ring is a steady outline: no animation, no transition, no pointer. Every display rule on an element that can
  * carry hidden says :not([hidden]).
  */
 
@@ -40,8 +46,19 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* Watch tour, Next and Stop (quick 261209-2jt) share this look. The .btn base
+   sets display, which would beat the hidden attribute, so a hidden one is
+   hidden by a rule of its own, as the banner's Demo word is below. */
+.demo-strip__tour[hidden],
+.demo-tour__next[hidden] {
+  display: none;
+}
+
 /* Exit demo is a link because it leaves the page, and a button to look at: the
    built outlined 44px control, never an underlined link (owner, 2026-10-21). */
+.demo-strip__tour,
+.demo-tour__next,
+.demo-tour__stop,
 .demo-strip__exit {
   flex: none;
   box-sizing: border-box;
@@ -61,7 +78,10 @@
   white-space: nowrap;
 }
 
-.demo-strip__exit:hover {
+.demo-strip__exit:hover,
+.demo-strip__tour:hover,
+.demo-tour__next:hover,
+.demo-tour__stop:hover {
   background: var(--color-surface);
 }
 
@@ -213,6 +233,68 @@
   display: none;
 }
 
+/* ---- The guided tour (quick 261209-2jt) ------------------------------------- */
+
+/* The tour's bar mirrors the strip, at the bottom of the screen: one caption
+   and Stop (and Next with Reduce motion). It sits above every layer the page
+   has (the highest is 1200) so Stop is clickable over the post window too. The
+   safe area keeps it clear of the home indicator. */
+.demo-tour:not([hidden]) {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 4px 16px calc(4px + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  border-top: 2px solid var(--color-text);
+  color: var(--color-text);
+}
+
+.demo-tour__caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The ring: a steady outline on the control the tour is about to press. Inset,
+   so no ancestor's overflow clips it. Not an animation and not a pointer. */
+html[data-demo-tour] .demo-tour-ring {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
+}
+
+/* While the bar shows, the parts the page fixes to the bottom make room for
+   it: the toast lifts, the post window ends above it, and on a phone the
+   bottom bar sits above it and the shell gives up the space. */
+html[data-demo-tour] #toast:not([hidden]) {
+  bottom: calc(var(--space-2xl) + var(--demo-tour-height, 0px));
+}
+
+html[data-demo-tour] .modal-backdrop.post-window:not([hidden]) {
+  bottom: var(--demo-tour-height, 0px);
+}
+
+@media (max-width: 899.98px) {
+  html[data-demo-tour] body > .app-bar {
+    margin-bottom: var(--demo-tour-height, 0px);
+  }
+
+  /* phone.css keeps the toast above the bottom bar, which the tour bar has
+     lifted, so the toast lifts by the same height. */
+  html[data-demo-tour] #toast:not([hidden]) {
+    bottom: calc(max(calc(var(--touch-target-min) + var(--space-sm) + var(--space-md)), calc(var(--app-bottombar-height) + env(safe-area-inset-bottom))) + var(--demo-tour-height, 0px));
+  }
+}
+
 /* ---- Forced colours ----------------------------------------------------------- */
 
 @media (forced-colors: active) {
@@ -224,6 +306,22 @@
   .demo-strip__exit {
     border-color: LinkText;
     color: LinkText;
+  }
+
+  .demo-strip__tour,
+  .demo-tour__next,
+  .demo-tour__stop {
+    border-color: LinkText;
+    color: LinkText;
+  }
+
+  .demo-tour {
+    border-top-color: CanvasText;
+    color: CanvasText;
+  }
+
+  html[data-demo-tour] .demo-tour-ring {
+    outline-color: Highlight;
   }
 
   .demo-steps {

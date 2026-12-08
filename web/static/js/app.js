@@ -322,8 +322,11 @@ window.Pinalert = (function () {
   // The page lock (P4-A26). The ids of the two elements that must stay live
   // while a dialog holds the page: the toast and the announcer. The nodes the
   // lock silenced, so the release can restore exactly those, and the scroll
-  // position the page had when it was locked.
-  var LOCK_EXEMPT_IDS = ['toast', 'notice-live'];
+  // position the page had when it was locked. Amended 2026-12-09 (quick
+  // 261209-2jt): the Demo tour bar's id is exempt too, so its Stop stays
+  // clickable and reachable over an open window. The id exists only on Demo
+  // pages, so real pages are unchanged.
+  var LOCK_EXEMPT_IDS = ['toast', 'notice-live', 'demo-tour'];
   var lockedNodes = [];
   var lockScrollY = 0;
 

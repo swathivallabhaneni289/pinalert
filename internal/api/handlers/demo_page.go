@@ -85,6 +85,10 @@ type demoViewModel struct {
 	APIBase string
 	// ExitHref is where Exit demo goes: /welcome or /login, nothing else.
 	ExitHref string
+	// TourHref is where Watch tour goes (quick 261209-2jt): /demo or
+	// /demo?from=welcome, nothing else. It never carries a visit, so pressing it
+	// starts a new world and the tour plays again from step 1.
+	TourHref string
 	// AlertsHref is the address of the Demo's Official alerts for this visit,
 	// the target of the Nearby banner.
 	AlertsHref string
@@ -119,6 +123,18 @@ func demoExitHref(from string) string {
 		return "/welcome"
 	}
 	return "/login"
+}
+
+// demoTourHref answers where Watch tour goes (quick 261209-2jt, 2026-12-09).
+// from is the page's from query parameter, as for demoExitHref. The result is
+// always one of two constants and never carries a visit: a new world is the
+// point, because a tour played again in the same world would meet a vote
+// already cast, a resolve already spent and a second practice report.
+func demoTourHref(from string) string {
+	if from == demoFromWelcome {
+		return "/demo?from=" + demoFromWelcome
+	}
+	return "/demo"
 }
 
 // demoFromWord is the from query value to carry on: demoFromWelcome when the
@@ -186,6 +202,7 @@ func newDemoPlaceModel(w http.ResponseWriter, r *http.Request, store *demo.Store
 		Visit:           world.ID,
 		APIBase:         "/demo/api/v/" + world.ID,
 		ExitHref:        demoExitHref(r.URL.Query().Get(demoFromParam)),
+		TourHref:        demoTourHref(r.URL.Query().Get(demoFromParam)),
 		AlertsHref:      demoPlaceHref(demoNavHrefs[NavAlerts], world.ID, from),
 		FixedLat:        demo.PretendLat,
 		FixedLon:        demo.PretendLon,
