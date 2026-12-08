@@ -712,11 +712,12 @@ func TestProfileWithoutReportsRendersNoRecord(t *testing.T) {
 			t.Errorf("/profile still holds the empty state words %q", gone)
 		}
 	}
-	// The three row parts hold a visible empty state; the Ended one is the
-	// shell's hidden empty state.
+	// The row parts hold a visible empty state; the Ended one is the shell's
+	// hidden empty state. Amended 2026-12-09 (owner: "i think my activity
+	// should have marked resolve also"): Marked resolved is a row part too.
 	visibleEmpty := regexp.MustCompile(`<div class="empty-state profile-empty-state activity-empty">`)
-	if n := len(visibleEmpty.FindAllString(body, -1)); n != 2 {
-		t.Errorf("/profile has %d visible empty states, want 2 (Confirmed, Disputed)", n)
+	if n := len(visibleEmpty.FindAllString(body, -1)); n != 3 {
+		t.Errorf("/profile has %d visible empty states, want 3 (Confirmed, Disputed, Marked resolved)", n)
 	}
 	if strings.Contains(body, `class="profile-report-list"`) {
 		t.Errorf("/profile renders a report list for an account with no reports")
@@ -800,19 +801,25 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 	disputed := submitReportGetID(t, two, srv.URL, floodReportBody(12.9716, 77.5946))
 	p15VoteTrust(t, postVote(t, one, srv.URL, confirmed, "confirm", loc))
 	p15VoteTrust(t, postVote(t, one, srv.URL, disputed, "dispute", loc))
+	// Amended 2026-12-09 (owner: "i think my activity should have marked
+	// resolve also"): a report of two's that one marks resolved is in Marked
+	// resolved; one's resolve of its own post (resolvedPost) is on no part.
+	marked := submitReportGetID(t, two, srv.URL, floodReportBody(12.9716, 77.5946))
+	p15VoteTrust(t, postVote(t, one, srv.URL, marked, "resolve", loc))
 
-	keys := []string{"updates", "confirmed", "disputed", "ended"}
+	keys := []string{"updates", "confirmed", "disputed", "resolved", "ended"}
 	wantIDs := map[string][]int64{
 		"updates":   nil,
 		"confirmed": {confirmed},
 		"disputed":  {disputed},
+		"resolved":  {marked},
 		"ended":     nil,
 	}
-	names := map[string]string{"updates": "Updates", "confirmed": "Confirmed", "disputed": "Disputed", "ended": "Ended"}
+	names := map[string]string{"updates": "Updates", "confirmed": "Confirmed", "disputed": "Disputed", "resolved": "Marked resolved", "ended": "Ended"}
 	// Amended 2026-12-08 (owner: "everything in my activity should like updates
 	// and small arrow to open"): both sizes draw the list of rows, so the list
 	// draws no Updates section and the three others stay hidden behind it.
-	const fourParts = "part-confirmed,part-disputed,part-ended"
+	const fourParts = "part-confirmed,part-disputed,part-resolved,part-ended"
 
 	sectionIDs := func(body string) string {
 		ids := regexp.MustCompile(`<section class="activity-part [^"]*" id="(part-[a-z]+)"`).FindAllStringSubmatch(body, -1)
@@ -856,8 +863,8 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 			t.Fatalf("/profile has no hub: %s", body)
 		}
 		rows := regexp.MustCompile(`(?s)<a class="activity-hub__row" href="([^"]*)" data-part-link="([^"]*)">(.*?)</a>`).FindAllStringSubmatch(hub[1], -1)
-		if len(rows) != 4 {
-			t.Fatalf("the hub has %d rows, want 4: %s", len(rows), hub[1])
+		if len(rows) != 5 {
+			t.Fatalf("the hub has %d rows, want 5: %s", len(rows), hub[1])
 		}
 		for i, r := range rows {
 			key := keys[i]
@@ -914,7 +921,7 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 				}
 			}
 		}
-		for _, id := range []int64{confirmed, disputed} {
+		for _, id := range []int64{confirmed, disputed, marked} {
 			if n := strings.Count(body, `data-report-id="`+strconv.FormatInt(id, 10)+`"`); n != 1 {
 				t.Errorf("report %d is on the page %d times, want exactly once", id, n)
 			}
