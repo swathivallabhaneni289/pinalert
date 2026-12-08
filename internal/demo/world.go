@@ -70,6 +70,10 @@ type World struct {
 	posted    []int64
 	confirmed []int64
 	disputed  []int64
+	// resolutionVoted holds the reports the visitor cast a resolution vote on
+	// (2026-12-09, the Demo's Marked resolved part). Whether the standing vote
+	// is a resolve is read from the vote log, as the real page reads it.
+	resolutionVoted []int64
 	// ownConfirmed is set once a practice report reached
 	// service.IndependentAgreementThreshold in ApplyDue (quick 261126-x3r),
 	// and stays set: the Demo's step line reads it through Steps, so a
@@ -238,6 +242,11 @@ func (w *World) Vote(ctx context.Context, in service.CastVoteInput) (service.Cas
 		}
 		w.mu.Unlock()
 	}
+	if in.Kind == service.VoteKindResolution {
+		w.mu.Lock()
+		w.resolutionVoted = addID(w.resolutionVoted, in.ReportID)
+		w.mu.Unlock()
+	}
 	return res, nil
 }
 
@@ -342,13 +351,16 @@ func (w *World) pendingNeighbourVotes() int {
 	return n
 }
 
-// Activity is what the visitor did in this world: the practice reports posted and
-// the reports confirmed or disputed (a report is in at most one of the last two,
-// the visitor's newest content vote).
+// Activity is what the visitor did in this world: the practice reports posted,
+// the reports confirmed or disputed (a report is in at most one of those two,
+// the visitor's newest content vote), and the reports the visitor cast a
+// resolution vote on (Resolved; the standing vote may since be an undo, so the
+// reader checks it in the vote log).
 type Activity struct {
 	Posted    []int64
 	Confirmed []int64
 	Disputed  []int64
+	Resolved  []int64
 }
 
 // Activity returns copies of the visitor's practice report ids and of the ids the
@@ -360,6 +372,7 @@ func (w *World) Activity() Activity {
 		Posted:    append([]int64{}, w.posted...),
 		Confirmed: append([]int64{}, w.confirmed...),
 		Disputed:  append([]int64{}, w.disputed...),
+		Resolved:  append([]int64{}, w.resolutionVoted...),
 	}
 }
 

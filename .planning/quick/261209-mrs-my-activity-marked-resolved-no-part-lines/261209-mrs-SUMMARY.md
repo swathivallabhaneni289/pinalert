@@ -38,3 +38,12 @@ and has not taken back, each card saying "You marked it resolved {time}". The li
 ("Reports you said are true." and the others) is gone on the phone and the laptop, and in the Demo. A
 laptop part screen uses the page's full width. Looked at in WebKit at 1280 and 390 wide on a throwaway
 server with a copy of the made up test data.
+
+## Follow-up 2026-12-09: the Demo shows Marked resolved too
+
+The owner tried the Demo after this task and said "i think the demo is not updated yet". This task had kept the Demo's My activity at three parts, although a Demo visitor can mark a report resolved. Now the Demo has the same four parts as the real page: Confirmed, Disputed, Marked resolved and Ended.
+
+- `internal/demo/world.go`: the world remembers the reports the visitor cast a resolution vote on (`Activity.Resolved`).
+- `internal/demo/visitor.go`: `VisitorResolutionVotes` reads the visitor's standing resolution vote from the vote log, the newest one winning, as the real read does.
+- `internal/api/handlers/demo_activity.go`: a report goes in Marked resolved when its standing vote is a resolve, unless it is one of the visitor's own practice reports. The part is no longer skipped, and `part=resolved` opens it.
+- `internal/api/handlers/demo_e2e_test.go`: `TestDemoActivityPageParts` expects four parts, the empty line "Nothing marked resolved yet", and a resolve card reading "You marked it resolved just now".
