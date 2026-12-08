@@ -5,8 +5,8 @@ milestone_name: milestone
 current_phase: 03.3
 current_phase_name: installable-app-and-phone-alerts
 status: verifying
-stopped_at: "2026-12-07: every phase built and live at 6a130b21; 3.1 and 3.2 closed by the owner; 3.3, 4, 5, 7.1, 8, 9 wait for owner checks"
-last_updated: "2026-12-07T07:05:00.000Z"
+stopped_at: "2026-12-08: owner check round on the test copy; Phase 4 Stop updates and Being checked looks passed; local main 109 commits past the last push (93342c35), every merge gated green; 3.3, 4, 5, 7.1, 8, 9 wait for owner checks"
+last_updated: "2026-12-08T10:10:00.000Z"
 progress:
   total_phases: 14
   completed_phases: 8
@@ -23,10 +23,12 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** A report showing "confirmed by N nearby" must be verifiably backed by N
 independent nearby confirmations, resistant to trivial gaming.
-**Current focus (2026-12-07):** every phase is built, merged and pushed (main 6a130b21, CI green),
-and the site is live at https://pinalert.onrender.com on Supabase (schema 31). What is left is the
-owner's hands-on checks and one fix. A phase counts finished only when its VERIFICATION.md says
-`status: passed`.
+**Current focus (2026-12-08):** every phase is built. The site is live at https://pinalert.onrender.com
+on Supabase; the last push is 93342c35 (2026-12-07, CI green). Since then the owner's check round on the
+test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (109 commits, 24
+merges), each with a full gate on a fresh database (latest green: 7638 Go tests and 2259 script tests, 0
+failures). What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 34,
+and two Render settings. A phase counts finished only when its VERIFICATION.md says `status: passed`.
 
 ## Current Position
 
@@ -34,15 +36,28 @@ Phase: owner checks across 3.3, 4, 5, 7.1, 8, 9 (VERIFYING)
 Status: 8 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.4, 7). 3.1 and 3.2 closed 2026-12-07 on the
 owner's word (VoiceOver and High Contrast waived everywhere). Still open, check by check:
 - 3.3: real phone install and alerts with the site closed (Android and iPhone).
-- 4: three short looks (bell review, Being checked mark, Stop updates row), CONTACT_EMAIL on Render
-  or an owner yes to none, Low data view and offline queue run in a browser.
-- 5: SACHET fix (since 2026-12-03 the RSS address answers an HTML page, so India alerts are stale),
-  Demo from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
+- 4: Stop updates row PASSED (2026-12-08). Being checked PASSED (2026-12-08); on the owner's word it is now
+  the words "Being checked" as a grey tag shaped like the Critical tag, in place of the flag, and a page
+  asks for the list as soon as the reader comes back to it, so a moderator's Keep shows at once. Left:
+  the bell review look, CONTACT_EMAIL on Render or an owner yes to none, the Low data view and offline
+  queue run in a browser.
+- 5: SACHET read fixed (quick 261207-hko, pushed in 93342c35), still to be seen on the live site; Demo
+  from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
 - 7.1: sign in pages on the phone, in dark and Low data; a real code email (needs the Resend domain).
 - 8: Remove and Keep on a flagged comment, the reply bell row, a share link, the comment box over the
   phone keyboard, the WhatsApp preview.
-- 9: Block, Unfollow, a bell row turning confirmed, Show more, a phone follow alert.
+- 9: Block, Unfollow, a bell row turning confirmed, Show more, a phone follow alert, the Followers scroll.
 Real phone checks need a second live account, which needs the Resend domain first.
+
+Merged on local main 2026-12-07 and 08 from the owner's checks (not pushed): the bell gets an x on each
+row and Clear all, the same on the Updates page (quick 261207-mbh, td2); bell rows about ended reports drop
+out (sz9); bell comment rows name the person, plus a liked your comment row (niy) and a new follower row
+(imq); the pin card gets a comments button, a More menu holding Stop updates and Flag as a glyph and a
+short word, and a wider laptop bubble (ne9, t68 and follow ups); the full report keeps More, its Back is
+the arrow alone, and a refresh keeps it open; My activity shows Updates again and is a list of rows that
+each open alone with a back arrow on the laptop too (wgp and a follow up); a press on the vote already cast
+says "You confirmed this." and the wait between vote changes is one minute with a running timer; the
+report's X closes it again; Being checked as words and a tag; the ask on return.
 
 Progress: [███████████░░░░░░░░░] 8/14 phases complete (57%)
 
