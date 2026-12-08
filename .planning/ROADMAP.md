@@ -48,8 +48,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - **Phase 6 (REMOVED 2026-10-16): Coordination** - Removed by the owner: Pinalert informs people that a situation is happening, it does not arrange help. Safety check-ins, needs and offers, the rescue team list, responder claims and the receipt code are dropped; the shareable card moved to Phase 8. The number is kept as a gap so Phases 7, 8 and 9 keep theirs.
 - [x] **Phase 7: Address search box for report location** - A reporter can type an address to place the report pin, alongside the draggable pin. (4 of 4 plans complete, UAT 6 of 6 passed, security review closed) (completed 2026-09-29)
 - [ ] **Phase 7.1: Password sign in and usernames** *(INSERTED 2026-10-25, split out of Phase 8 at planning)* - A person signs up with an email, a password and one typed 6-digit code, signs in with the password, and gives a required Username, Name and Home area in step 4; builds after Phase 5 and before Phase 8.
-- [ ] **Phase 8: Report page and comments** - A reader can open any report into its own page with the trust block and a history timeline, and later read and add moderated comments.
-- [ ] **Phase 9: Followable reporter profiles** - Reporters who opt in and have earned the Reliable tag can be followed (their Followers and Following lists are public, owner decision 2026-10-16), and followers are told when they post. First to cut if time runs short. Amended 2026-12-02 (owner, quick 261202-fal): every live account can be followed, whatever its tag.
+- [x] **Phase 8: Report page and comments** - A reader can open any report into its own page with the trust block and a history timeline, and later read and add moderated comments. (completed 2026-12-09, owner closure: the real phone comment note is checked after launch)
+- [x] **Phase 9: Followable reporter profiles** - Reporters who opt in and have earned the Reliable tag can be followed (their Followers and Following lists are public, owner decision 2026-10-16), and followers are told when they post. First to cut if time runs short. Amended 2026-12-02 (owner, quick 261202-fal): every live account can be followed, whatever its tag. (completed 2026-12-09, owner closure: the installed phone follow note is checked after launch)
 
 Build order (owner, 2026-10-16): sign off 3.1 and 4, then 3.4, 3.2, 3.3, 5, 8, 6, 9; the explainer video last.
 Planning note, 2026-10-25: Phase 6 is removed, and Phase 7.1 (split out of Phase 8 under 08-CONTEXT D-11) builds right after 5 and before 8, so the order after 3.3 is 5, 7.1, 8, 9.
@@ -839,8 +839,8 @@ Phases execute in the owner's build order (2026-10-16): 1 → 1.1 → 2 → 3 �
 | 6. Coordination (removed 2026-10-16, share card moved to Phase 8) | - | Removed | - |
 | 7. Address search box for report location | 4/4 | Complete | 2026-09-29 |
 | 7.1 Password sign in and usernames | 23/23 | In Progress (built, reviewed and fixed, waiting for the owner's check) | - |
-| 8. Report page and comments | 20/20 | In Progress (built, reviewed and fixed, waiting for the owner's check) | - |
-| 9. Followable reporter profiles | 29/29 | In Progress (built, reviewed and fixed, waiting for the owner's check) | - |
+| 8. Report page and comments | 20/20 | Complete | 2026-12-09 |
+| 9. Followable reporter profiles | 29/29 | Complete | 2026-12-09 |
 
 ## Backlog
 

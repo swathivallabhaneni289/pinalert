@@ -1,7 +1,10 @@
 ---
 phase: 09-followable-reporter-profiles
 verified: 2026-10-29T22:07:11Z
-status: human_needed
+status: passed
+status_before_owner_closure: human_needed
+closed: 2026-12-09
+owner_closure: "2026-12-09, owner: 'yes close them'. Checks passed on the test copy: the profile viewing session in earlier rounds; the follow flow by hand (2026-12-08: Follow and Unfollow, the bell row turning 'confirmed by 2 people nearby', the star box with Skip beside the stars keeping the report open, and the rating always inside the report card); the h1 swap (2026-12-09, Claude in WebKit at 390 and 1280: on the phone the top bar title is the only shown h1 and the username is a plain line; on the laptop the username is the h1; Profile not found and You blocked have one h1); the people list after a server restart (2026-12-09, Claude in the iPhone simulator: the old cursor is refused, the list reads itself again from the top with no line, all 36 rows, as the owner chose on 2026-12-07). Waived: forced colours (the owner waived High Contrast everywhere on 2026-12-07). Superseded: the star box status line (2026-12-08, the box stays in the report card). Moved to after launch, as for Phase 3.3: the installed phone follow note. Owner decision on the way (2026-12-09): a block hides the blocked person's reports from the one who blocked (quick 261209-bhr, D-12 amended)."
 score: 5/5 success criteria verified
 behavior_unverified: 0
 overrides_applied: 0

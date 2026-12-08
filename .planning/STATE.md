@@ -5,14 +5,14 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: robustness-real-world-resilience
 status: verifying
-stopped_at: "2026-12-09: owner check round on the test copy; Phase 8 share link and laptop walk passed; Phase 9 bell row turning confirmed and the star box passed; two owner decisions built (a block hides the blocked person's reports, quick 261209-bhr; My activity gets Marked resolved and loses the part lines, quick 261209-mrs); local main 143 commits past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
+stopped_at: "2026-12-09: Phases 8 and 9 closed on the owner's word ('yes close them'); their real phone notes are checked after launch; two owner decisions built (a block hides the blocked person's reports, quick 261209-bhr; My activity gets Marked resolved and loses the part lines, quick 261209-mrs); local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
 last_updated: "2026-12-08T20:45:00.000Z"
 progress:
   total_phases: 14
-  completed_phases: 9
+  completed_phases: 11
   total_plans: 300
   completed_plans: 299
-  percent: 64
+  percent: 79
 ---
 
 # Project State
@@ -32,8 +32,9 @@ and two Render settings. A phase counts finished only when its VERIFICATION.md s
 
 ## Current Position
 
-Phase: owner checks across 4, 5, 7.1, 8, 9 (VERIFYING)
-Status: 9 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7). 3.1 and 3.2 closed 2026-12-07 on the
+Phase: owner checks across 4, 5, 7.1 (VERIFYING)
+Status: 11 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7, 8, 9). 8 and 9 closed 2026-12-09 on the
+owner's word ("yes close them"); their real phone notes are checked after launch. 3.1 and 3.2 closed 2026-12-07 on the
 owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
 ("i think notifications will come cause we are getting them on the mac"); its three real phone checks
 are done after launch. Still open, check by check:
@@ -48,21 +49,10 @@ are done after launch. Still open, check by check:
   alert.
 - 7.1: sign in pages in dark mode (owner, on the Mac) and at phone size (Claude, iPhone simulator); a
   real code email (needs the Resend domain).
-- 8: PASSED 2026-12-08: Remove and Keep on a flagged comment, and the reply bell row. On the way the owner
-  asked for, and got: removed comments in the moderator's Removed part behind a Show select, a Restore for
-  a removed comment (migration 00035, bell row "A moderator restored your comment."), and comment and
-  reply bell rows that open the report at the comment. PASSED 2026-12-08: the share link (Share is the
-  icon alone; the Share window, Copy link and the public page in a Private window) and the laptop pin and
-  panel walk. Left: the comment box over the phone keyboard (Claude, iPhone simulator), the WhatsApp
-  preview (live site).
-- 9: Follow and Unfollow PASSED 2026-12-08; on the way your own report now shows your name line, empty
-  Followers and Following lists show the title alone, and Muted reports, Muted people and Blocked people
-  open as their own pages. PASSED 2026-12-08: a bell row turning confirmed ("confirmed by 2 people
-  nearby"); the star box, with Skip beside the stars keeping the report open, and the rating always inside
-  the report card, also when a resolve closes it (the corner box is gone). Owner decision 2026-12-09: a
-  block hides the blocked person's reports from the one who blocked, everywhere, Critical included, one
-  way (quick 261209-bhr, D-12 amended). Left: Show more after a reload (owner, on the Mac), the Followers
-  scroll (Claude, iPhone simulator), a phone follow alert (real phone, after launch).
+- 8 and 9: CLOSED 2026-12-09. Every check passed (the last ones: the WhatsApp preview on the live site,
+  owner; the comment box over the phone keyboard, the people list after a restart and the h1 swap, Claude
+  in the iPhone simulator and WebKit); forced colours waived; the real phone comment and follow notes after
+  launch. See owner_closure in 08-VERIFICATION.md and 09-VERIFICATION.md.
 Real phone checks need a second live account, which needs the Resend domain first.
 
 Merged on local main 2026-12-09 (not pushed): blocked people's reports are hidden from the blocker
@@ -83,7 +73,7 @@ report's X closes it again; Being checked as words and a tag; the ask on return;
 one button per reason, with counts) on the moderator's Flagged reports and Flagged comments; the Under
 review and Removed windows show the report as its map card.
 
-Progress: [█████████████░░░░░░░] 9/14 phases complete (64%)
+Progress: [████████████████░░░░] 11/14 phases complete (79%)
 
 ## Performance Metrics
 

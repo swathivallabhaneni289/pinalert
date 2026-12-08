@@ -1,7 +1,10 @@
 ---
 phase: 08-report-page-and-comments
 verified: 2026-10-29T21:00:00Z
-status: human_needed
+status: passed
+status_before_owner_closure: human_needed
+closed: 2026-12-09
+owner_closure: "2026-12-09, owner: 'yes close them'. Checks passed on the test copy: the moderator Comments screen, Keep and Remove (2026-12-08); the comment and reply bell rows (2026-12-07 and 08); the Share window, Copy link and the public page /r/{token} in a Private window (2026-12-08, owner 'works'); the laptop pin and panel walk (2026-12-08, owner 'works fine'); the WhatsApp link preview on the live site (2026-12-09, owner 'WhatsApp works fine'); the comment box over the phone keyboard (2026-12-09, Claude in the iPhone 17 Pro simulator with a real tap: the box sits right above the keyboard and the Comments heading stays in view). The phone report page looks passed in earlier rounds. Moved to after launch, as for Phase 3.3: the real phone comment note. Settled: migrations 00012 to 00019 are long applied (the schema is at 35); D-18 is the laptop layout the owner walked on 2026-12-08."
 score: 5/5 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
