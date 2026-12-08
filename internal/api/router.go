@@ -1289,6 +1289,9 @@ func NewRouter(deps Deps) *chi.Mux {
 		r.Handle("/api/moderation/comments", handlers.ModerationComments(commentModeration, moderation))
 		r.Handle("/api/moderation/comments/{id}/keep", handlers.ModerationCommentKeep(commentModeration))
 		r.Handle("/api/moderation/comments/{id}/remove", handlers.ModerationCommentRemove(commentModeration))
+		// Owner 2026-12-08 ("yes" to a Restore of a removed comment): Restore a
+		// comment a moderator removed.
+		r.Handle("/api/moderation/comments/{id}/restore", handlers.ModerationCommentRestore(commentModeration))
 		r.Handle("/api/moderation/history", handlers.ModerationHistory(history))
 		// Phase 9 plan 15 (D-14): the tapped ratings tool. The rights check is this
 		// group's requireModerator; the service methods check none.

@@ -138,9 +138,19 @@ func TestKn7OwnerListNames(t *testing.T) {
 			t.Errorf("%q appears %d times as text, want 2 (its menu row and its heading)", name, n)
 		}
 	}
+	// Amended 2026-12-08 (owner: "i think removed comments should also be
+	// placed in the removed section in the moderator and it should have a
+	// dropdown for comments and reports"): the Removed part's Show select has
+	// an option Comments. It is no list name, so that one option is taken out
+	// before the old names are looked for, and only once.
+	const removedOption = `<option value="comments">Comments</option>`
+	if n := strings.Count(tmpl, removedOption); n != 1 {
+		t.Errorf("the Removed select's Comments option occurs %d times, want 1", n)
+	}
+	withoutOption := strings.Replace(tmpl, removedOption, "", 1)
 	for _, old := range []string{">Review asks", ">Text check not finished", ">Flagged by the check", ">Comments",
 		"No review asks.", "No unfinished checks.", "No comments to review.", "No reports flagged by the check."} {
-		if strings.Contains(tmpl, old) {
+		if strings.Contains(withoutOption, old) {
 			t.Errorf("the template still reads %q", old)
 		}
 	}

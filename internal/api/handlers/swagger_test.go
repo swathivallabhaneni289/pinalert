@@ -601,6 +601,10 @@ func TestSwaggerSpecCoversRoutes(t *testing.T) {
 			// the like row, last, in the order of service.UpdateKinds; the row also
 			// documents comment_id and thread_id, both integers.
 			"comment_liked",
+			// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+			// the writer's row of a comment Restore, last, in the order of
+			// service.UpdateKinds.
+			"own_comment_restored",
 		})
 		if pp := p14SwaggerProp(t, props, "handlers.UpdateWire", "profile_path"); pp["type"] != "string" {
 			t.Errorf("handlers.UpdateWire profile_path = %v, want a string", pp)

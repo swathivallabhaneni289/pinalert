@@ -286,7 +286,9 @@
     keep: 'Keep this report?',
     restore: 'Restore this report?',
     'keep-removed': 'Keep it removed?',
-    'comment-keep': 'Keep this comment?'
+    'comment-keep': 'Keep this comment?',
+    // Owner 2026-12-08 ("yes" to a Restore of a removed comment).
+    'comment-restore': 'Restore this comment?'
   };
   var MESSAGE_COUNTER_FROM = 40;
   var MESSAGE_COUNTER_NEAR = 10;
@@ -338,6 +340,12 @@
   var FILTER_REASONS = ['spam', 'abusive', 'false', 'dangerous', 'other'];
   var FILTER_ALL_WORD = 'All';
   var FILTER_PARTS = ['people', 'comments'];
+
+  // Owner 2026-12-08 ("i think removed comments should also be placed in the
+  // removed section in the moderator and it should have a dropdown for
+  // comments and reports"): the two values of the Show select of Removed,
+  // Reports first and the default. The words are the template's options.
+  var REMOVED_OF = ['reports', 'comments'];
 
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
@@ -403,6 +411,27 @@
       filterUi[part] = { row: row, none: none, sig: null };
     }
   });
+
+  // Owner 2026-12-08: the Show select of Removed, wired only when it, the
+  // empty line of the comments, the Removed part and the Comments section are
+  // all on the page, like the filter rows. removedOf is the list Removed
+  // shows, 'reports' or 'comments'. Like the reason filter it lives only in
+  // the page, so a reload starts on Reports and a load of the lists keeps it.
+  // removedComments holds the removed comments in the server's order and
+  // removedCommentTotal the server's count of them.
+  var removedUi = null;
+  var removedOf = REMOVED_OF[0];
+  var removedComments = [];
+  var removedCommentTotal = 0;
+  (function () {
+    var select = document.getElementById('mod-removed-of');
+    var none = document.getElementById('mod-empty-removed-comments');
+    if (select && none && sections.removed && commentsUi) {
+      removedUi = { select: select, none: none };
+      // A browser may put back the value it showed before a reload.
+      select.value = removedOf;
+    }
+  }());
 
   // Quick 261127-kn7 (owner 2026-11-27: "in the history we should be able to
   // change the date, day or year", "i dont want them to be clumped up
@@ -1787,13 +1816,55 @@
   // Amended 2026-12-08 (owner: "yeah which filters stuff and helps us finds
   // reports easily"): the cards are the items the part's reason filter shows
   // (itemsOf), after the filter row is set from the list.
+  // Amended 2026-12-08 (owner: "it should have a dropdown for comments and
+  // reports"): Removed draws the cards of the list its Show select picks.
   function renderList(list) {
     renderFilter(list.part);
     var listEl = sections[list.key].list;
     clearChildren(listEl);
-    itemsOf(list.part).forEach(function (report) {
-      listEl.appendChild(buildReportCard(list, report));
+    var ofComments = list.key === 'removed' && showsRemovedComments();
+    itemsOf(list.part).forEach(function (item) {
+      listEl.appendChild(ofComments ? buildRemovedCommentCard(item) : buildReportCard(list, item));
     });
+  }
+
+  // showsRemovedComments is true while Removed shows its comments (owner
+  // 2026-12-08).
+  function showsRemovedComments() {
+    return removedUi !== null && removedOf === 'comments';
+  }
+
+  // setRemovedOf picks the list Removed shows and draws the part again: the
+  // select, the cards, the heading count and the empty lines (owner
+  // 2026-12-08). The caller draws the view.
+  function setRemovedOf(value) {
+    removedOf = value;
+    removedUi.select.value = value;
+    var list = listByKey('removed');
+    if (list) {
+      renderList(list);
+    }
+    renderCounts();
+    renderEmpties();
+  }
+
+  // onRemovedOf answers the Show select of Removed (owner 2026-12-08). Only
+  // its two values count; anything else puts the select back. The part on
+  // screen is drawn again with focus kept on the select, and so is its map
+  // when shown.
+  function onRemovedOf() {
+    var value = removedUi.select.value;
+    if (REMOVED_OF.indexOf(value) === -1) {
+      removedUi.select.value = removedOf;
+      return;
+    }
+    if (value === removedOf) {
+      return;
+    }
+    setRemovedOf(value);
+    if (current.part === 'removed' && current.item === null) {
+      render('removed', null, { focus: 'keep' });
+    }
   }
 
   // filterOf is the filter row of a part, or null for a part without one.
@@ -1977,10 +2048,18 @@
     el.hidden = n < 1;
   }
 
+  // Amended 2026-12-08 (owner): the heading of Removed counts the list its
+  // select picks, and its menu row counts reports and comments together.
   function renderCounts() {
     LISTS.forEach(function (list) {
-      Pinalert.setText(sections[list.key].count, '(' + counts[list.key] + ')');
-      setMenuCount(list.part, counts[list.key]);
+      var heading = counts[list.key];
+      var menu = counts[list.key];
+      if (list.key === 'removed' && removedUi) {
+        heading = showsRemovedComments() ? removedCommentTotal : counts.removed;
+        menu = counts.removed + removedCommentTotal;
+      }
+      Pinalert.setText(sections[list.key].count, '(' + heading + ')');
+      setMenuCount(list.part, menu);
     });
   }
 
@@ -2012,15 +2091,33 @@
     if (!list) {
       return false;
     }
+    if (list.key === 'removed' && showsRemovedComments()) {
+      return removedCommentTotal > removedComments.length;
+    }
     var loaded = listData[list.key].length;
     return counts[list.key] > loaded;
   }
 
+  // Amended 2026-12-08 (owner): while Removed shows its comments, their own
+  // empty line and cap note stand in for the reports' ones.
   function renderEmpties() {
     LISTS.forEach(function (list) {
       var section = sections[list.key];
       var shown = listData[list.key].length;
       var total = counts[list.key];
+      if (list.key === 'removed' && removedUi) {
+        var ofComments = showsRemovedComments();
+        var loaded = removedComments.length;
+        removedUi.none.hidden = !ofComments || section.list.firstChild !== null || removedCommentTotal > 0;
+        capNote(removedUi, removedUi.none,
+          ofComments && (loaded < removedCommentTotal || loaded >= REPORT_LIST_CAP) ? loaded : 0,
+          ofComments && loaded === 0 ? removedCommentTotal : 0);
+        if (ofComments) {
+          section.empty.hidden = true;
+          capNote(section, section.empty, 0, 0);
+          return;
+        }
+      }
       section.empty.hidden = section.list.firstChild !== null || total > 0;
       capNote(section, section.empty, shown < total || shown >= REPORT_LIST_CAP ? shown : 0, shown === 0 ? total : 0);
     });
@@ -2263,8 +2360,10 @@
     }
     decideBox.entry = entry;
     decideBox.action = action;
-    decideBox.goWords = entry.comment ? COMMENT_KEEP_LABEL :
-      (action === 'restore' ? RESTORE_LABEL : (action === 'keep-removed' ? KEEP_REMOVED_LABEL : KEEP_LABEL));
+    // Owner 2026-12-08: a removed comment's Restore reads Restore, as a
+    // removed report's does.
+    decideBox.goWords = action === 'restore' ? RESTORE_LABEL : (entry.comment ? COMMENT_KEEP_LABEL :
+      (action === 'keep-removed' ? KEEP_REMOVED_LABEL : KEEP_LABEL));
     Pinalert.setText(decideBox.title, DECIDE_TITLES[key]);
     Pinalert.setText(decideBox.go, decideBox.goWords);
     showBox(decideBox);
@@ -2284,7 +2383,9 @@
     }
     var starter = null;
     if (entry) {
-      starter = box === removeBox ? entry.removeBtn : (entry.comment ? entry.keepBtn : starterOf(entry, box.action));
+      // Owner 2026-12-08: starterOf also gives a comment's Keep comment or,
+      // on a removed comment, its Restore.
+      starter = box === removeBox ? entry.removeBtn : starterOf(entry, box.action);
     }
     if (returnFocus && starter && starter.parentNode) {
       starter.focus();
@@ -2351,7 +2452,8 @@
     entry.message = messageOf(decideBox.field);
     setBoxBusy(decideBox, entry);
     if (entry.comment) {
-      sendCommentAction(entry, 'keep');
+      // Keep comment, or Restore on a removed comment (owner 2026-12-08).
+      sendCommentAction(entry, decideBox.action);
       return;
     }
     sendAction(entry, decideBox.action);
@@ -3000,6 +3102,108 @@
     return entry;
   }
 
+  // buildCommentReportPart is the On the report part of a removed comment's
+  // item (owner 2026-12-08), as buildCommentRow draws it: buildOnReportPart
+  // with the map button, or, with no report object (it could not be read),
+  // the part naming the report, for example Flood report 3, as the card does.
+  function buildCommentReportPart(item, href, id) {
+    if (item.report && typeof item.report === 'object') {
+      return buildOnReportPart(item.report, href, id);
+    }
+    var named = makeEl('div', 'mod-row__on-report mod-part');
+    named.appendChild(buildPartLabel(id, PART_REPORT_WORD));
+    var nameLine = makeEl('p', 'mod-row__meta');
+    Pinalert.setText(nameLine, commentReportWords(item));
+    named.appendChild(nameLine);
+    return named;
+  }
+
+  // removalLine is "Removed by Asha · 2 hours ago" for a removed comment
+  // (owner 2026-12-08): the words of a removed report item's decided line,
+  // then when the Remove was made, as a History item's decision line says
+  // it; the bare word Removed when the server sends no name (a deleted
+  // moderator account).
+  function removalLine(item) {
+    var name = typeof item.decided_by === 'string' ? item.decided_by.trim() : '';
+    var words = name !== '' ? DECIDED_WORDS.remove + name : DECIDED_BARE_WORDS.remove;
+    if (typeof item.removed_at !== 'string' || item.removed_at === '') {
+      return words;
+    }
+    return words + CARD_JOINER + Pinalert.relativeTime(item.removed_at);
+  }
+
+  // buildRemovedCommentRow draws one comment of Removed in the one item view
+  // (owner 2026-12-08: "i think removed comments should also be placed in the
+  // removed section"), in the parts of a Flagged comments item: Comment (the
+  // words as a quote; the by line with the Removed chip, the Flagged by names
+  // and the removal line in the who group), then the evidence of a removed
+  // report (why it was removed as a label, then the flags the Remove closed,
+  // each reason with its count, and the notes), then On the report with its
+  // map button. The link names no comment, since a removed one is not shown
+  // there. Comments have no Restore, so the item has no button. Amended
+  // 2026-12-08 (owner, asked whether a mistaken comment Remove should be
+  // undone: "yes"): Restore last, as on a removed report, which opens the
+  // decision box; the entry sits in commentEntries, so the comment button
+  // path answers it, and removed marks it as a Removed item.
+  function buildRemovedCommentRow(item) {
+    var id = item.id;
+    var nameId = 'mod-removed-comment-' + id + '-name';
+    var part = 'mod-removed-comment-' + id + '-part-';
+    var row = document.createElement('div');
+    row.className = 'mod-row';
+    row.setAttribute('role', 'group');
+    row.setAttribute('data-mod-comment-key', String(id));
+    row.setAttribute('aria-labelledby', nameId);
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, restoreBtn: null, actions: null, error: null,
+      busy: false, message: '', comment: true, removed: true, name: buildName(nameId, COMMENT_WORD + ' ' + id),
+      lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
+    commentEntries[String(id)] = entry;
+
+    var lead = makeEl('div', 'mod-row__lead mod-part');
+    lead.appendChild(buildPartLabel(part + 'said', COMMENT_WORD));
+    var text = makeEl('blockquote', 'mod-row__text mod-row__text--comment');
+    Pinalert.setText(text, typeof item.words === 'string' ? item.words : '');
+    lead.appendChild(text);
+    var who = makeEl('div', 'mod-row__who');
+    who.appendChild(buildByline(item.posted_by, item.at, REMOVED_WORD));
+    appendPeopleLines(who, '', item.flagged_by, item.flags);
+    var by = makeEl('p', 'mod-row__by');
+    Pinalert.setText(by, removalLine(item));
+    who.appendChild(by);
+    lead.appendChild(who);
+    row.appendChild(lead);
+
+    var evidence = makeEl('div', 'mod-row__evidence');
+    evidence.appendChild(buildReasonTag(item));
+    var flags = buildFlags({ flags: { total: item.flags, reasons: item.flag_counts, notes: item.flag_notes } });
+    if (flags) {
+      evidence.appendChild(flags);
+    }
+    row.appendChild(evidence);
+
+    var href = item.report && typeof item.report === 'object' ? mainPageHref(item.report, 'removed') : '';
+    row.appendChild(buildCommentReportPart(item, href, part + 'on'));
+    var actions = makeEl('div', 'mod-row__actions');
+    entry.restoreBtn = makeCommentButton('restore', RESTORE_LABEL, 'Restore comment ' + id);
+    entry.restoreBtn.setAttribute('aria-haspopup', 'dialog');
+    actions.appendChild(entry.restoreBtn);
+    entry.actions = actions;
+    row.appendChild(actions);
+    return entry;
+  }
+
+  // buildRemovedCommentCard draws a removed comment's card (owner
+  // 2026-12-08): the first two lines of a Flagged comments card, and the
+  // reason it was removed as the third, in the words of a removed report's
+  // card.
+  function buildRemovedCommentCard(item) {
+    var why = reasonWord(item);
+    var card = buildCard('removed', item.id, item.category, [COMMENT_WORD, commentReportWords(item)],
+      Pinalert.relativeTime(item.at), false, why === '' ? REMOVED_LINE : why);
+    Pinalert.setText(card.text, typeof item.words === 'string' ? item.words : '');
+    return card.item;
+  }
+
   // buildCommentCard draws a comment's card (quick 261125-mds): the type of
   // its report with its icon, the report and the age; the comment; its flag
   // count, or the reason words when nobody flagged it.
@@ -3044,8 +3248,30 @@
     renderCommentCount();
   }
 
+  // applyRemovedComments keeps the removed comments of the answer (owner
+  // 2026-12-08) and draws Removed again: its cards when it shows comments,
+  // and its heading and menu counts either way. An answer without them reads
+  // as none, and a count below the list as the list's length.
+  function applyRemovedComments(items, total) {
+    if (!removedUi) {
+      return;
+    }
+    removedComments = (Array.isArray(items) ? items : []).filter(function (item) {
+      return !!item && isReportId(item.id);
+    });
+    removedCommentTotal = Math.max(toCount(total), removedComments.length);
+    var list = listByKey('removed');
+    if (list) {
+      renderList(list);
+    }
+    renderCounts();
+    renderEmpties();
+  }
+
   // loadComments fetches the comment queue and answers true when it was shown.
-  // A page without the section answers true and does nothing.
+  // A page without the section answers true and does nothing. Amended
+  // 2026-12-08 (owner): the same answer carries the removed comments of
+  // Removed, so a comment Remove shows there at the next read of the lists.
   function loadComments() {
     if (!commentsUi) {
       return Promise.resolve(true);
@@ -3054,6 +3280,7 @@
     return apiRequest('GET', '/api/moderation/comments', REQUEST_TIMEOUT_MS).then(function (res) {
       if (res.ok && res.body && Array.isArray(res.body.comments)) {
         applyComments(res.body.comments);
+        applyRemovedComments(res.body.removed, res.body.removed_count);
         return true;
       }
       return false;
@@ -3075,7 +3302,8 @@
     } else {
       entry.row.removeAttribute('aria-busy');
     }
-    [entry.keepBtn, entry.removeBtn].forEach(function (button) {
+    // Owner 2026-12-08: a removed comment's item has Restore only.
+    [entry.keepBtn, entry.removeBtn, entry.restoreBtn].forEach(function (button) {
       // Quick 261127-kn7: a History comment item has Remove comment only.
       if (!button) {
         return;
@@ -3106,6 +3334,10 @@
   // comment, as a report decision does (quick 261125-mds).
   function commentActionDone(entry, action) {
     historyStale = true;
+    if (action === 'restore') {
+      restoredCommentDone(entry);
+      return;
+    }
     // Quick 261127-kn7: a decision from a History item takes the comment off
     // the Flagged comments list, draws the item again with its state now and
     // reads History again; it never moves on.
@@ -3159,6 +3391,36 @@
     }
   }
 
+  // restoredCommentDone answers a comment Restore (owner 2026-12-08, asked
+  // whether a mistaken comment Remove should be undone: "yes"), as a report
+  // Restore is answered: the comment leaves Removed, its counts go down, and
+  // the next removed comment opens in its place, or the list after the last.
+  function restoredCommentDone(entry) {
+    var index = itemIndex('removed', entry.id);
+    var still = showsRemovedComments() && isShowing('removed', entry.id);
+    if (entry.row.parentNode) {
+      entry.row.parentNode.removeChild(entry.row);
+    }
+    delete commentEntries[String(entry.id)];
+    var before = removedComments.length;
+    removedComments = removedComments.filter(function (item) {
+      return String(item.id) !== String(entry.id);
+    });
+    if (removedComments.length < before) {
+      removedCommentTotal = Math.max(0, removedCommentTotal - 1);
+    }
+    var list = listByKey('removed');
+    if (list) {
+      renderList(list);
+    }
+    renderCounts();
+    renderEmpties();
+    Pinalert.showToast('Comment ' + entry.id + ' restored.', null, TOAST_MS);
+    if (still) {
+      moveOn('removed', index < 0 ? 0 : index);
+    }
+  }
+
   function commentActionFailed(entry, message) {
     setCommentBusy(entry, false);
     showCommentError(entry, message);
@@ -3176,6 +3438,8 @@
     }
     setCommentBusy(entry, true);
     // The caller passes only keep or remove, the two comment routes.
+    // Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+    // or restore, the third, which carries no reason.
     // Quick 261124-v8n: the decision id the row was drawn with, as for reports.
     var payload = typeof entry.lastAction === 'number' ? { seen_action: entry.lastAction } : undefined;
     // Quick 261127-qub: a Remove carries the picked reason; a Keep never
@@ -3211,7 +3475,7 @@
         if (entry.history) {
           noteHandled('history', entry.history.key);
         } else {
-          noteHandled('comments', entry.id);
+          noteHandled(entry.removed ? 'removed' : 'comments', entry.id);
         }
         refreshAfterHandled();
       } else if (box && box.error) {
@@ -3252,6 +3516,10 @@
       openRemoveConfirm(entry);
     } else if (action === 'keep') {
       openDecideConfirm(entry, 'keep');
+    } else if (action === 'restore' && entry.removed) {
+      // Owner 2026-12-08 ("yes" to a Restore of a removed comment): the
+      // decision box of a removed report's Restore.
+      openDecideConfirm(entry, 'restore');
     }
   }
 
@@ -4102,6 +4370,10 @@
     if (part === 'history') {
       return historyData;
     }
+    // Owner 2026-12-08: Removed holds the list its Show select picks.
+    if (part === 'removed' && showsRemovedComments()) {
+      return removedComments;
+    }
     var list = partList(part);
     return list ? listData[list.key] : [];
   }
@@ -4198,6 +4470,12 @@
     var url = part === '' ? window.location.pathname : viewHref(part, item, mapPart !== '' && mapPart === part);
     var old = window.history.state;
     var state = { mod: true };
+    // Owner 2026-12-08: a report and a comment may share an id, so an item
+    // of Removed keeps in its history entry which list it was opened from,
+    // and route opens it from that list again.
+    if (part === 'removed' && item !== null && removedUi) {
+      state.removedOf = removedOf;
+    }
     if (how === 'push') {
       state.back = item !== null ? 'list' : 'menu';
       window.history.pushState(state, '', url);
@@ -4284,7 +4562,11 @@
     if (severity !== '') {
       words.push(severity);
     }
-    if (count > 0) {
+    // Amended 2026-12-08 (owner): only the comments of Removed give it a
+    // count, which says how many of them are on the report.
+    if (count > 0 && part === 'removed') {
+      words.push(plural(count, ' removed comment', ' removed comments'));
+    } else if (count > 0) {
       words.push(part === 'comments' ? plural(count, ' flagged comment', ' flagged comments') : plural(count, ' flag', ' flags'));
     }
     if (report.approximate === true) {
@@ -4304,15 +4586,17 @@
   // the first of them. missing counts the reports left off for want of a
   // place (on Comments, each report once, and each comment with no report).
   // Amended 2026-12-08 (owner): both read itemsOf, so the map shows the items
-  // the reason filter shows.
+  // the reason filter shows. Amended 2026-12-08 (owner: "it should have a
+  // dropdown for comments and reports"): Removed showing its comments has
+  // one pin per report the same way, counting its removed comments.
   function mapPins(part) {
     var pins = [];
     var missing = 0;
-    if (part === 'comments') {
+    if (part === 'comments' || (part === 'removed' && showsRemovedComments())) {
       var byReport = {};
       var order = [];
       var unplaced = {};
-      itemsOf('comments').forEach(function (comment) {
+      itemsOf(part).forEach(function (comment) {
         var report = comment.report;
         var place = placeOf(report);
         if (!place || !isReportId(report.id)) {
@@ -4434,7 +4718,10 @@
     mapUi.error.hidden = pins.length === 0 || ready;
     if (ready) {
       var ids = pins.map(function (p) { return p.id; }).join(',');
-      window.PinalertModMap.show(mapUi.canvas, pins, part + ':' + ids, function (id) {
+      // Owner 2026-12-08: a report and a comment may share an id, so the key
+      // of Removed names the list it shows, and a switch draws the map again.
+      var keyPart = part === 'removed' && showsRemovedComments() ? 'removed-comments' : part;
+      window.PinalertModMap.show(mapUi.canvas, pins, keyPart + ':' + ids, function (id) {
         openFromMap(part, id);
       }, onMapState);
     }
@@ -4486,7 +4773,13 @@
       if (at === -1) {
         return null;
       }
-      entry = part === 'comments' ? buildCommentRow(items[at]) : buildRow(items[at], partList(part).key, null);
+      if (part === 'comments') {
+        entry = buildCommentRow(items[at]);
+      } else if (part === 'removed' && showsRemovedComments()) {
+        entry = buildRemovedCommentRow(items[at]);
+      } else {
+        entry = buildRow(items[at], partList(part).key, null);
+      }
       place = placeLine(at, items.length);
     }
     Pinalert.setText(itemPlace, place);
@@ -4641,6 +4934,15 @@
     var state = window.history.state;
     // Quick 261201-mmp: the map of a list part is asked for by the address.
     mapPart = addr.map ? part : '';
+    // Owner 2026-12-08: an item of Removed opens from the list its history
+    // entry names (writeAddress), so Back, Forward and a reload of an item
+    // open the same comment or report; the select follows. A list entry
+    // names none, so the choice stays, and a reload of the list starts on
+    // Reports.
+    if (part === 'removed' && item !== null && removedUi && state && state.mod === true &&
+        REMOVED_OF.indexOf(state.removedOf) !== -1 && state.removedOf !== removedOf) {
+      setRemovedOf(state.removedOf);
+    }
     if (part === '' && isLaptop() && listsLoaded) {
       part = defaultPart();
       fix = true;
@@ -4921,6 +5223,10 @@
     // Amended 2026-11-27 (quick 261127-kn7 review): and leaving it puts a
     // half typed value right.
     historyUi.input.addEventListener('blur', onHistoryDayBlur);
+  }
+  // Owner 2026-12-08: a change of the Show select of Removed.
+  if (removedUi) {
+    removedUi.select.addEventListener('change', onRemovedOf);
   }
   findForm.addEventListener('submit', onFindSubmit);
   if (ratingsUi) {

@@ -116,7 +116,15 @@ func TestModFilterScript(t *testing.T) {
 	p426InOrder(t, "renderCommentCards", comments, "renderFilter('comments');", "itemsOf('comments').forEach(")
 	p426WantNone(t, "renderCommentCards", comments, "commentData.forEach(")
 	pins := jsFunctionBody(t, js, "mapPins(part)")
-	p426WantAll(t, "mapPins", pins, "itemsOf('comments').forEach(", "itemsOf(part).forEach(")
+	// Amended 2026-12-08 (owner: "i think removed comments should also be
+	// placed in the removed section in the moderator and it should have a
+	// dropdown for comments and reports"): the one pin per report branch also
+	// serves Removed while it shows its comments, so both branches read
+	// itemsOf(part), which is itemsOf('comments') on Flagged comments.
+	p426WantAll(t, "mapPins", pins, "if (part === 'comments' || (part === 'removed' && showsRemovedComments())) {", "itemsOf(part).forEach(")
+	if n := strings.Count(pins, "itemsOf(part).forEach("); n != 2 {
+		t.Errorf("mapPins reads itemsOf(part).forEach( %d times, want 2 (the comment branch and the report branch)", n)
+	}
 	p426WantNone(t, "mapPins", pins, "commentData.forEach(")
 	p426WantNone(t, "renderCounts", jsFunctionBody(t, js, "renderCounts()"), "itemsOf(")
 	p426WantNone(t, "renderCommentCount", jsFunctionBody(t, js, "renderCommentCount()"), "itemsOf(")

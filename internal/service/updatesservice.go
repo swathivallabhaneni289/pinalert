@@ -1093,7 +1093,7 @@ func ownKindAction(k UpdateKind) string {
 		return ModerationActionKeep
 	case UpdateOwnRemoved, UpdateOwnCommentRemoved:
 		return ModerationActionRemove
-	case UpdateOwnRestored:
+	case UpdateOwnRestored, UpdateOwnCommentRestored:
 		return ModerationActionRestore
 	case UpdateOwnStaysRemoved:
 		return ModerationActionKeepRemoved

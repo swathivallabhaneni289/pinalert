@@ -277,7 +277,13 @@ func TestModerateComments(t *testing.T) {
 			// the check result of a near the line comment with its category keys
 			// (hate from the p812 screener), and flag_counts with each reason's
 			// count; none names a person.
-			"scores": true, "model": true, "hate": true, "flag_counts": true, "count": true}
+			"scores": true, "model": true, "hate": true, "flag_counts": true, "count": true,
+			// Amended 2026-12-08 (owner: "i think removed comments should also
+			// be placed in the removed section in the moderator and it should
+			// have a dropdown for comments and reports"): removed, the comments
+			// a moderator removed (empty here), and removed_count, how many;
+			// TestModerateRemovedComments walks a filled one.
+			"removed": true, "removed_count": true}
 		for _, k := range keys {
 			if !allowed[k] {
 				t.Errorf("the list carries an unexpected key %q", k)
@@ -426,6 +432,9 @@ func TestModerateCommentsNonModerator404(t *testing.T) {
 		"/api/moderation/comments",
 		"/api/moderation/comments/1/keep",
 		"/api/moderation/comments/1/remove",
+		// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+		// the third comment action.
+		"/api/moderation/comments/1/restore",
 	}
 	methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	visitors := []struct {

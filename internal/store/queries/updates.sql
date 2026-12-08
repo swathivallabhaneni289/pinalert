@@ -345,7 +345,7 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.dismissed_at IS NULL
   -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
   AND (u.report_id IS NULL
-       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
        OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
        OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
@@ -404,7 +404,7 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.dismissed_at IS NULL
   -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
   AND (u.report_id IS NULL
-       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+       OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
        OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
        OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
   AND (u.kind <> 'new_follower' OR EXISTS (
@@ -465,7 +465,7 @@ FROM (
       AND u.dismissed_at IS NULL
       -- Quick 261207-sz9: the ended report rule, word for word in all three reads.
       AND (u.report_id IS NULL
-           OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+           OR u.kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
            OR u.report_id = ANY(sqlc.arg(live_report_ids)::bigint[])
            OR (u.kind = 'resolved' AND u.report_id = ANY(sqlc.arg(resolved_report_ids)::bigint[])))
       AND (u.kind <> 'new_follower' OR EXISTS (
@@ -708,7 +708,7 @@ JOIN reports r ON r.id = u.report_id
 WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.created_at > sqlc.arg(since)::timestamptz
   AND u.dismissed_at IS NULL
-  AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+  AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
   AND (r.expires_at > sqlc.arg(now)::timestamptz OR u.kind = 'resolved')
 GROUP BY r.id
 ORDER BY max(u.created_at) DESC, r.id DESC

@@ -125,7 +125,7 @@
         </section>
       </div>
 
-      {{/* Quick 261118-rz6: reports removed in the last 30 days, newest first. */}}
+      {{/* Quick 261118-rz6: reports removed in the last 30 days, newest first. Amended 2026-12-08 (owner: "i think removed comments should also be placed in the removed section in the moderator and it should have a dropdown for comments and reports"): a native select under the head picks Reports (the default) or Comments, the comments a moderator removed in the last 30 days, newest removal first. The heading count, the cards, the map and the empty line follow the choice; the menu count adds both. A removed comment has no button, since comments have no Restore. Amended 2026-12-08 (owner, asked whether a mistaken comment Remove should be undone: "yes"): it has Restore, as a removed report does, asked first in the decision box. The choice lives only in the page: a reload of the list starts on Reports (moderate.js sets the select back to Reports when the page loads), while an item of Removed keeps in its history entry which list it came from, since a report and a comment may share an id. */}}
       <div class="mod-view" data-mod-view-part="removed" hidden>
         <section class="mod-section" aria-labelledby="mod-h-removed">
           <div class="mod-section__head mod-section__head--map">
@@ -134,8 +134,16 @@
             <button type="button" class="mod-map-toggle" data-mod-map-toggle="removed" aria-label="Show on the map" title="Show on the map" hidden><span class="auth-icon mod-map-toggle__icon mod-map-toggle__icon--map" aria-hidden="true"></span></button>
           </div>
           <div class="mod-section__body">
+            <div class="mod-removed-of">
+              <label for="mod-removed-of">Show</label>
+              <select id="mod-removed-of" autocomplete="off">
+                <option value="reports" selected>Reports</option>
+                <option value="comments">Comments</option>
+              </select>
+            </div>
             <ol class="mod-list" id="mod-list-removed" role="list" aria-labelledby="mod-h-removed"></ol>
             <p class="mod-empty" id="mod-empty-removed" hidden>No removed reports.</p>
+            <p class="mod-empty" id="mod-empty-removed-comments" hidden>No removed comments.</p>
           </div>
         </section>
       </div>

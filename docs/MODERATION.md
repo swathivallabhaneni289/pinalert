@@ -352,6 +352,12 @@ The screen has three lists, each oldest first and capped at 100 rows:
 Since 2026-11-18 (quick 261118-rz6) two more lists frame them: ~~Review asks~~ Asked to look again (renamed 2026-11-27, quick 261127-kn7) comes first and Removed
 comes after the three (see Removal reasons, asks for review and Restore below).
 
+Amended 2026-12-08 (owner: "i think removed comments should also be placed in the removed section
+in the moderator and it should have a dropdown for comments and reports"): Removed opens with a
+Show select of Reports (the default) and Comments. Comments lists the comments a moderator removed
+in the last 30 days (see the Removed list below); the heading count follows the choice, and the
+menu row counts removed reports and removed comments together.
+
 The heading counts come from one count query and never from the length of a list. Find a report
 by id opens any report, including a held or removed one. Keep and a confirmed Remove each write
 one `moderation_actions` row, which holds no report text. ~~No flagger identity is ever shown.~~
@@ -542,6 +548,7 @@ a list drawn before it came back (review fix, same day).
 | A moderator kept a showing report with a message (`own_looked_at`, since 2026-11-27) | A moderator looked at your report and kept it. | The report, while it is available |
 | A moderator kept the reader's comment with a message (`own_comment_kept`, since 2026-11-27) | A moderator looked at your comment and kept it. | The report, while it is available |
 | A moderator removed the reader's comment ~~with a message~~ (`own_comment_removed`, since 2026-11-27; on every Remove since 2026-11-27, quick 261127-qub, with "Why: ..." and any message) | A moderator removed your comment. | The report, while it is available |
+| A moderator restored the reader's removed comment (`own_comment_restored`, since 2026-12-08, owner: "yes" to a Restore of a removed comment; on every Restore, with any message) | A moderator restored your comment. | The report, while it is available |
 
 Amended 2026-11-27 (owner, quick 261127-kn7): the three rows above carry the moderator's
 message, and so does any own row whose decision had one (see Messages to the author and History).
@@ -594,7 +601,38 @@ moderation is unchanged.
   with the report as other rows show it, "Why: X" and "Note:" with the author's note when given,
   and Restore and Keep removed.
 - **Removed list.** Reports removed in the last 30 days, newest removal first, at most 100, each
-  with "Why: X" and Restore.
+  with "Why: X" and Restore. Amended 2026-12-08 (owner: "i think removed comments should also be
+  placed in the removed section in the moderator and it should have a dropdown for comments and
+  reports"): a native select at the top of the list, labelled Show, picks Reports, the list above
+  and the default, or Comments: the comments a moderator removed in the last 30 days, newest
+  removal first, at most 100, "No removed comments." when there are none. A comment item reads
+  like a Flagged comments item (the words, Posted by, Flagged by with the flags the Remove closed,
+  the report it was on with its map button) plus the removal line of a removed report ("Removed
+  by Asha" and when) and Why with the reason. It has no Restore, since comments have no restore
+  route (amended the same day: it has, see Comment Restore below). Only a moderator's Remove lists a comment, so a late word check removal, which writes no
+  `comment_moderation_actions` row and is not a moderator decision, is not listed, as History
+  leaves it out; a comment its writer deleted is not listed either. The map follows the choice
+  with one pin per report, as Flagged comments does. The choice lives only in the page: it stays
+  through Refresh lists and a return to the part, and a reload of the list starts on Reports; an
+  item opened from Comments keeps that in its history entry, since a report and a comment may
+  share an id (`web/moderate_removed_test.mjs`, `TestRemovedCommentsLists`,
+  `TestModerateRemovedComments`).
+- **Comment Restore.** Amended 2026-12-08 (owner, asked whether a mistaken comment Remove should
+  be undone: "yes"): a removed comment's item now has Restore, last, the same button as on a
+  removed report, asked first in the same decision box ("Restore this comment?", with the
+  optional message). `POST /api/moderation/comments/{id}/restore`, moderator only like Keep and
+  Remove, sends the Remove's id as `seen_action` and never a reason. In one transaction after the
+  comment's row lock: the comment goes from removed to clear with its reason and review mark
+  cleared, any open flag is dismissed as a Keep dismisses them (so it does not come straight back
+  to Flagged comments), one `restore` row is written to `comment_moderation_actions` with the
+  moderator and no reason (migration 00035), and the writer always gets `own_comment_restored`
+  ("A moderator restored your comment.", with any message). A comment that is not removed, that
+  its writer deleted, or whose report is removed answers 409 "This comment was already handled.
+  Refresh the lists." and changes nothing, as does a stale `seen_action`; an unknown id answers
+  404. The item then leaves Removed and the next removed comment opens, or the list after the
+  last; History reads "Restored by Asha". Flags closed before a Restore are not shown again if the
+  comment is removed a second time (`TestCommentRestore`, `TestCommentRestoreRefusals`,
+  `TestModerateCommentRestore`, `TestMigration00035`, `web/moderate_removed_test.mjs`).
 - **Restore** (either list): removed to clear, the reason and time cleared, open flags dismissed,
   `review_kept_at` stamped (so flags can never hide it again and it never sends a phone alert
   again), an open ask closed as restored, a `restore` audit row and the author's `own_restored`
@@ -770,6 +808,20 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   or remove, time) that holds no comment text. Keep of a comment that needs nothing answers 409
   and a repeat Remove answers 404 (`TestCommentModerationAuditInTx`, `TestCommentRemove`,
   `TestModerateComments`).
+- Amended 2026-12-08 (owner: "i think removed comments should also be placed in the removed
+  section in the moderator and it should have a dropdown for comments and reports"): the same
+  answer of `GET /api/moderation/comments` also carries `removed`, the comments of the Removed
+  list's Comments choice, and `removed_count`, how many there are before the cap of 100. A comment
+  is in it when it is removed, not deleted, and its newest `comment_moderation_actions` row is a
+  remove made in the last 30 days. Each item carries `id`, `report_id`, `thread_id` for a reply,
+  `report` (as above), `category`, `words`, `at`, `posted_by`, `flagged_by`, `flags`,
+  `flag_counts` and `flag_notes` (the flags the Remove closed, not ones an earlier Keep closed),
+  `removed_reason`, `removed_at` and `decided_by`, the removing moderator's name, left out for a
+  deleted account. It names no account, email or session. The read is moderator only behind the
+  same plain 404, and a comment Remove shows there at the next read of the lists. Amended
+  2026-12-08 (owner: "yes" to a Restore of a removed comment): each item also carries
+  `last_action_id`, the id of its Remove, which Restore sends back as `seen_action`, and the flags
+  shown leave out those closed before a Restore as well as before a Keep (see Comment Restore).
 - Amended 2026-11-27 (owner, quick 261127-kn7): a comment Keep or Remove may carry a moderator's
   message, and only then is the writer told, through `own_comment_kept` or `own_comment_removed`
   with the words. Without a message the writer is told nothing, as before. Amended 2026-11-27

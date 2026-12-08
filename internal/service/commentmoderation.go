@@ -64,6 +64,12 @@ type CommentModerationQuerier interface {
 	// Quick 261126-w3y: who wrote and who flagged each listed comment, for the
 	// moderator list only.
 	CommentModerationNames(ctx context.Context, commentIds []int64) ([]sqlcgen.CommentModerationNamesRow, error)
+	// Owner 2026-12-08: the comments of the Removed part, with their names,
+	// the flags the Remove closed and the uncapped total.
+	RemovedCommentQueue(ctx context.Context) ([]sqlcgen.RemovedCommentQueueRow, error)
+	// Owner 2026-12-08 ("yes" to a Restore of a removed comment): shows a
+	// removed comment again.
+	RestoreComment(ctx context.Context, commentID int64) (int64, error)
 }
 
 var _ CommentModerationQuerier = (*sqlcgen.Queries)(nil)
@@ -176,6 +182,11 @@ type CommentModerationItem struct {
 // of why i removed that"): Remove needs one of the five RemovalReasons, checked
 // before anything else, and step 2 stores it on the comment (removed_reason)
 // and step 4 on the audit row. A Keep carries no reason.
+//
+// Amended 2026-12-08 (owner, asked whether a mistaken comment Remove should
+// be undone: "yes"): Restore shows a removed comment again, with its own
+// steps (see Restore), and always tells the writer through
+// own_comment_restored.
 type CommentModerationService struct {
 	q        CommentModerationQuerier
 	tx       CommentModerationTxFunc
@@ -314,6 +325,100 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 	return out, nil
 }
 
+// RemovedCommentItem is one comment of the Removed part (owner 2026-12-08, on
+// the moderator screen: "i think removed comments should also be placed in the
+// removed section in the moderator and it should have a dropdown for comments
+// and reports"), drawn as a Flagged comments item with the removal added. The
+// flags are the ones the Remove closed, since a Remove leaves none open. It
+// holds no account id, email or session; PostedBy, FlaggedBy and DecidedBy are
+// shown names for moderators only.
+type RemovedCommentItem struct {
+	ID       int64
+	ReportID int64
+	// ThreadID is the thread root of a reply, 0 for a top level comment.
+	ThreadID int64
+	// Category is the category slug of the comment's report.
+	Category string
+	// Words is the comment text as stored, and At when it was written.
+	Words string
+	At    time.Time
+	// PostedBy is the shown name of the writer (moderatorShownName).
+	PostedBy string
+	// Flags is the number of flags the Remove closed; FlaggedBy the shown
+	// names of the newest 20 of them, newest first; FlagCounts each of their
+	// reasons with how many chose it, in the FlagReasons order; FlagNotes
+	// the ones with a note, newest first, at most 20. None is ever nil.
+	Flags      int
+	FlaggedBy  []string
+	FlagCounts []ModerationFlagCount
+	FlagNotes  []ModerationFlagNote
+	// RemovedReason is the reason the moderator picked, "" for a Remove made
+	// before migration 00030. RemovedAt is when the Remove was made.
+	RemovedReason RemovalReason
+	RemovedAt     time.Time
+	// DecidedBy is the removing moderator's name, "" for a deleted moderator
+	// account, as a report row's DecidedBy.
+	DecidedBy string
+	// LastActionID is the id of that Remove, the newest decision on the
+	// comment, sent back as seen_action by Restore (owner 2026-12-08).
+	LastActionID int64
+}
+
+// RemovedComments is the answer of Removed: the listed comments, newest
+// removal first, at most 100, and Total, how many there are before that cap.
+type RemovedComments struct {
+	Items []RemovedCommentItem
+	Total int64
+}
+
+// Removed returns the comments a moderator removed in the last 30 days,
+// newest removal first, at most 100, with the uncapped total
+// (RemovedCommentQueue, one read). Items is never nil.
+func (s *CommentModerationService) Removed(ctx context.Context) (RemovedComments, error) {
+	out := RemovedComments{Items: []RemovedCommentItem{}}
+	rows, err := s.q.RemovedCommentQueue(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range rows {
+		out.Total = r.Total
+		flaggedBy, err := decodeFlaggerNames(r.Flaggers)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flaggers of removed comment %d: %w", r.ID, err)
+		}
+		notes, err := decodeFlagNotes(r.FlagNotes)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flag notes of removed comment %d: %w", r.ID, err)
+		}
+		counts, err := decodeFlagCounts(r.FlagCounts)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flag counts of removed comment %d: %w", r.ID, err)
+		}
+		var threadID int64
+		if r.ParentID != nil {
+			threadID = *r.ParentID
+		}
+		out.Items = append(out.Items, RemovedCommentItem{
+			ID:            r.ID,
+			ReportID:      r.ReportID,
+			ThreadID:      threadID,
+			Category:      r.Category,
+			Words:         r.Body,
+			At:            r.CreatedAt,
+			PostedBy:      moderatorShownName(r.PosterUsername, r.PosterDeleted),
+			Flags:         int(r.FlagTotal),
+			FlaggedBy:     flaggedBy,
+			FlagCounts:    counts,
+			FlagNotes:     notes,
+			RemovedReason: RemovalReason(derefString(r.RemovedReason)),
+			RemovedAt:     r.RemovedAt,
+			DecidedBy:     derefString(r.DecidedBy),
+			LastActionID:  r.LastActionID,
+		})
+	}
+	return out, nil
+}
+
 // commentCheckResult is the check result a moderator sees for one listed
 // comment (quick 261202-mci): the stored scores and model of a comment the
 // check called near the line and has settled, the rule of a report row (done
@@ -371,13 +476,16 @@ const CommentRemoveTellsWriterWithoutMessage = true
 // ownCommentUpdateFor is the writer's own bell row for a comment decision, ""
 // for none: own_comment_kept for a Keep with a message, own_comment_removed
 // for a Remove with a message (or, when
-// CommentRemoveTellsWriterWithoutMessage is true, for any Remove).
+// CommentRemoveTellsWriterWithoutMessage is true, for any Remove), and
+// own_comment_restored for every Restore (owner 2026-12-08), as a Remove.
 func ownCommentUpdateFor(action string, hasMessage bool) UpdateKind {
 	switch {
 	case action == ModerationActionKeep && hasMessage:
 		return UpdateOwnCommentKept
 	case action == ModerationActionRemove && (hasMessage || CommentRemoveTellsWriterWithoutMessage):
 		return UpdateOwnCommentRemoved
+	case action == ModerationActionRestore:
+		return UpdateOwnCommentRestored
 	}
 	return ""
 }
@@ -517,4 +625,64 @@ func (s *CommentModerationService) RemoveWithMessage(ctx context.Context, modera
 	}
 	_, err = s.act(ctx, moderatorID, commentID, ModerationActionRemove, reason, msg, screen)
 	return err
+}
+
+// Restore shows a removed comment again (owner 2026-12-08, asked whether a
+// mistaken comment Remove should be undone from the moderator's Removed part:
+// "yes"), as a report Restore does. In one transaction, after the comment's
+// row lock and the seen_action check of Keep and Remove: RestoreComment moves
+// the comment to clear and clears its reason; its open flags are dismissed as
+// a Keep dismisses them, so it does not come straight back to Flagged
+// comments; one restore audit row is written with no reason; and the writer
+// always gets own_comment_restored. An unknown id is ErrCommentGone. A comment
+// that is not removed, that its writer deleted, or whose report is removed is
+// ErrAlreadyHandled, and nothing is written.
+func (s *CommentModerationService) Restore(ctx context.Context, moderatorID, commentID int64) error {
+	return s.RestoreWithMessage(ctx, moderatorID, commentID, "")
+}
+
+// RestoreWithMessage is Restore with the moderator's optional message,
+// cleaned and screened before the transaction, as KeepWithMessage. The
+// message rides the audit row and shows on the writer's bell row.
+func (s *CommentModerationService) RestoreWithMessage(ctx context.Context, moderatorID, commentID int64, message string) error {
+	msg, screen, err := screenModeratorMessage(ctx, s.screener, message)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, func(q CommentModerationQuerier) error {
+		st, err := q.LockCommentForModeration(ctx, commentID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrCommentGone
+			}
+			return err
+		}
+		if st.Deleted || st.ModerationState != "removed" {
+			return ErrAlreadyHandled
+		}
+		if err := checkSeenAction(ctx, func() (int64, error) { return q.LatestCommentModerationActionID(ctx, commentID) }); err != nil {
+			return err
+		}
+		n, err := q.RestoreComment(ctx, commentID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			// The report the comment is on is removed.
+			return ErrAlreadyHandled
+		}
+		if _, err := q.DismissCommentFlags(ctx, commentID); err != nil {
+			return err
+		}
+		if err := q.InsertCommentModerationAction(ctx, sqlcgen.InsertCommentModerationActionParams{
+			CommentID: commentID, ModeratorAccountID: moderatorID, Action: ModerationActionRestore,
+			Message: msg, MessageScreen: screen,
+		}); err != nil {
+			return err
+		}
+		_, err = q.InsertOwnCommentUpdate(ctx, sqlcgen.InsertOwnCommentUpdateParams{
+			Kind: string(ownCommentUpdateFor(ModerationActionRestore, msg != nil)), CommentID: commentID,
+		})
+		return err
+	})
 }

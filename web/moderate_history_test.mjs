@@ -798,3 +798,21 @@ test('kn7: a 409 says Already handled, then History and the item are read again 
   assert.equal(env.view(), 'item');
   assert.ok(button(env.item(), 'restore'), 'drawn with the state now');
 });
+
+// Owner 2026-12-08, asked whether a mistaken comment Remove should be undone:
+// "yes". A comment Restore reads "Restored by" the moderator in History, as a
+// report Restore does, and the comment, shown again, offers Remove comment.
+test('2026-12-08: a comment Restore reads Restored by in History, with or without a name', async () => {
+  const env = await openHistory({ ...DAY, count: 2, decisions: [
+    decision(17, { item: 'comment', item_id: 32, words: 'Fine words', state: 'clear', action: 'restore', decided_by: 'Asha', item_last_action_id: 8 }),
+    decision(15, { item: 'comment', item_id: 33, words: 'Other words', state: 'clear', action: 'restore' }),
+  ] });
+  assert.equal(env.card('history', 0).querySelector('.mod-card__signal').textContent, 'Restored by Asha');
+  assert.equal(env.card('history', 1).querySelector('.mod-card__signal').textContent, 'Restored');
+  env.card('history', 0).click();
+  env.answer(at(env, '/api/moderation/reports/3'), 200, { report: report(3), lists: [] });
+  await flush();
+  assert.ok(env.item().querySelector('.mod-history__line').textContent.startsWith('Restored by Asha'));
+  assert.ok(env.item().querySelector('button[data-mod-comment-action="remove"]'), 'a restored comment offers Remove comment');
+  assert.equal(env.item().querySelector('button[data-mod-comment-action="restore"]'), null, 'and no Restore');
+});

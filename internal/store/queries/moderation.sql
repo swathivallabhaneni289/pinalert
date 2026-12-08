@@ -134,7 +134,7 @@ JOIN sessions s ON s.session_id = m.session_id
 JOIN accounts a ON a.id = s.account_id
 WHERE sqlc.narg(own_kind)::text IS NOT NULL
   AND a.deleted_at IS NULL
-ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
 DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL;
 
 -- name: RescheduleModerationCheck :exec
@@ -456,7 +456,7 @@ JOIN sessions s ON s.session_id = r.session_id
 JOIN accounts a ON a.id = s.account_id
 WHERE r.id = sqlc.arg(report_id)
   AND a.deleted_at IS NULL
-ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
 DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL;
 
 -- name: ReviewAskQueue :many

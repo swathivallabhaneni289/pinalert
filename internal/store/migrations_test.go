@@ -4461,3 +4461,147 @@ func TestMigration00034(t *testing.T) {
 		t.Errorf("after Up again: a like row was refused: %v", err)
 	}
 }
+
+// TestMigration00035 proves the comment Restore of the owner, 2026-12-08
+// (asked whether a mistaken comment Remove should be undone: "yes"): the
+// action restore on comment_moderation_actions, with no reason, and the
+// writer's bell row own_comment_restored, one per account, report and kind.
+// Up refuses a restore with a reason and a second bell row; Down, with a
+// restore row, its message and a bell row present, removes them and brings
+// back the action check, the kind check and the own index of 00034, and Up
+// again restores it all.
+func TestMigration00035(t *testing.T) {
+	const file = "migrations/00035_add_comment_restore.sql"
+	contents, err := MigrationsFS.ReadFile(file)
+	if err != nil {
+		t.Fatalf("reading embedded %s: %v", file, err)
+	}
+	text := string(contents)
+	up := strings.Index(text, "+goose Up")
+	down := strings.Index(text, "+goose Down")
+	if up < 0 || down < 0 || down < up {
+		t.Fatalf("%s must carry +goose Up then +goose Down", file)
+	}
+	downText := text[down:]
+	for _, del := range []string{
+		"DELETE FROM updates WHERE kind = 'own_comment_restored'",
+		"DELETE FROM comment_moderation_action_messages",
+		"DELETE FROM comment_moderation_actions WHERE action = 'restore'",
+	} {
+		at := strings.Index(downText, del)
+		if at < 0 || at > strings.Index(downText, "ADD CONSTRAINT") {
+			t.Errorf("Down must run %q before it restores the old checks", del)
+		}
+	}
+	if strings.Index(downText, "DELETE FROM comment_moderation_action_messages") > strings.Index(downText, "DELETE FROM comment_moderation_actions WHERE") {
+		t.Error("Down must delete the restore messages before the restore audit rows they point at")
+	}
+	var code []string
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			code = append(code, line)
+		}
+	}
+	if strings.Contains(strings.ToUpper(strings.Join(code, "\n")), "CONCURRENTLY") {
+		t.Error("migration 00035 must not use CONCURRENTLY: goose runs it inside a transaction")
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping the database part of the 00035 migration test")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening database: %v", err)
+	}
+	goose.SetBaseFS(MigrationsFS)
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up: %v", err)
+	}
+	version, err := goose.NumericComponent("00035_add_comment_restore.sql")
+	if err != nil {
+		t.Fatalf("parsing version: %v", err)
+	}
+
+	const sessionID = "migration-00035-session"
+	var writer, reportID, commentID int64
+	t.Cleanup(func() {
+		_ = goose.Up(db, "migrations")
+		_, _ = db.Exec("DELETE FROM updates WHERE account_id = $1", writer)
+		_, _ = db.Exec("DELETE FROM comment_moderation_action_messages WHERE action_id IN (SELECT id FROM comment_moderation_actions WHERE comment_id = $1)", commentID)
+		_, _ = db.Exec("DELETE FROM comment_moderation_actions WHERE comment_id = $1", commentID)
+		_, _ = db.Exec("DELETE FROM comments WHERE id = $1", commentID)
+		_, _ = db.Exec("DELETE FROM reports WHERE id = $1", reportID)
+		_, _ = db.Exec("DELETE FROM sessions WHERE session_id = $1", sessionID)
+		_, _ = db.Exec("DELETE FROM accounts WHERE id = $1", writer)
+		_ = db.Close()
+	})
+	if err := db.QueryRow(`INSERT INTO accounts (email) VALUES ('migration-00035-w@example.com') RETURNING id`).Scan(&writer); err != nil {
+		t.Fatalf("inserting the writer: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO sessions (session_id) VALUES ($1)`, sessionID); err != nil {
+		t.Fatalf("inserting session: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO reports (session_id, category, severity, description, latitude, longitude, geohash, expires_at)
+		VALUES ($1, 'road', 'info', 'for the 00035 test', 12.97, 77.59, 'tdr1w', now() + interval '1 hour')
+		RETURNING id`, sessionID).Scan(&reportID); err != nil {
+		t.Fatalf("inserting report: %v", err)
+	}
+	if err := db.QueryRow(`INSERT INTO comments (report_id, account_id, body) VALUES ($1, $2, 'a comment to restore') RETURNING id`,
+		reportID, writer).Scan(&commentID); err != nil {
+		t.Fatalf("inserting comment: %v", err)
+	}
+
+	wantCode := func(label, code, query string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(query, args...)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != code {
+			t.Errorf("%s: want SQLSTATE %s, got %v", label, code, err)
+		}
+	}
+	const insertRestore = `INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action) VALUES ($1, $2, 'restore') RETURNING id`
+	const insertBell = `INSERT INTO updates (account_id, report_id, kind) VALUES ($1, $2, 'own_comment_restored')`
+
+	var restoreID int64
+	if err := db.QueryRow(insertRestore, commentID, writer).Scan(&restoreID); err != nil {
+		t.Fatalf("after Up: a restore audit row was refused: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO comment_moderation_action_messages (action_id, message, screen) VALUES ($1, 'sorry, my mistake', 'clear')`, restoreID); err != nil {
+		t.Fatalf("after Up: a restore message was refused: %v", err)
+	}
+	wantCode("a restore with a reason", "23514",
+		`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action, reason) VALUES ($1, $2, 'restore', 'spam')`, commentID, writer)
+	wantCode("an unknown action", "23514",
+		`INSERT INTO comment_moderation_actions (comment_id, moderator_account_id, action) VALUES ($1, $2, 'undo')`, commentID, writer)
+	if _, err := db.Exec(insertBell, writer, reportID); err != nil {
+		t.Fatalf("after Up: an own_comment_restored row was refused: %v", err)
+	}
+	wantCode("a second own_comment_restored row for one report", "23505", insertBell, writer, reportID)
+
+	// Down with a restore row, its message and a bell row present.
+	if err := goose.DownTo(db, "migrations", version-1); err != nil {
+		t.Fatalf("goose down to %d: %v", version-1, err)
+	}
+	var left int
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM comment_moderation_actions WHERE action = 'restore')
+		+ (SELECT count(*) FROM updates WHERE kind = 'own_comment_restored')`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("after Down: %d restore rows left (%v), want 0", left, err)
+	}
+	wantCode("a restore after Down", "23514", insertRestore, commentID, writer)
+	wantCode("an own_comment_restored row after Down", "23514", insertBell, writer, reportID)
+
+	if err := goose.Up(db, "migrations"); err != nil {
+		t.Fatalf("goose up again: %v", err)
+	}
+	if err := db.QueryRow(insertRestore, commentID, writer).Scan(&restoreID); err != nil {
+		t.Errorf("after Up again: a restore audit row was refused: %v", err)
+	}
+	if _, err := db.Exec(insertBell, writer, reportID); err != nil {
+		t.Errorf("after Up again: an own_comment_restored row was refused: %v", err)
+	}
+	wantCode("a second own_comment_restored row after Up again", "23505", insertBell, writer, reportID)
+}
