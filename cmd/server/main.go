@@ -109,9 +109,11 @@ const (
 	voteBurst          = 20
 	voteEvery          = 15 * time.Second
 	voteChangeBurst    = 1
-	voteChangeEvery    = 30 * time.Second
-	flagBurst          = 10
-	flagEvery          = 2 * time.Minute
+	// Amended 2026-12-08 (owner: "make it 1 minutes with timer"): one minute
+	// between changes of one vote, shown as a running timer.
+	voteChangeEvery = 60 * time.Second
+	flagBurst       = 10
+	flagEvery       = 2 * time.Minute
 	// Share (Phase 8 plan 03, A-P8-4): a real reader shares a few reports in a
 	// minute, so a burst of 10 then one more every 30 seconds is generous, and
 	// it still bounds the reverse area lookups a share can spend.
