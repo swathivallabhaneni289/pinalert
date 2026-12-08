@@ -40,8 +40,9 @@ func TestUpdateKindsClosed(t *testing.T) {
 	//
 	// Amended 2026-12-07 (quick 261207-imq): new_follower appended last, so the count is 19.
 	// Amended 2026-12-07 (owner: "it should just say liked your comment"; quick 261207-niy): comment_liked appended last, so the count is 20.
-	if len(UpdateKinds) != 20 {
-		t.Errorf("UpdateKinds has %d entries, want 20", len(UpdateKinds))
+	// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment): own_comment_restored appended last, so the count is 21.
+	if len(UpdateKinds) != 21 {
+		t.Errorf("UpdateKinds has %d entries, want 21", len(UpdateKinds))
 	}
 	if len(UpdateEventKinds) != 8 {
 		t.Errorf("UpdateEventKinds has %d entries, want 8", len(UpdateEventKinds))
@@ -98,7 +99,10 @@ func TestUpdateKindsClosed(t *testing.T) {
 	}
 	// Quick 261127-kn7: the two rows about the reader's own comment, last in
 	// UpdateKinds, valid, own comment rows only, with their own line.
-	wantComment := []UpdateKind{"own_comment_kept", "own_comment_removed"}
+	// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment): a
+	// third, own_comment_restored, is the newest kind and so last in
+	// UpdateKinds, not after the other two.
+	wantComment := []UpdateKind{"own_comment_kept", "own_comment_removed", "own_comment_restored"}
 	if len(UpdateOwnCommentKinds) != len(wantComment) {
 		t.Fatalf("UpdateOwnCommentKinds = %v, want %v", UpdateOwnCommentKinds, wantComment)
 	}
@@ -106,8 +110,12 @@ func TestUpdateKindsClosed(t *testing.T) {
 		if UpdateOwnCommentKinds[i] != k || !k.Valid() || !k.IsOwnComment() || k.IsOwnReport() || k.IsEvent() {
 			t.Errorf("own comment kind %d = %q: want %q, valid, an own comment row only", i, UpdateOwnCommentKinds[i], k)
 		}
-		if UpdateKinds[16+i] != k {
-			t.Errorf("UpdateKinds[%d] = %q, want %q", 16+i, UpdateKinds[16+i], k)
+		at := 16 + i
+		if k == UpdateOwnCommentRestored {
+			at = len(UpdateKinds) - 1
+		}
+		if UpdateKinds[at] != k {
+			t.Errorf("UpdateKinds[%d] = %q, want %q", at, UpdateKinds[at], k)
 		}
 		if OwnCommentLine(k) == "" || OwnReportLine(k) != "" || EventLine(k) != "" {
 			t.Errorf("%q: want an own comment line only", k)

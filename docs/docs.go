@@ -6812,7 +6812,8 @@ const docTemplate = `{
                         "own_comment_kept",
                         "own_comment_removed",
                         "new_follower",
-                        "comment_liked"
+                        "comment_liked",
+                        "own_comment_restored"
                     ],
                     "example": "reached_live"
                 },

@@ -101,6 +101,9 @@ const (
 	OwnLookedAtLine       = "A moderator looked at your report and kept it."
 	OwnCommentKeptLine    = "A moderator looked at your comment and kept it."
 	OwnCommentRemovedLine = "A moderator removed your comment."
+	// Owner 2026-12-08 ("yes" to a Restore of a removed comment): the row of
+	// every comment Restore.
+	OwnCommentRestoredLine = "A moderator restored your comment."
 )
 
 // OwnReportLine is the one line of a row about the reader's own report, and
@@ -133,6 +136,8 @@ func OwnCommentLine(k UpdateKind) string {
 		return OwnCommentKeptLine
 	case UpdateOwnCommentRemoved:
 		return OwnCommentRemovedLine
+	case UpdateOwnCommentRestored:
+		return OwnCommentRestoredLine
 	}
 	return ""
 }

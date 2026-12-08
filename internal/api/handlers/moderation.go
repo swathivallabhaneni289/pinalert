@@ -651,7 +651,9 @@ func modFlagCountsToJSON(counts []service.ModerationFlagCount) []modFlagReasonJS
 // removed_at and decided_by, the removing moderator's name with a report
 // row's key name (absent for a deleted moderator account). It carries no
 // account id, email or session, and no decision id: a removed comment has no
-// action on this screen.
+// action on this screen. Amended 2026-12-08 (owner, asked whether a mistaken
+// comment Remove should be undone: "yes"): it has Restore, so it carries
+// last_action_id, the id of its Remove, as a Flagged comments item does.
 type modRemovedCommentJSON struct {
 	ID            int64                 `json:"id"`
 	ReportID      int64                 `json:"report_id"`
@@ -668,6 +670,9 @@ type modRemovedCommentJSON struct {
 	RemovedReason string                `json:"removed_reason,omitempty"`
 	RemovedAt     time.Time             `json:"removed_at"`
 	DecidedBy     string                `json:"decided_by,omitempty"`
+	// LastActionID is the id of the Remove, sent back as seen_action by
+	// Restore (owner 2026-12-08: "yes" to a Restore of a removed comment).
+	LastActionID int64 `json:"last_action_id"`
 }
 
 // modCommentsJSON is the answer of GET /api/moderation/comments. Amended
@@ -773,6 +778,7 @@ func ModerationComments(svc *service.CommentModerationService, reports *service.
 				RemovedReason: string(it.RemovedReason),
 				RemovedAt:     it.RemovedAt,
 				DecidedBy:     it.DecidedBy,
+				LastActionID:  it.LastActionID,
 			})
 		}
 		for _, it := range items {
@@ -811,7 +817,8 @@ func ModerationComments(svc *service.CommentModerationService, reports *service.
 // removed that"): withReason reads the body with modRemoveReason, as modAct
 // does for a report Remove, so a comment Remove without one of the five
 // reasons answers 400 on field reason and changes nothing. The order stays
-// the guard (404), the id, the body, then the service.
+// the guard (404), the id, the body, then the service. Amended 2026-12-08
+// (owner: "yes" to a Restore of a removed comment): Restore is the third.
 func modCommentAct(logErr func(error), action string, withReason bool, act func(ctx context.Context, moderatorID, commentID int64, reason service.RemovalReason, message string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acc, ok := modGuard(w, r, http.MethodPost)
@@ -868,6 +875,21 @@ func ModerationCommentKeep(svc *service.CommentModerationService) http.HandlerFu
 func ModerationCommentRemove(svc *service.CommentModerationService) http.HandlerFunc {
 	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentRemove: %v", err) },
 		service.ModerationActionRemove, true, svc.RemoveWithMessage)
+}
+
+// ModerationCommentRestore produces the handler of POST
+// /api/moderation/comments/{id}/restore (owner 2026-12-08, asked whether a
+// mistaken comment Remove should be undone: "yes"): a removed comment is shown
+// again, as ModerationRestore shows a removed report. Its body is a Keep's:
+// seen_action and an optional message, never a reason. An unknown id answers
+// 404; a comment that is not removed, that its writer deleted, or whose report
+// is removed answers 409 in the words of Keep and Remove.
+func ModerationCommentRestore(svc *service.CommentModerationService) http.HandlerFunc {
+	return modCommentAct(func(err error) { log.Printf("handlers: ModerationCommentRestore: %v", err) },
+		service.ModerationActionRestore, false,
+		func(ctx context.Context, moderatorID, commentID int64, _ service.RemovalReason, message string) error {
+			return svc.RestoreWithMessage(ctx, moderatorID, commentID, message)
+		})
 }
 
 // modDecisionJSON is one decision of History (quick 261127-kn7), for

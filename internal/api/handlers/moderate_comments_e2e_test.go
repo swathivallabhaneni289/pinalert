@@ -432,6 +432,9 @@ func TestModerateCommentsNonModerator404(t *testing.T) {
 		"/api/moderation/comments",
 		"/api/moderation/comments/1/keep",
 		"/api/moderation/comments/1/remove",
+		// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+		// the third comment action.
+		"/api/moderation/comments/1/restore",
 	}
 	methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	visitors := []struct {

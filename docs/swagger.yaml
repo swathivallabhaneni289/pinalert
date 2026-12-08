@@ -2142,6 +2142,7 @@ definitions:
         - own_comment_removed
         - new_follower
         - comment_liked
+        - own_comment_restored
         example: reached_live
         type: string
       label:

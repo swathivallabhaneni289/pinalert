@@ -21,10 +21,13 @@ import (
 )
 
 // sz9OwnKinds are the nine rows about the reader's own report or comment, which
-// always show.
+// always show. Amended 2026-12-08 (owner: "yes" to a Restore of a removed
+// comment): ten, with own_comment_restored; "the nine own rows" below means
+// all of them.
 var sz9OwnKinds = []string{
 	"own_shown", "own_review", "own_kept", "own_removed", "own_restored",
 	"own_stays_removed", "own_looked_at", "own_comment_kept", "own_comment_removed",
+	"own_comment_restored",
 }
 
 // sz9Reads runs the three bell reads with one pair of lists and returns the
@@ -138,12 +141,16 @@ func TestEndedReportRuleInTheThreeReads(t *testing.T) {
 		own = append(own, sz9Key(kind, rEnd))
 	}
 	more := "more@-"
+	// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment): the
+	// counts below follow the number of own kinds, ten since
+	// own_comment_restored, instead of naming nine.
+	nOwn := int64(len(sz9OwnKinds))
 
 	// Only rLive is live: its row, the nine own rows and the rolled up row.
 	keys, total, unread := sz9Reads(t, q, a, []int64{rLive}, nil)
 	sz9Want(t, "live [rLive]", keys, append(append([]string{sz9Key("reached_live", rLive)}, own...), more))
-	if total != 11 || unread != 9 {
-		t.Errorf("live [rLive]: total %d unread %d, want 11 and 9", total, unread)
+	if total != nOwn+2 || unread != nOwn {
+		t.Errorf("live [rLive]: total %d unread %d, want %d and %d", total, unread, nOwn+2, nOwn)
 	}
 
 	// The resolved list adds only the resolved row.
@@ -165,15 +172,15 @@ func TestEndedReportRuleInTheThreeReads(t *testing.T) {
 	all = append(all, own...)
 	keys, total, _ = sz9Reads(t, q, a, []int64{rLive, rEnd, rEnd2}, nil)
 	sz9Want(t, "live [rLive, rEnd, rEnd2]", keys, all)
-	if total != 19 {
-		t.Errorf("every report live: total %d, want 19", total)
+	if total != nOwn+10 {
+		t.Errorf("every report live: total %d, want %d", total, nOwn+10)
 	}
 
 	// Two empty, non nil lists: only the nine own rows and the rolled up row.
 	keys, total, _ = sz9Reads(t, q, a, []int64{}, []int64{})
 	sz9Want(t, "both lists empty", keys, append(append([]string(nil), own...), more))
-	if total != 10 {
-		t.Errorf("both lists empty: total %d, want 10", total)
+	if total != nOwn+1 {
+		t.Errorf("both lists empty: total %d, want %d", total, nOwn+1)
 	}
 
 	// A NULL list (a nil slice) acts like an empty one.
@@ -183,13 +190,13 @@ func TestEndedReportRuleInTheThreeReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdatesForAccount with nil lists: %v", err)
 	}
-	if len(rows) != 10 {
-		t.Errorf("nil lists: %d rows, want the same 10 as empty lists", len(rows))
+	if int64(len(rows)) != nOwn+1 {
+		t.Errorf("nil lists: %d rows, want the same %d as empty lists", len(rows), nOwn+1)
 	}
 
 	// Nothing was deleted along the way.
-	if n := updCount(t, pool, `SELECT count(*) FROM updates WHERE account_id = $1`, a); n != 19 {
-		t.Errorf("stored rows = %d, want 19", n)
+	if n := updCount(t, pool, `SELECT count(*) FROM updates WHERE account_id = $1`, a); int64(n) != nOwn+10 {
+		t.Errorf("stored rows = %d, want %d", n, nOwn+10)
 	}
 }
 

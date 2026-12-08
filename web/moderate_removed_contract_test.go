@@ -10,7 +10,10 @@ package web
 // with a forced colours edge. moderate.js offers the two values, starts on
 // Reports whatever the browser put back, draws a removed comment's item with
 // no button, writes every word as text, keeps the list an item came from in
-// its history entry, and counts both lists in the menu row.
+// its history entry, and counts both lists in the menu row. Amended
+// 2026-12-08 (owner, asked whether a mistaken comment Remove should be
+// undone: "yes"): the removed comment's item has one button, Restore, which
+// asks first in the decision box and is answered as a report Restore.
 //
 // Honest limit of this test's claim: it reads the source. The node test
 // web/moderate_removed_test.mjs runs the choice, its counts, the map, Back
@@ -124,17 +127,45 @@ func TestRemovedOfScript(t *testing.T) {
 		t.Error("moderate.js must set the select to Reports when the page loads")
 	}
 	// A removed comment's item has no button and no markup sink; its words
-	// are text.
+	// are text. Amended 2026-12-08 (owner, asked whether a mistaken comment
+	// Remove should be undone: "yes"): it has one button, Restore, last, made
+	// by makeCommentButton like Keep comment and Remove comment and opening
+	// the decision box; its entry is in commentEntries, marked removed, with
+	// the Remove's id as lastAction.
 	row := jsFunctionBody(t, js, "buildRemovedCommentRow(item)")
-	p426InOrder(t, "buildRemovedCommentRow", row, "'mod-row__lead mod-part'", "COMMENT_WORD",
-		"'mod-row__text mod-row__text--comment'", "'mod-row__who'", "removalLine(item)", "buildReasonTag(item)",
-		"buildCommentReportPart(")
-	p426WantAll(t, "buildRemovedCommentRow", row, "Pinalert.setText(text, typeof item.words === 'string' ? item.words : '')")
-	for _, f := range []string{"buildRemovedCommentRow(item)", "buildRemovedCommentCard(item)", "removalLine(item)", "applyRemovedComments(items, total)", "buildCommentReportPart(item, href, id)"} {
+	p426InOrder(t, "buildRemovedCommentRow", row, "'data-mod-comment-key'", "commentEntries[String(id)] = entry;",
+		"'mod-row__lead mod-part'", "'mod-row__text mod-row__text--comment'", "'mod-row__who'", "removalLine(item)",
+		"buildReasonTag(item)", "buildCommentReportPart(", "'mod-row__actions'",
+		"makeCommentButton('restore', RESTORE_LABEL, 'Restore comment ' + id)", "'aria-haspopup', 'dialog'")
+	p426WantAll(t, "buildRemovedCommentRow", row, "Pinalert.setText(text, typeof item.words === 'string' ? item.words : '')",
+		"removed: true", "lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null")
+	if n := strings.Count(row, "makeCommentButton("); n != 1 {
+		t.Errorf("buildRemovedCommentRow makes %d buttons, want only Restore", n)
+	}
+	for _, f := range []string{"buildRemovedCommentRow(item)", "buildRemovedCommentCard(item)", "removalLine(item)", "applyRemovedComments(items, total)", "buildCommentReportPart(item, href, id)", "restoredCommentDone(entry)"} {
 		body := jsFunctionBody(t, js, f)
 		p426WantNone(t, f, body, "innerHTML", "outerHTML", "insertAdjacentHTML", "textContent", "createTextNode",
-			"'button'", "data-mod-action", "data-mod-comment-action", "RESTORE")
+			"'button'", "data-mod-action")
 	}
+	for _, f := range []string{"buildRemovedCommentCard(item)", "removalLine(item)", "applyRemovedComments(items, total)", "buildCommentReportPart(item, href, id)"} {
+		p426WantNone(t, f, jsFunctionBody(t, js, f), "data-mod-comment-action", "RESTORE")
+	}
+	// Restore asks first in the decision box with its own title and the
+	// Restore words, sends through the comment route, and a done Restore
+	// takes the comment off Removed and moves on there.
+	p426WantAll(t, "moderate.js", js, "'comment-restore': 'Restore this comment?'")
+	p426WantAll(t, "onCommentButton", jsFunctionBody(t, js, "onCommentButton(button)"),
+		"action === 'restore' && entry.removed", "openDecideConfirm(entry, 'restore')")
+	p426WantAll(t, "openDecideConfirm", jsFunctionBody(t, js, "openDecideConfirm(entry, action)"),
+		"action === 'restore' ? RESTORE_LABEL : (entry.comment ? COMMENT_KEEP_LABEL :")
+	p426WantAll(t, "setCommentBusy", jsFunctionBody(t, js, "setCommentBusy(entry, busy)"), "entry.restoreBtn")
+	p426WantAll(t, "commentActionDone", jsFunctionBody(t, js, "commentActionDone(entry, action)"),
+		"if (action === 'restore') {", "restoredCommentDone(entry);")
+	p426InOrder(t, "restoredCommentDone", jsFunctionBody(t, js, "restoredCommentDone(entry)"),
+		"itemIndex('removed', entry.id)", "delete commentEntries[String(entry.id)];", "removedCommentTotal - 1",
+		"renderCounts();", "' restored.'", "moveOn('removed',")
+	p426WantAll(t, "sendCommentAction", jsFunctionBody(t, js, "sendCommentAction(entry, action, reason)"),
+		"noteHandled(entry.removed ? 'removed' : 'comments', entry.id);")
 	// The heading counts the list chosen; the menu row counts both.
 	counts := jsFunctionBody(t, js, "renderCounts()")
 	p426WantAll(t, "renderCounts", counts, "showsRemovedComments() ? removedCommentTotal : counts.removed",

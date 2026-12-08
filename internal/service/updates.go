@@ -84,6 +84,11 @@ const (
 	UpdateOwnCommentKept UpdateKind = "own_comment_kept"
 	// UpdateOwnCommentRemoved says a moderator removed the comment.
 	UpdateOwnCommentRemoved UpdateKind = "own_comment_removed"
+	// UpdateOwnCommentRestored says a moderator restored the removed comment
+	// (owner 2026-12-08: "yes" to a Restore of a removed comment). Every
+	// Restore writes it, with any message, as every Remove writes
+	// own_comment_removed.
+	UpdateOwnCommentRestored UpdateKind = "own_comment_restored"
 )
 
 // UpdateNewFollower says someone started following the reader (quick
@@ -105,11 +110,12 @@ const UpdateNewFollower UpdateKind = "new_follower"
 // UpdatesHourlyCeiling. It is in UpdateKinds, last.
 const UpdateCommentLiked UpdateKind = "comment_liked"
 
-// UpdateOwnCommentKinds is the two rows about the reader's own comment.
-var UpdateOwnCommentKinds = []UpdateKind{UpdateOwnCommentKept, UpdateOwnCommentRemoved}
+// UpdateOwnCommentKinds is the rows about the reader's own comment: two, then
+// three with own_comment_restored (owner 2026-12-08).
+var UpdateOwnCommentKinds = []UpdateKind{UpdateOwnCommentKept, UpdateOwnCommentRemoved, UpdateOwnCommentRestored}
 
-// IsOwnComment reports whether k is one of the two rows about the reader's own
-// comment.
+// IsOwnComment reports whether k is one of the rows about the reader's own
+// comment (UpdateOwnCommentKinds).
 func (k UpdateKind) IsOwnComment() bool {
 	for _, x := range UpdateOwnCommentKinds {
 		if x == k {
@@ -163,14 +169,17 @@ var UpdateEventKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResol
 // the rolled up marker, the seven rows about the reader's own report (quick
 // 261117-vvb, quick 261118-rz6, quick 261127-kn7) and the two rows about the
 // reader's own comment (quick 261127-kn7), with the three of quick 261127-kn7
-// last. Comment rows never roll up into the marker and do not
+// last. Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+// twenty one, with own_comment_restored after the like row, the newest kind
+// last as in the kind check of migration 00035. Comment rows never roll up
+// into the marker and do not
 // count toward UpdatesHourlyCeiling: the unread unique index of migration
 // 00019 is their only cap (Phase 8 plan 11). The follow note is an ordinary
 // event for the ceiling. The Reliable reporter alert is not: it has its own cap,
 // ReliableHourlyCeiling (review WR-01, quick 261103-jal).
-var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt, UpdateOwnCommentKept, UpdateOwnCommentRemoved, UpdateNewFollower, UpdateCommentLiked}
+var UpdateKinds = []UpdateKind{UpdateReachedLive, UpdateHidden, UpdateResolved, UpdateFading, UpdateReliableNearby, UpdateCommentOnYours, UpdateReplyToYours, UpdateFollowedPosted, UpdateMore, UpdateOwnShown, UpdateOwnReview, UpdateOwnKept, UpdateOwnRemoved, UpdateOwnRestored, UpdateOwnStaysRemoved, UpdateOwnLookedAt, UpdateOwnCommentKept, UpdateOwnCommentRemoved, UpdateNewFollower, UpdateCommentLiked, UpdateOwnCommentRestored}
 
-// Valid reports whether k is one of the twenty kinds. Comparison is exact.
+// Valid reports whether k is one of the twenty one kinds. Comparison is exact.
 func (k UpdateKind) Valid() bool {
 	for _, x := range UpdateKinds {
 		if x == k {

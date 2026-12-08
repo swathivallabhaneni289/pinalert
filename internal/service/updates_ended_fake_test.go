@@ -222,7 +222,9 @@ func TestEndedRuleKeepsEveryOwnKind(t *testing.T) {
 			t.Errorf("the kept list line does not name %s: %s", kind, tail)
 		}
 	}
-	const keptTail = "'own_looked_at', 'own_comment_kept', 'own_comment_removed')"
+	// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment): the
+	// list ends with own_comment_restored.
+	const keptTail = "'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')"
 	if n := strings.Count(sql, keptTail); n < 4 {
 		t.Errorf("the kept list tail appears %d times, want at least 4 (three reads and the candidate read)", n)
 	}

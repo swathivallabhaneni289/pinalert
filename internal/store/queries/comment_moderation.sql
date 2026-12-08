@@ -126,7 +126,8 @@ WHERE id = sqlc.arg(comment_id)
 -- due time and the lease are cleared so the worker never claims it again.
 -- Amended 2026-11-27 (owner, quick 261127-qub: "multiple choice of why i
 -- removed that"): the moderator's reason is stored with it, as RemoveReport
--- does. Comments have no Restore, so nothing clears it.
+-- does. Comments have no Restore, so nothing clears it. Amended 2026-12-08
+-- (owner: "yes" to a Restore of a removed comment): RestoreComment clears it.
 UPDATE comments
 SET moderation_state = 'removed',
     removed_reason  = sqlc.arg(removed_reason)::text,
@@ -136,6 +137,29 @@ SET moderation_state = 'removed',
 WHERE id = sqlc.arg(comment_id)
   AND deleted_at IS NULL
   AND moderation_state <> 'removed';
+
+-- name: RestoreComment :execrows
+-- Owner 2026-12-08, asked whether a mistaken comment Remove should be undone
+-- from the moderator's Removed part: "yes". Restore shows a removed comment
+-- again, as RestoreReport shows a removed report: it moves only a removed
+-- comment its writer has not deleted, on a report that is not removed, to
+-- clear, and clears the reason of the removal (comments_removed_reason_shape)
+-- and the review mark. One row back means this call restored it; none means
+-- the comment is not removed any more, was deleted, or its report is removed,
+-- and the service answers that it was already handled. The service runs it
+-- inside a transaction after LockCommentForModeration.
+UPDATE comments c
+SET moderation_state = 'clear',
+    removed_reason  = NULL,
+    needs_review    = false,
+    next_attempt_at = NULL,
+    lease_until     = NULL
+FROM reports r
+WHERE c.id = sqlc.arg(comment_id)
+  AND r.id = c.report_id
+  AND c.deleted_at IS NULL
+  AND c.moderation_state = 'removed'
+  AND r.moderation_state <> 'removed';
 
 -- name: DismissCommentFlags :execrows
 -- Closes every open flag on one comment, at the moment of the decision. Keep
@@ -174,14 +198,15 @@ WHERE sqlc.narg(message)::text IS NOT NULL;
 -- kind that is already there moves to now, unread, with a fresh id, like
 -- InsertOwnReportUpdate. Quick 261207-mbh: a row the writer removed from the
 -- bell comes back when it is raised again here (the upsert also clears
--- dismissed_at).
+-- dismissed_at). Amended 2026-12-08 (owner: "yes" to a Restore of a removed
+-- comment): a Restore always writes own_comment_restored too.
 INSERT INTO updates (account_id, report_id, kind)
 SELECT c.account_id, c.report_id, sqlc.arg(kind)::text
 FROM comments c
 JOIN accounts a ON a.id = c.account_id
 WHERE c.id = sqlc.arg(comment_id)
   AND a.deleted_at IS NULL
-ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed')
+ON CONFLICT (account_id, report_id, kind) WHERE kind IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
 DO UPDATE SET id = nextval(pg_get_serial_sequence('updates', 'id')), created_at = now(), read_at = NULL, dismissed_at = NULL;
 
 -- name: CommentModeratorMessagesForAccount :many
@@ -287,6 +312,12 @@ ORDER BY r.id;
 -- CommentModerationNames. decided_by is the removing moderator's name as
 -- LatestModerationActions reads it, NULL for a deleted moderator account. For
 -- moderators only; no account id, email or session is selected.
+--
+-- Amended 2026-12-08 (owner, asked whether a mistaken comment Remove should
+-- be undone: "yes"): last_action_id is the id of that Remove, sent back as
+-- seen_action by Restore. A flag a Restore closed, or that was closed before a
+-- Restore (by the Remove it undid), is left out like one a Keep closed, so a
+-- comment removed again shows only the flags its new Remove closed.
 WITH removed AS (
     SELECT c.id,
            c.report_id,
@@ -297,9 +328,10 @@ WITH removed AS (
            c.removed_reason,
            a.created_at AS removed_at,
            a.moderator_account_id,
+           a.id AS last_action_id,
            count(*) OVER () AS total
     FROM comments c
-    JOIN LATERAL (SELECT x.action, x.created_at, x.moderator_account_id
+    JOIN LATERAL (SELECT x.id, x.action, x.created_at, x.moderator_account_id
                     FROM comment_moderation_actions x
                    WHERE x.comment_id = c.id
                    ORDER BY x.id DESC
@@ -317,7 +349,7 @@ closed AS (
     WHERE f.dismissed_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM comment_moderation_actions k
                        WHERE k.comment_id = f.comment_id
-                         AND k.action = 'keep'
+                         AND k.action IN ('keep', 'restore')
                          AND k.created_at >= f.dismissed_at)
 )
 SELECT rc.id,
@@ -354,6 +386,7 @@ SELECT rc.id,
                           WHERE f.comment_id = rc.id
                           ORDER BY f.created_at DESC, f.id DESC
                           LIMIT 20) fl), '[]'::jsonb)::jsonb AS flaggers,
+       rc.last_action_id::bigint AS last_action_id,
        rc.total::bigint AS total
 FROM removed rc
 JOIN reports r ON r.id = rc.report_id

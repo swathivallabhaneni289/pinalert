@@ -8,7 +8,10 @@
 //   - the Show select of Removed starts on Reports, also when the browser put
 //     back Comments, and Reports shows the removed reports as before;
 //   - Comments shows the removed comments with their removal line, the reason
-//     it was removed and the flags the Remove closed, and no button at all;
+//     it was removed and the flags the Remove closed, and (amended
+//     2026-12-08, owner: "yes" to a Restore of a removed comment) Restore,
+//     which asks first in the box of a report Restore and sends the Remove's
+//     id as seen_action;
 //   - the heading counts the list chosen, the menu row counts both;
 //   - the choice survives Refresh lists and the return to the part, and the
 //     empty line follows it;
@@ -292,12 +295,13 @@ async function load(opts = {}) {
     hide() {},
   };
   const fetches = [];
+  const toasts = [];
   const Pinalert = {
     setText(el, text) { el.own = String(text); },
     requestTimeout() { return { signal: undefined, expired: new Promise(() => {}), clear() {} }; },
     relativeTime() { return '2 hours ago'; },
     writtenLine() { return ''; },
-    showToast() {},
+    showToast(words) { toasts.push(String(words)); },
     CATEGORY_LABELS: { flood: 'Flood' },
     SEVERITY_WORDS: { low: 'Low', medium: 'Medium', critical: 'Critical' },
     categoryLabel(c) { return c === 'flood' ? 'Flood' : 'Other'; },
@@ -341,7 +345,7 @@ async function load(opts = {}) {
     f.done = true;
     f.resolve({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
   };
-  const env = { doc, root, rows, toggles, select, itemView, holder, box, rgo, modMap, fetches, history, location, answer };
+  const env = { doc, root, rows, toggles, select, itemView, holder, box, rgo, dbox, modMap, fetches, toasts, history, location, answer };
   env.lists = async (queue, comments) => {
     answer('/api/moderation/queue', 200, queue);
     await flush();
@@ -382,7 +386,7 @@ test('the select starts on Reports, which shows the removed reports as before, a
   assert.ok(env.item().querySelector('button[data-mod-action="restore"]'), 'a removed report keeps Restore');
 });
 
-test('Comments shows the removed comments, each with its removal line, its reasons and no button', async () => {
+test('Comments shows the removed comments, each with its removal line, its reasons and Restore', async () => {
   const env = await load();
   env.rows.removed.click();
   env.choose('comments');
@@ -402,7 +406,15 @@ test('Comments shows the removed comments, each with its removal line, its reaso
   assert.equal(env.doc.byId['mod-item-name'].textContent, 'Comment 51');
   assert.equal(env.doc.byId['mod-item-place'].textContent, '1 of 3');
   const item = env.item();
-  assert.equal(item.querySelectorAll('button').length, 0, 'no Restore and no other decision button');
+  // Amended 2026-12-08 (owner, asked whether a mistaken comment Remove should
+  // be undone: "yes"): one button, Restore, last, as on a removed report.
+  const buttons = item.querySelectorAll('button');
+  assert.equal(buttons.length, 1, 'Restore and no other decision button');
+  assert.equal(buttons[0].textContent, 'Restore');
+  assert.equal(buttons[0].getAttribute('aria-label'), 'Restore comment 51');
+  assert.equal(buttons[0].getAttribute('data-mod-comment-action'), 'restore');
+  const shown = item.children[0];
+  assert.equal(shown.children[shown.children.length - 1].className, 'mod-row__actions', 'Restore comes last');
   assert.equal(item.querySelector('blockquote').textContent, 'Removed words 51');
   const by = item.querySelector('p.mod-row__by');
   assert.equal(by.textContent, 'Removed by Asha · 2 hours ago', 'who removed it and when, as a removed report says who');
@@ -563,4 +575,108 @@ test('an answer without removed comments and a page without the select work as b
   deq(bare.ids(), [41, 51]);
   assert.equal(bare.heading(), '(2)');
   assert.equal(bare.menu(), ', 2', 'with no select the menu counts reports only, as before');
+});
+
+// Owner 2026-12-08, asked whether a mistaken comment Remove should be undone
+// from Removed: "yes". The comments below carry the id of their Remove.
+const RESTORABLE = {
+  comments: [],
+  removed: [removedComment(51, 3, { last_action_id: 71 }), removedComment(52, 3, { last_action_id: 72 })],
+  removed_count: 2,
+};
+
+// openRemovedComment opens Removed, Comments and the item of one comment.
+async function openRemovedComment(at) {
+  const env = await load({ comments: RESTORABLE });
+  env.rows.removed.click();
+  env.choose('comments');
+  env.cards()[at].click();
+  return env;
+}
+
+const restoreSent = (env) => env.fetches.filter((f) => f.url.endsWith('/restore'));
+
+test('Restore asks first in the box of a report Restore; Cancel sends nothing and gives focus back', async () => {
+  const env = await openRemovedComment(0);
+  const restore = env.item().querySelector('button[data-mod-comment-action="restore"]');
+  assert.equal(restore.getAttribute('aria-haspopup'), 'dialog');
+  restore.click();
+  assert.equal(env.dbox.open, true, 'the decision box is open');
+  assert.equal(env.doc.byId['mod-decide-title'].textContent, 'Restore this comment?');
+  assert.equal(env.doc.byId['mod-decide-go'].textContent, 'Restore');
+  assert.equal(restoreSent(env).length, 0, 'nothing is sent before the box');
+  env.doc.byId['mod-decide-cancel'].click();
+  assert.equal(env.dbox.open, false);
+  assert.equal(env.doc.activeElement, restore, 'focus is back on Restore');
+  assert.equal(restoreSent(env).length, 0);
+});
+
+test('Restore sends the Remove id and the message, then the next removed comment opens and the counts go down', async () => {
+  const env = await openRemovedComment(0);
+  env.item().querySelector('button[data-mod-comment-action="restore"]').click();
+  env.doc.byId['mod-decide-message'].value = 'Sorry, my mistake.';
+  env.doc.byId['mod-decide-go'].click();
+  assert.equal(env.doc.byId['mod-decide-go'].textContent, 'Sending');
+  const sent = restoreSent(env);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, '/api/moderation/comments/51/restore');
+  assert.equal(sent[0].init.method, 'POST');
+  deq(JSON.parse(sent[0].init.body), { seen_action: 71, message: 'Sorry, my mistake.' }, 'no reason, the seen Remove and the message');
+  env.answer('/api/moderation/comments/51/restore', 200, { id: 51, action: 'restore' });
+  await flush();
+  assert.equal(env.dbox.open, false);
+  assert.ok(env.toasts.includes('Comment 51 restored.'), 'the toast says so: ' + env.toasts.join(' | '));
+  assert.equal(env.view(), 'item');
+  assert.equal(env.doc.byId['mod-item-name'].textContent, 'Comment 52', 'the next removed comment opens');
+  assert.equal(env.doc.byId['mod-item-place'].textContent, '1 of 1');
+  assert.equal(env.location.search, '?part=removed&item=52');
+  deq(env.ids(), [52]);
+  assert.equal(env.heading(), '(1)');
+  assert.equal(env.menu(), ', 3', 'the menu row counts 2 reports and the 1 comment left');
+
+  // The last one: the list opens, with its empty line.
+  env.item().querySelector('button[data-mod-comment-action="restore"]').click();
+  env.doc.byId['mod-decide-go'].click();
+  const last = restoreSent(env);
+  assert.equal(last[1].url, '/api/moderation/comments/52/restore');
+  deq(JSON.parse(last[1].init.body), { seen_action: 72 });
+  env.answer('/api/moderation/comments/52/restore', 200, { id: 52, action: 'restore' });
+  await flush();
+  assert.equal(env.view(), 'part');
+  deq(env.ids(), []);
+  assert.equal(env.heading(), '(0)');
+  assert.equal(env.doc.byId['mod-empty-removed-comments'].hidden, false);
+  assert.equal(env.select.value, 'comments', 'the choice stays');
+});
+
+test('a Restore another moderator made first says Already handled and reads the lists again', async () => {
+  const env = await openRemovedComment(0);
+  env.item().querySelector('button[data-mod-comment-action="restore"]').click();
+  env.doc.byId['mod-decide-go'].click();
+  env.answer('/api/moderation/comments/51/restore', 409, { field: 'id', message: 'This comment was already handled. Refresh the lists.' });
+  await flush();
+  assert.equal(env.dbox.open, false);
+  assert.equal(env.item().querySelector('p.mod-row__error').textContent, 'Already handled.');
+  assert.ok(env.toasts.includes('Already handled.'));
+  const restore = env.item().querySelector('button[data-mod-comment-action="restore"]');
+  assert.equal(restore.getAttribute('aria-disabled'), null, 'Restore is on again');
+  // The lists are read again; without comment 51 the next one opens.
+  await env.lists(QUEUE, { comments: [], removed: [removedComment(52, 3, { last_action_id: 72 })], removed_count: 1 });
+  assert.equal(env.view(), 'item');
+  assert.equal(env.doc.byId['mod-item-name'].textContent, 'Comment 52');
+  deq(env.ids(), [52]);
+});
+
+test('a failed Restore keeps the box open with the words and says so there', async () => {
+  const env = await openRemovedComment(1);
+  env.item().querySelector('button[data-mod-comment-action="restore"]').click();
+  env.doc.byId['mod-decide-message'].value = 'Kept words';
+  env.doc.byId['mod-decide-go'].click();
+  env.answer('/api/moderation/comments/52/restore', 500, {});
+  await flush();
+  assert.equal(env.dbox.open, true, 'the box stays open');
+  assert.equal(env.doc.byId['mod-decide-error'].hidden, false);
+  assert.equal(env.doc.byId['mod-decide-message'].value, 'Kept words');
+  assert.equal(env.doc.byId['mod-decide-go'].textContent, 'Restore', 'the button reads Restore again');
+  deq(env.ids(), [51, 52], 'nothing left the list');
 });

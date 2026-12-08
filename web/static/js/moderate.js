@@ -286,7 +286,9 @@
     keep: 'Keep this report?',
     restore: 'Restore this report?',
     'keep-removed': 'Keep it removed?',
-    'comment-keep': 'Keep this comment?'
+    'comment-keep': 'Keep this comment?',
+    // Owner 2026-12-08 ("yes" to a Restore of a removed comment).
+    'comment-restore': 'Restore this comment?'
   };
   var MESSAGE_COUNTER_FROM = 40;
   var MESSAGE_COUNTER_NEAR = 10;
@@ -2358,8 +2360,10 @@
     }
     decideBox.entry = entry;
     decideBox.action = action;
-    decideBox.goWords = entry.comment ? COMMENT_KEEP_LABEL :
-      (action === 'restore' ? RESTORE_LABEL : (action === 'keep-removed' ? KEEP_REMOVED_LABEL : KEEP_LABEL));
+    // Owner 2026-12-08: a removed comment's Restore reads Restore, as a
+    // removed report's does.
+    decideBox.goWords = action === 'restore' ? RESTORE_LABEL : (entry.comment ? COMMENT_KEEP_LABEL :
+      (action === 'keep-removed' ? KEEP_REMOVED_LABEL : KEEP_LABEL));
     Pinalert.setText(decideBox.title, DECIDE_TITLES[key]);
     Pinalert.setText(decideBox.go, decideBox.goWords);
     showBox(decideBox);
@@ -2379,7 +2383,9 @@
     }
     var starter = null;
     if (entry) {
-      starter = box === removeBox ? entry.removeBtn : (entry.comment ? entry.keepBtn : starterOf(entry, box.action));
+      // Owner 2026-12-08: starterOf also gives a comment's Keep comment or,
+      // on a removed comment, its Restore.
+      starter = box === removeBox ? entry.removeBtn : starterOf(entry, box.action);
     }
     if (returnFocus && starter && starter.parentNode) {
       starter.focus();
@@ -2446,7 +2452,8 @@
     entry.message = messageOf(decideBox.field);
     setBoxBusy(decideBox, entry);
     if (entry.comment) {
-      sendCommentAction(entry, 'keep');
+      // Keep comment, or Restore on a removed comment (owner 2026-12-08).
+      sendCommentAction(entry, decideBox.action);
       return;
     }
     sendAction(entry, decideBox.action);
@@ -3133,7 +3140,11 @@
   // report (why it was removed as a label, then the flags the Remove closed,
   // each reason with its count, and the notes), then On the report with its
   // map button. The link names no comment, since a removed one is not shown
-  // there. Comments have no Restore, so the item has no button.
+  // there. Comments have no Restore, so the item has no button. Amended
+  // 2026-12-08 (owner, asked whether a mistaken comment Remove should be
+  // undone: "yes"): Restore last, as on a removed report, which opens the
+  // decision box; the entry sits in commentEntries, so the comment button
+  // path answers it, and removed marks it as a Removed item.
   function buildRemovedCommentRow(item) {
     var id = item.id;
     var nameId = 'mod-removed-comment-' + id + '-name';
@@ -3141,7 +3152,12 @@
     var row = document.createElement('div');
     row.className = 'mod-row';
     row.setAttribute('role', 'group');
+    row.setAttribute('data-mod-comment-key', String(id));
     row.setAttribute('aria-labelledby', nameId);
+    var entry = { id: id, row: row, keepBtn: null, removeBtn: null, restoreBtn: null, actions: null, error: null,
+      busy: false, message: '', comment: true, removed: true, name: buildName(nameId, COMMENT_WORD + ' ' + id),
+      lastAction: typeof item.last_action_id === 'number' ? item.last_action_id : null };
+    commentEntries[String(id)] = entry;
 
     var lead = makeEl('div', 'mod-row__lead mod-part');
     lead.appendChild(buildPartLabel(part + 'said', COMMENT_WORD));
@@ -3167,7 +3183,13 @@
 
     var href = item.report && typeof item.report === 'object' ? mainPageHref(item.report, 'removed') : '';
     row.appendChild(buildCommentReportPart(item, href, part + 'on'));
-    return { id: id, row: row, name: buildName(nameId, COMMENT_WORD + ' ' + id) };
+    var actions = makeEl('div', 'mod-row__actions');
+    entry.restoreBtn = makeCommentButton('restore', RESTORE_LABEL, 'Restore comment ' + id);
+    entry.restoreBtn.setAttribute('aria-haspopup', 'dialog');
+    actions.appendChild(entry.restoreBtn);
+    entry.actions = actions;
+    row.appendChild(actions);
+    return entry;
   }
 
   // buildRemovedCommentCard draws a removed comment's card (owner
@@ -3280,7 +3302,8 @@
     } else {
       entry.row.removeAttribute('aria-busy');
     }
-    [entry.keepBtn, entry.removeBtn].forEach(function (button) {
+    // Owner 2026-12-08: a removed comment's item has Restore only.
+    [entry.keepBtn, entry.removeBtn, entry.restoreBtn].forEach(function (button) {
       // Quick 261127-kn7: a History comment item has Remove comment only.
       if (!button) {
         return;
@@ -3311,6 +3334,10 @@
   // comment, as a report decision does (quick 261125-mds).
   function commentActionDone(entry, action) {
     historyStale = true;
+    if (action === 'restore') {
+      restoredCommentDone(entry);
+      return;
+    }
     // Quick 261127-kn7: a decision from a History item takes the comment off
     // the Flagged comments list, draws the item again with its state now and
     // reads History again; it never moves on.
@@ -3364,6 +3391,36 @@
     }
   }
 
+  // restoredCommentDone answers a comment Restore (owner 2026-12-08, asked
+  // whether a mistaken comment Remove should be undone: "yes"), as a report
+  // Restore is answered: the comment leaves Removed, its counts go down, and
+  // the next removed comment opens in its place, or the list after the last.
+  function restoredCommentDone(entry) {
+    var index = itemIndex('removed', entry.id);
+    var still = showsRemovedComments() && isShowing('removed', entry.id);
+    if (entry.row.parentNode) {
+      entry.row.parentNode.removeChild(entry.row);
+    }
+    delete commentEntries[String(entry.id)];
+    var before = removedComments.length;
+    removedComments = removedComments.filter(function (item) {
+      return String(item.id) !== String(entry.id);
+    });
+    if (removedComments.length < before) {
+      removedCommentTotal = Math.max(0, removedCommentTotal - 1);
+    }
+    var list = listByKey('removed');
+    if (list) {
+      renderList(list);
+    }
+    renderCounts();
+    renderEmpties();
+    Pinalert.showToast('Comment ' + entry.id + ' restored.', null, TOAST_MS);
+    if (still) {
+      moveOn('removed', index < 0 ? 0 : index);
+    }
+  }
+
   function commentActionFailed(entry, message) {
     setCommentBusy(entry, false);
     showCommentError(entry, message);
@@ -3381,6 +3438,8 @@
     }
     setCommentBusy(entry, true);
     // The caller passes only keep or remove, the two comment routes.
+    // Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+    // or restore, the third, which carries no reason.
     // Quick 261124-v8n: the decision id the row was drawn with, as for reports.
     var payload = typeof entry.lastAction === 'number' ? { seen_action: entry.lastAction } : undefined;
     // Quick 261127-qub: a Remove carries the picked reason; a Keep never
@@ -3416,7 +3475,7 @@
         if (entry.history) {
           noteHandled('history', entry.history.key);
         } else {
-          noteHandled('comments', entry.id);
+          noteHandled(entry.removed ? 'removed' : 'comments', entry.id);
         }
         refreshAfterHandled();
       } else if (box && box.error) {
@@ -3457,6 +3516,10 @@
       openRemoveConfirm(entry);
     } else if (action === 'keep') {
       openDecideConfirm(entry, 'keep');
+    } else if (action === 'restore' && entry.removed) {
+      // Owner 2026-12-08 ("yes" to a Restore of a removed comment): the
+      // decision box of a removed report's Restore.
+      openDecideConfirm(entry, 'restore');
     }
   }
 

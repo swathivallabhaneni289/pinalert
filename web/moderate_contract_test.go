@@ -1254,7 +1254,10 @@ func TestModerateCommentsSection(t *testing.T) {
 	p426WantAll(t, "onCommentButton", pick, "openRemoveConfirm(entry)")
 	p426InOrder(t, "onCommentButton", pick, "openRemoveConfirm(entry)", "openDecideConfirm(entry, 'keep')")
 	p426WantNone(t, "onCommentButton", pick, "sendCommentAction(")
-	p426WantAll(t, "confirmDecide", jsFunctionBody(t, js, "confirmDecide()"), "entry.comment", "sendCommentAction(entry, 'keep')")
+	// Amended 2026-12-08 (owner: "yes" to a Restore of a removed comment):
+	// the box sends a comment's Keep comment or, on a removed comment, its
+	// Restore, so the action is the box's.
+	p426WantAll(t, "confirmDecide", jsFunctionBody(t, js, "confirmDecide()"), "entry.comment", "sendCommentAction(entry, decideBox.action)")
 	p426WantAll(t, "confirmRemove", jsFunctionBody(t, js, "confirmRemove()"), "entry.comment", "sendCommentAction(entry, 'remove', reason)")
 	p426WantAll(t, "onRootClick", jsFunctionBody(t, js, "onRootClick(evt)"), "button[data-mod-comment-action]",
 		"onCommentButton(")
