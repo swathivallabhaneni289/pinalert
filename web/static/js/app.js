@@ -817,8 +817,27 @@ window.Pinalert = (function () {
     return pending;
   }
 
-  // startPolling refreshes on config.pollIntervalMs. Safe to call more than
-  // once — only the first call schedules a timer.
+  // onPageBack (owner 2026-12-08, of a moderator's Keep in another window:
+  // "without reloading it being checked should be gone"): coming back to the
+  // page's window or tab asks for the list at once instead of waiting up to a
+  // full poll, so a change made elsewhere shows the moment the reader looks
+  // again. Focus and visibility often fire together, and a list that just
+  // came is new enough, so one ask in RETURN_GAP_MS is the most it makes.
+  var RETURN_GAP_MS = 5000;
+  var lastReturnAsk = 0;
+  function onPageBack() {
+    var now = Date.now();
+    if (document.visibilityState === 'hidden' || now - lastReturnAsk < RETURN_GAP_MS ||
+        (state.lastUpdatedAt && now - state.lastUpdatedAt < RETURN_GAP_MS)) {
+      return;
+    }
+    lastReturnAsk = now;
+    fetchReports();
+  }
+
+  // startPolling refreshes on config.pollIntervalMs, and when the reader
+  // comes back to the page (onPageBack). Safe to call more than once: only
+  // the first call schedules a timer and listens.
   function startPolling() {
     if (pollTimer !== null) {
       return;
@@ -826,6 +845,8 @@ window.Pinalert = (function () {
     pollTimer = window.setInterval(function () {
       fetchReports();
     }, config.pollIntervalMs);
+    document.addEventListener('visibilitychange', onPageBack);
+    window.addEventListener('focus', onPageBack);
   }
 
   // requestTimeout gives one request a time limit of ms milliseconds that
