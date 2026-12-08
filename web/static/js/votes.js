@@ -2343,7 +2343,15 @@
     }
     rateCleanups[String(reportId)] = stopTimers;
 
-    skip.addEventListener('click', function () {
+    // Amended 2026-12-08 (owner: "the whole report disappears" after Skip):
+    // the press stops here. Skip takes its own box out of the page during the
+    // press, so the map, which closes the open report on a press outside it,
+    // no longer found the button inside the card and closed the whole report.
+    // Only the box goes now.
+    skip.addEventListener('click', function (evt) {
+      if (evt && typeof evt.stopPropagation === 'function') {
+        evt.stopPropagation();
+      }
       rateSkipped[String(reportId)] = true;
       dismiss();
     });

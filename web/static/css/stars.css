@@ -109,13 +109,21 @@
  * tap saves, when the box collapses to that one line. The empty line is taken
  * out of the flow so it adds no gap. :not([hidden]) keeps the hidden attribute
  * working, and there is no !important.
+ *
+ * Amended 2026-12-08 (owner: "i think we can align the skip button better"):
+ * Skip sits on the stars' row at its right end, its bottom on the stars'
+ * bottom, instead of on a line of its own under them. The box is a wrapping
+ * row: when the title and stars leave no room for Skip (a narrow phone), Skip
+ * drops to the next line and keeps to the right. The error and status lines
+ * always take a full line of their own after it. Stars and Skip sit 4px apart
+ * so the row fits a 390px phone.
  */
 .rate-box:not([hidden]) {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm) var(--space-xs);
   box-sizing: border-box;
   margin: var(--space-sm) 0 0;
   padding: var(--space-md);
@@ -126,19 +134,24 @@
 }
 
 .rate-box .stars-control {
-  align-self: stretch;
+  flex: 1 1 auto;
 }
 
 .rate-box .inline-error:not([hidden]) {
-  align-self: stretch;
+  flex: 1 1 100%;
+  order: 1;
   margin: 0;
 }
 
 .rate-box__skip {
+  flex: none;
+  margin-left: auto;
   min-height: var(--touch-target-min);
 }
 
 .rate-box__status {
+  flex: 1 1 100%;
+  order: 1;
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-body);
