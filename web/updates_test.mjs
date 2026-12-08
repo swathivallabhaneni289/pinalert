@@ -2010,6 +2010,90 @@ test('a like row with a hostile or missing id is a plain row, never a bare repor
   }
 });
 
+// Owner, 2026-12-08, on the bell row "{username} replied to your comment": "i
+// think when we click the notification it shuld open the comment section". A
+// comment or reply row opens the report at the newest comment it is about, the
+// like row's address, and with no comment id at the report's comments
+// (&comments=open), never the bare report. Only checked ids and fixed words.
+const COMMENT_ROW_HREF = /^\/\?report=[1-9][0-9]{0,17}(&comment=[1-9][0-9]{0,17}(&thread=[1-9][0-9]{0,17})?|&comments=open)$/;
+
+function commentRow(over = {}) {
+  return row({
+    id: 8, kind: 'comment_on_yours', report_id: 17, comment_id: 88, available: true, unread: true,
+    event: 'carol_c commented on your report', report_line: 'Water over the bridge', category: 'Flood', severity: 'Critical',
+    label: 'New. carol_c commented on your report. Flood, Critical. 5 minutes ago', ...over
+  });
+}
+
+async function hrefOf(u) {
+  const env = load();
+  env.answer({ unread: u.unread ? 1 : 0, updates: [u] });
+  await flush();
+  env.clickBell();
+  await flush();
+  return env.rows.children[0].children[0].getAttribute('href');
+}
+
+test('a comment row links to the report at its comment, carries the new mark and takes focus', async () => {
+  const env = load();
+  env.answer({ unread: 1, updates: [commentRow()] });
+  await flush();
+  env.clickBell();
+  await flush();
+  const link = env.rows.children[0].children[0];
+  assert.equal(link.tagName, 'A');
+  assert.equal(link.getAttribute('href'), '/?report=17&comment=88');
+  assert.equal(link.find('bell-row__event').textContent, 'carol_c commented on your report');
+  assert.ok(link.getAttribute('class').split(' ').includes('bell-row--new'));
+  assert.equal(env.doc.activeElement, link, 'focus moves to the comment row link');
+});
+
+test('a reply row links to the report at the reply and adds its thread only when the thread id passes', async () => {
+  const reply = { kind: 'reply_to_yours', comment_id: 91, event: 'carol_c replied to your comment', unread: false };
+  assert.equal(await hrefOf(commentRow({ ...reply, thread_id: 80 })), '/?report=17&comment=91&thread=80');
+  assert.equal(await hrefOf(commentRow({ ...reply })), '/?report=17&comment=91', 'no thread id, no thread');
+  for (const bad of ['0', 'javascript:alert(1)', '80;x', -4, '80&x=1']) {
+    assert.equal(await hrefOf(commentRow({ ...reply, thread_id: bad })), '/?report=17&comment=91', `no thread for ${String(bad)}`);
+  }
+});
+
+test('a comment or reply row with no usable comment id opens the report at its comments, never the bare report', async () => {
+  for (const kind of ['comment_on_yours', 'reply_to_yours']) {
+    for (const comment of [undefined, null, 0, '0', 'abc', 'javascript:alert(1)', '88&x=1', -88, '__proto__']) {
+      const href = await hrefOf(commentRow({ kind, unread: false, comment_id: comment, thread_id: 80 }));
+      assert.equal(href, '/?report=17&comments=open', `${kind} with comment ${String(comment)}`);
+    }
+  }
+});
+
+test('a comment or reply row with a hostile or missing report id, or no longer available, is a plain row', async () => {
+  const cases = [
+    { report_id: undefined }, { report_id: 'javascript:alert(1)' }, { report_id: '17&x=1' }, { report_id: 0 },
+    { available: false }, { available: false, comment_id: undefined }
+  ];
+  for (const kind of ['comment_on_yours', 'reply_to_yours']) {
+    for (const over of cases) {
+      assert.equal(await hrefOf(commentRow({ kind, unread: false, ...over })), null, `${kind} ${JSON.stringify(over)}`);
+    }
+  }
+});
+
+test('every address a comment or reply row gets is built from checked digits and fixed words only', async () => {
+  const shapes = [
+    {}, { kind: 'reply_to_yours', thread_id: 80 }, { comment_id: undefined }, { comment_id: '<b>1</b>' },
+    { thread_id: '"><script>' }, { comment_id: 12345678901234567890 }, { report_id: 123456789 }
+  ];
+  for (const over of shapes) {
+    const href = await hrefOf(commentRow({ unread: false, ...over }));
+    assert.ok(href !== null && COMMENT_ROW_HREF.test(href), `${JSON.stringify(over)} gave ${href}`);
+  }
+});
+
+test('the other report rows still open the bare report address', async () => {
+  assert.equal(await hrefOf(row({ unread: false })), '/?report=17');
+  assert.equal(await hrefOf(row({ unread: false, kind: 'followed_posted', comment_id: 88 })), '/?report=17');
+});
+
 // ---- The x on each row (quick 261207-mbh, owner 2026-12-07: "both") ---------------
 
 // openList opens the bell on read rows, so no read mark is pending.

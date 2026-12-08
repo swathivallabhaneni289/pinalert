@@ -6764,7 +6764,7 @@
                     "example": "Flood"
                 },
                 "comment_id": {
-                    "description": "CommentID is set only on a comment_liked row (quick 261207-niy): the\nliked comment. The row opens /?report={report_id}\u0026comment={comment_id},\nwith \u0026thread={thread_id} added when the comment is a reply. Absent on\nevery other row.",
+                    "description": "CommentID is set on a comment_liked row (quick 261207-niy): the liked\ncomment. The row opens /?report={report_id}\u0026comment={comment_id}, with\n\u0026thread={thread_id} added when the comment is a reply. Amended 2026-12-08\n(owner: \"i think when we click the notification it shuld open the comment\nsection\"): a comment_on_yours or reply_to_yours row carries it too, for\nthe newest comment the row is about that the reader's comment list still\nshows, and opens the same address. Such a row with none left opens\n/?report={report_id}\u0026comments=open, the report at its comments. Absent on\nevery other row.",
                     "type": "integer",
                     "example": 88
                 },
@@ -6861,7 +6861,7 @@
                     "example": "critical"
                 },
                 "thread_id": {
-                    "description": "ThreadID is set only on a comment_liked row whose liked comment is a\nreply: the root of its thread. Absent on every other row.",
+                    "description": "ThreadID is set only beside a comment_id that is a reply: the root of its\nthread. Absent on every other row.",
                     "type": "integer",
                     "example": 80
                 },

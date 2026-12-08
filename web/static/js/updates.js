@@ -108,6 +108,17 @@
   // that pass ID_PATTERN and never falling back to a bare report address.
   var KIND_COMMENT_LIKED = 'comment_liked';
 
+  // The comment and reply rows (owner, 2026-12-08: "i think when we click the
+  // notification it shuld open the comment section"): "{username} commented on
+  // your report" and "{username} replied to your comment". Each opens the
+  // report at the newest comment it is about, the like row's address, built
+  // only from ids that pass ID_PATTERN. When the server sent no comment (none
+  // is shown any more) it opens the report at its comments, COMMENTS_OPEN, a
+  // fixed word map.js reads once. Never a bare report address.
+  var KIND_COMMENT_ON_YOURS = 'comment_on_yours';
+  var KIND_REPLY_TO_YOURS = 'reply_to_yours';
+  var COMMENTS_OPEN = '&comments=open';
+
   // The only severity classes a dot can get. Anything else gets none.
   var SEVERITY_CLASS = { low: 'sev-low', medium: 'sev-medium', critical: 'sev-critical' };
 
@@ -270,6 +281,17 @@
     return '';
   }
 
+  // commentHref is the report at one comment, /?report=R&comment=C, with
+  // &thread=T added only when the thread id passes too. The caller has checked
+  // the report and comment ids.
+  function commentHref(u) {
+    var href = '/?report=' + String(u.report_id) + '&comment=' + String(u.comment_id);
+    if (ID_PATTERN.test(String(u.thread_id))) {
+      href += '&thread=' + String(u.thread_id);
+    }
+    return href;
+  }
+
   // rowHref is the one address a row opens, or the empty string for a plain
   // row or a box row.
   function rowHref(u) {
@@ -289,11 +311,18 @@
     // too. Anything else is a plain row, never a bare report link.
     if (u.kind === KIND_COMMENT_LIKED) {
       if (u.available === true && ID_PATTERN.test(String(u.report_id)) && ID_PATTERN.test(String(u.comment_id))) {
-        var href = '/?report=' + String(u.report_id) + '&comment=' + String(u.comment_id);
-        if (ID_PATTERN.test(String(u.thread_id))) {
-          href += '&thread=' + String(u.thread_id);
+        return commentHref(u);
+      }
+      return '';
+    }
+    // A comment or reply row opens the report at its comment, or at its
+    // comments when no comment id passes.
+    if (u.kind === KIND_COMMENT_ON_YOURS || u.kind === KIND_REPLY_TO_YOURS) {
+      if (u.available === true && ID_PATTERN.test(String(u.report_id))) {
+        if (ID_PATTERN.test(String(u.comment_id))) {
+          return commentHref(u);
         }
-        return href;
+        return '/?report=' + String(u.report_id) + COMMENTS_OPEN;
       }
       return '';
     }

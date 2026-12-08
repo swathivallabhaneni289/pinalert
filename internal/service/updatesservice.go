@@ -89,6 +89,10 @@ type UpdatesQuerier interface {
 	// page (quick 261207-niy). List reads it once per page, and only when the
 	// page holds such a row.
 	BellRowPeople(ctx context.Context, arg sqlcgen.BellRowPeopleParams) ([]sqlcgen.BellRowPeopleRow, error)
+	// BellRowComments picks the comment each comment and reply row of one page
+	// opens the report at (owner, 2026-12-08). List reads it once per page, and
+	// only when the page holds such a row.
+	BellRowComments(ctx context.Context, arg sqlcgen.BellRowCommentsParams) ([]sqlcgen.BellRowCommentsRow, error)
 	ModeratorMessagesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.ModeratorMessagesForReportsRow, error)
 	CommentModeratorMessagesForAccount(ctx context.Context, arg sqlcgen.CommentModeratorMessagesForAccountParams) ([]sqlcgen.CommentModeratorMessagesForAccountRow, error)
 }
@@ -519,6 +523,13 @@ type UpdateItem struct {
 	// opened (quick 261207-niy): the liked comment and, when it is a reply, its
 	// thread root. The row opens the report at that comment. Every other row
 	// leaves them nil.
+	//
+	// Amended 2026-12-08 (owner: "i think when we click the notification it
+	// shuld open the comment section"): a comment_on_yours or reply_to_yours row
+	// that may be opened carries them too, for the newest comment the row is
+	// about that the reader's comment list shows (BellRowComments), worked out
+	// at read time. When no such comment is left they stay nil and the row
+	// opens the report at its comments with no comment named.
 	CommentID *int64
 	ThreadID  *int64
 }
@@ -562,6 +573,15 @@ type UpdatesPage struct {
 // comment's id and thread root so it opens the report at that comment. It has
 // no old words: on a finished Rescue report it reads as no longer available, and
 // a like row nobody may be named behind is left out of that one answer.
+//
+// Amended 2026-12-08 (owner, on the bell row "{username} replied to your
+// comment": "i think when we click the notification it shuld open the comment
+// section"): a comment or reply row carries the id of the newest comment it is
+// about that the reader's comment list shows, and its thread root for a reply,
+// so it opens the report at that comment the way a like row does. One batched
+// read per page (BellRowComments), made only when the page holds such a row,
+// and nothing is stored. With no such comment left the row carries none and
+// opens the report at its comments.
 //
 // Amended 2026-11-20 (quick 261120-w7m, owner on the Phase 4 flag check): the
 // rows about the reader's own report are the exception. They show the report's
@@ -633,6 +653,13 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 	// Quick 261207-niy: the people behind the comment and reply rows of this
 	// page, read only when the page holds such a row.
 	rowNames, err := s.commentRowPeople(ctx, accountID, rows)
+	if err != nil {
+		return UpdatesPage{}, err
+	}
+
+	// Owner, 2026-12-08: the comment each comment and reply row of this page
+	// opens at, read only when the page holds such a row.
+	rowComments, err := s.commentRowComments(ctx, accountID, rows)
 	if err != nil {
 		return UpdatesPage{}, err
 	}
@@ -919,6 +946,15 @@ func (s *UpdatesService) List(ctx context.Context, accountID int64, limit int) (
 				item.CommentID = row.CommentID
 				item.ThreadID = row.CommentThreadID
 			}
+			// Owner, 2026-12-08: a comment or reply row opens the report at the
+			// newest comment it is about, when the list still shows one and the
+			// report lists comments. Otherwise the ids stay nil and the row opens
+			// the report at its comments.
+			if target, found := rowComments[row.ID]; found && kind != UpdateCommentLiked && !finishedRescue {
+				comment := target.CommentID
+				item.CommentID = &comment
+				item.ThreadID = target.ThreadID
+			}
 		}
 		item.Trust = UpdateTrustLine(kind, trust, view, confirmed)
 		item.Area = areaOf(rep, finishedRescue)
@@ -973,6 +1009,39 @@ func (s *UpdatesService) commentRowPeople(ctx context.Context, accountID int64, 
 	out := make(map[int64]rowPeople, len(got))
 	for _, g := range got {
 		out[g.UpdateID] = rowPeople{Username: g.Username, People: int(g.People)}
+	}
+	return out, nil
+}
+
+// rowComment is the answer of BellRowComments for one row: the comment the row
+// opens at and, for a reply, its thread root.
+type rowComment struct {
+	CommentID int64
+	ThreadID  *int64
+}
+
+// commentRowComments reads, for the comment and reply rows of one page, the
+// comment each row opens the report at (owner, 2026-12-08: "i think when we
+// click the notification it shuld open the comment section"). The map is keyed
+// by update id and has no entry for a row with no comment the reader's list
+// still shows. It is nil, and no read is made, when the page holds no such row.
+func (s *UpdatesService) commentRowComments(ctx context.Context, accountID int64, rows []sqlcgen.UpdatesForAccountRow) (map[int64]rowComment, error) {
+	var ids []int64
+	for _, row := range rows {
+		if k := UpdateKind(row.Kind); k == UpdateCommentOnYours || k == UpdateReplyToYours {
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	got, err := s.q.BellRowComments(ctx, sqlcgen.BellRowCommentsParams{AccountID: accountID, UpdateIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("service: List: reading the comments behind comment rows: %w", err)
+	}
+	out := make(map[int64]rowComment, len(got))
+	for _, g := range got {
+		out[g.UpdateID] = rowComment{CommentID: g.CommentID, ThreadID: g.ThreadID}
 	}
 	return out, nil
 }

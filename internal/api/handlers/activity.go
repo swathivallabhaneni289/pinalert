@@ -388,6 +388,13 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 					row.Href += "&thread=" + strconv.FormatInt(*item.ThreadID, 10)
 				}
 			}
+			// Owner, 2026-12-08 ("i think when we click the notification it
+			// shuld open the comment section"): a comment or reply row opens the
+			// report at the newest comment it is about, or at its comments when
+			// none is left, never the bare report, the bell's rule.
+			if (item.Kind == service.UpdateCommentOnYours || item.Kind == service.UpdateReplyToYours) && item.Available && item.ReportID != nil {
+				row.Href = commentRowHref(*item.ReportID, item.CommentID, item.ThreadID)
+			}
 			rows = append(rows, row)
 		}
 		p.Updates = rows
@@ -400,6 +407,25 @@ func fillUpdatesPart(view *activityPageView, page service.UpdatesPage, failed bo
 		}
 		return
 	}
+}
+
+// commentRowHref is the address a comment or reply row opens (owner,
+// 2026-12-08: "i think when we click the notification it shuld open the
+// comment section"). With a comment it is the address map.js reads for a
+// comment, /?report=R&comment=C plus &thread=T for a reply, as the like row
+// has. With none it is /?report=R&comments=open, which map.js reads once to
+// open the report at its comments. Built from integers and fixed words only,
+// the same rule as the bell's rowHref in updates.js.
+func commentRowHref(reportID int64, commentID, threadID *int64) string {
+	href := "/?report=" + strconv.FormatInt(reportID, 10)
+	if commentID == nil {
+		return href + "&comments=open"
+	}
+	href += "&comment=" + strconv.FormatInt(*commentID, 10)
+	if threadID != nil {
+		href += "&thread=" + strconv.FormatInt(*threadID, 10)
+	}
+	return href
 }
 
 // activityPageView is what buildActivityPage hands the Profile handler: every

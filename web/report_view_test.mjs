@@ -629,6 +629,53 @@ test('vb9: on a phone the link is used at once with no history entry; other repo
   assert.equal(vb9Link({ start: '/?report=7&comment=12&thread=9z', phone: true }).pending().thread, null);
 });
 
+// ---- Amended 2026-12-08 (owner, on the bell row "{username} replied to your
+// comment": "i think when we click the notification it shuld open the comment
+// section"). A bell comment or reply row whose comments are no longer shown
+// links to /?report=R&comments=open. The same part of map.js reads it once, as
+// that fixed word only, and opens the report at its comments with no comment
+// named: on a laptop the full report first, one turn later, on a phone at once,
+// and comments leaves the address. ----
+
+test('comments=open: on a laptop the report moves into the panel, opens its comments once with no comment named and leaves the address', () => {
+  const t = vb9Link({ start: '/?report=7&comments=open', phone: false });
+  assert.deepEqual({ ...t.pending() }, { report: '7', comment: null, thread: null });
+  t.onOpen('8');
+  assert.deepEqual(t.log, [], 'another report does not take the link');
+  t.onOpen('7');
+  assert.deepEqual(t.log, [], 'nothing until one turn later');
+  t.timers.shift()();
+  assert.deepEqual(t.log, ['enterPanel 7', 'replace /?report=7', 'reveal null null']);
+  assert.equal(t.location.search, '?report=7');
+  assert.equal(t.history.pushes, 0);
+  t.onOpen('7');
+  assert.equal(t.log.length, 3, 'a later reopen of report 7 opens nothing more');
+});
+
+test('comments=open: on a phone it is used at once with no history entry and every other parameter stays', () => {
+  const t = vb9Link({ start: '/?report=7&comments=open&list=x', phone: true });
+  t.onOpen('7');
+  assert.deepEqual(t.log, ['replace /?report=7&list=x', 'reveal null null']);
+  assert.equal(t.history.pushes, 0);
+  assert.equal(t.timers.length, 0);
+});
+
+test('comments=open: only the fixed word beside a valid report counts, and a valid comment wins over it', () => {
+  for (const start of [
+    '/?comments=open', '/?report=abc&comments=open', '/?report=7&comments=1', '/?report=7&comments=',
+    '/?report=7&comments=OPEN', '/?report=7&comments=open%3Cb%3E', '/?report=7&comments=__proto__'
+  ]) {
+    assert.equal(vb9Link({ start, phone: true }).pending(), null, start);
+  }
+  assert.deepEqual({ ...vb9Link({ start: '/?report=7&comment=12&thread=9&comments=open', phone: true }).pending() },
+    { report: '7', comment: '12', thread: '9' });
+  assert.deepEqual({ ...vb9Link({ start: '/?report=7&comment=12x&comments=open', phone: true }).pending() },
+    { report: '7', comment: null, thread: null }, 'a bad comment id falls back to the comments');
+  const both = vb9Link({ start: '/?report=7&comment=12&comments=open', phone: true });
+  both.onOpen('7');
+  assert.deepEqual(both.log, ['replace /?report=7', 'reveal 12 null'], 'all three leave the address together');
+});
+
 // ---- Amended 2026-12-07 (owner: "refresh the after clicking the full
 // report option, it's disappearing. So I think we should fix that."): on a
 // laptop the full report is in the address as open=full, written and taken out

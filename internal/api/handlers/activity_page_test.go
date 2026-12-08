@@ -752,8 +752,11 @@ func TestFillUpdatesPart(t *testing.T) {
 			if len(p.Updates) != 1 || !strings.Contains(p.Summary, c.want) || !strings.Contains(p.Updates[0].Label, c.want) {
 				t.Errorf("%s: summary %q rows %+v, want the line %q", c.kind, p.Summary, p.Updates, c.want)
 			}
-			if p.Updates[0].Href != "/?report=106" {
-				t.Errorf("%s: href = %q, want the report link", c.kind, p.Updates[0].Href)
+			// Amended 2026-12-08 (owner: "i think when we click the notification
+			// it shuld open the comment section"): a comment row with no comment
+			// id opens the report at its comments, never the bare report.
+			if p.Updates[0].Href != "/?report=106&comments=open" {
+				t.Errorf("%s: href = %q, want the report at its comments", c.kind, p.Updates[0].Href)
 			}
 		}
 	})
