@@ -276,9 +276,9 @@ func TestPeopleListWindowMarkup(t *testing.T) {
 	script := p421ReadStatic(t, "js/people-list.js")
 	for _, want := range []string{
 		"'Followers'", "'Following'", "'Blocked people'",
-		"No followers yet", "People who follow you will show here.", "Nobody follows ",
-		"You are not following anyone", "People you follow show here.",
-		"Not following anyone", " does not follow anyone yet.",
+		// Amended 2026-12-08 (owner: "no need of that down line"): the
+		// Followers and Following empty states are the title alone.
+		"No followers yet", "You are not following anyone", "Not following anyone",
 		"No blocked people", "People you block show here, with a way to unblock them.",
 		"' is unblocked.'", "No one follows you now.",
 		"Couldn\\'t unblock. Try again.", "Couldn\\'t load this list",

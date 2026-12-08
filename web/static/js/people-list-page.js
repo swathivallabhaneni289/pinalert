@@ -73,16 +73,14 @@ window.PinalertPeopleListPage = (function () {
 
   // ---- The words of the empty states (copied from people-list.js) ------------
 
+  // Amended 2026-12-08 (owner, on an empty Followers list: "no need of that
+  // down line"): the Followers and Following empty states are the title alone;
+  // their line is empty and hidden.
   function emptyWords() {
     if (kind === 'followers') {
-      return {
-        title: 'No followers yet',
-        line: own ? 'People who follow you will show here.' : 'Nobody follows ' + subject + ' yet.'
-      };
+      return { title: 'No followers yet', line: '' };
     }
-    return own
-      ? { title: 'You are not following anyone', line: 'People you follow show here.' }
-      : { title: 'Not following anyone', line: subject + ' does not follow anyone yet.' };
+    return { title: own ? 'You are not following anyone' : 'Not following anyone', line: '' };
   }
 
   // ---- Requests (copied from people-list.js) ----------------------------------
@@ -332,6 +330,7 @@ window.PinalertPeopleListPage = (function () {
     var words = emptyWords();
     setText(els.emptyTitle, words.title);
     setText(els.emptyLine, words.line);
+    els.emptyLine.hidden = words.line === '';
     showState('empty');
     if (focus) {
       els.emptyTitle.focus();
