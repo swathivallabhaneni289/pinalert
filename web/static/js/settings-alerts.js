@@ -1,9 +1,13 @@
-// settings-alerts.js: the Muted reports window, the Log out of all devices
-// window and the Delete my account box of the Settings page (Phase 3.2 plan 12,
-// D-11, D-23, UI-SPEC E2, E3),
+// settings-alerts.js: the Log out of all devices window and the Delete my
+// account box of the Settings page (Phase 3.2 plan 12, D-11, D-23, UI-SPEC E3),
 // and the Notifications rows (Phase 3.2 plan 15, NOTIF-05, UI-SPEC E1).
 // Since quick 261118-srq it also draws the first About Pinalert row, Add to
 // Dock with its window or Install app, see the section of that name below.
+//
+// Amended 2026-12-08 (owner, of the People and reports rows: "all these should
+// open in a new page instead of pop ups"): the Muted reports window is gone
+// from here. Its row is a link to /settings/muted-reports, where
+// settings-list-page.js draws the same rows with the same words.
 //
 // Owner decision 2026-11-03 (quick 261103-jal): the Notifications box has two
 // rows. The distance select "How far from my home area" is saved at once, and
@@ -25,13 +29,11 @@
 // have them. Its small helpers are copies of profile-edit.js's own, not imports.
 //
 // What it never does:
-//   - It never parses markup. A muted report's text is a reporter's words, and
-//     it reaches the page through textContent; every node is made with
-//     createElement (T-03.2-08).
+//   - It never parses markup. Every word reaches the page through textContent
+//     (T-03.2-08).
 //   - It never sends a person anywhere but the two fixed sign in addresses and,
-//     since quick 261113-t4y, the profile page (/me) for Add a home area first, and
-//     the only thing from a response that reaches a URL is a report id that was
-//     checked to be digits (T-03.2-22).
+//     since quick 261113-t4y, the profile page (/me) for Add a home area first,
+//     and nothing from a response reaches a URL (T-03.2-22).
 //   - It never closes a window except through the X or Escape: there is no
 //     handler on a window itself, no Cancel and no Done (D-02). The one
 //     exception is the Delete box (owner, 2026-10-25: "yes exactly how the
@@ -45,34 +47,26 @@
 (function () {
   'use strict';
 
-  var mutedWin = document.getElementById('settings-muted-window');
+  // Amended 2026-12-08: the Muted reports window left the page, so only the
+  // Log out of all devices window and the Delete box are needed here.
   var logoutWin = document.getElementById('settings-logout-all-window');
   var deleteBox = document.getElementById('settings-delete-confirm');
-  if (!mutedWin || !logoutWin || !deleteBox) {
+  if (!logoutWin || !deleteBox) {
     return;
   }
 
-  var MUTED_URL = '/api/me/muted-reports';
   var LOGOUT_ALL_URL = '/api/me/logout-all';
   var DELETE_URL = '/api/me/delete';
   var LOGGED_OUT_PAGE = '/login?done=all-devices';
   var DELETED_PAGE = '/login?done=deleted';
   var REQUEST_TIMEOUT_MS = 10000;
-  // A report id is a positive whole number of at most 18 digits. Anything else
-  // never becomes part of an address.
-  var REPORT_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
 
-  var MESSAGE_GONE = 'This report is no longer available';
-  var MESSAGE_UNMUTED = 'Updates are on again for that report.';
-  var MESSAGE_UNMUTE_FAILED = 'Couldn\'t turn updates back on. Try again.';
   var MESSAGE_LOGOUT_FAILED = 'Couldn\'t log you out of all devices. Try again.';
   var MESSAGE_DELETE_FAILED = 'Couldn\'t delete your account. Try again.';
-  var LABEL_UNMUTE = 'Unmute this report';
   var LABEL_LOGOUT = 'Log out of all devices';
   var LABEL_LOGOUT_BUSY = 'Logging out…';
   var LABEL_DELETE = 'Delete';
   var LABEL_DELETE_BUSY = 'Deleting…';
-  var MIDDLE_DOT = ' · ';
 
   var FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -80,14 +74,6 @@
     return document.getElementById(id);
   }
 
-  var mutedRow = el('settings-muted-row');
-  var mutedValue = el('settings-muted-value');
-  var mutedLoading = el('settings-muted-loading');
-  var mutedList = el('settings-muted-list');
-  var mutedEmpty = el('settings-muted-empty');
-  var mutedEmptyTitle = el('settings-muted-empty-title');
-  var mutedError = el('settings-muted-error');
-  var mutedRetry = el('settings-muted-retry');
   var logoutRow = el('settings-logout-all-row');
   var logoutError = el('settings-logout-all-error');
   var logoutGo = el('settings-logout-all-go');
@@ -104,18 +90,12 @@
   var DELETE_QUESTION = deleteTitle && deleteTitle.textContent ? deleteTitle.textContent.trim() : 'Delete your account?';
 
   var windows = {
-    muted: { win: mutedWin, row: mutedRow, close: el('settings-muted-close'), title: el('settings-muted-title') },
     logout: { win: logoutWin, row: logoutRow, close: el('settings-logout-all-close'), title: el('settings-logout-all-title') }
   };
 
   var current = null;
-  // loadSeq numbers the loads of the muted list, so an answer that comes back
-  // after the window was closed or reloaded is dropped.
-  var loadSeq = 0;
-  var loadRequest = null;
   var loggingOut = false;
   var deleting = false;
-  var nextTextId = 1;
 
   // ---- Page lock ------------------------------------------------------------
 
@@ -178,18 +158,6 @@
   function hideLine(node) {
     setText(node, '');
     node.hidden = true;
-  }
-
-  // make builds one element: a class, optional text.
-  function make(tag, className, text) {
-    var node = document.createElement(tag);
-    if (className) {
-      node.setAttribute('class', className);
-    }
-    if (text !== undefined) {
-      setText(node, text);
-    }
-    return node;
   }
 
   function say(message) {
@@ -288,9 +256,6 @@
     }
     target.win.hidden = false;
     lockPage(target.win);
-    if (which === 'muted') {
-      loadMuted();
-    }
     target.title.focus();
   }
 
@@ -300,13 +265,6 @@
     var target = windows[which || current];
     if (!target || current === null || (which && which !== current)) {
       return;
-    }
-    if (current === 'muted') {
-      loadSeq += 1;
-      if (loadRequest !== null) {
-        loadRequest.abort();
-        loadRequest = null;
-      }
     }
     target.win.hidden = true;
     unlockPage();
@@ -339,163 +297,6 @@
       e.preventDefault();
       first.focus();
     }
-  }
-
-  // ---- Muted reports --------------------------------------------------------
-
-  function showMutedState(state) {
-    mutedLoading.hidden = state !== 'loading';
-    mutedList.hidden = state !== 'list';
-    mutedEmpty.hidden = state !== 'empty';
-    mutedError.hidden = state !== 'error';
-  }
-
-  function validId(value) {
-    return REPORT_ID_PATTERN.test(String(value));
-  }
-
-  // renderMutedRow makes one li: a text block (the report's text or the gone
-  // sentence, then Category and Severity) and the Unmute this report button.
-  // The failure line for a refused unmute sits under the text, hidden.
-  function renderMutedRow(report) {
-    var li = make('li', 'muted-row');
-    var textBlock = make('div', 'muted-row__text');
-    var textId = 'settings-muted-text-' + nextTextId;
-    nextTextId += 1;
-    textBlock.setAttribute('id', textId);
-    var hasText = report.available === true && typeof report.text === 'string' && report.text !== '';
-    textBlock.appendChild(make('p', 'muted-row__title', hasText ? report.text : MESSAGE_GONE));
-    if (report.available === true) {
-      var category = typeof report.category === 'string' ? report.category : '';
-      var severity = typeof report.severity === 'string' ? report.severity : '';
-      if (category !== '' || severity !== '') {
-        var what = category !== '' && severity !== '' ? category + MIDDLE_DOT + severity : category + severity;
-        textBlock.appendChild(make('p', 'muted-row__what', what));
-      }
-    }
-    var failure = make('p', 'inline-error');
-    failure.setAttribute('role', 'alert');
-    failure.hidden = true;
-    textBlock.appendChild(failure);
-    li.appendChild(textBlock);
-
-    var button = make('button', 'btn', LABEL_UNMUTE);
-    button.setAttribute('type', 'button');
-    button.setAttribute('aria-describedby', textId);
-    var busy = false;
-    button.addEventListener('click', function () {
-      if (busy) {
-        return;
-      }
-      busy = true;
-      button.disabled = true;
-      hideLine(failure);
-      unmute(report.report_id, li, failure).then(function (done) {
-        busy = false;
-        if (!done) {
-          button.disabled = false;
-        }
-      });
-    });
-    li.appendChild(button);
-    return li;
-  }
-
-  function renderMuted(reports) {
-    mutedList.textContent = '';
-    for (var i = 0; i < reports.length; i++) {
-      var report = reports[i];
-      if (!report || typeof report !== 'object' || !validId(report.report_id)) {
-        continue;
-      }
-      mutedList.appendChild(renderMutedRow(report));
-    }
-    showMutedState(mutedList.children.length > 0 ? 'list' : 'empty');
-  }
-
-  function showMutedError() {
-    showMutedState('error');
-  }
-
-  // loadMuted asks for the list and draws it. The loading rows show first.
-  function loadMuted() {
-    loadSeq += 1;
-    var mine = loadSeq;
-    if (loadRequest !== null) {
-      loadRequest.abort();
-    }
-    showMutedState('loading');
-    var req = request(MUTED_URL, { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS);
-    loadRequest = req;
-    return req.promise.then(function (answer) {
-      if (mine !== loadSeq) {
-        return;
-      }
-      loadRequest = null;
-      if (!answer.ok || !answer.body || !Array.isArray(answer.body.reports)) {
-        showMutedError();
-        return;
-      }
-      renderMuted(answer.body.reports);
-    }, function () {
-      if (mine !== loadSeq) {
-        return;
-      }
-      loadRequest = null;
-      showMutedError();
-    });
-  }
-
-  function lowerCount() {
-    var n = parseInt(mutedValue.textContent, 10);
-    if (isNaN(n) || n < 1) {
-      n = 1;
-    }
-    setText(mutedValue, n - 1);
-  }
-
-  // unmute posts the unmute for one report. It resolves to true when the mute
-  // is cleared, and false when it failed (the failure line then says so under
-  // the row). The row leaves at once on success, the count drops, focus moves
-  // to the next Unmute this report button or to the empty heading.
-  function unmute(reportId, li, failure) {
-    if (!validId(reportId)) {
-      return Promise.resolve(false);
-    }
-    var url = '/api/reports/' + encodeURIComponent(String(reportId)) + '/unmute';
-    return request(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } }, REQUEST_TIMEOUT_MS).promise.then(function (answer) {
-      if (!answer.ok) {
-        if (failure) {
-          showLine(failure, MESSAGE_UNMUTE_FAILED);
-        }
-        return false;
-      }
-      var before = mutedList.querySelectorAll('button');
-      var at = 0;
-      for (var i = 0; i < before.length; i++) {
-        if (li.contains(before[i])) {
-          at = i;
-        }
-      }
-      if (li.parentNode) {
-        li.parentNode.removeChild(li);
-      }
-      lowerCount();
-      say(MESSAGE_UNMUTED);
-      var after = mutedList.querySelectorAll('button');
-      if (after.length === 0) {
-        showMutedState('empty');
-        mutedEmptyTitle.focus();
-      } else {
-        after[Math.min(at, after.length - 1)].focus();
-      }
-      return true;
-    }, function () {
-      if (failure) {
-        showLine(failure, MESSAGE_UNMUTE_FAILED);
-      }
-      return false;
-    });
   }
 
   // ---- The Log out of all devices window and the Delete box -------------------
@@ -989,14 +790,10 @@
 
   // ---- Wiring ---------------------------------------------------------------
 
-  mutedRow.addEventListener('click', function () { openWindow('muted'); });
   logoutRow.addEventListener('click', function () { openWindow('logout'); });
   deleteRow.addEventListener('click', function () { openDeleteConfirm(); });
-  windows.muted.close.addEventListener('click', function () { closeWindow('muted', true); });
   windows.logout.close.addEventListener('click', function () { closeWindow('logout', true); });
-  mutedWin.addEventListener('keydown', function (e) { onWindowKeydown('muted', e); });
   logoutWin.addEventListener('keydown', function (e) { onWindowKeydown('logout', e); });
-  mutedRetry.addEventListener('click', function () { loadMuted(); });
   logoutGo.addEventListener('click', function () { logOutAll(); });
   // The Delete box: Cancel and Delete answer it, and Escape (the browser's
   // cancel event) is the same as Cancel except while the delete is being sent.
@@ -1018,8 +815,6 @@
   window.PinalertSettingsAlerts = {
     openWindow: openWindow,
     closeWindow: closeWindow,
-    loadMuted: loadMuted,
-    unmute: unmute,
     logOutAll: logOutAll,
     openDeleteConfirm: openDeleteConfirm,
     deleteAccount: deleteAccount,

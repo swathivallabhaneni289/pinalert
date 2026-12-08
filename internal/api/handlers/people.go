@@ -534,7 +534,9 @@ func personAction(name string, act func(ctx context.Context, accountID int64, us
 // name, so the route still reveals nothing about who exists; the header is "1"
 // when the caller's own mute or block was deleted and "0" when nothing was
 // there, which is the same "0" for a name nobody holds and for a person the
-// caller never muted or blocked. web/static/js/people-list.js reads it.
+// caller never muted or blocked. web/static/js/settings-list-page.js reads it
+// (amended 2026-12-08: the Muted people and Blocked people pages of Settings
+// replaced the list window and people-list.js).
 const ChangedHeader = "Pinalert-Changed"
 
 // personActionWith is personAction for an act that reports a change. With

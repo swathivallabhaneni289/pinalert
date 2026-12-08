@@ -409,10 +409,18 @@ var touchControls = []string{
 	// Blocked people row, and the live report row of Recent reports, each 44px
 	// or more through --touch-target-min or a 56px row in person.css. Show more
 	// and Remove all followers are .btn, listed above. No other entry changed.
-	".people-row__link", ".people-row__action", ".person-report__body",
+	// Amended 2026-12-08 (owner: "all these should open in a new page instead
+	// of pop ups"): the window is gone, so .people-row__link and
+	// .people-row__action left with it; the Unblock and Unmute buttons of the
+	// Settings list pages are .people-page__action, 44px through
+	// --touch-target-min in people-list-page.css, listed below.
+	".person-report__body",
 	// Amended 2026-12-01 (owner, quick 261201-jma): the row link and the search
 	// clear button of the Followers and Following page. No other entry changed.
 	".people-page__link", ".people-page__clear",
+	// Amended 2026-12-08: the Unblock and Unmute buttons of the Muted people
+	// and Blocked people pages. No other entry changed.
+	".people-page__action",
 	// Amended 2026-12-01 (owner, quick 261201-ppd): the other list's cell of
 	// the count switch is a link, 64px tall through --space-3xl. No other entry
 	// changed.
@@ -424,7 +432,8 @@ var touchControls = []string{
 	".people-page__remove-all",
 	// Amended 2026-10-29 by Phase 9 plan 20 (D-12, UI-SPEC 1e, 4b and 7a): the
 	// Muted people Settings row is a .place-row (52px), the Unmute button of a
-	// Muted people row is the .people-row__action entry above, and the Mute or
+	// Muted people row is the .people-row__action entry above (amended
+	// 2026-12-08: now .people-page__action on its own page), and the Mute or
 	// Unmute item of the More menu is the .person-menu__item entry listed under
 	// plan 08, so each already reaches 44px. No entry was added or changed.
 	// Phase 9 plan 16 (UI-SPEC 3a and Interaction and Accessibility): each of the
@@ -584,7 +593,10 @@ var phaseScripts = []string{
 	"person.js",
 	// Phase 9 plan 11: the list window script and the distance script join the
 	// scripts held to the plain punctuation rule. No other entry changed.
-	"people-list.js", "person-reports.js",
+	// Amended 2026-12-08 (owner: "all these should open in a new page instead
+	// of pop ups"): people-list.js is gone with the window; the Settings list
+	// pages script takes its place.
+	"settings-list-page.js", "person-reports.js",
 	// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
 	// page script joins the scripts held to the plain punctuation rule. No other
 	// entry changed.
@@ -733,7 +745,8 @@ var sizeOnlyNamed = map[string]string{
 	"h1.person-username": "laptop profile: the username is the page's h1 from 900px; under 900px the top bar title is the h1 and the username is the plain line below (review fix IN-T02).",
 	// Amended 2026-12-01 (owner, quick 261201-jma): one Back at each size on the
 	// Followers and Following page.
-	".people-page__back": "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
+	".settings-list__head": "laptop list page: the Back arrow and the title of the Muted reports, Muted people and Blocked people pages; under 900px the top bar carries the same Back and title (owner 2026-12-08, \"all these should open in a new page instead of pop ups\", exactly one Back and one title at each size).",
+	".people-page__back":   "laptop list page: the Back button of the Followers and Following page; under 900px the top bar back arrow is the same Back (quick 261201-jma, exactly one Back at each size).",
 	// Amended 2026-12-02 (owner, quick 261202-pst): one Back at each size on
 	// another person's profile.
 	".person-page__back":      "laptop profile: the Back button of another person's profile; under 900px the top bar back arrow is the same Back (quick 261202-pst, exactly one Back at each size).",

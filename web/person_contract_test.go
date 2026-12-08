@@ -177,119 +177,49 @@ func TestPersonPageCopy(t *testing.T) {
 	}
 }
 
-// TestPeopleListWindowMarkup pins the shared list window of Followers,
-// Following, Muted people and Blocked people (plan 09-11, UI-SPEC Surface 4): the ids the
-// script reads, the X named Close, the words of the error state and the confirm
-// dialog built exactly like #settings-delete-confirm.
+// TestPeopleListWindowMarkup pinned the shared list window of Followers,
+// Following, Muted people and Blocked people (plan 09-11, UI-SPEC Surface 4).
+// Amended 2026-12-08 (owner: "i think the blocked page should open in like a
+// new page instead of pop up", then of the People and reports rows of
+// Settings: "all these should open in a new page instead of pop ups"): the
+// window, its template and people-list.js are gone. Followers and Following
+// left it on 2026-12-01 (quick 261201-jma, people_list_page_contract_test.go),
+// and Muted people and Blocked people are pages of Settings now, pinned by
+// settings_list_page_contract_test.go. This test now pins that nothing serves
+// or opens the window any more, and that the window's Muted people and Blocked
+// people words live on in settings-list-page.js.
 func TestPeopleListWindowMarkup(t *testing.T) {
-	part := p421ReadTemplate(t, "people_list_window.html.tmpl")
+	if _, err := TemplatesFS.ReadFile("templates/people_list_window.html.tmpl"); err == nil {
+		t.Errorf("templates/people_list_window.html.tmpl still exists: the window is gone")
+	}
+	if _, err := StaticFS.ReadFile("static/js/people-list.js"); err == nil {
+		t.Errorf("static/js/people-list.js still exists: the window is gone")
+	}
+	entries, err := TemplatesFS.ReadDir("templates")
+	if err != nil {
+		t.Fatalf("listing the templates: %v", err)
+	}
+	for _, e := range entries {
+		page := p421ReadTemplate(t, e.Name())
+		for _, gone := range []string{`{{template "people_list_window"`, `/static/js/people-list.js`, `id="people-list-window"`} {
+			if strings.Contains(page, gone) {
+				t.Errorf("%s still holds %s", e.Name(), gone)
+			}
+		}
+	}
+	script := p421ReadStatic(t, "js/settings-list-page.js")
 	for _, want := range []string{
-		`{{define "people_list_window"}}`,
-		`<div class="app-window app-window--edit people-list-window" id="people-list-window" hidden>`,
-		`role="dialog" aria-modal="true" aria-labelledby="people-list-title"`,
-		`<h2 class="app-window__title" id="people-list-title" tabindex="-1"></h2>`,
-		`<button type="button" class="app-window__close" id="people-list-close" aria-label="Close">`,
-		`id="people-list-subtitle"`,
-		`<p class="inline-error" id="people-list-action-error" role="alert" hidden></p>`,
-		`<ul class="people-list" id="people-list-rows" hidden></ul>`,
-		`<p class="people-list__others" id="people-list-others" hidden></p>`,
-		`id="people-list-more" hidden>Show more</button>`,
-		`id="people-list-remove-all" hidden>Remove all followers</button>`,
-		`id="people-list-empty"`, `id="people-list-empty-title" tabindex="-1"`,
-		`id="people-list-error"`,
-		"Couldn't load this list", "Check your connection and try again.",
-		`id="people-list-retry">Try again</button>`,
-	} {
-		if !strings.Contains(part, want) {
-			t.Errorf("people_list_window.html.tmpl lacks %q", want)
-		}
-	}
-	if strings.Count(part, `class="skeleton-row"`) != 4 {
-		t.Errorf("the loading state must hold 4 skeleton rows, found %d", strings.Count(part, `class="skeleton-row"`))
-	}
-	// The rows and the others line are filled by the script, so the template
-	// holds no link in the list region and nothing here can name a person.
-	list := part[strings.Index(part, `id="people-list-rows"`):strings.Index(part, `id="people-list-more"`)]
-	if strings.Contains(list, "<a ") || strings.Contains(list, "href=") {
-		t.Errorf("the list region of the window holds a link: %s", list)
-	}
-
-	// The confirm dialog is built like #settings-delete-confirm, a direct child
-	// of the body outside the window.
-	const open = `<dialog id="people-list-confirm" class="logout-confirm" aria-labelledby="people-list-confirm-title" aria-describedby="people-list-confirm-text">`
-	at := strings.Index(part, open)
-	if at == -1 {
-		t.Fatalf("people_list_window.html.tmpl lacks the exact opening tag %s", open)
-	}
-	if at < strings.Index(part, `id="people-list-window"`) {
-		t.Errorf("the confirm dialog must come after the window")
-	}
-	end := strings.Index(part[at:], "</dialog>")
-	if end == -1 {
-		t.Fatalf("the confirm box has no closing dialog tag")
-	}
-	region := part[at : at+end]
-	for _, want := range []string{
-		`class="logout-confirm__body"`,
-		`<h2 class="logout-confirm__title" id="people-list-confirm-title" tabindex="-1">Remove all followers?</h2>`,
-		`<div class="logout-confirm__text" id="people-list-confirm-text">`,
-		// Amended 2026-12-01 (merge of quick 261201-jle): every profile is public, so the box no longer says the profile stays on.
-		`<p>Everyone who follows you stops following.</p>`,
-		`<p class="inline-error" id="people-list-confirm-error" role="alert" hidden></p>`,
-		`<div class="logout-confirm__actions">`,
-		`<button type="button" class="btn" id="people-list-confirm-cancel">Cancel</button>`,
-		`<button type="button" class="btn btn--destructive" id="people-list-confirm-go">Remove all</button>`,
-	} {
-		if !strings.Contains(region, want) {
-			t.Errorf("the confirm box lacks %q", want)
-		}
-	}
-	p421InOrder(t, "confirm box order", region,
-		"Remove all followers?", "Everyone who follows you", `id="people-list-confirm-error"`,
-		`id="people-list-confirm-cancel"`, `id="people-list-confirm-go"`)
-	for _, banned := range []string{`aria-label="Close"`, "app-icon--x", "autofocus", "btn--primary"} {
-		if strings.Contains(region, banned) {
-			t.Errorf("the confirm box holds %q", banned)
-		}
-	}
-
-	// The window is included and its script loaded where it is used, and the
-	// script holds the UI-SPEC words.
-	//
-	// Amended 2026-12-01 (owner, quick 261201-jma): "that opens like a small
-	// pop-up. What if I have like 100 people that I'm following?" Followers and
-	// Following open as their own pages, so the profile no longer includes the
-	// window or loads its script; Settings still does, for Muted people and
-	// Blocked people. The meaning stays: the window is served where it is used.
-	page := p421ReadTemplate(t, "person.html.tmpl")
-	for _, gone := range []string{`{{template "people_list_window" .}}`, `/static/js/people-list.js`} {
-		if strings.Contains(page, gone) {
-			t.Errorf("person.html.tmpl still holds %s", gone)
-		}
-	}
-	settingsPage := p421ReadTemplate(t, "settings.html.tmpl")
-	for _, want := range []string{`{{template "people_list_window" .}}`, `src="/static/js/people-list.js?v={{.AssetVersion}}"`} {
-		if !strings.Contains(settingsPage, want) {
-			t.Errorf("settings.html.tmpl lacks %s", want)
-		}
-	}
-	script := p421ReadStatic(t, "js/people-list.js")
-	for _, want := range []string{
-		"'Followers'", "'Following'", "'Blocked people'",
-		// Amended 2026-12-08 (owner: "no need of that down line"): the
-		// Followers and Following empty states are the title alone.
-		"No followers yet", "You are not following anyone", "Not following anyone",
-		"No blocked people", "People you block show here, with a way to unblock them.",
-		"' is unblocked.'", "No one follows you now.",
-		"Couldn\\'t unblock. Try again.", "Couldn\\'t load this list",
+		"' is unblocked.'", "' is unmuted.'",
+		"Couldn\\'t unblock. Try again.", "Couldn\\'t unmute. Try again.",
+		"'Unblock'", "'Unmute'",
 	} {
 		if !strings.Contains(script, want) {
-			t.Errorf("people-list.js lacks the sentence %q", want)
+			t.Errorf("settings-list-page.js lacks the window's sentence %q", want)
 		}
 	}
 	for _, sink := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"} {
 		if strings.Contains(script, sink) {
-			t.Errorf("people-list.js uses the markup sink %s", sink)
+			t.Errorf("settings-list-page.js uses the markup sink %s", sink)
 		}
 	}
 }
@@ -774,11 +704,14 @@ func TestPersonPageHasOneH1AtEachSize(t *testing.T) {
 // TestListWindowCommentsNameMutedPeople pins review fix IN-T06 (2026-10-30):
 // since plan 09-20 the shared list window also serves Muted people, so the
 // comments that describe it must not list only three kinds.
+//
+// Amended 2026-12-08 (owner: "all these should open in a new page instead of
+// pop ups"): the window and its template are gone, so the two files that
+// still describe its history are read.
 func TestListWindowCommentsNameMutedPeople(t *testing.T) {
 	for file, text := range map[string]string{
-		"people_list_window.html.tmpl": p421ReadTemplate(t, "people_list_window.html.tmpl"),
-		"settings.html.tmpl":           p421ReadTemplate(t, "settings.html.tmpl"),
-		"css/person.css":               p421ReadStatic(t, "css/person.css"),
+		"settings.html.tmpl": p421ReadTemplate(t, "settings.html.tmpl"),
+		"css/person.css":     p421ReadStatic(t, "css/person.css"),
 	} {
 		for _, stale := range []string{
 			"Followers, Following and Blocked people",

@@ -620,7 +620,9 @@ a.people-page__cell:focus-visible {
   /* The empty and the error state sit in a box like Recent reports' empty
      state, the words at the start. */
   .people-page #people-page-empty .empty-state,
-  .people-page #people-page-load-error .error-state {
+  .people-page #people-page-load-error .error-state,
+  .people-page #settings-list-empty .empty-state,
+  .people-page #settings-list-load-error .error-state {
     align-items: flex-start;
     box-sizing: border-box;
     padding: var(--space-lg) var(--space-md);
@@ -629,7 +631,8 @@ a.people-page__cell:focus-visible {
     text-align: left;
   }
 
-  .people-page #people-page-empty .empty-state h2 {
+  .people-page #people-page-empty .empty-state h2,
+  .people-page #settings-list-empty .empty-state h2 {
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
   }
@@ -679,7 +682,9 @@ a.people-page__cell:focus-visible {
   }
 
   .people-page #people-page-empty .empty-state,
-  .people-page #people-page-load-error .error-state {
+  .people-page #people-page-load-error .error-state,
+  .people-page #settings-list-empty .empty-state,
+  .people-page #settings-list-load-error .error-state {
     border-color: CanvasText;
   }
 
@@ -700,5 +705,67 @@ a.people-page__cell:focus-visible {
   .people-page__back .app-icon,
   .people-page__remove-all .app-icon {
     background-color: ButtonText;
+  }
+}
+
+/* ---- The Settings list pages ---------------------------------------------
+   Owner 2026-12-08: "i think the blocked page should open in like a new page
+   instead of pop up", then, of the People and reports rows of Settings: "all
+   these should open in a new page instead of pop ups". Muted reports, Muted
+   people and Blocked people are each their own page in this shell
+   (settings_list_page.html.tmpl). The head is the laptop's: Back and the
+   title. On the phone the top bar carries both, so the head is not drawn. */
+
+.settings-list__head {
+  display: none;
+}
+
+.settings-list__title {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* A Muted people or Blocked people row is not a link: the letter and the
+   username sit in a plain block with the link's spacing, and the Unmute or
+   Unblock button is beside it, as in the window these rows came from. */
+.people-page__plain {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  padding: var(--space-sm);
+  color: var(--color-text);
+}
+
+/* A Muted reports row keeps its own look (updates.css) with the people rows'
+   side spacing inside the card. */
+.settings-list .muted-row:not([hidden]) {
+  padding: var(--space-12) var(--space-sm);
+}
+
+@media (min-width: 900px) {
+  .settings-list__head {
+    display: flex;
+  }
+
+  .people-page__plain {
+    padding: 10px var(--space-sm);
+  }
+
+  /* A plain row is not pressable, so it takes no hover fill. */
+  .settings-list .people-page__row:hover {
+    background: transparent;
+  }
+
+  .settings-list .muted-row:not([hidden]) {
+    padding: var(--space-12) var(--space-lg) var(--space-12) var(--space-md);
   }
 }

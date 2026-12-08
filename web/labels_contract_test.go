@@ -448,13 +448,11 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/person.css" && r.Head == ".report-window__disc" {
 			continue
 		}
-		// Phase 9 plan 11 (UI-SPEC 4a, Radii: 50 percent is for discs): the 40px
-		// letter disc of a Followers, Following or Blocked people row is a
-		// drawing, not a control. It is aria-hidden and the username beside it
-		// names the row. person.css is exempted for exactly this head.
-		if r.File == "static/css/person.css" && r.Head == ".people-row__disc" {
-			continue
-		}
+		// Phase 9 plan 11 exempted the letter disc of the list window's rows,
+		// .people-row__disc in person.css. Amended 2026-12-08 (owner: "all these
+		// should open in a new page instead of pop ups"): the window and its
+		// rules are gone, so the exemption is too; the Settings list pages draw
+		// the .people-page__disc exempted below.
 		// Amended 2026-12-01 (owner, quick 261201-jma): the same 40px letter disc
 		// on the rows of the Followers and Following page, aria-hidden, named by
 		// the name beside it. people-list-page.css is exempted for exactly this head.

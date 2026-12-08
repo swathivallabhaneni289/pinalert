@@ -1170,6 +1170,16 @@ func NewRouter(deps Deps) *chi.Mux {
 		pinsReader, _ := deps.Official.(handlers.OfficialPinsReader)
 		r.Get("/api/official/pins", handlers.OfficialPins(pinsReader))
 		r.Get("/settings", handlers.SettingsPage(deps.Template, accounts, mutes, people, page))
+		// Owner 2026-12-08, of the People and reports rows of Settings: "all
+		// these should open in a new page instead of pop ups". Muted reports,
+		// Muted people and Blocked people are each their own page, gated like
+		// /settings. The two people lists take a token from the per account
+		// people read bucket like the Followers and Following pages, and a
+		// refusal is the same 429 page; Muted reports has no bucket, like
+		// /settings and GET /api/me/muted-reports, which its script reads.
+		r.Get("/settings/muted-reports", handlers.SettingsListPage(deps.Template, page, handlers.SettingsListMutedReports))
+		r.With(rateGate.PeopleReadPageMiddleware(page.AssetVersion)).Get("/settings/muted-people", handlers.SettingsListPage(deps.Template, page, handlers.SettingsListMutedPeople))
+		r.With(rateGate.PeopleReadPageMiddleware(page.AssetVersion)).Get("/settings/blocked", handlers.SettingsListPage(deps.Template, page, handlers.SettingsListBlocked))
 		// Phase 9 plan 08 (D-04, UI-SPEC Surface 1): the profile page, one for
 		// your own profile and for anyone else's, and /me which answers a 303 to
 		// /u/{your username}. Gated like /settings. Amended 2026-10-30 (review

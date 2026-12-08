@@ -85,6 +85,11 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 		// Amended 2026-12-01 (owner, quick 261201-jma): the Followers and Following
 		// page carries the top bar like the profile it belongs to.
 		"templates/people_list_page.html.tmpl": "top",
+		// Amended 2026-12-08 (owner, of the People and reports rows of
+		// Settings: "all these should open in a new page instead of pop ups"):
+		// the Muted reports, Muted people and Blocked people page carries the
+		// top bar like Settings, with no strip and no current item.
+		"templates/settings_list_page.html.tmpl": "top",
 	}
 
 	wrapped := func(call string) *regexp.Regexp {

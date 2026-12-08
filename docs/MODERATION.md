@@ -837,7 +837,9 @@ comment. Anyone signed in with a username may write one. The rules (D-12 to D-15
   name is shown: a New member comment (a username that is pending or missing) has none.
   `POST /api/comments/{id}/block-author` blocks the commenter whether or not their profile is
   public, and also when they blocked you, so the answer reveals neither. Because the name is clear,
-  every block made from a comment is listed in Settings, Blocked people and can be taken back there,
+  every block made from a comment is listed in Settings, Blocked people and can be taken back there
+  (amended 2026-12-08, owner: "i think the blocked page should open in like a new page instead of
+  pop up": Blocked people is its own page, `/settings/blocked`, no longer a window),
   and a block cannot tell you whether a person whose name is not shown follows you. It is the same
   block as from a profile: the block row is written
   first, the follows end both ways with reason blocked, the queued follow notes of the pair are
