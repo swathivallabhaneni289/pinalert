@@ -48,7 +48,8 @@ const VisitorSessionPrefix = "demo-"
 // Comments is the real comment service over the same querier, on the world
 // clock, with the built in word check as its only screener (never the
 // router's, which is the OpenAI client when its key is set: a practice comment
-// goes to no vendor), no change notifier and no profile opener. The twin's
+// goes to no vendor), no change notifier and, since 2026-12-09, only the
+// visitor's own profile opener (record.go). The twin's
 // InsertCommentUpdate writes nothing, so no bell row or phone note can come
 // from a Demo comment either.
 type World struct {
@@ -99,7 +100,10 @@ func NewWorld(id string, wallNow func() time.Time) *World {
 	w.q.SetUsername(VisitorAccountID, VisitorUsername)
 	w.Comments = service.NewCommentService(w.q,
 		service.WithCommentScreener(commentScreener()),
-		service.WithCommentClock(w.Now))
+		service.WithCommentClock(w.Now),
+		// Amended 2026-12-09 (quick 261208-wsz): the one profile gate, for the
+		// visitor's own past record, so its rows open with their comments.
+		service.WithCommentProfileOpener(visitorProfileOpener{w: w}))
 	return w
 }
 

@@ -599,3 +599,61 @@ func TestMemQuerierExtendsLikeSQL(t *testing.T) {
 		}
 	})
 }
+
+// TestProfileReportCandidatesMirrorsTheSQL pins the twin's profile read against
+// profile_reports.sql: only the account's own sessions, strictly after Since,
+// newest first with the id as the tie break, cut to the limit, and the stored
+// area name or none (quick 261208-wsz).
+func TestProfileReportCandidatesMirrorsTheSQL(t *testing.T) {
+	q, c := newTestQuerier()
+	ctx := context.Background()
+	q.BindSession("demo-1", 7)
+	now := c.now()
+
+	c.t = now.Add(-10 * 24 * time.Hour)
+	oldest := insertAt(t, q, c, baseLat, baseLon, 8*time.Hour)
+	c.t = now.Add(-5 * 24 * time.Hour)
+	middle := insertAt(t, q, c, baseLat, baseLon, 8*time.Hour)
+	c.t = now.Add(-1 * time.Hour)
+	newest := insertAt(t, q, c, baseLat, baseLon, 8*time.Hour)
+	tie := insertAt(t, q, c, baseLat, baseLon, 8*time.Hour)
+	q.setAreaName(middle, "Singh Nagar")
+
+	// A report from a session of another account never shows.
+	q.BindSession("other", 8)
+	_, err := q.InsertReportIdempotent(ctx, sqlcgen.InsertReportIdempotentParams{
+		SessionID: "other", Category: "flood", Severity: "low", Description: "x",
+		Latitude: baseLat, Longitude: baseLon, Geohash: "tdr1",
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), ModerationState: "clear",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	since := now.Add(-30 * 24 * time.Hour)
+	rows, err := q.ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{AccountID: 7, Since: since, RowLimit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 4 || rows[0].ID != tie || rows[1].ID != newest || rows[2].ID != middle || rows[3].ID != oldest {
+		t.Fatalf("order = %+v, want %d %d %d %d", rows, tie, newest, middle, oldest)
+	}
+	if rows[2].AreaName == nil || *rows[2].AreaName != "Singh Nagar" || rows[0].AreaName != nil {
+		t.Fatalf("area names wrong: %+v", rows)
+	}
+
+	// Since is strict: a report created exactly at Since is not listed.
+	rows, _ = q.ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{
+		AccountID: 7, Since: now.Add(-5 * 24 * time.Hour), RowLimit: 50})
+	if len(rows) != 2 {
+		t.Fatalf("strict since: got %d rows, want 2", len(rows))
+	}
+
+	rows, _ = q.ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{AccountID: 7, Since: since, RowLimit: 2})
+	if len(rows) != 2 || rows[0].ID != tie || rows[1].ID != newest {
+		t.Fatalf("limit: %+v", rows)
+	}
+	if rows, _ := q.ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{AccountID: 99, Since: since, RowLimit: 5}); len(rows) != 0 {
+		t.Fatalf("stranger got %d rows", len(rows))
+	}
+}

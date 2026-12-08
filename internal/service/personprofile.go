@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -130,6 +131,91 @@ func initialOf(username string) string {
 	return strings.ToUpper(username[:1])
 }
 
+// ProfileFacts is what ComposeProfile needs: the reads PeopleService.Profile
+// makes, or the facts the Demo's practice world holds in memory (quick
+// 261208-wsz). Display is the shown stars value and Raters the counted raters
+// under it.
+type ProfileFacts struct {
+	AccountID     int64
+	Username      string
+	Name          string
+	HomeAreaName  string
+	CreatedAt     time.Time
+	Signal        ReporterSignal
+	Followers     int
+	Following     int
+	Display       *int
+	Raters        int
+	Self          bool
+	ViewerFollows bool
+	FollowsViewer bool
+}
+
+// OutcomeStars is the outcome the shown stars start from: the signal's
+// OutcomeScore when the ratings applied to it, else its Score (amended
+// 2026-12-02, owner, quick 261202-pst).
+func OutcomeStars(sig ReporterSignal) *int {
+	if sig.OutcomeScore != nil {
+		return sig.OutcomeScore
+	}
+	return sig.Score
+}
+
+// ComposeProfile is the pure composition of one profile header: member since,
+// the tag, the follow counts and words, the stars block and the flags. It reads
+// nothing; PeopleService.Profile adds its non self fields after it.
+func ComposeProfile(f ProfileFacts) PersonProfile {
+	sig := f.Signal
+	tagSentence := sig.Sentence
+	if sig.Tag == ReporterNew {
+		// Quick 261109-n25 gave the profile a short New line, "Not rated yet.".
+		// Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell is on every
+		// profile and says No ratings or shows the stars, so a New reporter's
+		// profile has no sentence (one place says it). The shared trust sentence
+		// is unchanged everywhere else.
+		tagSentence = ""
+	}
+	p := PersonProfile{
+		MemberSince:    MemberSinceText(f.CreatedAt),
+		TagWord:        sig.Label,
+		TagSentence:    tagSentence,
+		FollowersCount: f.Followers,
+		FollowingCount: f.Following,
+		FollowersWord:  FollowersWord(f.Followers),
+		FollowingWord:  "Following",
+		FollowersText:  FollowersCountText(f.Followers),
+		FollowingText:  FollowingCountText(f.Following),
+		IsSelf:         f.Self,
+		Reliable:       sig.Tag == ReporterReliable,
+		Following:      f.ViewerFollows,
+		FollowsYou:     f.FollowsViewer,
+		Username:       f.Username,
+		Name:           f.Name,
+		HomeAreaName:   f.HomeAreaName,
+		accountID:      f.AccountID,
+	}
+	if f.Username != "" {
+		p.Initial = initialOf(f.Username)
+	}
+	if f.Display != nil {
+		p.StarsNumber = StarsText(*f.Display)
+		p.StarsCount = RatingsCountText(f.Raters)
+		p.StarsLabel = StarsGroupLabel(*f.Display)
+		if p.StarsCount != "" {
+			p.StarsLabel += " " + p.StarsCount + "."
+		}
+		// The two parts only when the tapped ratings applied to this signal: at
+		// least MinRatersForStars counted raters (cells), so Raters is never
+		// below five here (D-02, D-21).
+		if sig.OutcomeScore != nil && sig.TappedHalves != nil && sig.Raters >= MinRatersForStars {
+			p.StarsFromReports = StarsFromReportsText(*sig.OutcomeScore)
+			p.StarsFromRatings = StarsFromRatingsText(*sig.TappedHalves, sig.Raters)
+			p.StarsLabel = StarsGroupLabelParts(*f.Display, p.StarsFromReports, p.StarsFromRatings)
+		}
+	}
+	return p
+}
+
 // Profile reads the profile of the person with this username for the viewer.
 //
 // One error for four cases: an unknown, moderator, deleted or pending username,
@@ -182,7 +268,6 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 		return PersonProfile{}, fmt.Errorf("service: Profile: reading the tag: %w", err)
 	}
 	sig := signals[person.ID]
-	reliable := sig.Tag == ReporterReliable
 	following := rel.ViewerFollows
 
 	counts, err := s.q.FollowCounts(ctx, person.ID)
@@ -190,66 +275,38 @@ func (s *PeopleService) Profile(ctx context.Context, viewerID int64, username st
 		return PersonProfile{}, fmt.Errorf("service: Profile: counting: %w", err)
 	}
 
-	tagSentence := sig.Sentence
-	if sig.Tag == ReporterNew {
-		// Quick 261109-n25 gave the profile a short New line, "Not rated yet.".
-		// Amended 2026-12-02 (owner, quick 261202-sap): the Stars cell is on every
-		// profile and says No ratings or shows the stars, so a New reporter's
-		// profile has no sentence (one place says it). The shared trust sentence
-		// is unchanged everywhere else.
-		tagSentence = ""
-	}
-
-	p := PersonProfile{
-		MemberSince:    MemberSinceText(person.CreatedAt),
-		TagWord:        sig.Label,
-		TagSentence:    tagSentence,
-		FollowersCount: int(counts.Followers),
-		FollowingCount: int(counts.Following),
-		FollowersWord:  FollowersWord(int(counts.Followers)),
-		FollowingWord:  "Following",
-		FollowersText:  FollowersCountText(int(counts.Followers)),
-		FollowingText:  FollowingCountText(int(counts.Following)),
-		IsSelf:         self,
-		Reliable:       reliable,
-		Following:      following,
-		FollowsYou:     rel.FollowsViewer,
-		accountID:      person.ID,
-	}
-	if person.Username != nil {
-		p.Username = *person.Username
-		p.Initial = initialOf(p.Username)
-	}
-	if person.DisplayName != nil {
-		p.Name = *person.DisplayName
-	}
-	if person.HomeAreaName != nil {
-		p.HomeAreaName = *person.HomeAreaName
-	}
+	// Amended 2026-12-09 (quick 261208-wsz): the composition below is the one
+	// ComposeProfile holds, shared with the Demo's practice profile.
 	// Amended 2026-12-02 (owner, quick 261202-pst): the shown stars are the
-	// display value, from the first rating, with its count; the tag above keeps
-	// Score. Amended 2026-12-02 (owner, quick 261202-sap): "Not rated yet." is
-	// gone, the page draws No ratings in the Stars cell while nothing is shown.
+	// display value, from the first rating, with its count; the tag keeps Score.
+	// Amended 2026-12-02 (owner, quick 261202-sap): "Not rated yet." is gone, the
+	// page draws No ratings in the Stars cell while nothing is shown.
 	display, raters, err := s.displayStars(ctx, person.ID, sig)
 	if err != nil {
 		return PersonProfile{}, err
 	}
-	if display != nil {
-		p.StarsNumber = StarsText(*display)
-		p.StarsCount = RatingsCountText(raters)
-		p.StarsLabel = StarsGroupLabel(*display)
-		if p.StarsCount != "" {
-			p.StarsLabel += " " + p.StarsCount + "."
-		}
-		// The two parts only when the tapped ratings applied to this signal: at
-		// least MinRatersForStars counted raters (cells), so Raters is never
-		// below five here (D-02, D-21).
-		if sig.OutcomeScore != nil && sig.TappedHalves != nil && sig.Raters >= MinRatersForStars {
-			p.StarsFromReports = StarsFromReportsText(*sig.OutcomeScore)
-			p.StarsFromRatings = StarsFromRatingsText(*sig.TappedHalves, sig.Raters)
-			p.StarsLabel = StarsGroupLabelParts(*display, p.StarsFromReports, p.StarsFromRatings)
-		}
+	facts := ProfileFacts{
+		AccountID:     person.ID,
+		CreatedAt:     person.CreatedAt,
+		Signal:        sig,
+		Followers:     int(counts.Followers),
+		Following:     int(counts.Following),
+		Display:       display,
+		Raters:        raters,
+		Self:          self,
+		ViewerFollows: following,
+		FollowsViewer: rel.FollowsViewer,
 	}
+	if person.Username != nil {
+		facts.Username = *person.Username
+	}
+	if person.DisplayName != nil {
+		facts.Name = *person.DisplayName
+	}
+	if person.HomeAreaName != nil {
+		facts.HomeAreaName = *person.HomeAreaName
+	}
+	p := ComposeProfile(facts)
 	if !self {
 		p.CanFollow = !following
 		muted, err := s.q.PersonMuted(ctx, sqlcgen.PersonMutedParams{MuterID: viewerID, MutedID: person.ID})
@@ -325,10 +382,7 @@ func (s *PeopleService) MyProfileState(ctx context.Context, accountID int64) (Ow
 // the tally, from the first rating. The outcome is the signal's OutcomeScore
 // when the ratings applied to it, else its Score. It never feeds the tag.
 func (s *PeopleService) displayStars(ctx context.Context, personID int64, sig ReporterSignal) (*int, int, error) {
-	outcome := sig.Score
-	if sig.OutcomeScore != nil {
-		outcome = sig.OutcomeScore
-	}
+	outcome := OutcomeStars(sig)
 	if s.ratings == nil {
 		return outcome, 0, nil
 	}

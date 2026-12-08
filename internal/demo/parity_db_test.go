@@ -448,3 +448,95 @@ func stepByLabel(steps []stepResult, label string) *stepResult {
 func distanceKm(a, b [2]float64) float64 {
 	return haversineKm(a[0], a[1], b[0], b[1])
 }
+
+// TestDemoProfileCandidatesParityWithSQL guards the twin's ProfileReportCandidates
+// against profile_reports.sql (quick 261208-wsz, 2026-12-09): three reports by
+// one account at three ages and one by another account, Since past the oldest,
+// RowLimit 2. The order and every column but the ids and stamps must agree; the
+// area name is nil on both sides.
+func TestDemoProfileCandidatesParityWithSQL(t *testing.T) {
+	pool := testutil.NewTestDB(t)
+	ctx := context.Background()
+
+	type spec struct {
+		desc    string
+		by      int // 0 the account asked about, 1 another account
+		ago     time.Duration
+		cat     string
+		sev     string
+		lat     float64
+		lon     float64
+		geohash string
+	}
+	specs := []spec{
+		{"profile parity oldest", 0, 20 * 24 * time.Hour, "flood", "medium", baseLat, baseLon, "tdr1"},
+		{"profile parity middle", 0, 10 * 24 * time.Hour, "road_blocked", "low", baseLat + 0.001, baseLon, "tdr1"},
+		{"profile parity newest", 0, 2 * time.Hour, "power_outage", "high", baseLat, baseLon + 0.001, "tdr1"},
+		{"profile parity stranger", 1, 3 * time.Hour, "traffic", "low", baseLat, baseLon, "tdr1"},
+	}
+	since := time.Now().Add(-25 * 24 * time.Hour)
+
+	// The database side.
+	dbAcct := testutil.SeedReporterAccount(t, pool, "profile-parity-0@example.test", "pp-db-0")
+	testutil.SeedReporterAccount(t, pool, "profile-parity-1@example.test", "pp-db-1")
+	now := time.Now()
+	for _, s := range specs {
+		testutil.InsertStoredReport(t, pool, testutil.StoredReport{
+			SessionID: "pp-db-" + string(rune('0'+s.by)), Category: s.cat, Severity: s.sev,
+			Description: s.desc, Latitude: s.lat, Longitude: s.lon,
+			CreatedAt: now.Add(-s.ago), ExpiresAt: now.Add(-s.ago + 8*time.Hour),
+		})
+	}
+	dbRows, err := sqlcgen.New(pool).ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{
+		AccountID: dbAcct, Since: since, RowLimit: 2})
+	if err != nil {
+		t.Fatalf("database: %v", err)
+	}
+
+	// The twin side, on a hand moved clock.
+	c := &testClock{t: now}
+	q := newMemQuerier(c.now)
+	q.BindSession("pp-w-0", 501)
+	q.BindSession("pp-w-1", 502)
+	for _, s := range specs {
+		c.t = now.Add(-s.ago)
+		_, err := q.InsertReportIdempotent(ctx, sqlcgen.InsertReportIdempotentParams{
+			SessionID: "pp-w-" + string(rune('0'+s.by)), Category: s.cat, Severity: s.sev,
+			Description: s.desc, Latitude: s.lat, Longitude: s.lon, Geohash: s.geohash,
+			CreatedAt: now.Add(-s.ago), ExpiresAt: now.Add(-s.ago + 8*time.Hour), ModerationState: "clear",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	twinRows, err := q.ProfileReportCandidates(ctx, sqlcgen.ProfileReportCandidatesParams{
+		AccountID: 501, Since: since, RowLimit: 2})
+	if err != nil {
+		t.Fatalf("twin: %v", err)
+	}
+
+	strip := func(rows []sqlcgen.ProfileReportCandidatesRow) []sqlcgen.ProfileReportCandidatesRow {
+		out := make([]sqlcgen.ProfileReportCandidatesRow, len(rows))
+		for i, r := range rows {
+			r.ID = 0
+			r.CreatedAt = time.Time{}
+			r.ExpiresAt = time.Time{}
+			// The twin keeps the geohash it is given; the SQL helper computes its own.
+			r.Geohash = ""
+			out[i] = r
+		}
+		return out
+	}
+	if len(dbRows) != 2 || len(twinRows) != 2 {
+		t.Fatalf("rows: database %d, twin %d, want 2 each", len(dbRows), len(twinRows))
+	}
+	if !reflect.DeepEqual(strip(dbRows), strip(twinRows)) {
+		t.Fatalf("columns differ:\n database %+v\n twin     %+v", strip(dbRows), strip(twinRows))
+	}
+	if dbRows[0].Description != "profile parity newest" || dbRows[1].Description != "profile parity middle" {
+		t.Fatalf("order wrong: %q then %q", dbRows[0].Description, dbRows[1].Description)
+	}
+	if dbRows[0].AreaName != nil || twinRows[0].AreaName != nil {
+		t.Fatal("area name should be nil on both sides")
+	}
+}
