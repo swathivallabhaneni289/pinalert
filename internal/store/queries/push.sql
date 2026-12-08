@@ -773,6 +773,11 @@ WHERE account_id = sqlc.arg(account_id)::bigint;
 -- with no settings row: 5 km, Critical on, Changes off, Reliable off. Owner
 -- decision 2026-11-03, quick 261103-jal: the switch columns are kept and the
 -- worker no longer reads them; only the mute and the kind decide.
+-- Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+-- have to see it."): reporter_blocked is true when the account blocked the
+-- report's poster (the account bound to the report's session). The worker skips
+-- the row then, whatever its kind, a Critical note included, so a note queued
+-- before the block is not sent after it. One way only.
 SELECT a.home_area_cell,
        COALESCE(s.alert_radius_km, 5)::smallint AS alert_radius_km,
        COALESCE(s.critical_push_on, true)::bool AS critical_push_on,
@@ -783,7 +788,15 @@ SELECT a.home_area_cell,
            FROM report_mutes m
            WHERE m.account_id = a.id
              AND m.report_id = sqlc.arg(report_id)::bigint
-       )::bool AS muted
+       )::bool AS muted,
+       EXISTS (
+           SELECT 1
+           FROM reports r
+           JOIN sessions rs ON rs.session_id = r.session_id
+           JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+           WHERE r.id = sqlc.arg(report_id)::bigint
+             AND pb.blocker_id = a.id
+       )::bool AS reporter_blocked
 FROM accounts a
 LEFT JOIN account_alert_settings s ON s.account_id = a.id
 WHERE a.id = sqlc.arg(account_id)::bigint;

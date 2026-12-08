@@ -284,8 +284,12 @@ func (s *UpdatesService) refreshFollowed(ctx context.Context, accountID int64, n
 			View:            view,
 			ExpiresAt:       row.ExpiresAt,
 			OwnLatestVoteAt: ownLatest,
-			Muted:           row.Muted,
-			Now:             now,
+			// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden.
+			// We don't have to see it."): a report whose poster this account
+			// blocked is treated like a muted one, so no bell row, no fading row
+			// and no change note is written about it while the block stands.
+			Muted: row.Muted || row.ReporterBlocked,
+			Now:   now,
 		})
 
 		switch d.Action {

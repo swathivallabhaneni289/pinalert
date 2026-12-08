@@ -170,6 +170,15 @@ WHERE request_account_id = sqlc.arg(account_id)::bigint
 -- Being checked mark on the report (migration 00028): flag_check_at set and
 -- review_kept_at not. It is the same for every reader and is only a boolean,
 -- never a flag count, a cell or a flagger.
+--
+-- Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+-- have to see it."): reporter_blocked is true when the viewer blocked the
+-- report's poster, the account bound to the report's session (the same join
+-- ReporterAccountsForReports makes). It is one way: the blocked person's block
+-- list is never read here, so they still see the viewer's reports. Viewer 0
+-- blocks nobody and reads false. It is a column and never a WHERE, so the query
+-- still returns one row per requested report; the Go reads leave the report
+-- out (Nearby skips it, classify answers the none view).
 SELECT r.id AS report_id, r.moderation_state, r.client_written_at,
        (f.id IS NOT NULL)::bool AS viewer_flagged,
        (r.flag_check_at IS NOT NULL AND r.review_kept_at IS NULL)::bool AS being_checked,
@@ -181,7 +190,11 @@ SELECT r.id AS report_id, r.moderation_state, r.client_written_at,
                               AND pb.blocked_id = c.account_id))::int AS comment_count,
        EXISTS (SELECT 1 FROM comments c
                 WHERE c.report_id = r.id AND c.account_id = sqlc.arg(viewer_account_id)::bigint
-                  AND c.deleted_at IS NULL AND c.moderation_state = 'clear')::bool AS viewer_commented
+                  AND c.deleted_at IS NULL AND c.moderation_state = 'clear')::bool AS viewer_commented,
+       EXISTS (SELECT 1 FROM sessions s
+                JOIN person_blocks pb ON pb.blocked_id = s.account_id
+                WHERE s.session_id = r.session_id
+                  AND pb.blocker_id = sqlc.arg(viewer_account_id)::bigint)::bool AS reporter_blocked
 FROM reports r
 LEFT JOIN report_flags f ON f.report_id = r.id AND f.account_id = sqlc.arg(viewer_account_id)::bigint
 LEFT JOIN report_mutes m ON m.report_id = r.id AND m.account_id = sqlc.arg(viewer_account_id)::bigint

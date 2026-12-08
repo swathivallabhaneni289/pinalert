@@ -461,6 +461,9 @@ func (m *memQuerier) DisplayNamesByAccountIDs(_ context.Context, _ []int64) ([]s
 // every viewer, viewer 0 included (the Demo has no blocks), and
 // viewer_commented is true when the viewer has such a comment on it. Only
 // mute.js reads the viewer_follows it feeds, and the Demo does not load it.
+//
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden."):
+// reporter_blocked is always false here, because the Demo has no blocks.
 func (m *memQuerier) ReportExtrasForReports(_ context.Context, arg sqlcgen.ReportExtrasForReportsParams) ([]sqlcgen.ReportExtrasForReportsRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -151,6 +151,11 @@ func TestFocusCarriesViewerMute(t *testing.T) {
 // TestHistoryKeepsViewerStateFalse: the Ended nearby read keeps passing viewer 0
 // to its extras read, and its finished views carry neither field, even for a
 // reader who closed the report themselves (a finished report gets no updates).
+//
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): the extras read now gets the reader, because it also
+// answers whether the reader blocked each poster. The finished views still carry
+// neither field, even with the mute set in the extras rows.
 func TestHistoryKeepsViewerStateFalse(t *testing.T) {
 	fake := h6RescueFake()
 	fake.extrasRows = []sqlcgen.ReportExtrasForReportsRow{mutedExtras(1, true), mutedExtras(2, true)}
@@ -168,7 +173,7 @@ func TestHistoryKeepsViewerStateFalse(t *testing.T) {
 			t.Errorf("report %d: follows %v muted %v, want both false", v.ID, v.ViewerFollows, v.ViewerMuted)
 		}
 	}
-	if len(fake.extrasArgs) != 1 || fake.extrasArgs[0].ViewerAccountID != 0 {
-		t.Errorf("extrasArgs = %+v, want one call with viewer 0", fake.extrasArgs)
+	if len(fake.extrasArgs) != 1 || fake.extrasArgs[0].ViewerAccountID != 11 {
+		t.Errorf("extrasArgs = %+v, want one call with the reader, 11", fake.extrasArgs)
 	}
 }

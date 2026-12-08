@@ -174,6 +174,10 @@ WHERE u.account_id = $1::bigint
   AND u.dismissed_at IS NULL
   AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
   AND (r.expires_at > $3::timestamptz OR u.kind = 'resolved')
+  AND NOT EXISTS (SELECT 1 FROM sessions rs
+                   JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                   WHERE rs.session_id = r.session_id
+                     AND pb.blocker_id = $1::bigint)
 GROUP BY r.id
 ORDER BY max(u.created_at) DESC, r.id DESC
 LIMIT $4::int
@@ -200,6 +204,13 @@ type BellReportsToCheckParams struct {
 // come first, so the drawn rows are always checked, and row_cap bounds the
 // answer. The rows come through idx_updates_account_created and the join
 // through reports_pkey.
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): a report whose poster the account blocked is left out
+// here, so it is in neither of List's lists and its rows leave the bell, the
+// total and the red number together, rows written before the block included.
+// It is a read time hide and never a delete: an unblock brings the rows back.
+// One way only, and it decides no visibility: it is a person filter like the
+// comment block filters.
 func (q *Queries) BellReportsToCheck(ctx context.Context, arg BellReportsToCheckParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, bellReportsToCheck,
 		arg.AccountID,
@@ -682,7 +693,11 @@ WITH followed AS (
       AND c.moderation_state = 'clear'
 )
 SELECT r.id, r.severity, r.category, r.created_at, r.expires_at, r.moderation_state,
-       (m.account_id IS NOT NULL)::bool AS muted
+       (m.account_id IS NOT NULL)::bool AS muted,
+       EXISTS (SELECT 1 FROM sessions rs
+                JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                WHERE rs.session_id = r.session_id
+                  AND pb.blocker_id = $1::bigint)::bool AS reporter_blocked
 FROM followed f
 JOIN reports r ON r.id = f.report_id
 LEFT JOIN report_mutes m ON m.report_id = r.id AND m.account_id = $1::bigint
@@ -705,6 +720,7 @@ type FollowedOpenReportsRow struct {
 	ExpiresAt       time.Time
 	ModerationState string
 	Muted           bool
+	ReporterBlocked bool
 }
 
 // Phase 3.2 queries: in app updates, mutes and the trusted reporter alert
@@ -727,6 +743,12 @@ type FollowedOpenReportsRow struct {
 // unread unique index is their cap. Bounded by report lifetime and by row_cap; a heavy
 // account loses the oldest. muted comes from the account's own mute row, which
 // the primary key on report_mutes allows at most once, so no report repeats.
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): reporter_blocked is true when the account blocked the
+// report's poster (the account bound to its session). Refresh treats such a
+// report like a muted one and writes nothing for it, so no new bell row and no
+// change note is made about it. One way only, and the report stays followed, so
+// an unblock lets the next refresh carry on.
 func (q *Queries) FollowedOpenReports(ctx context.Context, arg FollowedOpenReportsParams) ([]FollowedOpenReportsRow, error) {
 	rows, err := q.db.Query(ctx, followedOpenReports, arg.AccountID, arg.Now, arg.RowCap)
 	if err != nil {
@@ -744,6 +766,7 @@ func (q *Queries) FollowedOpenReports(ctx context.Context, arg FollowedOpenRepor
 			&i.ExpiresAt,
 			&i.ModerationState,
 			&i.Muted,
+			&i.ReporterBlocked,
 		); err != nil {
 			return nil, err
 		}
@@ -1084,7 +1107,11 @@ func (q *Queries) MuteReport(ctx context.Context, arg MuteReportParams) error {
 
 const mutedReportsForAccount = `-- name: MutedReportsForAccount :many
 SELECT m.report_id, m.created_at AS muted_at, r.severity, r.category, r.description,
-       r.expires_at, r.moderation_state
+       r.expires_at, r.moderation_state,
+       EXISTS (SELECT 1 FROM sessions rs
+                JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                WHERE rs.session_id = r.session_id
+                  AND pb.blocker_id = $1::bigint)::bool AS reporter_blocked
 FROM report_mutes m
 JOIN reports r ON r.id = m.report_id
 WHERE m.account_id = $1::bigint
@@ -1105,10 +1132,15 @@ type MutedReportsForAccountRow struct {
 	Description     string
 	ExpiresAt       time.Time
 	ModerationState string
+	ReporterBlocked bool
 }
 
 // The Muted reports list, newest mute first. The report's current facts come
 // from the join; no coordinate column.
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): reporter_blocked is true when the account blocked the
+// report's poster; the row then reads as no longer available, with no words,
+// and can still be unmuted.
 func (q *Queries) MutedReportsForAccount(ctx context.Context, arg MutedReportsForAccountParams) ([]MutedReportsForAccountRow, error) {
 	rows, err := q.db.Query(ctx, mutedReportsForAccount, arg.AccountID, arg.RowLimit)
 	if err != nil {
@@ -1126,6 +1158,7 @@ func (q *Queries) MutedReportsForAccount(ctx context.Context, arg MutedReportsFo
 			&i.Description,
 			&i.ExpiresAt,
 			&i.ModerationState,
+			&i.ReporterBlocked,
 		); err != nil {
 			return nil, err
 		}
