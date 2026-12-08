@@ -121,9 +121,11 @@ func TestPersonPageCopy(t *testing.T) {
 		"Profile not found",
 		"There is no profile with this username. The username may have changed.",
 		"Go to Nearby",
-		// P9-C15 Blocked by you.
+		// P9-C15 Blocked by you. Amended 2026-12-09 (owner: "If we blocked it,
+		// just keep it hidden. We don't have to see it."): a block hides their
+		// reports from you, so the line no longer says they still show.
 		"You blocked ",
-		"They can't see your profile or follow you. Their reports still show in the feed.",
+		"They can't see your profile or follow you. You won't see their reports.",
 		">Unblock</button>",
 		// P9-C6, P9-C7 the buttons and the menu. Amended 2026-10-30 by the
 		// review fix IN-T03: each is matched as visible element text, so an id,
@@ -156,7 +158,10 @@ func TestPersonPageCopy(t *testing.T) {
 		// P9-C22 the two confirm boxes.
 		"' as a follower?'", "They stop following you. They can follow you again.",
 		"They can no longer see your profile or follow you, and you stop following each other.",
-		"Their reports still show in the feed. You will not see their comments.",
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): was "Their reports still show in the feed. You
+		// will not see their comments."
+		"You will not see their reports or comments.",
 		// P9-C8 the status lines.
 		"'You followed '", "'You unfollowed '", "' no longer follows you.'", "' is unblocked.'",
 		// P9-C13 the action errors.

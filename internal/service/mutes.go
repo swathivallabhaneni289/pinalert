@@ -123,9 +123,10 @@ type MutedReport struct {
 }
 
 // MutedReports lists the account's muted reports, newest mute first, at most
-// MutedListCap of them. A row is available when its report is not withheld and
-// its expiry is after now minus HistoryWindow. The text is the report's first
-// line through the one Rescue rule.
+// MutedListCap of them. A row is available when its report is not withheld, its
+// poster is not someone the account blocked (amended 2026-12-09) and its expiry
+// is after now minus HistoryWindow. The text is the report's first line through
+// the one Rescue rule.
 func (s *MuteService) MutedReports(ctx context.Context, accountID int64) ([]MutedReport, error) {
 	rows, err := s.q.MutedReportsForAccount(ctx, sqlcgen.MutedReportsForAccountParams{
 		AccountID: accountID,
@@ -145,7 +146,11 @@ func (s *MuteService) MutedReports(ctx context.Context, accountID int64) ([]Mute
 			Category:   Category(row.Category),
 			Moderation: ModerationState(row.ModerationState),
 		}
-		if !meta.Withheld() && row.ExpiresAt.After(windowStart) {
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): a report whose poster the account blocked
+		// reads as no longer available, with no words, and can still be
+		// unmuted.
+		if !meta.Withheld() && !row.ReporterBlocked && row.ExpiresAt.After(windowStart) {
 			item.Available = true
 			item.Category = row.Category
 			item.Severity = row.Severity

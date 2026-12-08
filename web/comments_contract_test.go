@@ -345,7 +345,9 @@ func TestCommentBlockIsAButton(t *testing.T) {
 	js := stripJSComments(p16ReadStatic(t, "static/js/comments.js"))
 	for _, want := range []string{
 		"block-author", "'Block'",
-		"You will not see their comments. They are not told.",
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): the line names their reports too.
+		"You will not see their reports or comments. They are not told.",
 		"You can unblock them in Settings, Blocked people.",
 		// Amended 2026-11-23 (quick 261123-p5w, owner: "i think we should show
 		// the comments section how instagram does"): Block is an item of the

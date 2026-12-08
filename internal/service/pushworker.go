@@ -524,7 +524,12 @@ func (w *PushWorker) sendRow(ctx context.Context, claim sqlcgen.ClaimDuePushesRo
 		}
 		return w.rowErr(claim.ID, err)
 	}
-	if home.Muted || !w.kindSwitchOn(run.kind, claim.FirstKind) {
+	// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+	// don't have to see it."): a row about a report whose poster the person
+	// blocked is skipped whatever its kind, a Critical note included, the same
+	// read as the mute and with no extra round trip. One way: a block the
+	// poster made does not stop the poster's notes about the reader's reports.
+	if home.Muted || home.ReporterBlocked || !w.kindSwitchOn(run.kind, claim.FirstKind) {
 		return w.skip(ctx, run, pushSkipNotEligible)
 	}
 

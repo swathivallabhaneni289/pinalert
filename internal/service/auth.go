@@ -452,6 +452,13 @@ func (s *AuthService) ActivityPageForAccount(ctx context.Context, accountID int6
 		if meta.Withheld() {
 			continue
 		}
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): a report whose poster this account blocked
+		// leaves My votes too, from the same extras read. The vote itself stays
+		// and still counts; an unblock brings the card back.
+		if ex.ReporterBlocked {
+			continue
+		}
 		tally := BuildVoteTally(reportVotes, v.ID, reporterID)
 		vis, reason := Resolve(meta, tally, now)
 

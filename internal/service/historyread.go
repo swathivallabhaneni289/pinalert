@@ -175,6 +175,14 @@ func (s *ReportService) historyCandidates(ctx context.Context, lat, lon, radiusK
 // the Past tab and the counts need only the moderation state, and the Past
 // tab's views carry neither viewer_follows nor viewer_muted (History clears
 // ViewerFollows), so no viewer flag or mute is read for them.
+//
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): History and RecentHistoryCounts now pass the reader too,
+// because the same read answers whether the reader blocked each poster
+// (reporter_blocked, read by classify). The Past views still carry neither
+// viewer_follows nor viewer_muted (History clears the one and never sets the
+// other). Their comment count now leaves out the comments of people the reader
+// blocked, the same count the feed and a report link give that reader.
 func (s *ReportService) loadReadContext(ctx context.Context, ids []int64, now time.Time, withSignals bool, viewerAccountID int64) (readContext, error) {
 	reporterRows, err := s.q.ReporterAccountsForReports(ctx, ids)
 	if err != nil {
@@ -252,12 +260,19 @@ type classified struct {
 // stored moderation state, so a held or removed report answers withheld and has
 // the none view. A candidate with no extras row also gets the none view before
 // Resolve, so it fails closed.
+//
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): a candidate whose poster the reader blocked also gets the
+// none view before Resolve, so Focus answers it unavailable (the same answer a
+// removed report gives), and History, the empty Active tab counts, the profile
+// list and the follow note read leave it out. The flag is the reader's own and
+// comes from the one extras read, which therefore must be given the reader.
 func classify(c historyCandidate, rc readContext, now time.Time) classified {
 	r := c.report
 	reporterID := rc.reporterByReport[r.ID]
 	votes := rc.votesByReport[r.ID]
 	ex, ok := rc.extrasByReport[r.ID]
-	if !ok {
+	if !ok || ex.ReporterBlocked {
 		return classified{view: FeedViewNone, reporterID: reporterID, votes: votes}
 	}
 	tally := BuildVoteTally(votes, r.ID, reporterID)
@@ -411,11 +426,16 @@ func buildFinishedView(in viewInput) ReportView {
 	return v
 }
 
-// RecentQuery is the area of a 24 hour count read.
+// RecentQuery is the area of a 24 hour count read. ViewerAccountID is the
+// reader from the gate (amended 2026-12-09, owner: "If we blocked it, just keep
+// it hidden. We don't have to see it."): a report whose poster the reader
+// blocked is not counted, so the counts match what Ended nearby lists for the
+// same reader. 0 blocks nobody.
 type RecentQuery struct {
-	Latitude  float64
-	Longitude float64
-	RadiusKm  float64
+	Latitude        float64
+	Longitude       float64
+	RadiusKm        float64
+	ViewerAccountID int64
 }
 
 // RecentCounts is what the empty Active tab says happened lately (D-12): how
@@ -455,7 +475,7 @@ func (s *ReportService) RecentHistoryCounts(ctx context.Context, q RecentQuery) 
 	for _, c := range cands {
 		ids = append(ids, c.report.ID)
 	}
-	rc, err := s.loadReadContext(ctx, ids, now, false, 0)
+	rc, err := s.loadReadContext(ctx, ids, now, false, q.ViewerAccountID)
 	if err != nil {
 		return RecentCounts{}, err
 	}
@@ -642,7 +662,7 @@ func (s *ReportService) History(ctx context.Context, q HistoryQuery) (HistoryPag
 	for _, c := range cands {
 		ids = append(ids, c.report.ID)
 	}
-	rc, err := s.loadReadContext(ctx, ids, now, true, 0)
+	rc, err := s.loadReadContext(ctx, ids, now, true, q.ViewerAccountID)
 	if err != nil {
 		return HistoryPage{}, err
 	}
@@ -711,7 +731,9 @@ func (s *ReportService) History(ctx context.Context, q HistoryQuery) (HistoryPag
 				Now:             now,
 			})
 			// A finished report gets no more updates, so the Past tab carries no
-			// follow state; ViewerMuted is never read here (viewer 0 extras).
+			// follow state; ViewerMuted is never set here (baseView leaves it
+			// false; since 2026-12-09 the extras read has the reader, for the
+			// block, and its mute is still not copied).
 			v.ViewerFollows = false
 			page.Reports = append(page.Reports, v)
 		}

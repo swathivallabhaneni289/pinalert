@@ -982,7 +982,9 @@ func voteRowsByReport(rows []sqlcgen.CurrentVotesForReportsRow) map[int64][]sqlc
 //     report ids that are not on the page (V-29).
 //     8b. ReportExtrasForReports once for the page ids with the viewer's
 //     account id: moderation state, display only written time and the viewer's
-//     flag. A report it did not return is not listed (R-01, D-19).
+//     flag. A report it did not return is not listed (R-01, D-19), and neither
+//     is one whose poster the viewer blocked (reporter_blocked, owner
+//     2026-12-09).
 //  9. ReporterSignals once for all collected accounts, at the same now (R-05).
 //  10. Group the vote rows by report once.
 //  11. Per report: build the tally, resolve with the report's moderation state
@@ -1089,6 +1091,14 @@ func (s *ReportService) Nearby(ctx context.Context, q NearbyQuery) ([]ReportView
 		// (R-01, T-04-16).
 		ex, ok := extrasByReport[r.ID]
 		if !ok {
+			continue
+		}
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): a report whose poster the reader blocked is
+		// not shown to the reader, Critical included. One way: the blocked person
+		// still sees the reader's reports. Nothing else changes, the trust of the
+		// report for everyone else included (ReporterBlocked is the reader's own).
+		if ex.ReporterBlocked {
 			continue
 		}
 

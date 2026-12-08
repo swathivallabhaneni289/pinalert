@@ -890,10 +890,14 @@ func nearbyHandler(svc *service.ReportService, viewer func(*http.Request) (int64
 		// unfiltered active or all view, and only when it came back empty, so a page with
 		// reports and every filtered page cost nothing extra.
 		if (view == service.FeedViewActive || view == feedViewAll) && category == "" && len(views) == 0 {
+			// The reader goes in so a report whose poster the reader blocked is
+			// not counted (owner 2026-12-09: "If we blocked it, just keep it
+			// hidden. We don't have to see it.").
 			counts, err := svc.RecentHistoryCounts(r.Context(), service.RecentQuery{
-				Latitude:  lat,
-				Longitude: lon,
-				RadiusKm:  radiusKm,
+				Latitude:        lat,
+				Longitude:       lon,
+				RadiusKm:        radiusKm,
+				ViewerAccountID: viewerID,
 			})
 			if err != nil {
 				log.Printf("handlers: NearbyReports: %v", err)

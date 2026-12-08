@@ -51,9 +51,12 @@ window.PinalertPerson = (function () {
     },
     block: {
       title: function (name) { return 'Block ' + name + '?'; },
+      // Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+      // don't have to see it."): a block now hides their reports from you, so
+      // the second text no longer says they still show in the feed.
       texts: [
         'They can no longer see your profile or follow you, and you stop following each other.',
-        'Their reports still show in the feed. You will not see their comments.'
+        'You will not see their reports or comments.'
       ],
       go: 'Block'
     }

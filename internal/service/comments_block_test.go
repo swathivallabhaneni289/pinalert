@@ -9,6 +9,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -153,7 +154,22 @@ func TestBlockHidesCommentsFromBlocker(t *testing.T) {
 			t.Fatalf("a reader who blocked nobody does not see the reporter's comment with the Reporter mark: %+v", seen)
 		}
 		testutil.SeedBlock(t, r.pool, p.a, p.reporter)
-		after := p.list(t, p.report, p.a)
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): a block now hides the blocked reporter's whole
+		// report from the blocker, so List answers not found, the answer a report
+		// link gives. The placeholder rule below is still the one CommentsForReport
+		// applies, so it is read from that query with the same shaping List uses.
+		if _, err := r.svc.List(context.Background(), p.report, p.a, 0); !errors.Is(err, ErrReportNotFound) {
+			t.Errorf("List of the blocked reporter's report for the blocker: err = %v, want ErrReportNotFound", err)
+		}
+		rows, err := r.q.CommentsForReport(context.Background(), sqlcgen.CommentsForReportParams{
+			ViewerAccountID: p.a, ReportID: p.report, AfterID: 0,
+			RootCap: CommentPageSize + 1, ReplyCap: CommentReplyCap,
+		})
+		if err != nil {
+			t.Fatalf("CommentsForReport: %v", err)
+		}
+		after := CommentList{Comments: commentThreadsFromRows(rows, p.a)}
 		for _, c := range after.Comments {
 			if c.ID != rr {
 				continue

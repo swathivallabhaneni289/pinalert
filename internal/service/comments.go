@@ -564,11 +564,24 @@ func commentTargetGone(t sqlcgen.CommentTargetRow) bool {
 // closed for as long as the profile lists it (reportForReading, quick
 // 261124-f3c). A finished Rescue report lists nothing (03.1 D-23). What each viewer may see of each
 // comment is decided once by CommentsForReport; this method only shapes it.
+//
+// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."): a report whose poster the viewer blocked is
+// ErrReportNotFound too, the answer a report link gives it (Focus). The one
+// extras read that gives the count also gives this, so it now runs before the
+// comments are read.
 func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, after int64) (CommentList, error) {
 	now := s.now().UTC()
 	rep, err := s.reportForReading(ctx, reportID, viewerAccountID, now)
 	if err != nil {
 		return CommentList{}, err
+	}
+	count, posterBlocked, err := s.readerExtras(ctx, reportID, viewerAccountID)
+	if err != nil {
+		return CommentList{}, fmt.Errorf("service: List: %w", err)
+	}
+	if posterBlocked {
+		return CommentList{}, ErrReportNotFound
 	}
 	if rep.hidden {
 		return CommentList{Comments: []CommentView{}}, nil
@@ -594,10 +607,7 @@ func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, af
 	if n := len(out.Comments); n > 0 {
 		out.NextAfter = out.Comments[n-1].ID
 	}
-
-	if out.Count, err = s.commentCount(ctx, reportID, viewerAccountID); err != nil {
-		return CommentList{}, fmt.Errorf("service: List: %w", err)
-	}
+	out.Count = count
 	return out, nil
 }
 
@@ -610,12 +620,20 @@ func (s *CommentService) List(ctx context.Context, reportID, viewerAccountID, af
 // show this viewer on this report (a reply, another report's comment, a removed
 // root with no shown reply, an unknown id): all of these answer the same empty
 // list, so the answer tells nothing List does not. The report check and the
-// visibility rule are List's own.
+// visibility rule are List's own, the blocked poster rule of 2026-12-09
+// included.
 func (s *CommentService) ListReplies(ctx context.Context, reportID, viewerAccountID, rootID, after int64) (CommentList, error) {
 	now := s.now().UTC()
 	rep, err := s.reportForReading(ctx, reportID, viewerAccountID, now)
 	if err != nil {
 		return CommentList{}, err
+	}
+	count, posterBlocked, err := s.readerExtras(ctx, reportID, viewerAccountID)
+	if err != nil {
+		return CommentList{}, fmt.Errorf("service: ListReplies: %w", err)
+	}
+	if posterBlocked {
+		return CommentList{}, ErrReportNotFound
 	}
 	// A finished Rescue report answers the same as List: nothing, and closed
 	// (review fix round 3, SK2-03).
@@ -650,10 +668,7 @@ func (s *CommentService) ListReplies(ctx context.Context, reportID, viewerAccoun
 		}
 		out.Comments = []CommentView{thread}
 	}
-
-	if out.Count, err = s.commentCount(ctx, reportID, viewerAccountID); err != nil {
-		return CommentList{}, fmt.Errorf("service: ListReplies: %w", err)
-	}
+	out.Count = count
 	return out, nil
 }
 
@@ -680,22 +695,25 @@ func commentThreadsFromRows(rows []sqlcgen.CommentsForReportRow, viewerAccountID
 	return roots
 }
 
-// commentCount is the number of comments everyone can see on a report, the
-// same number the report rows carry.
-func (s *CommentService) commentCount(ctx context.Context, reportID, viewerAccountID int64) (int, error) {
+// readerExtras is the one extras read of a comments read: count is the number
+// of comments everyone can see on a report, the same number the report rows
+// carry, and posterBlocked is true when the viewer blocked the report's poster
+// (amended 2026-12-09, owner: "If we blocked it, just keep it hidden. We don't
+// have to see it."). It was commentCount, which read the count alone.
+func (s *CommentService) readerExtras(ctx context.Context, reportID, viewerAccountID int64) (count int, posterBlocked bool, err error) {
 	extras, err := s.q.ReportExtrasForReports(ctx, sqlcgen.ReportExtrasForReportsParams{
 		ViewerAccountID: viewerAccountID,
 		ReportIds:       []int64{reportID},
 	})
 	if err != nil {
-		return 0, fmt.Errorf("reading the comment count of report %d: %w", reportID, err)
+		return 0, false, fmt.Errorf("reading the comment count of report %d: %w", reportID, err)
 	}
 	for _, e := range extras {
 		if e.ReportID == reportID {
-			return int(e.CommentCount), nil
+			return int(e.CommentCount), e.ReporterBlocked, nil
 		}
 	}
-	return 0, nil
+	return 0, false, nil
 }
 
 // commentViewFromRow shapes one CommentsForReport row. A placeholder carries no

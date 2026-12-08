@@ -265,7 +265,10 @@ func TestPersonPageBlockedByYou(t *testing.T) {
 	}
 	for _, want := range []string{
 		"You blocked blk_other",
-		"They can't see your profile or follow you. Their reports still show in the feed.",
+		// Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We
+		// don't have to see it."): a block hides their reports from you, so the
+		// line no longer says they still show in the feed.
+		"They can't see your profile or follow you. You won't see their reports.",
 		`id="person-unblock"`,
 	} {
 		if !strings.Contains(body, want) {

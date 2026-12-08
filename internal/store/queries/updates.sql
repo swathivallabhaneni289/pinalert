@@ -20,6 +20,12 @@
 -- unread unique index is their cap. Bounded by report lifetime and by row_cap; a heavy
 -- account loses the oldest. muted comes from the account's own mute row, which
 -- the primary key on report_mutes allows at most once, so no report repeats.
+-- Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+-- have to see it."): reporter_blocked is true when the account blocked the
+-- report's poster (the account bound to its session). Refresh treats such a
+-- report like a muted one and writes nothing for it, so no new bell row and no
+-- change note is made about it. One way only, and the report stays followed, so
+-- an unblock lets the next refresh carry on.
 WITH followed AS (
     SELECT r.id AS report_id
     FROM reports r
@@ -38,7 +44,11 @@ WITH followed AS (
       AND c.moderation_state = 'clear'
 )
 SELECT r.id, r.severity, r.category, r.created_at, r.expires_at, r.moderation_state,
-       (m.account_id IS NOT NULL)::bool AS muted
+       (m.account_id IS NOT NULL)::bool AS muted,
+       EXISTS (SELECT 1 FROM sessions rs
+                JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                WHERE rs.session_id = r.session_id
+                  AND pb.blocker_id = sqlc.arg(account_id)::bigint)::bool AS reporter_blocked
 FROM followed f
 JOIN reports r ON r.id = f.report_id
 LEFT JOIN report_mutes m ON m.report_id = r.id AND m.account_id = sqlc.arg(account_id)::bigint
@@ -772,6 +782,13 @@ WHERE r.id = c.report_id
 -- come first, so the drawn rows are always checked, and row_cap bounds the
 -- answer. The rows come through idx_updates_account_created and the join
 -- through reports_pkey.
+-- Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+-- have to see it."): a report whose poster the account blocked is left out
+-- here, so it is in neither of List's lists and its rows leave the bell, the
+-- total and the red number together, rows written before the block included.
+-- It is a read time hide and never a delete: an unblock brings the rows back.
+-- One way only, and it decides no visibility: it is a person filter like the
+-- comment block filters.
 SELECT r.id
 FROM updates u
 JOIN reports r ON r.id = u.report_id
@@ -780,6 +797,10 @@ WHERE u.account_id = sqlc.arg(account_id)::bigint
   AND u.dismissed_at IS NULL
   AND u.kind NOT IN ('own_shown', 'own_review', 'own_kept', 'own_removed', 'own_restored', 'own_stays_removed', 'own_looked_at', 'own_comment_kept', 'own_comment_removed', 'own_comment_restored')
   AND (r.expires_at > sqlc.arg(now)::timestamptz OR u.kind = 'resolved')
+  AND NOT EXISTS (SELECT 1 FROM sessions rs
+                   JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                   WHERE rs.session_id = r.session_id
+                     AND pb.blocker_id = sqlc.arg(account_id)::bigint)
 GROUP BY r.id
 ORDER BY max(u.created_at) DESC, r.id DESC
 LIMIT sqlc.arg(row_cap)::int;
@@ -844,8 +865,16 @@ WHERE account_id = sqlc.arg(account_id)::bigint
 -- name: MutedReportsForAccount :many
 -- The Muted reports list, newest mute first. The report's current facts come
 -- from the join; no coordinate column.
+-- Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+-- have to see it."): reporter_blocked is true when the account blocked the
+-- report's poster; the row then reads as no longer available, with no words,
+-- and can still be unmuted.
 SELECT m.report_id, m.created_at AS muted_at, r.severity, r.category, r.description,
-       r.expires_at, r.moderation_state
+       r.expires_at, r.moderation_state,
+       EXISTS (SELECT 1 FROM sessions rs
+                JOIN person_blocks pb ON pb.blocked_id = rs.account_id
+                WHERE rs.session_id = r.session_id
+                  AND pb.blocker_id = sqlc.arg(account_id)::bigint)::bool AS reporter_blocked
 FROM report_mutes m
 JOIN reports r ON r.id = m.report_id
 WHERE m.account_id = sqlc.arg(account_id)::bigint
