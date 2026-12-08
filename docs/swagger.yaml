@@ -1741,6 +1741,32 @@ definitions:
         description: Category is the page's own category word.
         example: Flood
         type: string
+      category_key:
+        description: CategoryKey is the closed category value the card's icon is drawn
+          from.
+        enum:
+        - flood
+        - earthquake
+        - fire
+        - storm_cyclone
+        - road_blocked
+        - power_outage
+        - shelter_open
+        - traffic
+        - rescue_needed
+        - other
+        example: flood
+        type: string
+      confirmed_text:
+        description: |-
+          ConfirmedText is the report's confirmed count as the trust object's
+          confirmed_text shows it: distinct places, 0 to 99, then 99+.
+        example: "3"
+        type: string
+      disputed_text:
+        description: DisputedText is the report's disputed count, with the same rule.
+        example: "0"
+        type: string
       moderator_message:
         description: |-
           ModeratorMessage is a moderator's own words for the person who posted
@@ -1750,6 +1776,11 @@ definitions:
           is in review and when there is none.
         example: Please say which road is flooded.
         type: string
+      name:
+        description: Name is the author's own display name, absent when they have
+          none.
+        example: Ravi M
+        type: string
       posted:
         description: Posted is when the report was posted, in the app's short words.
         example: Posted 2 hours ago
@@ -1757,6 +1788,16 @@ definitions:
       severity:
         description: Severity is the severity word.
         example: Critical
+        type: string
+      severity_level:
+        description: |-
+          SeverityLevel is the closed severity value the card's tag and colours
+          are drawn from.
+        enum:
+        - low
+        - medium
+        - critical
+        example: critical
         type: string
       state:
         enum:
@@ -1769,6 +1810,17 @@ definitions:
       text:
         description: Text is the report's whole description.
         example: Water over the bridge near the market
+        type: string
+      username:
+        description: Username is the author's own username, absent when they have
+          none.
+        example: ravi_m
+        type: string
+      when:
+        description: |-
+          When is how long ago the report was posted, in the app's short words,
+          as the card's "{Category} · {when}" line reads.
+        example: 2 hours ago
         type: string
       why:
         example: 'Why: False'
@@ -5207,7 +5259,9 @@ paths:
         and whether they can ask a moderator to review it. A report can be asked about 3 times in
         total, one at a time. For the author of a report hidden while a moderator reviews it: the
         state in_review, with no Why and no ask. Every answer carries the author's own report: its
-        text, category, severity, coarse area (absent when none is stored) and when it was posted.
+        text, category, severity, coarse area (absent when none is stored) and when it was posted,
+        and what its map card shows: the closed category and severity values, the author's own
+        display name and username, and the confirmed and disputed counts as the trust object counts them.
         It never names who flagged, how many flagged, from where, or the moderator. Any report that is
         not the caller's own removed or under review report gets 404 with nothing revealed. Requires
         a session verified by email; an unverified caller receives 401.

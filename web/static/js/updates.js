@@ -111,6 +111,14 @@
   // The only severity classes a dot can get. Anything else gets none.
   var SEVERITY_CLASS = { low: 'sev-low', medium: 'sev-medium', critical: 'sev-critical' };
 
+  // The category values the review box's card may draw an icon for, the
+  // closed list of app.js KNOWN_CATEGORIES (amended 2026-12-08). Anything else
+  // draws the Other icon, as Pinalert.iconClass does.
+  var CARD_CATEGORIES = [
+    'flood', 'earthquake', 'fire', 'storm_cyclone', 'road_blocked',
+    'power_outage', 'shelter_open', 'traffic', 'rescue_needed', 'other'
+  ];
+
   var countEl = document.getElementById('bell-count');
   var bodyEl = document.getElementById('bell-body');
   var loadingEl = document.getElementById('bell-loading');
@@ -1393,15 +1401,18 @@
   // "instead of close maybe we should have a symbol"): the box has the
   // Settings window head, and its X (review-ask-close, named Close) replaces
   // the Close button and does exactly what Close did.
+  //
+  // Amended 2026-12-08 (owner: "i think this should whatever the details are
+  // there while its posted", then "yes" to showing the report the way it
+  // looks on the map): the report block holds the report as its map card,
+  // built here because this page may have no trust.js or map.js. See
+  // buildReportCard.
   var askBox = document.getElementById('review-ask-box');
   var ask = null;
   if (askBox && typeof askBox.showModal === 'function') {
     ask = {
       title: document.getElementById('review-ask-title'),
       report: document.getElementById('review-ask-report'),
-      reportText: document.getElementById('review-ask-text'),
-      reportWhat: document.getElementById('review-ask-what'),
-      reportPosted: document.getElementById('review-ask-posted'),
       inReview: document.getElementById('review-ask-in-review'),
       why: document.getElementById('review-ask-why'),
       form: document.getElementById('review-ask-form'),
@@ -1437,39 +1448,122 @@
     ask.error.hidden = false;
   }
 
-  // reportWhatLine is the report block's type line: "{category} · {severity}"
-  // and " · {area}" only when the server sent an area, the way a row's type
-  // line reads (quick 261120-w7m).
-  function reportWhatLine(body) {
-    var parts = [];
-    var fields = ['category', 'severity', 'area'];
-    for (var i = 0; i < fields.length; i++) {
-      if (text(body[fields[i]]) !== '') {
-        parts.push(body[fields[i]]);
+  // cardPart builds one element of the card with a fixed class and, when
+  // given, its words set as text.
+  function cardPart(tag, className, words) {
+    var el = document.createElement(tag);
+    el.setAttribute('class', className);
+    if (typeof words === 'string') {
+      el.textContent = words;
+    }
+    return el;
+  }
+
+  // initialOf is the letter of the author's disc: the first a to z letter of
+  // the username in upper case, else its first character upper cased, the
+  // rule of trust.js initialOf (and service.initialOf).
+  function initialOf(username) {
+    for (var i = 0; i < username.length; i++) {
+      var c = username.charAt(i);
+      if (c >= 'a' && c <= 'z') {
+        return c.toUpperCase();
       }
     }
-    return parts.join(' ' + MIDDLE_DOT + ' ');
+    return username.charAt(0).toUpperCase();
+  }
+
+  // buildReportCard builds the author's own report as its map card (amended
+  // 2026-12-08, owner), in the laptop bubble's order: the author's letter
+  // disc, name and @username (not a link; none without a username), the
+  // severity tag, the words as the bold title, the category icon disc then
+  // "{Category} · {when}", and the "{n} confirmed · {n} disputed" line. It
+  // has no vote, resolve, More, Share or Open full report control and no
+  // fade line. Every word is the server's and goes in as text; the severity
+  // and the icon reach a class name only through the closed lists above. The
+  // counts line shows only when the server sent both numerals, so it never
+  // invents a "0 confirmed" (as trust.js validTrust).
+  function buildReportCard(body, words) {
+    var level = typeof body.severity_level === 'string' &&
+      Object.prototype.hasOwnProperty.call(SEVERITY_CLASS, body.severity_level) ? body.severity_level : '';
+    var card = cardPart('div', level === '' ? 'review-ask__card' : 'review-ask__card ' + SEVERITY_CLASS[level]);
+
+    var username = text(body.username);
+    if (username !== '') {
+      var head = cardPart('div', 'review-ask__reporter');
+      var disc = cardPart('span', 'review-ask__disc', initialOf(username));
+      disc.setAttribute('aria-hidden', 'true');
+      var who = cardPart('span', 'review-ask__who');
+      var name = text(body.name).trim();
+      who.appendChild(cardPart('span', 'review-ask__name', name !== '' ? name : username));
+      who.appendChild(cardPart('span', 'review-ask__handle', '@' + username));
+      head.appendChild(disc);
+      head.appendChild(who);
+      card.appendChild(head);
+    }
+
+    if (level !== '' && text(body.severity) !== '') {
+      var pills = cardPart('div', 'review-ask__pills');
+      pills.appendChild(cardPart('span', 'review-ask__severity review-ask__severity--' + level, body.severity));
+      card.appendChild(pills);
+    }
+
+    card.appendChild(cardPart('p', 'review-ask__title', words));
+
+    var category = text(body.category);
+    var when = text(body.when);
+    if (category !== '' || when !== '') {
+      var meta = cardPart('div', 'review-ask__meta');
+      if (category !== '') {
+        var key = CARD_CATEGORIES.indexOf(body.category_key) === -1 ? 'other' : body.category_key;
+        var badge = cardPart('span', 'icon-badge icon-badge--sm');
+        badge.setAttribute('aria-hidden', 'true');
+        var glyph = cardPart('span', 'icon-glyph icon-glyph--' + key);
+        glyph.setAttribute('aria-hidden', 'true');
+        badge.appendChild(glyph);
+        meta.appendChild(badge);
+      }
+      var line = category !== '' && when !== '' ? category + ' ' + MIDDLE_DOT + ' ' + when : category + when;
+      meta.appendChild(cardPart('p', 'review-ask__meta-line', line));
+      card.appendChild(meta);
+    }
+
+    var confirmed = text(body.confirmed_text);
+    var disputed = text(body.disputed_text);
+    if (confirmed !== '' && disputed !== '') {
+      var trust = cardPart('div', 'review-ask__trust');
+      var counts = cardPart('p', 'review-ask__counts');
+      var first = cardPart('span', 'review-ask__count');
+      first.appendChild(cardPart('span', 'review-ask__num', confirmed));
+      first.appendChild(document.createTextNode(' confirmed'));
+      var dot = cardPart('span', 'review-ask__dot', MIDDLE_DOT);
+      dot.setAttribute('aria-hidden', 'true');
+      var second = cardPart('span', 'review-ask__count');
+      second.appendChild(cardPart('span', 'review-ask__num', disputed));
+      second.appendChild(document.createTextNode(' disputed'));
+      // The spaces are text outside the hidden dot, so a screen reader hears
+      // two counters, as on the map card.
+      counts.appendChild(first);
+      counts.appendChild(document.createTextNode(' '));
+      counts.appendChild(dot);
+      counts.appendChild(document.createTextNode(' '));
+      counts.appendChild(second);
+      trust.appendChild(counts);
+      card.appendChild(trust);
+    }
+    return card;
   }
 
   // renderReport draws the author's own report under the title (quick
-  // 261120-w7m), or hides the block when the answer carries no text. Every
-  // value is the server's and goes in as text.
+  // 261120-w7m), as its map card since 2026-12-08, or empties and hides the
+  // block when the answer carries no text.
   function renderReport(body) {
     var words = body && typeof body.text === 'string' ? body.text : '';
+    ask.report.textContent = '';
     if (words === '') {
       ask.report.hidden = true;
-      ask.reportText.textContent = '';
-      ask.reportWhat.textContent = '';
-      ask.reportPosted.textContent = '';
       return;
     }
-    var what = reportWhatLine(body);
-    var posted = text(body.posted);
-    ask.reportText.textContent = words;
-    ask.reportWhat.textContent = what;
-    ask.reportWhat.hidden = what === '';
-    ask.reportPosted.textContent = posted;
-    ask.reportPosted.hidden = posted === '';
+    ask.report.appendChild(buildReportCard(body, words));
     ask.report.hidden = false;
   }
 

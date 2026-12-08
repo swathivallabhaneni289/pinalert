@@ -492,6 +492,17 @@ func TestReadOnlyLabelsRoundedControlsNot(t *testing.T) {
 		if r.File == "static/css/trust.css" && r.Head == ".popup-card__reporter-disc:not([hidden])" {
 			continue
 		}
+		// Amended 2026-12-08 (owner: "i think this should whatever the details
+		// are there while its posted", then "yes" to the report shown as its map
+		// card in the review box): the card's copies in updates.css of the map
+		// card's 32px letter disc (aria-hidden, a drawing), its read only
+		// severity tag (a 12px rounded label, as .severity-label, A1) and the
+		// tag's 8px dot (a drawing). None can be pressed. updates.css is
+		// exempted for exactly these heads.
+		if r.File == "static/css/updates.css" && (r.Head == ".review-ask__disc" || r.Head == ".review-ask__severity" ||
+			r.Head == ".review-ask__severity--medium::before, .review-ask__severity--low::before") {
+			continue
+		}
 		exempt := false
 		for _, name := range exemptControls {
 			if strings.Contains(r.Head, name) {

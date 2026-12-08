@@ -12,6 +12,12 @@
 // coarse area and when it was posted. The author wrote the report, so its own
 // words are not withheld from them. Still never who flagged, how many, from
 // where, or the moderator.
+//
+// Amended 2026-12-08 (owner: "i think this should whatever the details are
+// there while its posted", then "yes" to showing the report the way it looks
+// on the map): the report also carries what its map card shows, the author's
+// own display name and username and the confirmed and disputed counts, counted
+// as BuildTrust counts N and M. Still for the author only.
 
 package service
 
@@ -94,21 +100,36 @@ type ReviewAskBox struct {
 // 261120-w7m): the whole description, the closed category and severity, the
 // stored coarse area name cut by AreaWords (empty while none is stored) and
 // when it was posted. No coordinate, no vote and no flag.
+//
+// Amended 2026-12-08 (owner, the report shown as its map card): AuthorName and
+// AuthorUsername are the author's own display name and username (empty when
+// the account has none), and the four count fields are the card's trust line:
+// ConfirmedPlaces and DisputedPlaces are Trust's N and M for the report, read
+// from the same votes and counted the same way, and the two texts are their
+// capped numerals. Still no single vote, no voter and no flag.
 type ReviewAskReport struct {
-	Text      string
-	Category  Category
-	Severity  Severity
-	Area      string
-	CreatedAt time.Time
+	Text            string
+	Category        Category
+	Severity        Severity
+	Area            string
+	CreatedAt       time.Time
+	AuthorName      string
+	AuthorUsername  string
+	ConfirmedPlaces int
+	DisputedPlaces  int
+	ConfirmedText   string
+	DisputedText    string
 }
 
 // ReviewAskQuerier is the slice of the generated queries the author's side
 // uses. LockReportModeration is the report row lock the flag hide, Keep,
-// Remove, Restore and Keep removed take.
+// Remove, Restore and Keep removed take. CurrentVotesForReports is the one
+// vote read every trust object is built from (amended 2026-12-08).
 type ReviewAskQuerier interface {
 	LockReportModeration(ctx context.Context, reportID int64) (sqlcgen.LockReportModerationRow, error)
 	ReviewAskFacts(ctx context.Context, reportID int64) (sqlcgen.ReviewAskFactsRow, error)
 	InsertReviewAsk(ctx context.Context, arg sqlcgen.InsertReviewAskParams) error
+	CurrentVotesForReports(ctx context.Context, reportIds []int64) ([]sqlcgen.CurrentVotesForReportsRow, error)
 }
 
 var _ ReviewAskQuerier = (*sqlcgen.Queries)(nil)
@@ -175,6 +196,9 @@ func reviewAskBoxOf(f sqlcgen.ReviewAskFactsRow, accountID int64) (ReviewAskBox,
 		Severity:  Severity(f.Severity),
 		Area:      AreaWords(derefString(f.AreaName)),
 		CreatedAt: f.CreatedAt,
+		// The author's own name and username (amended 2026-12-08).
+		AuthorName:     strings.TrimSpace(derefString(f.AuthorDisplayName)),
+		AuthorUsername: derefString(f.AuthorUsername),
 	}
 	if state == ModerationReview {
 		return ReviewAskBox{State: ReviewAskInReview, Report: report}, nil
@@ -191,7 +215,20 @@ func reviewAskBoxOf(f sqlcgen.ReviewAskFactsRow, accountID int64) (ReviewAskBox,
 	return box, nil
 }
 
+// reviewAskCounts is the card's trust line for one report (amended
+// 2026-12-08): N and M exactly as BuildTrust counts them, the distinct places
+// of the current confirms and disputes with the author's own content votes
+// left out, and their capped numerals.
+func reviewAskCounts(rows []sqlcgen.CurrentVotesForReportsRow, reportID int64, authorAccountID *int64) (confirmed, disputed int, confirmedText, disputedText string) {
+	buckets := filterVoteRows(rows, reportID, authorAccountID)
+	confirmed = independentCellCount(placeVoteCells(buckets.Confirms))
+	disputed = independentCellCount(placeVoteCells(buckets.Disputes))
+	return confirmed, disputed, trustCountText(confirmed), trustCountText(disputed)
+}
+
 // State is the author's box for one report. See the steps on the type.
+// Amended 2026-12-08: once the author check has passed, it reads the report's
+// current votes for the card's confirmed and disputed counts.
 func (s *ReviewAskService) State(ctx context.Context, accountID, reportID int64) (ReviewAskBox, error) {
 	f, err := s.q.ReviewAskFacts(ctx, reportID)
 	if err != nil {
@@ -200,7 +237,17 @@ func (s *ReviewAskService) State(ctx context.Context, accountID, reportID int64)
 		}
 		return ReviewAskBox{}, err
 	}
-	return reviewAskBoxOf(f, accountID)
+	box, err := reviewAskBoxOf(f, accountID)
+	if err != nil {
+		return ReviewAskBox{}, err
+	}
+	rows, err := s.q.CurrentVotesForReports(ctx, []int64{reportID})
+	if err != nil {
+		return ReviewAskBox{}, err
+	}
+	r := &box.Report
+	r.ConfirmedPlaces, r.DisputedPlaces, r.ConfirmedText, r.DisputedText = reviewAskCounts(rows, reportID, f.AuthorAccountID)
+	return box, nil
 }
 
 // NormalizeReviewAskNote trims the note and checks its length. An empty note
