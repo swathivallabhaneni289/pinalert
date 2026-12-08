@@ -309,6 +309,10 @@
   // ---- The ring ----------------------------------------------------------------
 
   function unring() {
+    if (run && run.ringWatch) {
+      run.ringWatch.disconnect();
+      run.ringWatch = null;
+    }
     if (run && run.ringEl) {
       run.ringEl.classList.remove(RING_CLASS);
       run.ringEl = null;
@@ -336,6 +340,24 @@
     }
   }
 
+  // watchSize keeps the ringed block clear of the bar when it changes size: the
+  // trust block grows when it reads confirmed, a frame after the state change,
+  // and a check made only at the moment of the change would miss that (found in
+  // the browser look, 2026-12-09, phone). Where there is no ResizeObserver the
+  // block is checked once, when it is ringed.
+  function watchSize(el) {
+    if (typeof ResizeObserver !== 'function') {
+      return;
+    }
+    var mine = run;
+    mine.ringWatch = new ResizeObserver(function () {
+      if (run === mine && mine.ringEl === el) {
+        guard(function () { scrollIfNeeded(el); });
+      }
+    });
+    mine.ringWatch.observe(el);
+  }
+
   // ring marks the control the tour is about to press. Only one ring is ever
   // set.
   function ring(el) {
@@ -343,6 +365,7 @@
     el.classList.add(RING_CLASS);
     run.ringEl = el;
     scrollIfNeeded(el);
+    watchSize(el);
   }
 
   // ---- The bar -----------------------------------------------------------------
@@ -618,8 +641,6 @@
         }
         if (beat.until()) {
           finish();
-          // The block may have grown with the answer: keep it clear of the bar.
-          scrollIfNeeded(target);
           hold();
         }
       };
@@ -676,6 +697,10 @@
   }
 
   function clearWork() {
+    if (run.ringWatch) {
+      run.ringWatch.disconnect();
+      run.ringWatch = null;
+    }
     for (var i = 0; i < run.timers.length; i += 1) {
       window.clearTimeout(run.timers[i]);
     }
@@ -769,6 +794,7 @@
       subs: [],
       gateFn: null,
       ringEl: null,
+      ringWatch: null,
       ownId: null,
       postedSeen: false,
       bar: null,

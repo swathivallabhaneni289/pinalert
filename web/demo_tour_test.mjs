@@ -47,7 +47,7 @@ const CAPTIONS = [
 // The sandbox defines no request API and no storage at all.
 function load({
   params = {}, visit = VISIT, demoPage = true, nearby = true, reduced = false, rows = true, steps = true,
-  openerShown = true, postMode = 'now', reportId = 26
+  openerShown = true, postMode = 'now', reportId = 26, withResizeObserver = true
 } = {}) {
   const log = {
     rings: [], clicks: [], inputs: [], scrolls: [], focus: [], violations: [], tourPlaying: [], errors: [],
@@ -243,7 +243,15 @@ function load({
     }
   };
   win.window = win;
+  // A ResizeObserver that reports a size change when the test says so.
+  const observers = [];
+  class FakeResizeObserver {
+    constructor(cb) { this.cb = cb; this.targets = []; this.disconnected = false; observers.push(this); }
+    observe(target) { this.targets.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
   const sandbox = { window: win, document: doc, Event: FakeEvent };
+  if (withResizeObserver) { sandbox.ResizeObserver = FakeResizeObserver; }
   vm.createContext(sandbox);
 
   // The submit button: the real window posts through the Demo API and the app
@@ -295,6 +303,9 @@ function load({
       }
       return spent;
     },
+    observers,
+    // resized tells every live observer of el that its size changed.
+    resized(el) { observers.filter((o) => !o.disconnected && o.targets.includes(el)).forEach((o) => o.cb([{ target: el }])); },
     notify() { subscribers.slice().forEach((fn) => fn(state)); },
     confirm() {
       state.reports = [{ id: reportId, is_own_report: true, confirmed_by_people: true }];
@@ -567,17 +578,55 @@ test('step 2: the confirmation is seen even when the app never calls the subscri
   assert.equal(m.tour.beat(), 'end');
 });
 
-test('step 2: a block that grows under the bar when it reads confirmed is scrolled clear', () => {
+test('step 2: a block that grows under the bar after it reads confirmed is scrolled clear', () => {
+  // The trust block grows a frame after the state change (found in the phone
+  // look, 2026-12-09): the check made at the moment of the change saw the old
+  // size. The ringed block is watched for size changes instead.
   const m = load();
   m.bar().rect = { top: 748, bottom: 800, left: 0, right: 390, height: 52 };
   m.card.rect = { top: 500, bottom: 700, left: 16, right: 374, height: 200 };
   atBeat(m, 'neighbours');
   m.advance(500);
   assert.deepEqual(m.log.scrolls, [], 'clear of the bar while it reads the lead sentence');
-  m.card.rect = { top: 500, bottom: 790, left: 16, right: 374, height: 290 };
+  m.resized(m.card);
+  assert.deepEqual(m.log.scrolls, [], 'a size change that stays clear moves nothing');
   m.confirm();
+  m.advance(30);
+  assert.deepEqual(m.log.scrolls, [], 'still the old size at the moment of the change');
+  m.card.rect = { top: 500, bottom: 790, left: 16, right: 374, height: 290 };
+  m.resized(m.card);
   assert.equal(m.log.scrolls.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(m.log.scrolls[0].opts)), { block: 'center', inline: 'nearest' });
+});
+
+test('the ring watch goes with the ring: a new ring, Stop and pagehide all disconnect it', () => {
+  const live = (m) => m.observers.filter((o) => !o.disconnected && o.targets.some((t) => t !== m.bar()));
+  const m = load();
+  atBeat(m, 'neighbours');
+  assert.equal(live(m).length, 1);
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'end');
+  assert.equal(live(m).length, 0, 'the end beat has no ring, so nothing is watched');
+
+  const n = load();
+  atBeat(n, 'neighbours');
+  n.stopBtn().click();
+  assert.equal(live(n).length, 0);
+  assert.equal(n.observers.every((o) => o.disconnected), true, 'the bar observer goes too');
+
+  const o = load();
+  atBeat(o, 'neighbours');
+  o.winListeners.filter((l) => l.type === 'pagehide').forEach((l) => l.fn({}));
+  assert.equal(live(o).length, 0);
+});
+
+test('without a ResizeObserver the tour still runs, the block checked once when it is ringed', () => {
+  const m = load({ withResizeObserver: false });
+  m.bar().rect = { top: 748, bottom: 800, left: 0, right: 390, height: 52 };
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => !m.tour.playing());
+  assert.equal(m.tour.playing(), false);
 });
 
 test('step 2: the ring is set again when the block is drawn anew while waiting', () => {
