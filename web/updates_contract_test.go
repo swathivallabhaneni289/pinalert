@@ -353,16 +353,15 @@ func TestUpdatesPartMarkup(t *testing.T) {
 	// new tag once, in place of the count while anything is unread. The hub is
 	// still not drawn on the Updates screen.
 	//
-	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
-	// updates and an arrow"): the laptop's Updates row writes the tag too, so
-	// twice in all: the phone hub row and the laptop row.
-	if n := strings.Count(tmpl, "activity-hub__new"); n != 2 {
-		t.Errorf("the template writes activity-hub__new %d times, want 2 (the hub row and the laptop row)", n)
+	// Amended 2026-12-08 (owner: "everything in my activity should like updates
+	// and small arrow to open"): the laptop draws the same list, so the hub row is
+	// still the one place the tag is written, and the Updates section is drawn on
+	// the Updates screen alone.
+	if n := strings.Count(tmpl, "activity-hub__new"); n != 1 {
+		t.Errorf("the template writes activity-hub__new %d times, want 1 (the hub row)", n)
 	}
-	p421InOrder(t, "the laptop Updates row", tmpl,
-		`{{if and (eq .Key "updates") (ne $.CurrentPart "updates")}}`, `<div class="activity-updates-entry">`,
-		`<a class="activity-updates-entry__row" href="{{.Href}}">`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,
-		`app-icon--chevron-right`, `{{else}}`, `<section class="activity-part activity-part--{{.Key}}"`)
+	p421InOrder(t, "the Updates section on its screen alone", tmpl,
+		`{{if or (ne .Key "updates") (eq $.CurrentPart "updates")}}`, `<section class="activity-part activity-part--{{.Key}}"`)
 	p421InOrder(t, "the hub row tag", tmpl,
 		`{{if ne .CurrentPart "updates"}}`, `<nav class="activity-hub"`,
 		`{{if .ShowCount}}{{if and (eq .Key "updates") .NewCount}}`, `<span class="activity-hub__new">{{.NewCount}} new</span>`,

@@ -130,12 +130,18 @@ func activityPartHref(key string) string {
 // address says from=activity exactly, and to Nearby otherwise; every other part
 // goes to Settings. The match is exact and case sensitive and the raw value is
 // only compared, never written into the page (quick 261207-wgp, T-wgp-01).
+//
+// Amended 2026-12-08 (owner: "everything in my activity should like updates and
+// small arrow to open and same thing for confirmed, disputed and ended"): every
+// row of the list opens its part with from=activity, so any part screen opened
+// from the list goes back to My activity; without it the Updates screen still
+// goes to Nearby and the others to Settings.
 func activityBackHref(part, rawFrom string) string {
-	if part != activityPartUpdates {
-		return settingsHref
-	}
 	if rawFrom == activityFromList {
 		return activityListHref
+	}
+	if part != activityPartUpdates {
+		return settingsHref
 	}
 	return nearbyHref
 }
@@ -495,11 +501,15 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 	for _, spec := range activityPartSpecs {
 		rows := rowsByPart[spec.Key]
 		p := activityPart{
-			Key:        spec.Key,
-			Name:       spec.Name,
-			Line:       spec.Line,
-			Icon:       spec.Icon,
-			Href:       activityPartHref(spec.Key),
+			Key:  spec.Key,
+			Name: spec.Name,
+			Line: spec.Line,
+			Icon: spec.Icon,
+			// Amended 2026-12-07 (quick 261207-wgp), then 2026-12-08 (owner: "same
+			// thing for confirmed, disputed and ended"): every row of the list opens
+			// its part screen with its back arrow to My activity. Built from the
+			// constants, never from a request value (T-wgp-02).
+			Href:       activityPartHref(spec.Key) + "&" + activityFromParam + "=" + activityFromList,
 			Rows:       rows,
 			Count:      len(rows),
 			EmptyTitle: spec.EmptyTitle,
@@ -512,10 +522,6 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 			// tag and the summary after this; here it starts as the empty part,
 			// which shows no count.
 			p.Summary = hubUpdatesNone
-			// Amended 2026-12-07 (quick 261207-wgp): the list's Updates row opens
-			// the Updates screen with its back arrow to My activity. Built from the
-			// constants, never from a request value (T-wgp-02).
-			p.Href = activityPartHref(spec.Key) + "&" + activityFromParam + "=" + activityFromList
 		case activityPartConfirmed:
 			p.ShowCount = len(rows) > 0
 			p.Summary = latestSummary(rows, hubConfirmedNone)

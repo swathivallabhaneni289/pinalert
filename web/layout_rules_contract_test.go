@@ -659,9 +659,11 @@ var sizeOnlyNamed = map[string]string{
 
 	// Laptop only, hidden under 900px.
 	"main.profile-page > .activity-heading": "laptop only: the My activity page heading in the left column; the phone has the top bar title and the hub (D-06, D-19).",
-	"main.profile-page > .activity-hub":     "phone only: the My activity hub list of five parts; the laptop stacks the same five parts on one page (D-19, D-21).",
-	// Added 2026-12-07 (owner: "Just like keep it as like, updates and an arrow").
-	"main.profile-page > .activity-updates-entry": "laptop only: the Updates row with its arrow at the top of the laptop stack; the phone has the same row first in its My activity list.",
+	"main.profile-page > .activity-hub":     "the My activity list of rows, shown on the list screen only; amended 2026-12-08 (owner: \"everything in my activity should like updates and small arrow to open\"): the laptop draws it too, where it stacked the parts before (D-19, D-21).",
+	// Added 2026-12-08 (owner: "everything in my activity should like updates and small arrow to open and same thing for confirmed, disputed and ended").
+	"main.profile-page > .activity-back":                          "laptop only: the back arrow of a part screen beside its heading; the phone has the same arrow in its top bar.",
+	"main.profile-page > .activity-part:not([data-current])":      "laptop My activity: a part screen draws its part alone and the list draws none, as on the phone.",
+	`main.profile-page:not([data-part=""]) .activity-part__title`: "laptop part screens: the page heading names the part, so the part title would repeat it; the phone hides every part title and names the part in its top bar.",
 	".place-head": "laptop only: the page heading of Settings and Official alerts in the left column; the phone has the top bar title (D-06, UI-SPEC 1b).",
 	// Amended 2026-11-19 (owner on the 3.2 check): the Updates screen's page
 	// heading says Updates, so its part title, which the phone already hides,
@@ -703,7 +705,7 @@ var sizeOnlyNamed = map[string]string{
 	".app-topbar:has(> .map-search) > .app-topbar__spacer":                               "phone Nearby: the spacer is not needed when Search a place fills the bar (D-10).",
 	"#map .icon-badge--pin .icon-glyph":                                                  "phone: the pin is a 20px dot without a glyph; the laptop pin is the 44px badge with it (UI-SPEC D16, pins stay the built markers).",
 	"main.profile-page:not([data-part=\"\"]):not([data-part=\"posted\"]) > .queue-strip": "phone My activity: the waiting reports strip belongs to the Posted part only; the laptop stack shows it with that part (D-21).",
-	"main.profile-page > .activity-part":                                                 "phone My activity: one part at a time, the hub chooses; the laptop stacks all five parts (D-19, D-21).",
+	"main.profile-page > .activity-part":                                                 "phone My activity: one part at a time, the hub chooses; the laptop stacks all five parts (D-19, D-21). Amended 2026-12-08: the laptop draws one part at a time too, through its own rule.",
 	"main.profile-page > .activity-part .activity-part__title":                           "phone My activity: the part title repeats the top bar title on the phone (R2 nothing repeated); the laptop stack needs it to tell the parts apart (D-21).",
 	"main.profile-page > .activity-part .activity-cols":                                  "phone My activity: the column head row is for the aligned laptop table; phone cards carry their own labels (D-21).",
 	// Phase 9 plan 11 (UI-SPEC 5b and 5c): the column head row of the profile's

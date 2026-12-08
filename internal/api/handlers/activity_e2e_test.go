@@ -688,15 +688,15 @@ func TestProfileWithoutReportsRendersNoRecord(t *testing.T) {
 	// activity now"): the list draws Updates first again, so its empty state is
 	// on it; the Posted words stay gone and three row parts are visibly empty.
 	//
-	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
-	// updates and an arrow"): Updates is a row with its arrow on both sizes, so
+	// Amended 2026-12-08 (owner: "everything in my activity should like updates
+	// and small arrow to open"): Updates is a row with its arrow on both sizes, so
 	// its summary says No updates yet and its empty state box is on the Updates
 	// screen alone; two row parts are visibly empty again.
 	if strings.Contains(body, "Changes on reports you posted or voted on will show here.") {
 		t.Errorf("/profile still holds the Updates empty state box")
 	}
-	if n := strings.Count(body, `<span class="activity-hub__summary">No updates yet</span>`); n != 2 {
-		t.Errorf("/profile has %d Updates rows saying No updates yet, want 2 (the phone list and the laptop row)", n)
+	if !strings.Contains(body, `<span class="activity-hub__summary">No updates yet</span>`) {
+		t.Errorf("/profile lacks the Updates row saying No updates yet")
 	}
 	for _, words := range []string{
 		"No confirmations yet", "Reports you confirm will appear here.",
@@ -809,9 +809,9 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 		"ended":     nil,
 	}
 	names := map[string]string{"updates": "Updates", "confirmed": "Confirmed", "disputed": "Disputed", "ended": "Ended"}
-	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
-	// updates and an arrow"): the stack draws Updates as one row with its arrow
-	// (activity-updates-entry) and no section, so three sections follow it.
+	// Amended 2026-12-08 (owner: "everything in my activity should like updates
+	// and small arrow to open"): both sizes draw the list of rows, so the list
+	// draws no Updates section and the three others stay hidden behind it.
 	const fourParts = "part-confirmed,part-disputed,part-ended"
 
 	sectionIDs := func(body string) string {
@@ -832,17 +832,12 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 			t.Errorf("/profile top bar must be titled My activity with a back arrow to /settings")
 		}
 
-		// The three sections, in order, after the Updates row, and no posted
-		// section.
+		// The three sections, in order, and no posted section.
 		if got := sectionIDs(body); got != fourParts {
 			t.Errorf("section ids = %s, want %s", got, fourParts)
 		}
-		entry := regexp.MustCompile(`(?s)<div class="activity-updates-entry">\s*<a class="activity-updates-entry__row" href="([^"]*)">(.*?)</a>`).FindStringSubmatch(body)
-		if entry == nil || entry[1] != "/profile?part=updates&amp;from=activity" || !strings.Contains(entry[2], `activity-hub__name">Updates</span>`) || !strings.Contains(entry[2], "app-icon--chevron-right") {
-			t.Errorf("/profile lacks the laptop Updates row opening /profile?part=updates&amp;from=activity: %v", entry)
-		}
-		if strings.Index(body, `class="activity-updates-entry"`) > strings.Index(body, `id="part-confirmed"`) {
-			t.Errorf("the laptop Updates row is not above Confirmed")
+		if strings.Contains(body, `class="activity-back"`) {
+			t.Errorf("the list draws a part screen's back arrow")
 		}
 		for _, gone := range []string{`id="part-posted"`, "activity-part--posted"} {
 			if strings.Contains(body, gone) {
@@ -866,10 +861,9 @@ func TestActivityPartsRenderFromTheAddress(t *testing.T) {
 		}
 		for i, r := range rows {
 			key := keys[i]
-			wantHref := "/profile?part=" + key
-			if key == "updates" {
-				wantHref = "/profile?part=updates&amp;from=activity"
-			}
+			// Amended 2026-12-08 (owner: "same thing for confirmed, disputed and
+			// ended"): every row opens its part with from=activity.
+			wantHref := "/profile?part=" + key + "&amp;from=activity"
 			if r[2] != key || r[1] != wantHref {
 				t.Errorf("hub row %d is key %q href %q, want %q and %s", i, r[2], r[1], key, wantHref)
 			}
@@ -1089,18 +1083,14 @@ func TestActivityUpdatesPartRenders(t *testing.T) {
 	if !strings.Contains(body, `data-part="updates"`) || !strings.Contains(body, `data-part-key="updates" data-current`) {
 		t.Errorf("the Updates screen is not marked as the current part")
 	}
-	// Amended 2026-12-07 (owner, of the laptop stack: "Just like keep it as like,
-	// updates and an arrow"): My activity draws Updates as a row with its arrow
-	// on both sizes, the phone list row and the laptop row, each with the "1 new"
-	// tag, and the rows themselves only on the Updates screen.
+	// Amended 2026-12-08 (owner: "everything in my activity should like updates
+	// and small arrow to open"): both sizes draw the list's Updates row with the
+	// "1 new" tag, and the rows themselves only on the Updates screen.
 	list := getProfile(t, viewer, srv.URL)
-	for _, want := range []string{`data-part-link="updates"`, `<a class="activity-updates-entry__row" href="/profile?part=updates&amp;from=activity">`} {
+	for _, want := range []string{`data-part-link="updates"`, `<span class="activity-hub__new">1 new</span>`} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks %q", want)
 		}
-	}
-	if n := strings.Count(list, `<span class="activity-hub__new">1 new</span>`); n != 2 {
-		t.Errorf("the list shows the 1 new tag %d times, want 2 (the phone row and the laptop row)", n)
 	}
 	for _, gone := range []string{`id="part-updates"`, `id="updates-rows"`, `id="updates-clear"`, `<li class="urow`} {
 		if strings.Contains(list, gone) {
@@ -1135,8 +1125,18 @@ func TestActivityUpdatesPartRenders(t *testing.T) {
 			t.Errorf("%s: the back arrow is not Nearby (/)", raw)
 		}
 	}
-	if other := getProfileQuery(t, viewer, srv.URL, "part=confirmed&from=activity"); !strings.Contains(other, `<a class="app-topbar__back" href="/settings"`) {
-		t.Errorf("from=activity on Confirmed moved its back arrow off /settings")
+	// Amended 2026-12-08 (owner: "same thing for confirmed, disputed and
+	// ended"): Confirmed opened from the list goes back to My activity too, in
+	// the phone top bar and beside the laptop heading; opened any other way it
+	// keeps Settings.
+	confirmedFromList := getProfileQuery(t, viewer, srv.URL, "part=confirmed&from=activity")
+	for _, want := range []string{`<a class="app-topbar__back" href="/profile"`, `<a class="activity-back" href="/profile" aria-label="Back">`, `<h1 class="activity-heading">Confirmed</h1>`} {
+		if !strings.Contains(confirmedFromList, want) {
+			t.Errorf("Confirmed from the list lacks %s", want)
+		}
+	}
+	if plain := getProfileQuery(t, viewer, srv.URL, "part=confirmed"); !strings.Contains(plain, `<a class="app-topbar__back" href="/settings"`) || !strings.Contains(plain, `<a class="activity-back" href="/settings"`) {
+		t.Errorf("Confirmed opened without from moved its back arrows off /settings")
 	}
 
 	// Another account has no updates: the shared empty state, no tag.

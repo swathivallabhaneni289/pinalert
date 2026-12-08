@@ -56,7 +56,9 @@
         data-fixed-lon="{{.FixedLon}}"
         data-part="{{.CurrentPart}}"
         data-default-radius-km="{{.DefaultRadiusKm}}">
-    <h1 class="activity-heading">My activity</h1>
+    {{/* Owner, 2026-12-08: "everything in my activity should like updates and small arrow to open and same thing for confirmed, disputed and ended. i think that way it will look more neat". The laptop draws the list of rows as the phone does, and each part opens its own screen, headed with the part's name and a back arrow (the phone has both in its top bar). */}}
+    {{if .CurrentPart}}<a class="activity-back" href="{{.Nav.BackHref}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
+    <h1 class="activity-heading">{{.Nav.Title}}</h1>{{else}}<h1 class="activity-heading">My activity</h1>{{end}}
 
     <nav class="activity-hub" aria-label="My activity">
       {{range .Parts}}

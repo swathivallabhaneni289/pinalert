@@ -103,12 +103,10 @@ main.profile-page > .activity-heading {
   display: none;
 }
 
-/* The Updates row of the laptop's My activity (owner, 2026-12-07: "Just like
-   keep it as like, updates and an arrow"): one row in a rounded box, the bell
-   tile, Updates and its summary, the count or the red new tag, and the arrow,
-   opening the Updates screen. The phone list has its own row, so it is drawn
-   from 900px only. */
-main.profile-page > .activity-updates-entry {
+/* The back arrow of a part screen on the laptop (owner, 2026-12-08: "everything
+   in my activity should like updates and small arrow to open"). The phone has
+   its own in the top bar. */
+main.profile-page > .activity-back {
   display: none;
 }
 
@@ -417,30 +415,44 @@ main.profile-page .activity-retry {
     margin: 0 var(--space-lg);
   }
 
-  main.profile-page > .activity-updates-entry {
+  /* Owner, 2026-12-08: "everything in my activity should like updates and
+     small arrow to open and same thing for confirmed, disputed and ended. i
+     think that way it will look more neat". The list is the rows of the phone,
+     in a rounded box under the heading, and a part screen draws its part
+     alone, headed with its name and a back arrow. */
+  main.profile-page[data-part=""] > .activity-hub {
     display: block;
-    padding: var(--space-lg) var(--space-lg) 40px;
-    border-top: 1px solid var(--color-border);
+    margin: var(--space-sm) var(--space-lg) 40px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg);
+    overflow: hidden;
   }
 
-  main.profile-page > .activity-updates-entry .activity-updates-entry__row {
+  main.profile-page > .activity-hub .activity-hub__row {
     display: flex;
     align-items: center;
     gap: var(--space-md);
     min-height: 72px;
     padding: var(--space-12) var(--space-md);
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-bg);
     color: var(--color-text);
     text-decoration: none;
   }
 
-  main.profile-page > .activity-updates-entry .activity-updates-entry__row:hover {
+  main.profile-page > .activity-hub .activity-hub__row + .activity-hub__row {
+    border-top: 1px solid var(--color-border);
+  }
+
+  main.profile-page > .activity-hub .activity-hub__row:hover {
     background: var(--color-surface);
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__tile {
+  /* The box clips, so the focus ring is drawn inside the row. */
+  main.profile-page > .activity-hub .activity-hub__row:focus-visible {
+    outline-offset: -2px;
+  }
+
+  main.profile-page > .activity-hub .activity-hub__tile {
     display: flex;
     flex: none;
     align-items: center;
@@ -452,24 +464,24 @@ main.profile-page .activity-retry {
     color: var(--color-text);
   }
 
-  main.profile-page > .activity-updates-entry .activity-updates-entry__row:hover .activity-hub__tile {
+  main.profile-page > .activity-hub .activity-hub__row:hover .activity-hub__tile {
     background: var(--color-border);
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__text {
+  main.profile-page > .activity-hub .activity-hub__text {
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
     min-width: 0;
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__name {
+  main.profile-page > .activity-hub .activity-hub__name {
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
     font-weight: var(--font-weight-semibold);
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__summary {
+  main.profile-page > .activity-hub .activity-hub__summary {
     overflow: hidden;
     color: var(--color-text-muted);
     font-size: var(--font-size-label);
@@ -478,7 +490,7 @@ main.profile-page .activity-retry {
     white-space: nowrap;
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__count {
+  main.profile-page > .activity-hub .activity-hub__count {
     flex: none;
     color: var(--color-text-muted);
     font-size: var(--font-size-body);
@@ -486,10 +498,47 @@ main.profile-page .activity-retry {
     font-variant-numeric: tabular-nums;
   }
 
-  main.profile-page > .activity-updates-entry .activity-hub__chevron {
+  main.profile-page > .activity-hub .activity-hub__chevron {
     width: 20px;
     height: 20px;
     color: var(--color-text-muted);
+  }
+
+  main.profile-page > .activity-part:not([data-current]) {
+    display: none;
+  }
+
+  /* The back arrow: a 44px button at the left of the heading's line, its glyph
+     on the page's left text edge, and the heading moved right to clear it. */
+  main.profile-page:not([data-part=""]) {
+    position: relative;
+  }
+
+  main.profile-page > .activity-back {
+    position: absolute;
+    top: calc(var(--space-lg) + (var(--font-size-display) * var(--line-height-display) - var(--touch-target-min)) / 2);
+    left: calc(var(--space-lg) - 12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target-min);
+    height: var(--touch-target-min);
+    border-radius: 8px;
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  main.profile-page > .activity-back:hover {
+    background: var(--color-surface);
+  }
+
+  main.profile-page > .activity-back .app-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  main.profile-page > .activity-back + .activity-heading {
+    padding-left: calc(var(--space-lg) + 20px + var(--space-12));
   }
 
   main.profile-page .activity-part {
@@ -512,6 +561,13 @@ main.profile-page .activity-retry {
      heading says Updates, so the part title would only repeat it. It still
      names the section through aria-labelledby. */
   main.profile-page[data-part="updates"] .activity-part__title {
+    display: none;
+  }
+
+  /* Amended 2026-12-08 (owner: "same thing for confirmed, disputed and ended"):
+     every part screen is headed with its part's name, so no part title repeats
+     it. */
+  main.profile-page:not([data-part=""]) .activity-part__title {
     display: none;
   }
 
