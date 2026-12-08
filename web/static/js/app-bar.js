@@ -46,11 +46,24 @@
     }
   }
 
+  // inDemo says whether this is a Demo page. demo.js takes the visit off each
+  // Demo address with history.replaceState, so the history entry before a Demo
+  // page no longer names the visit and going back to it would start a new Demo
+  // world, losing the practice report (2026-12-09, quick 261208-wsz). On a Demo
+  // page the arrow follows its own address, which the server wrote with the
+  // visit in it.
+  function inDemo() {
+    return !!document.querySelector('[data-demo="1"]');
+  }
+
   // onBack goes back in history when the page before is this site, else the
   // link is followed. A modified click (new tab, new window) keeps the link's
-  // own meaning.
+  // own meaning. A Demo page always follows the link (inDemo).
   function onBack(e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    if (inDemo()) {
       return;
     }
     if (!arrivedByRedirect() && sameOriginReferrer() && window.history.length > 1) {
