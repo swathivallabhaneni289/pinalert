@@ -167,31 +167,14 @@ function fire(el, type = 'click') {
 // load evaluates stars.js (unless withStars is false) and votes.js on a small
 // page. answers maps a request tail to { status, body }; a resolve answers with
 // the prompt it is given.
-function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, withHost = false, withObserver = false, disputeAnswer = null } = {}) {
+function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, disputeAnswer = null, withMap = false } = {}) {
   // 2026-12-08: intervals are kept, so a test can run the vote wait timer.
   const intervals = [];
   const doc = new FakeDoc();
   const calls = [];
-  // 2026-10-30 (skeptic SK-W01): a fake MutationObserver that records what it
-  // watches, so a test can say "a window opened" by calling its callback.
-  const observers = [];
   const toasts = [];
   const timers = [];
   doc.ids = {};
-  // 2026-10-30 (09-REVIEW K2): a page that carries the persistent star box host
-  // beside the message, as index and profile do. The message is there too.
-  let host = null;
-  let toastEl = null;
-  if (withHost) {
-    toastEl = doc.createElement('div');
-    toastEl.id = 'toast';
-    doc.ids.toast = toastEl;
-    doc.body.appendChild(toastEl);
-    host = doc.createElement('div');
-    host.id = 'rate-host';
-    doc.ids['rate-host'] = host;
-    doc.body.appendChild(host);
-  }
   const answers = { people: { status: 204, body: null } };
   const sandbox = {
     document: doc,
@@ -248,17 +231,17 @@ function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, 
     Promise, Date, Math, JSON, Array, Object, String, Number, isFinite, isNaN, parseFloat, parseInt, encodeURIComponent
   };
   sandbox.window = sandbox;
-  if (withObserver) {
-    sandbox.MutationObserver = class MutationObserver {
-      constructor(callback) { this.callback = callback; this.target = null; this.options = null; this.live = false; observers.push(this); }
-      observe(target, options) { this.target = target; this.options = options; this.live = true; }
-      disconnect() { this.live = false; }
-    };
+  // 2026-12-08 (owner: "the rating should be happening in the same place like
+  // previously"): a map that keeps a card open when asked, as map.js does for
+  // an open card. holds records each report id it was asked to keep.
+  const holds = [];
+  if (withMap) {
+    sandbox.PinalertMap = { holdReport(id) { holds.push(String(id)); return true; } };
   }
   vm.createContext(sandbox);
   if (withStars) { vm.runInContext(starsSource, sandbox); }
   vm.runInContext(votesSource, sandbox);
-  return { votes: sandbox.PinalertVotes, doc, calls, toasts, answers, sandbox, timers, host, toastEl, observers, intervals };
+  return { votes: sandbox.PinalertVotes, doc, calls, toasts, answers, sandbox, timers, intervals, holds };
 }
 
 // buildCard mirrors the order map.js buildPopupCard gives the card: a popup
@@ -595,10 +578,12 @@ test(NAME + 'a username with markup is shown as text and builds no element', asy
   assert.equal(box.querySelectorAll('.stars-control__star').length, 5);
 });
 
-// 2026-10-30 (09-REVIEW K2, UI-SPEC 3b): the reader whose resolve closes the
-// report loses the card, and the message cannot hold the box (it hides, and any
-// later message empties it). The page carries #rate-host beside the message, and
-// votes.js mounts the box there when the card is not live.
+// 2026-10-30 (09-REVIEW K2): a resolve that closed the report lost its card and
+// the box went to a page host beside the message. Amended 2026-12-08 (owner:
+// "make sure this is how people will rate no matter what"): the box is only
+// ever in the report's own card. A closing resolve keeps the card (the map
+// holds it), and a card that is gone shows no box anywhere. The page host, its
+// timers and its window watch are gone, with their tests.
 function closeOnRefetch(holder) {
   return () => {
     holder.card.popup.setAttribute('data-popup-open', 'false');
@@ -608,216 +593,60 @@ function closeOnRefetch(holder) {
 
 const CLOSED = { visibility: 'retracted', reason: 'resolved', undos_left: 2 };
 
-test(NAME + 'K2: a resolve that closes the report mounts the box in the page host, with no live region and no move of focus', async () => {
-  const holder = { card: null };
-  const m = load({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
-  holder.card = buildCard(m);
-  const focusBefore = m.doc.activeElement;
-  await resolve(holder.card);
+// 2026-12-08 (owner: "i dont like it the rating should be happening in the same
+// place like previously"): when the map can keep the card, a resolve that closes
+// the report keeps it, the box goes in the card, and the card's vote block shows
+// the closed report (no Mark resolved to press again).
+const OPEN_REPORT = { id: REPORT, view: 'active', your_vote: null, your_resolution: null, undos_left: 2, expires_at: new Date(Date.now() + 3600000).toISOString() };
+
+test(NAME + 'a resolve that closes the report keeps the card, and the box goes in the card', async () => {
+  const m = load({ prompt: PROMPT, withMap: true, resolveBody: CLOSED });
+  const card = buildCard(m);
+  m.votes.updateVoteBlock(card.block, OPEN_REPORT);
+  await resolve(card);
+  assert.deepEqual(m.holds, [String(REPORT)], 'the map was asked to keep the card');
   const boxes = boxesIn(m.doc.body);
   assert.equal(boxes.length, 1);
-  assert.equal(boxes[0].parentNode, m.host, 'the box is inside #rate-host');
-  assert.equal(boxes[0].dataset.reportId, String(REPORT));
-  assert.equal(boxes[0].querySelector('.stars-control__legend').textContent, 'Rate asha_k');
-  assert.equal(boxes[0].querySelectorAll('.stars-control__star').length, 5);
-  assert.equal(boxesIn(m.toastEl).length, 0, 'the message holds nothing');
-  assert.equal(m.host.getAttribute('role'), null, 'the host is not a live region');
-  assert.equal(m.host.getAttribute('aria-live'), null);
-  assert.equal(boxes[0].getAttribute('role'), null, 'the box is not a live region');
-  assert.equal(boxes[0].getAttribute('aria-live'), null);
-  assert.ok(!m.host.contains(m.doc.activeElement), 'focus did not move into the host');
-  assert.equal(m.doc.activeElement, focusBefore);
+  assert.equal(boxes[0].parentNode, card.actions, 'the box is in the card, after the vote block');
+  assert.equal(card.block.controls.querySelector('.vote-btn--resolve').hidden, true, 'Mark resolved is not offered again');
+  assert.equal(card.block.closedNote.hidden, false);
+  assert.equal(card.block.closedNote.textContent, 'This report was marked resolved, so voting is off.');
   assert.equal(m.toasts.length, 1, 'the resolve message was shown as before');
 });
 
-test(NAME + 'K2: a page without the host shows no box for a closed report', async () => {
+test(NAME + 'a closing resolve with no prompt (the poster\'s own) keeps no card', async () => {
   const holder = { card: null };
-  const m = load({ prompt: PROMPT, withHost: false, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
+  const m = load({ prompt: null, withMap: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
   holder.card = buildCard(m);
+  m.votes.updateVoteBlock(holder.card.block, OPEN_REPORT);
   await resolve(holder.card);
+  assert.deepEqual(m.holds, [], 'nothing was held');
   assert.equal(boxesIn(m.doc.body).length, 0);
 });
 
-test(NAME + 'K2: a card that stays open keeps the box in the card, not in the host', async () => {
-  const m = load({ prompt: PROMPT, withHost: true });
+test(NAME + 'a resolve that waits keeps no card: the report is still open', async () => {
+  const m = load({ prompt: PROMPT, withMap: true });
   const card = buildCard(m);
+  m.votes.updateVoteBlock(card.block, OPEN_REPORT);
   await resolve(card);
-  assert.equal(boxesIn(m.host).length, 0);
-  assert.equal(boxesIn(card.actions).length, 1);
+  assert.deepEqual(m.holds, []);
+  assert.equal(boxesIn(m.doc.body).length, 1);
 });
 
-test(NAME + 'K2: Skip in the host removes the box, sends nothing and keeps it away for that report', async () => {
+test(NAME + 'a closing resolve whose card is gone shows no box anywhere', async () => {
   const holder = { card: null };
-  const m = load({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
+  const m = load({ prompt: PROMPT, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
   holder.card = buildCard(m);
   await resolve(holder.card);
-  const before = m.calls.length;
-  fire(boxesIn(m.host)[0].querySelector('.rate-box__skip'));
   assert.equal(boxesIn(m.doc.body).length, 0);
-  assert.equal(m.host.children.length, 0);
-  assert.equal(m.calls.length, before);
+  assert.equal(m.toasts.length, 1, 'the resolve message was shown as before');
 });
 
-test(NAME + 'K2: a rating in the host shows its one line, then the box leaves', async () => {
-  const holder = { card: null };
-  const m = load({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
-  holder.card = buildCard(m);
-  await resolve(holder.card);
-  const box = boxesIn(m.host)[0];
-  assert.equal(m.timers.filter((t) => t.live && t.ms === 6000).length, 0, 'no leave timer before a rating');
-  fire(box.querySelectorAll('.stars-control__star')[3]);
-  await settle();
-  assert.ok(m.calls.includes('POST /api/people/asha_k/rating {"stars":4}'), m.calls.join('\n'));
-  assert.equal(box.querySelector('.rate-box__status').textContent, 'You rated asha_k 4 stars.');
-  assert.equal(boxesIn(m.host).length, 1, 'the line is read first');
-  const leave = m.timers.filter((t) => t.live && t.ms === 6000);
-  assert.equal(leave.length, 1);
-  leave[0].fn();
-  assert.equal(boxesIn(m.doc.body).length, 0, 'the box leaves after the line');
-  assert.equal(m.host.children.length, 0);
-});
-
-test(NAME + 'K2: Undo in the message removes the box from the host, and so does Undo in the card', async () => {
-  for (const via of ['message', 'card']) {
-    const holder = { card: null };
-    const m = load({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
-    holder.card = buildCard(m);
-    await resolve(holder.card);
-    assert.equal(boxesIn(m.host).length, 1);
-    if (via === 'message') {
-      await m.toasts[0].action.onClick();
-    } else {
-      fire(holder.card.block.controls.querySelector('.vote-btn--takeback'));
-      await settle();
-    }
-    assert.equal(boxesIn(m.doc.body).length, 0, 'removed by Undo in the ' + via);
-  }
-});
-
-test(NAME + 'K2: a 404 on a rating in the host removes the box and hands focus to the message Undo', async () => {
-  const holder = { card: null };
-  const m = load({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) });
-  holder.card = buildCard(m);
-  const undo = m.doc.createElement('button');
-  undo.className = 'toast__action';
-  m.toastEl.appendChild(undo);
-  await resolve(holder.card);
-  m.answers.people = { status: 404, body: { error: { field: 'person', message: 'Profile not found.' } } };
-  const star = boxesIn(m.host)[0].querySelectorAll('.stars-control__star')[2];
-  star.focus();
-  fire(star);
-  await settle();
-  assert.equal(boxesIn(m.doc.body).length, 0);
-  assert.equal(m.doc.activeElement, undo);
-});
-
-// 2026-10-30 (skeptic SK-W01): the box in the page host must never cover a
-// control. It leaves when another report opens (map.js calls
-// dismissHostedRateBoxes on every popup open), when any window opens (a watch
-// on the hidden and open attributes that runs only while a hosted box exists),
-// and after a fixed time of its own, unless focus is inside it.
-async function hostedBox(extra = {}) {
-  const holder = { card: null };
-  const m = load(Object.assign({ prompt: PROMPT, withHost: true, resolveBody: CLOSED, onRefetch: closeOnRefetch(holder) }, extra));
-  holder.card = buildCard(m);
-  await resolve(holder.card);
-  assert.equal(boxesIn(m.host).length, 1, 'the hosted box is there');
-  return m;
-}
-
-test(NAME + 'SK-W01: opening another report drops the hosted box', async () => {
-  const m = await hostedBox();
-  assert.equal(typeof m.votes.dismissHostedRateBoxes, 'function');
-  m.votes.dismissHostedRateBoxes();
-  assert.equal(boxesIn(m.doc.body).length, 0);
-  assert.equal(m.host.children.length, 0);
-});
-
-test(NAME + 'SK-W01: dropping hosted boxes leaves the box inside an open card alone', async () => {
-  const m = load({ prompt: PROMPT, withHost: true });
-  const card = buildCard(m);
-  await resolve(card);
-  assert.equal(boxesIn(card.actions).length, 1);
-  assert.equal(typeof m.votes.dismissHostedRateBoxes, 'function');
-  m.votes.dismissHostedRateBoxes();
-  assert.equal(boxesIn(card.actions).length, 1, 'the card keeps its own box');
-});
-
-test(NAME + 'SK-W01: map.js tells votes.js on every popup open', () => {
-  const at = mapSource.indexOf('function onPopupOpen(evt) {');
-  assert.ok(at > -1, 'map.js lacks onPopupOpen');
-  const head = mapSource.slice(at, at + 1400);
-  assert.ok(head.includes('PinalertVotes.dismissHostedRateBoxes()'), 'onPopupOpen does not drop the hosted box');
-  assert.ok(head.indexOf('dismissHostedRateBoxes') < head.indexOf('isOfficialPopup'), 'the official card path drops it too');
-});
-
-test(NAME + 'SK-W01: a window opening drops the hosted box, a window closing does not', async () => {
-  const m = await hostedBox({ withObserver: true });
-  assert.equal(m.observers.length, 1, 'one watch started with the hosted box');
-  const watch = m.observers[0];
-  assert.equal(watch.live, true);
-  assert.deepEqual(Array.from(watch.options.attributeFilter).sort(), ['hidden', 'open']);
-  assert.equal(watch.options.subtree, true);
-  const win = m.doc.createElement('div');
-  win.className = 'app-window people-list-window';
-  win.hidden = true;
-  watch.callback([{ target: win, attributeName: 'hidden' }]);
-  assert.equal(boxesIn(m.host).length, 1, 'a window that is still hidden changes nothing');
-  const other = m.doc.createElement('div');
-  other.className = 'something-else';
-  other.hidden = false;
-  watch.callback([{ target: other, attributeName: 'hidden' }]);
-  assert.equal(boxesIn(m.host).length, 1, 'a node that is not a window changes nothing');
-  win.hidden = false;
-  watch.callback([{ target: win, attributeName: 'hidden' }]);
-  assert.equal(boxesIn(m.doc.body).length, 0, 'the open window took the box away');
-  assert.equal(watch.live, false, 'the watch ends with the last hosted box');
-});
-
-test(NAME + 'SK-W01: a dialog element that opens drops the hosted box too', async () => {
-  const m = await hostedBox({ withObserver: true });
-  const dlg = m.doc.createElement('dialog');
-  dlg.open = true;
-  m.observers[0].callback([{ target: dlg, attributeName: 'open' }]);
-  assert.equal(boxesIn(m.doc.body).length, 0);
-});
-
-test(NAME + 'SK-W01: a box inside an open card starts no watch', async () => {
-  const m = load({ prompt: PROMPT, withHost: true, withObserver: true });
-  const card = buildCard(m);
-  await resolve(card);
-  assert.equal(m.observers.length, 0);
-});
-
-test(NAME + 'SK-W01: the hosted box has a fixed end of its own, and focus inside it holds it once', async () => {
-  const m = await hostedBox();
-  const caps = m.timers.filter((t) => t.live && t.ms === 30000);
-  assert.equal(caps.length, 1, 'one end timer of 30 seconds');
-  const star = boxesIn(m.host)[0].querySelectorAll('.stars-control__star')[1];
-  star.focus();
-  caps[0].live = false; // a timer that fired is spent
-  caps[0].fn();
-  assert.equal(boxesIn(m.host).length, 1, 'a reader with focus in the box is not cut off');
-  const again = m.timers.filter((t) => t.live && t.ms === 30000);
-  assert.equal(again.length, 1, 'the end timer is set again');
-  m.doc.activeElement = m.doc.body;
-  again[0].live = false;
-  again[0].fn();
-  assert.equal(boxesIn(m.doc.body).length, 0, 'the box ended');
-  assert.equal(m.timers.filter((t) => t.live && (t.ms === 30000 || t.ms === 6000)).length, 0, 'no timer is left running');
-});
-
-test(NAME + 'SK-W01: a box inside an open card has no end timer', async () => {
-  const m = load({ prompt: PROMPT, withHost: true });
-  const card = buildCard(m);
-  await resolve(card);
-  assert.equal(m.timers.filter((t) => t.live && t.ms === 30000).length, 0);
-});
-
-test(NAME + 'SK-W01: Skip stops the end timer', async () => {
-  const m = await hostedBox();
-  fire(boxesIn(m.host)[0].querySelector('.rate-box__skip'));
-  assert.equal(m.timers.filter((t) => t.live && t.ms === 30000).length, 0);
+test(NAME + 'no page host is left: votes.js and map.js never look for one', () => {
+  assert.ok(!votesSource.includes('rate-host'), 'votes.js still names the page host');
+  assert.ok(!votesSource.includes('MutationObserver'), 'votes.js still watches for windows');
+  assert.ok(!votesSource.includes('dismissHostedRateBoxes'));
+  assert.ok(!mapSource.includes('dismissHostedRateBoxes'), 'map.js still drops hosted boxes');
 });
 
 // Amended 2026-11-03 by quick 261103-jal (owner, two row notifications box, D6):
@@ -825,7 +654,7 @@ test(NAME + 'SK-W01: Skip stops the end timer', async () => {
 // so the SK-I04 cases that held an Undo while the pop-up was open became this
 // one: a card Undo takes the box away, and the next resolve is offered one.
 test(NAME + 'SK-I04: a card Undo means no box after it, and a later resolve is offered one', async () => {
-  const m = load({ prompt: PROMPT, withHost: true });
+  const m = load({ prompt: PROMPT });
   const card = buildCard(m);
   await resolve(card);
   assert.equal(boxesIn(m.doc.body).length, 1, 'the box mounts at once');

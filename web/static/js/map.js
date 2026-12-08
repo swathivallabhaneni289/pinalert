@@ -54,6 +54,13 @@ window.PinalertMap = (function () {
   // the report address, the report link and the report focus paths skip it.
   var officialPopup = null;
   var officialMeta = null;
+  // Report ids whose card stays open after the report closed (amended
+  // 2026-12-08, owner: "the rating should be happening in the same place like
+  // previously"). votes.js holds one when the reader's resolve closed the report
+  // and the star box is offered, so the box sits in the card. A redraw keeps the
+  // pin and its card while the card is open; the hold ends when the reader
+  // closes the card, and the closed report then leaves the map.
+  var heldIds = {};
   // True while focus sits inside the open popup. Kept by focusin and focusout
   // because Leaflet can remove the container before popupclose fires.
   var popupFocusInside = false;
@@ -2087,11 +2094,6 @@ window.PinalertMap = (function () {
     if (!container) {
       return;
     }
-    // A star box left in the page's own host by an earlier resolve never stays
-    // over the next card: any card opening takes it away (skeptic SK-W01).
-    if (typeof PinalertVotes !== 'undefined' && typeof PinalertVotes.dismissHostedRateBoxes === 'function') {
-      PinalertVotes.dismissHostedRateBoxes();
-    }
     var close = container.querySelector('.leaflet-popup-close-button');
     if (close && close !== container.firstChild) {
       container.insertBefore(close, container.firstChild);
@@ -2420,6 +2422,33 @@ window.PinalertMap = (function () {
     if (!hostSwitching) {
       noteReportClosed();
     }
+
+    // The reader closed a held card: the hold ends. The host switch of the
+    // laptop panel keeps it.
+    if (!hostSwitching && id !== null && heldIds[id]) {
+      endHoldOnClose(id);
+    }
+  }
+
+  // endHoldOnClose ends the hold of a card the reader closed (see heldIds). The
+  // redraw that takes the closed report off the map runs after Leaflet has
+  // finished the close, as endLinkOnClose does, because removing a marker
+  // inside its own popup close would remove that popup a second time.
+  function endHoldOnClose(id) {
+    delete heldIds[id];
+    window.setTimeout(redrawAfterLinkEnded, 0);
+  }
+
+  // holdReport keeps the open card of one report on the map after the report
+  // left the list (see heldIds). It holds only a report whose card is open and
+  // answers whether it did.
+  function holdReport(id) {
+    var key = id === null || id === undefined ? '' : String(id);
+    if (!REPORT_ID_TEXT.test(key) || !markers[key] || !markers[key].isPopupOpen()) {
+      return false;
+    }
+    heldIds[key] = true;
+    return true;
   }
 
   // endLinkOnClose ends a report link when its popup closes (CR-01): the
@@ -2828,6 +2857,12 @@ window.PinalertMap = (function () {
     for (var j = 0; j < existingIds.length; j++) {
       var id = existingIds[j];
       if (!seenIds[id]) {
+        // A held card stays while it is open (see heldIds); a hold whose card
+        // is no longer open ends here.
+        if (heldIds[id] && markers[id].isPopupOpen()) {
+          continue;
+        }
+        delete heldIds[id];
         if (markers[id].isPopupOpen()) {
           removedPopupFocus = popupHoldsFocus(markers[id].getPopup());
         }
@@ -3825,6 +3860,7 @@ window.PinalertMap = (function () {
     openReport: openReport,
     addOverlay: addOverlay,
     openCard: openCard,
-    closeCard: closeCard
+    closeCard: closeCard,
+    holdReport: holdReport
   };
 }());
