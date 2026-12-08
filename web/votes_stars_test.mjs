@@ -357,6 +357,23 @@ test(NAME + 'Skip removes the box, sends nothing, and a second resolve of the sa
   assert.equal(boxesIn(m.doc.body).length, 0, 'the box does not come back for this report');
 });
 
+// 2026-12-08 (owner: "the whole report disappears" after Skip): Skip takes its
+// own box out of the page during the press, so a press that travelled on up
+// reached the map as a press outside the card and closed the report. The press
+// stops at Skip. The fake fire above walks the live parents, which the removal
+// cuts, so the handler is called by hand here.
+test(NAME + 'Skip stops its press, so the map never sees it and the report stays open', async () => {
+  const m = load({ prompt: PROMPT });
+  const card = buildCard(m);
+  await resolve(card);
+  const skip = boxesIn(m.doc.body)[0].querySelector('.rate-box__skip');
+  let stopped = false;
+  const evt = { type: 'click', target: skip, stopPropagation() { stopped = true; }, key: '' };
+  (skip.handlers.click || []).forEach((fn) => fn(evt));
+  assert.ok(stopped, 'the Skip press does not travel up to the map');
+  assert.equal(boxesIn(m.doc.body).length, 0, 'the box still goes');
+});
+
 test(NAME + 'Skip is not a rating: a different report still gets its own box', async () => {
   const m = load({ prompt: PROMPT });
   const first = buildCard(m, 41);
