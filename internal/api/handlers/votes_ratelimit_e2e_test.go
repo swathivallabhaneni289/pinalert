@@ -260,15 +260,17 @@ func TestVoteRateLimit(t *testing.T) {
 	if got := p09Status(p09Vote(t, c, srv.URL, rid, "confirm", p09NearBody())); got != http.StatusOK {
 		t.Fatalf("voter C confirm = %d, want 200", got)
 	}
+	// Amended 2026-12-08 (owner: "make it 1 minutes with timer"): the vote
+	// change wait is one minute.
 	cb := p09Decode429(t, p09Vote(t, c, srv.URL, rid, "dispute", p09NearBody()))
-	if cb.Field != "rate_vote_change" || cb.RetryAfterHeader != "30" {
-		t.Errorf("dispute after confirm: field=%q Retry-After=%q, want rate_vote_change 30", cb.Field, cb.RetryAfterHeader)
+	if cb.Field != "rate_vote_change" || cb.RetryAfterHeader != "60" {
+		t.Errorf("dispute after confirm: field=%q Retry-After=%q, want rate_vote_change 60", cb.Field, cb.RetryAfterHeader)
 	}
-	const wantChange = "You changed this vote a moment ago. You can change it again in 30 seconds."
-	if cb.Message != wantChange || cb.Message != service.VoteChangeLimitMessage(30*time.Second) {
+	const wantChange = "You changed this vote a moment ago. You can change it again in 1 minute."
+	if cb.Message != wantChange || cb.Message != service.VoteChangeLimitMessage(60*time.Second) {
 		t.Errorf("message = %q, want %q", cb.Message, wantChange)
 	}
-	if want := fmt.Sprintf("bucket=vote_change account=%d wait_seconds=30", cID); !strings.Contains(sink.String(), want) {
+	if want := fmt.Sprintf("bucket=vote_change account=%d wait_seconds=60", cID); !strings.Contains(sink.String(), want) {
 		t.Errorf("log lacks %q, got %q", want, sink.String())
 	}
 	if got := p09Status(p09Vote(t, c, srv.URL, rid, "resolve", p09NearBody())); got == http.StatusTooManyRequests {
@@ -302,8 +304,9 @@ func TestVoteRateLimitChangeCooldown(t *testing.T) {
 		t.Fatalf("confirm R1 = %d, want 200", got)
 	}
 	again := p09Decode429(t, p09Vote(t, c, srv.URL, id1, "confirm", p09NearBody()))
-	if again.Field != "rate_vote_change" || again.RetryAfterHeader != "30" {
-		t.Errorf("second confirm: field=%q Retry-After=%q, want rate_vote_change 30", again.Field, again.RetryAfterHeader)
+	// Amended 2026-12-08: the vote change wait is one minute.
+	if again.Field != "rate_vote_change" || again.RetryAfterHeader != "60" {
+		t.Errorf("second confirm: field=%q Retry-After=%q, want rate_vote_change 60", again.Field, again.RetryAfterHeader)
 	}
 	lead := p09Decode429(t, p09Vote(t, c, srv.URL, "0"+id1, "dispute", p09NearBody()))
 	if lead.Field != "rate_vote_change" {
@@ -335,7 +338,7 @@ func TestVoteRateLimitChangeCooldown(t *testing.T) {
 		t.Errorf("reopen right after the take back: field=%q, want rate_vote_change", again.Field)
 	}
 
-	clk.Advance(30 * time.Second)
+	clk.Advance(60 * time.Second)
 	if got := p09Status(p09Vote(t, c, srv.URL, id1, "dispute", p09NearBody())); got != http.StatusOK {
 		t.Errorf("dispute after the wait = %d, want 200", got)
 	}
@@ -345,12 +348,12 @@ func TestVoteRateLimitChangeCooldown(t *testing.T) {
 	if got := p09Status(p09Vote(t, c, srv.URL, id2, "resolve", p09NearBody())); got != http.StatusOK {
 		t.Fatalf("resolve R2 = %d, want 200", got)
 	}
-	clk.Advance(31 * time.Second)
+	clk.Advance(61 * time.Second)
 	if got := p09Status(p09Vote(t, c, srv.URL, id2, "unresolve", map[string]any{})); got != http.StatusOK {
 		t.Fatalf("take back R2 after the cooldown = %d, want 200", got)
 	}
-	if again := p09Decode429(t, p09Vote(t, c, srv.URL, id2, "resolve", p09NearBody())); again.Field != "rate_vote_change" || again.RetryAfterHeader != "30" {
-		t.Errorf("resolve R2 right after the take back: field=%q Retry-After=%q, want rate_vote_change 30", again.Field, again.RetryAfterHeader)
+	if again := p09Decode429(t, p09Vote(t, c, srv.URL, id2, "resolve", p09NearBody())); again.Field != "rate_vote_change" || again.RetryAfterHeader != "60" {
+		t.Errorf("resolve R2 right after the take back: field=%q Retry-After=%q, want rate_vote_change 60", again.Field, again.RetryAfterHeader)
 	}
 }
 

@@ -167,7 +167,9 @@ function fire(el, type = 'click') {
 // load evaluates stars.js (unless withStars is false) and votes.js on a small
 // page. answers maps a request tail to { status, body }; a resolve answers with
 // the prompt it is given.
-function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, withHost = false, withObserver = false } = {}) {
+function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, withHost = false, withObserver = false, disputeAnswer = null } = {}) {
+  // 2026-12-08: intervals are kept, so a test can run the vote wait timer.
+  const intervals = [];
   const doc = new FakeDoc();
   const calls = [];
   // 2026-10-30 (skeptic SK-W01): a fake MutationObserver that records what it
@@ -203,8 +205,8 @@ function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, 
     CustomEvent: class CustomEvent { constructor(type) { this.type = type; } },
     setTimeout(fn, ms) { timers.push({ fn, ms, live: true }); return timers.length; },
     clearTimeout(id) { if (timers[id - 1]) { timers[id - 1].live = false; } },
-    setInterval() { return 1; },
-    clearInterval() {},
+    setInterval(fn) { intervals.push(fn); return intervals.length; },
+    clearInterval(id) { if (id) { intervals[id - 1] = null; } },
     addEventListener() {},
     Pinalert: {
       setText(el, text) { el.textContent = text; },
@@ -232,6 +234,9 @@ function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, 
         if (prompt) { body = Object.assign({}, body, { rate_prompt: prompt }); }
       } else if (tail.endsWith('/unresolve')) {
         body = { visibility: 'live', reason: 'confirmed', undos_left: 1 };
+      } else if (tail.endsWith('/dispute') && disputeAnswer) {
+        status = disputeAnswer.status;
+        body = disputeAnswer.body;
       }
       return Promise.resolve({
         ok: status < 400,
@@ -253,7 +258,7 @@ function load({ prompt, withStars = true, onRefetch = null, resolveBody = null, 
   vm.createContext(sandbox);
   if (withStars) { vm.runInContext(starsSource, sandbox); }
   vm.runInContext(votesSource, sandbox);
-  return { votes: sandbox.PinalertVotes, doc, calls, toasts, answers, sandbox, timers, host, toastEl, observers };
+  return { votes: sandbox.PinalertVotes, doc, calls, toasts, answers, sandbox, timers, host, toastEl, observers, intervals };
 }
 
 // buildCard mirrors the order map.js buildPopupCard gives the card: a popup
@@ -812,4 +817,60 @@ test(NAME + 'SK-I04: a card Undo means no box after it, and a later resolve is o
   assert.equal(boxesIn(m.doc.body).length, 0, 'no box for a resolve that was taken back');
   await resolve(card);
   assert.equal(boxesIn(m.doc.body).length, 1, 'the next resolve of the same report is offered a box');
+});
+
+// ---- The vote already cast, and the vote change wait (owner, 2026-12-08) ----
+// "if they click confirm after clicking confirm it should [say] you confirmed
+// it" and "make it 1 minutes with timer and once the timer is done it should
+// disappear".
+
+test('vote: a press on the pressed Confirm sends nothing and the toast says You confirmed this.', async () => {
+  const m = load({ prompt: null });
+  const card = buildCard(m);
+  const confirm = card.block.controls.querySelector('.vote-btn--confirm');
+  confirm.setAttribute('aria-pressed', 'true');
+  fire(confirm);
+  await settle();
+  assert.equal(m.calls.length, 0, 'no request');
+  assert.deepEqual(m.toasts.map((t) => t.message), ['You confirmed this.']);
+  const dispute = card.block.controls.querySelector('.vote-btn--dispute');
+  dispute.setAttribute('aria-pressed', 'true');
+  confirm.setAttribute('aria-pressed', 'false');
+  fire(dispute);
+  await settle();
+  assert.equal(m.calls.length, 0, 'still no request');
+  assert.equal(m.toasts[1].message, 'You disputed this.');
+});
+
+test('vote: the change wait counts down as m:ss, reads once, and the line goes when it ends', async () => {
+  const sentence = 'You changed this vote a moment ago. You can change it again in 60 seconds.';
+  const m = load({ prompt: null, disputeAnswer: { status: 429, body: { error: { field: 'rate_vote_change', message: sentence }, retry_after_seconds: 60 } } });
+  const card = buildCard(m);
+  const realNow = Date.now;
+  let now = realNow();
+  m.sandbox.Date.now = () => now;
+  try {
+    fire(card.block.controls.querySelector('.vote-btn--dispute'));
+    await settle();
+    const err = card.block.error;
+    assert.equal(err.hidden, false);
+    assert.equal(err.textContent, sentence, 'the sentence is shown as it came first');
+    assert.equal(err.getAttribute('role'), 'alert');
+    const tick = m.intervals.filter(Boolean);
+    assert.equal(tick.length, 1, 'one timer runs');
+    now += 1000;
+    tick[0]();
+    assert.equal(err.textContent, 'You changed this vote a moment ago. You can change it again in 0:59.');
+    assert.equal(err.getAttribute('role'), null, 'no alert while it counts');
+    now += 49000;
+    tick[0]();
+    assert.equal(err.textContent, 'You changed this vote a moment ago. You can change it again in 0:10.');
+    now += 10000;
+    tick[0]();
+    assert.equal(err.hidden, true, 'the line goes when the wait ends');
+    assert.equal(err.getAttribute('role'), 'alert', 'the line is an alert again');
+    assert.equal(m.intervals.filter(Boolean).length, 0, 'the timer stopped');
+  } finally {
+    m.sandbox.Date.now = realNow;
+  }
 });

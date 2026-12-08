@@ -388,11 +388,19 @@ func TestVoteErrorGetsNoChildNodes(t *testing.T) {
 // still derived only from the clicked action. Static inspection proves the
 // absence of such a branch. It cannot prove the server's reply to a repeated
 // vote, which the Go service tests cover.
+//
+// Amended 2026-12-08 (owner: "if they click confirm after clicking confirm it
+// should [say] you confirmed it"): re-tapping the pressed Confirm or Dispute
+// sends nothing and the toast says which vote stands. A repeated vote never
+// counted as a new voice (extend.sql: one person extends a report once), so
+// the trust count is unchanged. There is still no take back, toggle off or
+// unvote request.
 func TestRetapResendsTheSameVote(t *testing.T) {
 	text := p09ReadJS(t, "static/js/votes.js")
 	body := p09FuncBody(t, text, "onControlsClick(block, button, taken)")
 
-	p09MustNotContain(t, "onControlsClick", body, "aria-pressed")
+	p09MustContain(t, "onControlsClick", body, "button.getAttribute('aria-pressed') === 'true'", "ALREADY_CONFIRMED_MESSAGE : ALREADY_DISPUTED_MESSAGE")
+	p09MustContain(t, "votes.js", text, "'You confirmed this.'", "'You disputed this.'")
 	p09MustContain(t, "onControlsClick", body, "var transportAction = isResolveAffirm ? 'resolve' : action;")
 	p09MustNotContain(t, "votes.js", text, "'DELETE'", "unvote")
 }

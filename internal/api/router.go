@@ -388,7 +388,7 @@ var RateLimitsDefault = RateLimits{
 	ReportSerious: BucketLimit{Every: 5 * time.Minute, Burst: 5},
 	ReportOther:   BucketLimit{Every: 15 * time.Minute, Burst: 8},
 	Vote:          BucketLimit{Every: 15 * time.Second, Burst: 20},
-	VoteChange:    BucketLimit{Every: 30 * time.Second, Burst: 1},
+	VoteChange:    BucketLimit{Every: 60 * time.Second, Burst: 1},
 	Flag:          BucketLimit{Every: 2 * time.Minute, Burst: 10},
 	SubmitAttempt: BucketLimit{Every: 6 * time.Second, Burst: 20},
 	// The network backstop, one bucket per action family (WR-S02). The

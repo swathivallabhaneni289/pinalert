@@ -103,6 +103,10 @@
   // for 400/401/403/404/409, and duplicating them here would create two
   // copies to keep in sync.
   var GENERIC_FAILURE_MESSAGE = "Couldn't record your vote. Check your connection and try again.";
+  // Owner, 2026-12-08: a press on the vote already cast says so and sends
+  // nothing (one person extends a report once, extend.sql).
+  var ALREADY_CONFIRMED_MESSAGE = 'You confirmed this.';
+  var ALREADY_DISPUTED_MESSAGE = 'You disputed this.';
 
   // Shown in the row when the server recorded the vote but the refetch that
   // follows it failed, so the counters on screen are the old ones (WR-08).
@@ -1198,11 +1202,43 @@
   // be server-authored (T-01-03: the discipline is about the sink, not
   // the author).
   function showVoteError(block, message) {
+    stopVoteWait(block);
     Pinalert.setText(block.error, message);
     block.error.hidden = false;
   }
 
+  function stopVoteWait(block) {
+    if (block.waitTimer) {
+      window.clearInterval(block.waitTimer);
+      block.waitTimer = null;
+      block.error.setAttribute('role', 'alert');
+    }
+  }
+
+  // showVoteWait (owner, 2026-12-08: "make it 1 minutes with timer and once
+  // the timer is done it should disappear"): the wait phrase becomes an m:ss
+  // timer and the line goes when the wait ends. While it counts the line is no
+  // alert, so the sentence is read once.
+  function showVoteWait(block, message, seconds) {
+    var phrase = Pinalert.formatWait(seconds);
+    var at = message.indexOf(phrase);
+    var until = Date.now() + Math.ceil(seconds) * 1000;
+    if (at === -1 || !(seconds > 0)) {
+      return;
+    }
+    block.waitTimer = window.setInterval(function () {
+      var left = Math.ceil((until - Date.now()) / 1000);
+      if (left <= 0) {
+        clearVoteError(block);
+        return;
+      }
+      block.error.removeAttribute('role');
+      Pinalert.setText(block.error, message.slice(0, at) + Math.floor(left / 60) + ':' + (left % 60 < 10 ? '0' : '') + (left % 60) + message.slice(at + phrase.length));
+    }, 1000);
+  }
+
   function clearVoteError(block) {
+    stopVoteWait(block);
     block.error.hidden = true;
     Pinalert.setText(block.error, '');
     block.refreshNotice = false;
@@ -1624,6 +1660,10 @@
   // and reads no location. The optional third argument is the fix that
   // refreshHintThenRetry just took for this tap, handed on to castVote.
   function onControlsClick(block, button, taken) {
+    if (/^(confirm|dispute)$/.test(button.dataset.action) && button.getAttribute('aria-pressed') === 'true') {
+      Pinalert.showToast(button.dataset.action === 'confirm' ? ALREADY_CONFIRMED_MESSAGE : ALREADY_DISPUTED_MESSAGE);
+      return;
+    }
     // A button marked too far sends no vote. The tap refreshes the fix and
     // the mark first, and the vote follows only if the mark is gone (WR-03).
     if (button.getAttribute('aria-disabled') === 'true') {
@@ -1717,6 +1757,9 @@
         closeResolveConfirm(block);
       }
       showVoteError(block, (err && err.fieldMessage) || GENERIC_FAILURE_MESSAGE);
+      if (err && err.field === 'rate_vote_change' && err.fieldMessage) {
+        showVoteWait(block, err.fieldMessage, err.retryAfterSeconds);
+      }
       block.refusedTooFar = !!(err && err.field === 'location');
       focusAfterVote(origin, action, null);
     });
