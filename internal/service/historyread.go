@@ -330,13 +330,14 @@ func baseView(in viewInput) ReportView {
 	})
 	var reporterAccount int64
 	var profilePath, reporterName string
+	// Amended 2026-12-08 (owner: "my report should also open with my username
+	// and the ring like anyother report"): the reader's own report carries its
+	// path and name too; finished views still clear both below (D-20).
 	if c.reporterID != nil {
 		reporterAccount = *c.reporterID
-		if !isOwn {
-			profilePath = in.ProfilePaths[reporterAccount]
-			if profilePath != "" {
-				reporterName = in.ReporterNames[reporterAccount]
-			}
+		profilePath = in.ProfilePaths[reporterAccount]
+		if profilePath != "" {
+			reporterName = in.ReporterNames[reporterAccount]
 		}
 	}
 	return ReportView{

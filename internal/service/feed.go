@@ -108,9 +108,9 @@ type ReportView struct {
 	// read by Resolve, and says nothing about who flagged or how many did.
 	BeingChecked bool
 	// ReporterProfilePath is "/u/" plus the reporter's username, set only when the
-	// reporter is a live account with a clear username, is not deleted, is not the
-	// reader and has not blocked the reader, and only on a live view (Active or
-	// Disputed). It is viewer dependent, so it sits on the row beside
+	// reporter is a live account with a clear username, is not deleted and has not
+	// blocked the reader, and only on a live view (Active or Disputed). Amended
+	// 2026-12-08 (owner): the reader's own report carries it too. It is viewer dependent, so it sits on the row beside
 	// IsOwnReport and must never move into Trust, which is built once and
 	// compared byte for byte across the feed and the vote response (D-04, D-12).
 	// Every finished view leaves it empty: report ids are sequential, so a
@@ -154,7 +154,7 @@ func loadProfilePaths(ctx context.Context, q interface {
 	seen := make(map[int64]struct{}, len(reporterByReport))
 	accounts := make([]int64, 0, len(reporterByReport))
 	for _, id := range reporterByReport {
-		if id == nil || *id == viewerAccountID {
+		if id == nil {
 			continue
 		}
 		if _, ok := seen[*id]; ok {

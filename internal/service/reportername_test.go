@@ -35,8 +35,9 @@ func TestReporterName(t *testing.T) {
 	if v := got[unnamedRep]; v.ReporterProfilePath != "/u/no.name" || v.ReporterName != "" {
 		t.Errorf("Nearby no display name: path %q name %q, want /u/no.name and empty", v.ReporterProfilePath, v.ReporterName)
 	}
-	if n := got[ownRep].ReporterName; n != "" {
-		t.Errorf("Nearby own report: name %q, want empty", n)
+	// Amended 2026-12-08 (owner): the reader's own report carries their name.
+	if v := got[ownRep]; v.ReporterProfilePath != "/u/viewer.me" || v.ReporterName != "Viewer Me" {
+		t.Errorf("Nearby own report: path %q name %q, want /u/viewer.me and Viewer Me", v.ReporterProfilePath, v.ReporterName)
 	}
 
 	if v := r.focus(t, namedRep, viewer); v.ReporterProfilePath != "/u/ravi.k" || v.ReporterName != "Ravi Kumar" {
@@ -45,8 +46,8 @@ func TestReporterName(t *testing.T) {
 	if n := r.focus(t, unnamedRep, viewer).ReporterName; n != "" {
 		t.Errorf("Focus no display name: name %q, want empty", n)
 	}
-	if n := r.focus(t, ownRep, viewer).ReporterName; n != "" {
-		t.Errorf("Focus own report: name %q, want empty", n)
+	if v := r.focus(t, ownRep, viewer); v.ReporterProfilePath != "/u/viewer.me" || v.ReporterName != "Viewer Me" {
+		t.Errorf("Focus own report: path %q name %q, want /u/viewer.me and Viewer Me", v.ReporterProfilePath, v.ReporterName)
 	}
 
 	// The one invariant: a name never travels without a path.

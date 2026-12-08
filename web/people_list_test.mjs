@@ -326,10 +326,11 @@ test('a refused cursor does not loop when the read from the top also fails', asy
 test('empty states use the words of the kind and the owner', async () => {
   const empty = { entries: [], others_count: 0, others_text: '', next: '' };
   const cases = [
-    { kind: 'followers', own: true, title: 'No followers yet', line: 'People who follow you will show here.' },
-    { kind: 'followers', own: false, title: 'No followers yet', line: 'Nobody follows asha_k yet.' },
-    { kind: 'following', own: true, title: 'You are not following anyone', line: 'People you follow show here.' },
-    { kind: 'following', own: false, title: 'Not following anyone', line: 'asha_k does not follow anyone yet.' }
+    // Amended 2026-12-08 (owner: "no need of that down line"): the title alone.
+    { kind: 'followers', own: true, title: 'No followers yet', line: '' },
+    { kind: 'followers', own: false, title: 'No followers yet', line: '' },
+    { kind: 'following', own: true, title: 'You are not following anyone', line: '' },
+    { kind: 'following', own: false, title: 'Not following anyone', line: '' }
   ];
   for (const c of cases) {
     const h = load({ route: () => ({ status: 200, body: empty }) });
@@ -338,6 +339,7 @@ test('empty states use the words of the kind and the owner', async () => {
     assert.equal(h.els['people-list-empty'].hidden, false);
     assert.equal(h.els['people-list-empty-title'].textContent, c.title);
     assert.equal(h.els['people-list-empty-line'].textContent, c.line);
+    assert.equal(h.els['people-list-empty-line'].hidden, true);
   }
   const b = load({ route: () => ({ status: 200, body: { entries: [] } }) });
   b.api.open({ kind: 'blocked', opener: opener() });

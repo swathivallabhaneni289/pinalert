@@ -105,8 +105,9 @@ func TestReporterProfilePath(t *testing.T) {
 	r.person(t, "rpp-pending@example.com", "rpp-pending-s", "waiting.name", "pending", true)
 	blocker := r.person(t, "rpp-blocker@example.com", "rpp-blocker-s", "blocks.me", "clear", true)
 	testutil.SeedBlock(t, r.pool, blocker, viewer)
-	// The viewer is a public person too, so their own report is the case where
-	// the path must still be empty.
+	// The viewer is a public person too. Amended 2026-12-08 (owner: "my report
+	// should also open with my username and the ring like anyother report"):
+	// their own report now carries their own path.
 	testutil.MustExec(t, r.pool, "UPDATE accounts SET username = 'viewer.me', username_screen = 'clear', profile_public = true, profile_public_at = now() WHERE id = $1", viewer)
 
 	pubRep := r.live(t, "rpp-pub-s")
@@ -127,7 +128,10 @@ func TestReporterProfilePath(t *testing.T) {
 	if got[pubRep].ReporterAccount() != pub {
 		t.Errorf("ReporterAccount = %d, want %d", got[pubRep].ReporterAccount(), pub)
 	}
-	for name, id := range map[string]int64{"private": privRep, "pending name": pendRep, "blocked the viewer": blockRep, "own report": ownRep} {
+	if p := got[ownRep].ReporterProfilePath; p != "/u/viewer.me" {
+		t.Errorf("own report path = %q, want /u/viewer.me", p)
+	}
+	for name, id := range map[string]int64{"private": privRep, "pending name": pendRep, "blocked the viewer": blockRep} {
 		if p := got[id].ReporterProfilePath; p != "" {
 			t.Errorf("%s: path = %q, want empty", name, p)
 		}
@@ -137,7 +141,10 @@ func TestReporterProfilePath(t *testing.T) {
 	if p := r.focus(t, pubRep, viewer).ReporterProfilePath; p != "/u/ravi.k" {
 		t.Errorf("Focus public path = %q, want /u/ravi.k", p)
 	}
-	for name, id := range map[string]int64{"private": privRep, "pending name": pendRep, "blocked the viewer": blockRep, "own report": ownRep} {
+	if p := r.focus(t, ownRep, viewer).ReporterProfilePath; p != "/u/viewer.me" {
+		t.Errorf("Focus own report path = %q, want /u/viewer.me", p)
+	}
+	for name, id := range map[string]int64{"private": privRep, "pending name": pendRep, "blocked the viewer": blockRep} {
 		if p := r.focus(t, id, viewer).ReporterProfilePath; p != "" {
 			t.Errorf("Focus %s: path = %q, want empty", name, p)
 		}

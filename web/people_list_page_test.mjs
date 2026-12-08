@@ -341,10 +341,11 @@ test('the others line is plain text and never focusable', async () => {
 test('an empty list shows the words of the list', async () => {
   const empty = { entries: [], others_count: 0, others_text: '', next: '' };
   const cases = [
-    [{ kind: 'followers', self: false }, 'No followers yet', 'Nobody follows asha_k yet.'],
-    [{ kind: 'followers', self: true }, 'No followers yet', 'People who follow you will show here.'],
-    [{ kind: 'following', self: false }, 'Not following anyone', 'asha_k does not follow anyone yet.'],
-    [{ kind: 'following', self: true }, 'You are not following anyone', 'People you follow show here.']
+    // Amended 2026-12-08 (owner: "no need of that down line"): the title alone.
+    [{ kind: 'followers', self: false }, 'No followers yet', ''],
+    [{ kind: 'followers', self: true }, 'No followers yet', ''],
+    [{ kind: 'following', self: false }, 'Not following anyone', ''],
+    [{ kind: 'following', self: true }, 'You are not following anyone', '']
   ];
   for (const [opts, title, line] of cases) {
     const h = load({ route: okRoute(empty), ...opts });
@@ -352,6 +353,7 @@ test('an empty list shows the words of the list', async () => {
     assert.equal(h.els['people-page-empty'].hidden, false);
     assert.equal(h.els['people-page-empty-title'].textContent, title);
     assert.equal(h.els['people-page-empty-line'].textContent, line);
+    assert.equal(h.els['people-page-empty-line'].hidden, true);
     assert.equal(h.els['people-page-rows'].hidden, true);
     assert.equal(h.els['people-page-none'].hidden, true);
   }

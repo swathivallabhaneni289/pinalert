@@ -1162,15 +1162,16 @@ func (s *ReportService) Nearby(ctx context.Context, q NearbyQuery) ([]ReportView
 			BeingChecked: ex.BeingChecked,
 		})
 		// Beside IsOwnReport and never inside Trust (D-04). Only a live view
-		// reaches here, and your own report links nowhere.
+		// reaches here. Amended 2026-12-08 (owner: "my report should also open
+		// with my username and the ring like anyother report"): the reader's
+		// own report carries its path and name too, so its card shows the same
+		// top line as every other report.
 		last := &views[len(views)-1]
 		if reporterID != nil {
 			last.reporterAccountID = *reporterID
-			if !isOwn {
-				last.ReporterProfilePath = profilePaths[*reporterID]
-				if last.ReporterProfilePath != "" {
-					last.ReporterName = reporterNames[*reporterID]
-				}
+			last.ReporterProfilePath = profilePaths[*reporterID]
+			if last.ReporterProfilePath != "" {
+				last.ReporterName = reporterNames[*reporterID]
 			}
 		}
 	}
