@@ -3,18 +3,25 @@ status: testing
 phase: 04-robustness-real-world-resilience
 source: [04-VERIFICATION.md, 04-27-SUMMARY.md, 04-REVIEW-SERVER.md, 04-REVIEW-WEB.md]
 started: 2026-10-16T18:40:00+05:30
-updated: 2026-12-08T16:50:00+05:30
+updated: 2026-12-08T17:05:00+05:30
 ---
 
 ## Current Test
 
-number: 13
-name: Low data view and the offline queue, in a browser (the phone and weak network part was dropped by the owner on 2026-11-26)
+number: 15
+name: Before any wide promotion (CONTACT_EMAIL and the legal read)
 expected: |
-  On the test copy in Mac Safari: Settings, Low data view opens the text only list; post a report while the
-  server cannot be reached and it is saved on the device; once the server answers again it is sent once and
-  shows in the list.
+  Owner only, on deploy day or before promotion: set CONTACT_EMAIL on Render (or say none for now).
 awaiting: owner
+
+Done 2026-12-08 by Claude at the owner's word ("you do this test"): the Low data view and the offline queue, in
+WebKit on the test copy (port 8784, made up account ravi.k, position near Benz Circle), at 1280 and at 390 with
+touch. The Low data view opened with the list, no map, no pictures and no sideways scroll. Confirm stored a vote
+on both sizes. With the browser offline, Post closed the form, the toast said "No signal. Your report is saved on
+this device and will send when you're back online.", the Waiting to send strip showed 1 report saved and the
+server had none. Back online the report was stored exactly once within a second, the strip went away and the
+report showed in the list. The three test reports were removed afterwards. The real phone part stays dropped
+(owner, 2026-11-26).
 
 Done 2026-12-08 on the test copy (port 8784, database p9_owner_uat2), the three short looks of test 10:
 - Stop updates in the report's More menu: pass ("it's working").
