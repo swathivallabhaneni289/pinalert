@@ -84,7 +84,12 @@
    mod-section__head--map head, mod-map, mod-map__canvas, mod-map__pin,
    mod-map__badge, mod-map__badge--approximate, mod-map__count and
    mod-map__tip, and adds the named values
-   70vh and 320px (the map's height and its floor). */
+   70vh and 320px (the map's height and its floor).
+
+   Amended 2026-12-08 (owner: "yeah which filters stuff and helps us finds
+   reports easily"): this file also owns mod-filter, mod-filter__btn,
+   mod-filter__words and mod-filter__count, the reason filter row of Flagged
+   reports and Flagged comments. */
 
 .mod-page {
   max-width: 640px;
@@ -432,6 +437,60 @@
    first card. */
 .inline-note.mod-gone:not([hidden]) {
   margin: 0 0 var(--space-md);
+}
+
+/* Owner 2026-12-08 ("i think we should have like a filter for flagged
+   reports or comments in the moderator page", then "yeah which filters stuff
+   and helps us finds reports easily"): the reason filter row of Flagged
+   reports and Flagged comments, under the head and above the list. Its
+   buttons are the app's .btn (44px, the hairline, the 6px corner, body size)
+   at the regular weight, with the Nearby chips' room inside. The picked one
+   takes the look of a picked reason in the Why remove? box: the soft grey
+   fill, weight 600 and a check before the words, so the state does not rest
+   on colour alone; it keeps that fill under the pointer. The row wraps onto
+   more lines on a narrow phone and never scrolls sideways. The count of a
+   reason is weight 600 with even figures, as the menu counts. */
+.mod-filter:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+}
+
+.mod-filter__btn {
+  gap: var(--space-sm);
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  font-weight: var(--font-weight-regular);
+}
+
+.mod-filter__count {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.mod-filter__btn[aria-pressed="true"],
+.btn.mod-filter__btn[aria-pressed="true"]:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-filter__btn[aria-pressed="true"]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-image: url("/static/icons/check.svg"); mask-image: url("/static/icons/check.svg");
 }
 
 /* ---- Find a report and Ratings ------------------------------------------- */
@@ -1561,6 +1620,19 @@
   /* Quick 261124-f3c: the check of the picked reason is a mask, so it takes
      the button colour instead of vanishing into the button face. */
   .mod-reason[aria-checked="true"]::before {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+
+  /* Owner 2026-12-08: the picked reason of a filter row keeps a mark when
+     its fill is dropped, as a picked reason of the box does, and its check,
+     a mask, takes the button colour instead of vanishing. */
+  .btn.mod-filter__btn[aria-pressed="true"],
+  .btn.mod-filter__btn[aria-pressed="true"]:hover {
+    border: 2px solid Highlight;
+  }
+
+  .mod-filter__btn[aria-pressed="true"]::before {
     forced-color-adjust: none;
     background-color: ButtonText;
   }

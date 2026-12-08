@@ -327,6 +327,18 @@
   var APPROXIMATE_WORD = 'Approximate place';
   var NO_PLACES_LINE = 'No places to show.';
 
+  // Owner 2026-12-08 ("i think we should have like a filter for flagged
+  // reports or comments in the moderator page", then "yeah which filters
+  // stuff and helps us finds reports easily"): the reasons the filter row of
+  // Flagged reports and Flagged comments can offer, in the flag box's order
+  // (FlagReasons in internal/service/flag.go), by the slug the server sends.
+  // A button's words are the label the items carry, as every flag label on
+  // this screen comes from the JSON. A slug not listed here is never offered.
+  // All comes first and shows every item.
+  var FILTER_REASONS = ['spam', 'abusive', 'false', 'dangerous', 'other'];
+  var FILTER_ALL_WORD = 'All';
+  var FILTER_PARTS = ['people', 'comments'];
+
   // The page elements this module drives. If one is missing, nothing is wired.
   var refreshBtn = document.getElementById('mod-refresh');
   var refreshError = document.getElementById('mod-refresh-error');
@@ -374,6 +386,23 @@
   }());
   var commentEntries = {};
   var commentTotal = 0;
+
+  // Owner 2026-12-08: the reason filter row of Flagged reports and of Flagged
+  // comments, each wired only when the row and its line are on the page (and
+  // for comments the Comments section), like the Comments section.
+  // reasonFilter is the reason picked in each part, '' for All. It lives only
+  // in the page, so a reload starts on All, and a load of the lists keeps it
+  // while an item still carries it. sig is the reasons and counts the row was
+  // built from, so a press or a load that changes neither keeps the buttons.
+  var filterUi = {};
+  var reasonFilter = { people: '', comments: '' };
+  FILTER_PARTS.forEach(function (part) {
+    var row = document.getElementById('mod-filter-' + part);
+    var none = document.getElementById('mod-filter-none-' + part);
+    if (row && none && (part !== 'comments' || commentsUi)) {
+      filterUi[part] = { row: row, none: none, sig: null };
+    }
+  });
 
   // Quick 261127-kn7 (owner 2026-11-27: "in the history we should be able to
   // change the date, day or year", "i dont want them to be clumped up
@@ -1755,12 +1784,179 @@
     return card.item;
   }
 
+  // Amended 2026-12-08 (owner: "yeah which filters stuff and helps us finds
+  // reports easily"): the cards are the items the part's reason filter shows
+  // (itemsOf), after the filter row is set from the list.
   function renderList(list) {
+    renderFilter(list.part);
     var listEl = sections[list.key].list;
     clearChildren(listEl);
-    listData[list.key].forEach(function (report) {
+    itemsOf(list.part).forEach(function (report) {
       listEl.appendChild(buildReportCard(list, report));
     });
+  }
+
+  // filterOf is the filter row of a part, or null for a part without one.
+  function filterOf(part) {
+    return Object.prototype.hasOwnProperty.call(filterUi, part) ? filterUi[part] : null;
+  }
+
+  // chosenReason is the reason picked in a part's filter row, '' for All and
+  // for a part without one (owner 2026-12-08).
+  function chosenReason(part) {
+    return filterOf(part) ? reasonFilter[part] : '';
+  }
+
+  // reasonsOf is the reasons of an item's open flags that the filter offers,
+  // each once with its label: a report's flags.reasons and a comment's
+  // flag_counts, [{reason, label, count}] in both, counting only a reason
+  // with a label and a count of 1 or more, as buildFlags draws them. The
+  // server sends open flags only, so a dismissed flag never counts (owner
+  // 2026-12-08).
+  function reasonsOf(part, item) {
+    var reasons = part === 'comments' ? item.flag_counts : (item.flags || {}).reasons;
+    var found = [];
+    (Array.isArray(reasons) ? reasons : []).forEach(function (reason) {
+      var key = reason && typeof reason.reason === 'string' ? reason.reason : '';
+      var words = reason && typeof reason.label === 'string' ? reason.label : '';
+      var seen = found.some(function (r) {
+        return r.key === key;
+      });
+      if (FILTER_REASONS.indexOf(key) !== -1 && words !== '' && toCount(reason.count) > 0 && !seen) {
+        found.push({ key: key, words: words });
+      }
+    });
+    return found;
+  }
+
+  // carries is true when an item's open flags give the reason key.
+  function carries(part, item, key) {
+    return reasonsOf(part, item).some(function (r) {
+      return r.key === key;
+    });
+  }
+
+  // buildFilterButton is one button of the filter row: a real toggle button
+  // whose words are the reason, then, for a reason, a comma for a screen
+  // reader and the number of items that carry it in its own span, as the
+  // menu counts are drawn. key is '' for All.
+  function buildFilterButton(key, words, n) {
+    var button = makeEl('button', 'btn mod-filter__btn');
+    button.setAttribute('type', 'button');
+    button.setAttribute('data-mod-filter', key);
+    var label = makeEl('span', 'mod-filter__words');
+    Pinalert.setText(label, words);
+    button.appendChild(label);
+    if (key !== '') {
+      var comma = makeEl('span', 'visually-hidden');
+      Pinalert.setText(comma, ', ');
+      button.appendChild(comma);
+      var count = makeEl('span', 'mod-filter__count');
+      Pinalert.setText(count, String(n));
+      button.appendChild(count);
+    }
+    return button;
+  }
+
+  // renderFilter sets a part's filter row from its loaded items (owner
+  // 2026-12-08): All, then each reason at least one item carries, with how
+  // many carry it, and no row when none does. A picked reason no item
+  // carries any more falls back to All. The buttons are built again only
+  // when the reasons or their counts changed, so a press keeps its button;
+  // when they are built again while one had focus, the button of the same
+  // reason, else All, takes it. The line under the list shows only when the
+  // picked reason leaves nothing.
+  function renderFilter(part) {
+    var ui = filterOf(part);
+    if (!ui) {
+      return;
+    }
+    // counts and words are kept by slug; each slug is one of FILTER_REASONS.
+    var counts = {};
+    var words = {};
+    allItemsOf(part).forEach(function (item) {
+      reasonsOf(part, item).forEach(function (r) {
+        counts[r.key] = (counts[r.key] || 0) + 1;
+        if (!words[r.key]) {
+          words[r.key] = r.words;
+        }
+      });
+    });
+    if (reasonFilter[part] !== '' && !counts[reasonFilter[part]]) {
+      reasonFilter[part] = '';
+    }
+    var offered = FILTER_REASONS.filter(function (key) {
+      return counts[key] > 0;
+    }).map(function (key) {
+      return { key: key, words: words[key] };
+    });
+    var sig = offered.map(function (r) {
+      return r.key + ':' + counts[r.key] + ':' + r.words;
+    }).join(',');
+    if (sig !== ui.sig) {
+      var active = document.activeElement;
+      var had = active && active.parentNode === ui.row ? active.getAttribute('data-mod-filter') : null;
+      clearChildren(ui.row);
+      if (offered.length > 0) {
+        ui.row.appendChild(buildFilterButton('', FILTER_ALL_WORD, 0));
+        offered.forEach(function (r) {
+          ui.row.appendChild(buildFilterButton(r.key, r.words, counts[r.key]));
+        });
+      }
+      ui.sig = sig;
+      if (had !== null && ui.row.firstChild) {
+        var again = ui.row.firstChild;
+        Array.prototype.forEach.call(ui.row.children, function (button) {
+          if (button.getAttribute('data-mod-filter') === had) {
+            again = button;
+          }
+        });
+        again.focus();
+      }
+    }
+    ui.row.hidden = offered.length === 0;
+    Array.prototype.forEach.call(ui.row.children, function (button) {
+      button.setAttribute('aria-pressed', button.getAttribute('data-mod-filter') === reasonFilter[part] ? 'true' : 'false');
+    });
+    ui.none.hidden = reasonFilter[part] === '' || itemsOf(part).length > 0;
+  }
+
+  // redrawPart draws a filtered part's cards again, with its filter row.
+  function redrawPart(part) {
+    if (part === 'comments') {
+      renderCommentCards();
+      return;
+    }
+    var list = partList(part);
+    if (list) {
+      renderList(list);
+    }
+  }
+
+  // onFilterButton picks a reason, or All, in the part on screen (owner
+  // 2026-12-08). Pressing the picked reason again shows every item, as All
+  // does. The list is drawn again and so is the part's map when it is shown;
+  // its pins are the items the filter shows.
+  function onFilterButton(button) {
+    var view = button.closest('[data-mod-view-part]');
+    var part = view ? view.getAttribute('data-mod-view-part') : '';
+    var key = button.getAttribute('data-mod-filter');
+    var known = key === '' || FILTER_REASONS.indexOf(key) !== -1;
+    if (!filterOf(part) || !known || current.part !== part || current.item !== null) {
+      return;
+    }
+    reasonFilter[part] = key === reasonFilter[part] ? '' : key;
+    redrawPart(part);
+    if (mapPart === part) {
+      renderMap('part', part);
+    }
+  }
+
+  // filterRanOut is true when the reason picked before a decision was its
+  // last item, so the filter fell back to All (owner 2026-12-08): the view
+  // goes back to the list rather than open an item of another reason.
+  function filterRanOut(part, reason) {
+    return typeof reason === 'string' && reason !== '' && chosenReason(part) !== reason;
   }
 
   // setMenuCount writes a count beside a menu label, shown only above 0. A
@@ -2486,6 +2682,7 @@
     var part = partOfList(entry.listKey);
     var index = itemIndex(part, entry.id);
     var still = isShowing(part, entry.id);
+    var reason = chosenReason(part);
     if (action === 'keep-removed') {
       // The report stays removed, so it stays on the Removed list.
       dropReport(entry.id, [], ['asks']);
@@ -2495,7 +2692,11 @@
     if (shownInFind && report && isReportId(report.id)) {
       renderFindResult(report, []);
     }
-    if (still) {
+    // Amended 2026-12-08 (owner): the next item is the next one the reason
+    // filter shows; after the last item of the picked reason the list opens.
+    if (still && filterRanOut(part, reason)) {
+      moveOn(part, Infinity, true);
+    } else if (still) {
       moveOn(part, index < 0 ? 0 : index);
     }
   }
@@ -2522,8 +2723,10 @@
 
   // noteHandled keeps the item another moderator handled first, so the view
   // can move on from it once the lists are in, if it is still on screen.
+  // Amended 2026-12-08 (owner): with the reason picked, so settleView opens
+  // the list when the reload leaves that reason no item.
   function noteHandled(part, id) {
-    pendingMove = { part: part, id: id, index: Math.max(0, itemIndex(part, id)) };
+    pendingMove = { part: part, id: id, index: Math.max(0, itemIndex(part, id)), reason: chosenReason(part) };
   }
 
   // sendAction posts Keep, Remove (with the picked reason), Restore or Keep
@@ -2814,9 +3017,12 @@
     return card.item;
   }
 
+  // Amended 2026-12-08 (owner): the cards are the comments the reason filter
+  // shows, after the filter row is set from the list, as renderList does.
   function renderCommentCards() {
+    renderFilter('comments');
     clearChildren(commentsUi.list);
-    commentData.forEach(function (item) {
+    itemsOf('comments').forEach(function (item) {
       commentsUi.list.appendChild(buildCommentCard(item));
     });
   }
@@ -2932,6 +3138,7 @@
     }
     var index = itemIndex('comments', entry.id);
     var still = isShowing('comments', entry.id);
+    var reason = chosenReason('comments');
     if (entry.row.parentNode) {
       entry.row.parentNode.removeChild(entry.row);
     }
@@ -2943,7 +3150,11 @@
     renderCommentCards();
     renderCommentCount();
     Pinalert.showToast('Comment ' + entry.id + (action === 'remove' ? ' removed.' : ' kept.'), null, TOAST_MS);
-    if (still) {
+    // Amended 2026-12-08 (owner): as a report decision, the next comment the
+    // reason filter shows, or the list after the picked reason's last one.
+    if (still && filterRanOut('comments', reason)) {
+      moveOn('comments', Infinity, true);
+    } else if (still) {
       moveOn('comments', index < 0 ? 0 : index);
     }
   }
@@ -3883,8 +4094,8 @@
     return list ? list.part : '';
   }
 
-  // itemsOf is the loaded items of a list part, in the server's order.
-  function itemsOf(part) {
+  // allItemsOf is the loaded items of a list part, in the server's order.
+  function allItemsOf(part) {
     if (part === 'comments') {
       return commentData;
     }
@@ -3893,6 +4104,22 @@
     }
     var list = partList(part);
     return list ? listData[list.key] : [];
+  }
+
+  // itemsOf is the items of a list part its reason filter shows, in the
+  // server's order: every loaded item on All. Amended 2026-12-08 (owner:
+  // "yeah which filters stuff and helps us finds reports easily"): the cards,
+  // the map, an item's place in its list and the item opened after a
+  // decision all read this one set, so they agree.
+  function itemsOf(part) {
+    var items = allItemsOf(part);
+    var reason = chosenReason(part);
+    if (reason === '') {
+      return items;
+    }
+    return items.filter(function (item) {
+      return carries(part, item, reason);
+    });
   }
 
   // isShowing is true while the one item view shows this item of this part.
@@ -4076,6 +4303,8 @@
   // one pin per report, counting its comments on the list, and the pin opens
   // the first of them. missing counts the reports left off for want of a
   // place (on Comments, each report once, and each comment with no report).
+  // Amended 2026-12-08 (owner): both read itemsOf, so the map shows the items
+  // the reason filter shows.
   function mapPins(part) {
     var pins = [];
     var missing = 0;
@@ -4083,7 +4312,7 @@
       var byReport = {};
       var order = [];
       var unplaced = {};
-      commentData.forEach(function (comment) {
+      itemsOf('comments').forEach(function (comment) {
         var report = comment.report;
         var place = placeOf(report);
         if (!place || !isReportId(report.id)) {
@@ -4460,6 +4689,14 @@
         render(part, null, { focus: 'keep' });
         return;
       }
+      // Owner 2026-12-08: an item the reason filter hides (Forward after
+      // another reason was picked) opens with the filter back on All.
+      if (itemIndex(part, item) === -1 && chosenReason(part) !== '' && allItemsOf(part).some(function (it) {
+        return String(it.id) === String(item);
+      })) {
+        reasonFilter[part] = '';
+        redrawPart(part);
+      }
       if (itemIndex(part, item) === -1) {
         item = null;
         gone = true;
@@ -4508,7 +4745,7 @@
         return;
       }
       var at = itemIndex(move.part, move.id);
-      moveOn(move.part, at === -1 ? move.index : at + 1, true);
+      moveOn(move.part, filterRanOut(move.part, move.reason) ? Infinity : (at === -1 ? move.index : at + 1), true);
       return;
     }
     route('settle');
@@ -4590,6 +4827,12 @@
     var mapToggle = mapUi ? target.closest('button[data-mod-map-toggle]') : null;
     if (mapToggle) {
       onMapToggle(mapToggle);
+      return;
+    }
+    // Owner 2026-12-08: a button of a reason filter row.
+    var filterButton = target.closest('button[data-mod-filter]');
+    if (filterButton) {
+      onFilterButton(filterButton);
       return;
     }
     // Quick 261125-mds: a card opens its item, a menu row its part, and Back

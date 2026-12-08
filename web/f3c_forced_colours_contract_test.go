@@ -104,6 +104,9 @@ var f3cMaskCovers = map[string]f3cCover{
 	// Amended 2026-11-25 (owner, quick 261125-mds): the chevron of a moderator
 	// menu row and of a moderator card takes the link colour.
 	"moderate.css|.mod-chevron": {"moderate.css", ".mod-chevron"},
+	// Owner 2026-12-08 (a filter by reason on the moderator's flagged lists):
+	// the check of the picked reason of a filter row takes the button colour.
+	`moderate.css|.mod-filter__btn[aria-pressed="true"]::before`: {"moderate.css", `.mod-filter__btn[aria-pressed="true"]::before`},
 	// The official pin opts out and paints itself CanvasText with Canvas as its
 	// colour; forced-color-adjust is inherited, so the glyph inside it paints
 	// Canvas on the pin.
