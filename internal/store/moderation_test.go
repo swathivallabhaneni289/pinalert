@@ -1059,6 +1059,11 @@ func TestModerationRowsCarryNoSessionID(t *testing.T) {
 		// it is"): the comment list row gained FlagNotes, the noted flags'
 		// reasons and words, and still carries no session, email or account.
 		sqlcgen.CommentModerationQueueRow{},
+		// Amended 2026-12-08 (owner: "i think removed comments should also be
+		// placed in the removed section in the moderator and it should have a
+		// dropdown for comments and reports"): the removed comments row
+		// carries shown names only.
+		sqlcgen.RemovedCommentQueueRow{},
 	}
 	for _, row := range rows {
 		typ := reflect.TypeOf(row)

@@ -520,8 +520,12 @@ func TestModerateTransportAndNoPolling(t *testing.T) {
 	// half typed date right: 11.
 	// Amended 2026-11-30 (owner, quick 261130-vb9): and the decision box's
 	// cancel event (Escape), which does not bubble: 12.
-	if n := strings.Count(js, "addEventListener("); n != 12 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 12", n)
+	// Amended 2026-12-08 (owner: "i think removed comments should also be
+	// placed in the removed section in the moderator and it should have a
+	// dropdown for comments and reports"): and the change of the Show select
+	// of Removed, which sends nothing on its own: 13.
+	if n := strings.Count(js, "addEventListener("); n != 13 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 13", n)
 	}
 	if n := strings.Count(js, "window.addEventListener("); n != 1 || !strings.Contains(js, "window.addEventListener('popstate', onPopState)") {
 		t.Errorf("window.addEventListener( occurs %d times, want exactly the one popstate listener", n)
@@ -1300,8 +1304,9 @@ func TestModerateCommentsSection(t *testing.T) {
 	// And 11 with its blur listener (quick 261127-kn7 review).
 	// Amended 2026-11-30 (owner, quick 261130-vb9): 12, with the decision
 	// box's cancel event.
-	if n := strings.Count(js, "addEventListener("); n != 12 {
-		t.Errorf("addEventListener( occurs %d times, want exactly 12", n)
+	// Amended 2026-12-08 (owner): 13, with the Show select of Removed.
+	if n := strings.Count(js, "addEventListener("); n != 13 {
+		t.Errorf("addEventListener( occurs %d times, want exactly 13", n)
 	}
 	p426WantNone(t, "moderate.js", js, "innerHTML", "setInterval")
 

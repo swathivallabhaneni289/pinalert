@@ -64,6 +64,9 @@ type CommentModerationQuerier interface {
 	// Quick 261126-w3y: who wrote and who flagged each listed comment, for the
 	// moderator list only.
 	CommentModerationNames(ctx context.Context, commentIds []int64) ([]sqlcgen.CommentModerationNamesRow, error)
+	// Owner 2026-12-08: the comments of the Removed part, with their names,
+	// the flags the Remove closed and the uncapped total.
+	RemovedCommentQueue(ctx context.Context) ([]sqlcgen.RemovedCommentQueueRow, error)
 }
 
 var _ CommentModerationQuerier = (*sqlcgen.Queries)(nil)
@@ -309,6 +312,96 @@ func (s *CommentModerationService) Queue(ctx context.Context) ([]CommentModerati
 			Scores:       scores,
 			Model:        model,
 			FlagCounts:   counts,
+		})
+	}
+	return out, nil
+}
+
+// RemovedCommentItem is one comment of the Removed part (owner 2026-12-08, on
+// the moderator screen: "i think removed comments should also be placed in the
+// removed section in the moderator and it should have a dropdown for comments
+// and reports"), drawn as a Flagged comments item with the removal added. The
+// flags are the ones the Remove closed, since a Remove leaves none open. It
+// holds no account id, email or session; PostedBy, FlaggedBy and DecidedBy are
+// shown names for moderators only.
+type RemovedCommentItem struct {
+	ID       int64
+	ReportID int64
+	// ThreadID is the thread root of a reply, 0 for a top level comment.
+	ThreadID int64
+	// Category is the category slug of the comment's report.
+	Category string
+	// Words is the comment text as stored, and At when it was written.
+	Words string
+	At    time.Time
+	// PostedBy is the shown name of the writer (moderatorShownName).
+	PostedBy string
+	// Flags is the number of flags the Remove closed; FlaggedBy the shown
+	// names of the newest 20 of them, newest first; FlagCounts each of their
+	// reasons with how many chose it, in the FlagReasons order; FlagNotes
+	// the ones with a note, newest first, at most 20. None is ever nil.
+	Flags      int
+	FlaggedBy  []string
+	FlagCounts []ModerationFlagCount
+	FlagNotes  []ModerationFlagNote
+	// RemovedReason is the reason the moderator picked, "" for a Remove made
+	// before migration 00030. RemovedAt is when the Remove was made.
+	RemovedReason RemovalReason
+	RemovedAt     time.Time
+	// DecidedBy is the removing moderator's name, "" for a deleted moderator
+	// account, as a report row's DecidedBy.
+	DecidedBy string
+}
+
+// RemovedComments is the answer of Removed: the listed comments, newest
+// removal first, at most 100, and Total, how many there are before that cap.
+type RemovedComments struct {
+	Items []RemovedCommentItem
+	Total int64
+}
+
+// Removed returns the comments a moderator removed in the last 30 days,
+// newest removal first, at most 100, with the uncapped total
+// (RemovedCommentQueue, one read). Items is never nil.
+func (s *CommentModerationService) Removed(ctx context.Context) (RemovedComments, error) {
+	out := RemovedComments{Items: []RemovedCommentItem{}}
+	rows, err := s.q.RemovedCommentQueue(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range rows {
+		out.Total = r.Total
+		flaggedBy, err := decodeFlaggerNames(r.Flaggers)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flaggers of removed comment %d: %w", r.ID, err)
+		}
+		notes, err := decodeFlagNotes(r.FlagNotes)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flag notes of removed comment %d: %w", r.ID, err)
+		}
+		counts, err := decodeFlagCounts(r.FlagCounts)
+		if err != nil {
+			return out, fmt.Errorf("service: decoding flag counts of removed comment %d: %w", r.ID, err)
+		}
+		var threadID int64
+		if r.ParentID != nil {
+			threadID = *r.ParentID
+		}
+		out.Items = append(out.Items, RemovedCommentItem{
+			ID:            r.ID,
+			ReportID:      r.ReportID,
+			ThreadID:      threadID,
+			Category:      r.Category,
+			Words:         r.Body,
+			At:            r.CreatedAt,
+			PostedBy:      moderatorShownName(r.PosterUsername, r.PosterDeleted),
+			Flags:         int(r.FlagTotal),
+			FlaggedBy:     flaggedBy,
+			FlagCounts:    counts,
+			FlagNotes:     notes,
+			RemovedReason: RemovalReason(derefString(r.RemovedReason)),
+			RemovedAt:     r.RemovedAt,
+			DecidedBy:     derefString(r.DecidedBy),
 		})
 	}
 	return out, nil

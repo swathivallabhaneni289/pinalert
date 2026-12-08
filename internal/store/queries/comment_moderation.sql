@@ -266,3 +266,99 @@ SELECT r.id,
 FROM reports r
 WHERE r.id = ANY(sqlc.arg(report_ids)::bigint[])
 ORDER BY r.id;
+
+-- name: RemovedCommentQueue :many
+-- Owner 2026-12-08, on the moderator screen ("i think removed comments should
+-- also be placed in the removed section in the moderator and it should have a
+-- dropdown for comments and reports"): the comments of the Removed part,
+-- mirroring RemovedQueue. A comment is listed when it is removed, not
+-- deleted, and its newest decision is a moderator's Remove made in the last
+-- 30 days, newest removal first, at most 100 rows. A removal by the late text
+-- check writes no audit row, so it is not listed, as in History; a deleted
+-- comment has no words left and is left out, as in CommentModerationQueue.
+-- total is how many comments the list holds before the 100 row cap.
+--
+-- The flags shown are the ones the Remove closed: DismissCommentFlags closes
+-- every open flag in the decision, so a removed comment has no open flag. A
+-- flag a Keep closed before it carries a dismissal no later than that Keep
+-- and is left out. Each flag is read as on the Flagged comments list: the
+-- count, each reason with how many chose it, the notes newest first (at most
+-- 20) and who flagged them, newest 20, under the name rule of
+-- CommentModerationNames. decided_by is the removing moderator's name as
+-- LatestModerationActions reads it, NULL for a deleted moderator account. For
+-- moderators only; no account id, email or session is selected.
+WITH removed AS (
+    SELECT c.id,
+           c.report_id,
+           c.parent_id,
+           c.account_id,
+           c.body,
+           c.created_at,
+           c.removed_reason,
+           a.created_at AS removed_at,
+           a.moderator_account_id,
+           count(*) OVER () AS total
+    FROM comments c
+    JOIN LATERAL (SELECT x.action, x.created_at, x.moderator_account_id
+                    FROM comment_moderation_actions x
+                   WHERE x.comment_id = c.id
+                   ORDER BY x.id DESC
+                   LIMIT 1) a ON a.action = 'remove'
+    WHERE c.moderation_state = 'removed'
+      AND c.deleted_at IS NULL
+      AND a.created_at > now() - interval '30 days'
+    ORDER BY a.created_at DESC, c.id DESC
+    LIMIT 100
+),
+closed AS (
+    SELECT f.id, f.comment_id, f.account_id, f.reasons, f.note, f.created_at
+    FROM comment_flags f
+    JOIN removed rc ON rc.id = f.comment_id
+    WHERE f.dismissed_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM comment_moderation_actions k
+                       WHERE k.comment_id = f.comment_id
+                         AND k.action = 'keep'
+                         AND k.created_at >= f.dismissed_at)
+)
+SELECT rc.id,
+       rc.report_id,
+       rc.parent_id,
+       r.category,
+       rc.body,
+       rc.created_at,
+       rc.removed_reason,
+       rc.removed_at::timestamptz AS removed_at,
+       ma.display_name AS decided_by,
+       pn.username AS poster_username,
+       (pa.deleted_at IS NOT NULL)::bool AS poster_deleted,
+       (SELECT count(*) FROM closed f WHERE f.comment_id = rc.id)::int AS flag_total,
+       COALESCE((SELECT jsonb_object_agg(x.reason, x.n)
+                   FROM (SELECT fr.reason, count(*) AS n
+                           FROM closed f, unnest(f.reasons) AS fr(reason)
+                          WHERE f.comment_id = rc.id
+                          GROUP BY fr.reason) x), '{}'::jsonb)::jsonb AS flag_counts,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('reasons', n.reasons, 'note', n.note)
+                                  ORDER BY n.created_at DESC, n.id DESC)
+                   FROM (SELECT f.id, f.reasons, f.note, f.created_at FROM closed f
+                          WHERE f.comment_id = rc.id AND f.note IS NOT NULL
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) n), '[]'::jsonb)::jsonb AS flag_notes,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('username', fl.username, 'deleted', fl.deleted)
+                                  ORDER BY fl.created_at DESC, fl.id DESC)
+                   FROM (SELECT f.id, f.created_at,
+                                CASE WHEN fa.deleted_at IS NULL AND fa.username_screen = 'clear'
+                                     THEN fa.username END AS username,
+                                (fa.deleted_at IS NOT NULL) AS deleted
+                           FROM closed f
+                           JOIN accounts fa ON fa.id = f.account_id
+                          WHERE f.comment_id = rc.id
+                          ORDER BY f.created_at DESC, f.id DESC
+                          LIMIT 20) fl), '[]'::jsonb)::jsonb AS flaggers,
+       rc.total::bigint AS total
+FROM removed rc
+JOIN reports r ON r.id = rc.report_id
+JOIN accounts pa ON pa.id = rc.account_id
+LEFT JOIN accounts pn ON pn.id = rc.account_id
+    AND pn.deleted_at IS NULL AND pn.username_screen = 'clear'
+LEFT JOIN accounts ma ON ma.id = rc.moderator_account_id
+ORDER BY rc.removed_at DESC, rc.id DESC;

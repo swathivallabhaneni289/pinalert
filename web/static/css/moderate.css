@@ -89,7 +89,12 @@
    Amended 2026-12-08 (owner: "yeah which filters stuff and helps us finds
    reports easily"): this file also owns mod-filter, mod-filter__btn,
    mod-filter__words and mod-filter__count, the reason filter row of Flagged
-   reports and Flagged comments. */
+   reports and Flagged comments.
+
+   Amended 2026-12-08 (owner: "i think removed comments should also be placed
+   in the removed section in the moderator and it should have a dropdown for
+   comments and reports"): this file also owns mod-removed-of, the Show row of
+   Removed with its label and select. */
 
 .mod-page {
   max-width: 640px;
@@ -1545,6 +1550,45 @@
   outline-offset: 2px;
 }
 
+/* Owner 2026-12-08 ("i think removed comments should also be placed in the
+   removed section in the moderator and it should have a dropdown for comments
+   and reports"): the Show row of Removed, built like the History day row. The
+   label sits above a native select of Reports and Comments with the day box's
+   look: 44px or taller, the muted edge, the 6px corner and body size, as wide
+   as the screen allows, the same on both widths. */
+.mod-removed-of:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+}
+
+.mod-removed-of label {
+  flex: 1 0 100%;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mod-removed-of select {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-text-muted);
+  border-radius: 6px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-regular);
+}
+
 /* A History card's message line: one line, cut with an ellipsis. */
 .mod-card__message {
   overflow: hidden;
@@ -1578,6 +1622,7 @@
   .mod-find input,
   .mod-message textarea,
   .mod-history-day input,
+  .mod-removed-of select,
   .mod-card,
   .mod-menu__rows:not([hidden]) {
     border: 1px solid CanvasText;
