@@ -1711,9 +1711,11 @@
     }
 
     var resolveResult = null;
+    var heldClosed = false;
     castVote(reportId, transportAction, { ownReport: block.isOwnReport === true, location: taken }).then(function (result) {
       if (isResolveAffirm) {
         resolveResult = result;
+        heldClosed = holdClosedCard(block, reportId, result);
         removal = captureRemovalFocus(origin);
         closeResolveConfirm(block);
         Pinalert.showToast(resolutionOutcomeMessage('resolve', result), resolveToastAction(reportId, result));
@@ -1736,9 +1738,13 @@
       if (Pinalert.state.status === 'error') {
         showSavedButNotRefreshed(block, action);
       }
+      if (heldClosed) {
+        showHeldClosed(block, resolveResult);
+      }
       focusAfterVote(origin, action, removal);
-      // The skippable star box (plan 09-17), after the refetch so a report the
-      // resolve just closed, whose card is gone by now, shows no box.
+      // The skippable star box (plan 09-17), after the refetch. A report the
+      // resolve just closed keeps its card when the box is offered (held
+      // above), so the box goes in the card as for a resolve that waits.
       if (isResolveAffirm) {
         offerRateBox(block, reportId, resolveResult);
       }
@@ -2059,23 +2065,15 @@
   // report id -> the box on this page, and the ids Skip was pressed for.
   var rateBoxes = {};
   var rateSkipped = {};
-  // report id -> what stops the timers of that box when it leaves.
-  var rateCleanups = {};
 
   // removeRateBox takes the box of one report out of the page, if there is one.
   function removeRateBox(reportId) {
     var key = String(reportId);
     var box = rateBoxes[key];
     delete rateBoxes[key];
-    var cleanup = rateCleanups[key];
-    delete rateCleanups[key];
-    if (typeof cleanup === 'function') {
-      cleanup();
-    }
     if (box && box.parentNode && typeof box.parentNode.removeChild === 'function') {
       box.parentNode.removeChild(box);
     }
-    stopWindowWatchIfIdle();
   }
 
   // takeRateBoxBack is the Undo of a resolve: the box goes.
@@ -2083,79 +2081,17 @@
     removeRateBox(reportId);
   }
 
-  // dismissHostedRateBoxes takes away every box that sits in the page host. The
-  // report card calls it through map.js whenever a report opens, so the host box
-  // of an earlier report never stays over the next one (skeptic SK-W01).
-  function dismissHostedRateBoxes() {
-    var host = rateHostElement();
-    if (host === null) {
-      return;
-    }
-    Object.keys(rateBoxes).forEach(function (key) {
-      var box = rateBoxes[key];
-      if (box && box.parentNode === host) {
-        removeRateBox(key);
-      }
-    });
-  }
-
-  // While a box sits in the page host, a watch on the hidden and open attributes
-  // sees a window or a dialog open and drops the box, so it never stays beside
-  // a sheet. The watch exists only while a hosted box does. A browser without
-  // MutationObserver relies on the stacking alone, which keeps the host under
-  // every window (stars.css).
-  var windowWatch = null;
-
-  function openedWindowIn(records) {
-    for (var i = 0; i < records.length; i++) {
-      var record = records[i];
-      var node = record && record.target;
-      if (!node) {
-        continue;
-      }
-      var isWindow = (node.classList && typeof node.classList.contains === 'function' && node.classList.contains('app-window')) ||
-        String(node.tagName || '').toLowerCase() === 'dialog';
-      if (!isWindow) {
-        continue;
-      }
-      var opened = record.attributeName === 'open' ? node.open === true : node.hidden === false;
-      if (opened) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function startWindowWatch() {
-    if (windowWatch !== null || typeof MutationObserver !== 'function' || !document.body) {
-      return;
-    }
-    windowWatch = new MutationObserver(function (records) {
-      if (openedWindowIn(records)) {
-        dismissHostedRateBoxes();
-      }
-    });
-    windowWatch.observe(document.body, { attributes: true, attributeFilter: ['hidden', 'open'], subtree: true });
-  }
-
-  function stopWindowWatchIfIdle() {
-    if (windowWatch === null) {
-      return;
-    }
-    var host = rateHostElement();
-    var anyHosted = host !== null && Object.keys(rateBoxes).some(function (key) {
-      return rateBoxes[key] && rateBoxes[key].parentNode === host;
-    });
-    if (!anyHosted) {
-      windowWatch.disconnect();
-      windowWatch = null;
-    }
-  }
-
-  // rateHostIsLive says the vote controls are still on the page and, in a map
+  // rateCardIsLive says the vote controls are still on the page and, in a map
   // popup, that the popup is still open (a closing popup stays attached for a
-  // fade, see isInOpenPopup). A report the resolve just closed has no live host.
-  function rateHostIsLive(block) {
+  // fade, see isInOpenPopup). A card that is gone gets no box.
+  //
+  // Amended 2026-12-08 (owner: "make sure this is how people will rate no
+  // matter what"): the star box is only ever in the report's own card. The page
+  // host beside the message (09-REVIEW K2 and skeptic SK-W01) is
+  // gone with its timers and its window watch; a report the resolve closed
+  // keeps its card instead (holdClosedCard), and a card that could not be kept
+  // shows no box at all.
+  function rateCardIsLive(block) {
     var controls = block && block.controls;
     if (!controls || controls.isConnected !== true) {
       return false;
@@ -2163,14 +2099,6 @@
     return controls.closest('.leaflet-popup') === null || isInOpenPopup(controls);
   }
 
-  // RATE_HOST_ID names the page's own place for the star box when the report
-  // card has closed (09-REVIEW K2, UI-SPEC 3b). It sits next to the message
-  // (#toast) in index and profile, is not a live region, and is empty most of
-  // the time. A page without it, or without the star script, shows no box for a
-  // closed report, as before.
-  var RATE_HOST_ID = 'rate-host';
-  // In the page host a rated box shows its one line for this long, then leaves.
-  var RATE_HOST_LINE_MS = 6000;
   var RATE_STAR_COUNT = 5;
 
   // writeRatedStatus fills the box's one line (amended 2026-12-01, owner:
@@ -2203,31 +2131,9 @@
     status.appendChild(row);
     status.appendChild(words);
   }
-  // A box in the page host also has an end of its own (skeptic SK-W01): the card
-  // it belonged to is gone, so it does not wait for ever. A reader who has focus
-  // in it is given the time again once, so a tap in progress is not cut off.
-  var RATE_HOST_MAX_MS = 30000;
-
-  function rateHostElement() {
-    var host = document.getElementById(RATE_HOST_ID);
-    return host && typeof host.appendChild === 'function' ? host : null;
-  }
-
-  // focusAfterHostBoxLeaves hands focus that sat inside a box in the page host to
-  // the Undo of the resolve message while it is still there, else leaves it.
-  function focusAfterHostBoxLeaves() {
-    var toast = document.getElementById('toast');
-    var undo = toast && typeof toast.querySelector === 'function' ? toast.querySelector('.toast__action') : null;
-    if (undo && canTakeFocus(undo)) {
-      undo.focus();
-    }
-  }
-
   // buildRateBox makes the box for one prompt and returns it. username is the
-  // server's own word; it is shown by textContent only. inHost is true when the
-  // box is mounted in the page host: it then leaves a few seconds after a
-  // saved rating, and a hand off of focus goes to the message's Undo.
-  function buildRateBox(block, reportId, username, inHost) {
+  // server's own word; it is shown by textContent only.
+  function buildRateBox(block, reportId, username) {
     var box = document.createElement('div');
     box.className = 'rate-box';
     box.dataset.reportId = String(reportId);
@@ -2236,8 +2142,6 @@
     status.className = 'rate-box__status';
     status.setAttribute('role', 'status');
     status.setAttribute('tabindex', '-1');
-    var leaveTimer = null;
-    var endTimer = null;
 
     var errorLine = document.createElement('p');
     errorLine.className = 'inline-error';
@@ -2272,19 +2176,6 @@
         if (hadFocus && typeof status.focus === 'function') {
           status.focus();
         }
-        if (inHost) {
-          // The page host holds no box for good: the one line is read, then the
-          // box leaves (the report view it belonged to is already closed). The
-          // line has its own time, so the end timer of the box is done.
-          if (endTimer !== null) {
-            clearTimeout(endTimer);
-            endTimer = null;
-          }
-          leaveTimer = setTimeout(function () {
-            leaveTimer = null;
-            dismiss();
-          }, RATE_HOST_LINE_MS);
-        }
       },
       onGone: function () {
         // The person is gone: the box leaves quietly. A star that had focus
@@ -2300,48 +2191,14 @@
     // the Undo of the resolve if it can take focus.
     function dismiss() {
       var hadFocus = box.contains(document.activeElement);
-      stopTimers();
       removeRateBox(reportId);
       if (hadFocus) {
         var undo = block.takeBack && block.takeBack.undoBtn;
         if (undo && canTakeFocus(undo)) {
           undo.focus();
-        } else if (inHost) {
-          focusAfterHostBoxLeaves();
         }
       }
     }
-
-    // stopTimers ends the line timer and the end timer of this box. It is also
-    // what removeRateBox calls when the box leaves by any other road.
-    function stopTimers() {
-      if (leaveTimer !== null) {
-        clearTimeout(leaveTimer);
-        leaveTimer = null;
-      }
-      if (endTimer !== null) {
-        clearTimeout(endTimer);
-        endTimer = null;
-      }
-    }
-
-    // armEnd gives a hosted box its end (skeptic SK-W01). A reader whose focus is
-    // inside the box is given the time again, so a tap in progress is not cut
-    // off; otherwise the box leaves.
-    function armEnd() {
-      endTimer = setTimeout(function () {
-        endTimer = null;
-        if (box.contains(document.activeElement)) {
-          armEnd();
-          return;
-        }
-        dismiss();
-      }, RATE_HOST_MAX_MS);
-    }
-    if (inHost) {
-      armEnd();
-    }
-    rateCleanups[String(reportId)] = stopTimers;
 
     // Amended 2026-12-08 (owner: "the whole report disappears" after Skip):
     // the press stops here. Skip takes its own box out of the page during the
@@ -2364,11 +2221,10 @@
   }
 
   // mountRateBox puts the box right after the vote block of the card, once the
-  // page and the host are known to be there.
+  // card is known to be there. A card that is gone gets no box.
   function mountRateBox(block, reportId, prompt) {
     var key = String(reportId);
-    var live = rateHostIsLive(block);
-    if (rateSkipped[key] === true || (!live && rateHostElement() === null)) {
+    if (rateSkipped[key] === true || !rateCardIsLive(block)) {
       return;
     }
     var existing = rateBoxes[key];
@@ -2376,21 +2232,8 @@
       return;
     }
     if (existing) {
-      // A box that is no longer on the page: its timers go with it, so they can
-      // never remove the box built next.
+      // A box that is no longer on the page is forgotten before the next one.
       removeRateBox(key);
-    }
-    if (!live) {
-      // The card is gone (the resolve closed the report): the box goes in the
-      // page's own host beside the message, with no live region of its own and
-      // no move of focus on mount (09-REVIEW K2). It leaves when another report
-      // or a window opens and after a time of its own (skeptic SK-W01).
-      var pageHost = rateHostElement();
-      var hosted = buildRateBox(block, reportId, prompt.username, true);
-      pageHost.appendChild(hosted);
-      rateBoxes[key] = hosted;
-      startWindowWatch();
-      return;
     }
     // The vote block is the controls, the too far slot and the error line, in
     // that order; the box follows the last of them, before the Share button.
@@ -2399,9 +2242,68 @@
     if (!host) {
       return;
     }
-    var box = buildRateBox(block, reportId, prompt.username, false);
+    var box = buildRateBox(block, reportId, prompt.username);
     host.insertBefore(box, anchor.nextSibling);
     rateBoxes[key] = box;
+  }
+
+  // holdClosedCard (amended 2026-12-08, owner: "the rating should be happening
+  // in the same place like previously") keeps the card of a report the reader's
+  // resolve has just closed, so the star box sits in it as it does for a resolve
+  // that waits. It holds
+  // only when the box will be offered: the server closed the report, sent a
+  // prompt with a username, the star script is there, the box was not skipped
+  // for this report and the vote was made in an open card. A poster's own
+  // resolve has no prompt, so its report leaves at once as before. It never
+  // throws and answers whether the card is held.
+  function holdClosedCard(block, reportId, result) {
+    try {
+      if (!result || result.visibility !== RETRACTED_VISIBILITY_SLUG) {
+        return false;
+      }
+      var prompt = result.rate_prompt;
+      if (!prompt || typeof prompt.username !== 'string' || prompt.username === '') {
+        return false;
+      }
+      if (!window.PinalertStars || typeof window.PinalertStars.createControl !== 'function') {
+        return false;
+      }
+      if (rateSkipped[String(reportId)] === true) {
+        return false;
+      }
+      if (!block.controls || block.controls.isConnected !== true || !isInOpenPopup(block.controls)) {
+        return false;
+      }
+      var mapApi = window.PinalertMap;
+      if (!mapApi || typeof mapApi.holdReport !== 'function') {
+        return false;
+      }
+      return mapApi.holdReport(reportId) === true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // showHeldClosed draws the held card's vote block as the closed report it now
+  // is, from the copy the card was last drawn with and the server's answer: no
+  // vote buttons, the closed note, and the Undo of the reader's mark with the
+  // server's count. No refetch reaches a held card, so without it the card would
+  // still offer Mark resolved.
+  function showHeldClosed(block, result) {
+    var last = block.lastReport;
+    if (!last || !result) {
+      return;
+    }
+    var closed = {};
+    Object.keys(last).forEach(function (k) {
+      closed[k] = last[k];
+    });
+    closed.view = 'resolved';
+    closed.your_resolution = 'resolve';
+    if (typeof result.undos_left === 'number') {
+      closed.undos_left = result.undos_left;
+    }
+    updateVoteBlock(block, closed);
   }
 
   // offerRateBox runs after a resolve was saved and the list was read again. It
@@ -2418,7 +2320,7 @@
       if (!window.PinalertStars || typeof window.PinalertStars.createControl !== 'function') {
         return;
       }
-      if (rateSkipped[String(reportId)] === true || (!rateHostIsLive(block) && rateHostElement() === null)) {
+      if (rateSkipped[String(reportId)] === true || !rateCardIsLive(block)) {
         return;
       }
       mountRateBox(block, reportId, prompt);
@@ -2439,7 +2341,6 @@
     farFromCachedFix: farFromCachedFix,
     knownPosition: knownPosition,
     setBlockBusy: setBlockBusy,
-    dismissHostedRateBoxes: dismissHostedRateBoxes,
     showVoteError: showVoteError,
     resolutionOutcomeMessage: resolutionOutcomeMessage,
     GPS_DENIED_MESSAGE: GPS_DENIED_MESSAGE,
