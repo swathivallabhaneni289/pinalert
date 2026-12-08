@@ -5,8 +5,8 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: robustness-real-world-resilience
 status: verifying
-stopped_at: "2026-12-08: owner check round on the test copy; Phase 3.3 closed on the owner's word; Phase 4 Stop updates and Being checked looks passed; local main 109 commits past the last push (93342c35), every merge gated green; 4, 5, 7.1, 8, 9 wait for owner checks"
-last_updated: "2026-12-08T10:10:00.000Z"
+stopped_at: "2026-12-08: owner check round on the test copy; Phase 4 owner checks all passed except CONTACT_EMAIL (deploy day); Phase 8 moderator Comments check set up and next; local main 117 commits past the last push (93342c35), every merge gated green"
+last_updated: "2026-12-08T11:45:00.000Z"
 progress:
   total_phases: 14
   completed_phases: 9
@@ -25,9 +25,9 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 independent nearby confirmations, resistant to trivial gaming.
 **Current focus (2026-12-08):** every phase is built. The site is live at https://pinalert.onrender.com
 on Supabase; the last push is 93342c35 (2026-12-07, CI green). Since then the owner's check round on the
-test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (109 commits, 24
-merges), each with a full gate on a fresh database (latest green: 7638 Go tests and 2259 script tests, 0
-failures). What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 34,
+test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (117 commits, 26
+merges), each with a full gate on a fresh database (latest green, 3bdc861d: 7650 Go tests and 2277 script
+tests, 0 failures). What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 34,
 and two Render settings. A phase counts finished only when its VERIFICATION.md says `status: passed`.
 
 ## Current Position
@@ -37,14 +37,17 @@ Status: 9 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7). 3.1 and 3.2
 owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
 ("i think notifications will come cause we are getting them on the mac"); its three real phone checks
 are done after launch. Still open, check by check:
-- 4: the three short looks PASSED 2026-12-08 (Stop updates row; Being checked, now a grey tag in words, and
-  a page asks for the list when the reader comes back; the flag and review flow, with the review window
-  now showing the report as its map card and reason filters on the moderator's flagged lists). Left:
-  CONTACT_EMAIL on Render or an owner yes to none. The Low data view and offline queue PASSED 2026-12-08 (run by Claude in WebKit at the owner's word).
+- 4: every owner check PASSED 2026-12-08 but one: the three short looks (Stop updates row; Being checked,
+  now a grey tag in words, and a page asks for the list when the reader comes back; the flag and review
+  flow, with the review window now showing the report as its map card and reason filters on the
+  moderator's flagged lists), and the Low data view and offline queue (run by Claude in WebKit at the
+  owner's word, laptop and phone sizes). Left: CONTACT_EMAIL on Render on deploy day, or an owner yes to
+  none; then Phase 4 can close.
 - 5: SACHET read fixed (quick 261207-hko, pushed in 93342c35), still to be seen on the live site; Demo
   from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
 - 7.1: sign in pages on the phone, in dark and Low data; a real code email (needs the Resend domain).
-- 8: Remove and Keep on a flagged comment, the reply bell row, a share link, the comment box over the
+- 8: Remove and Keep on a flagged comment (NEXT, set up 2026-12-08: test comments A and B by voter.b on
+  report 48, each flagged once by ravi.k), the reply bell row, a share link, the comment box over the
   phone keyboard, the WhatsApp preview.
 - 9: Block, Unfollow, a bell row turning confirmed, Show more, a phone follow alert, the Followers scroll.
 Real phone checks need a second live account, which needs the Resend domain first.
@@ -57,7 +60,9 @@ short word, and a wider laptop bubble (ne9, t68 and follow ups); the full report
 the arrow alone, and a refresh keeps it open; My activity shows Updates again and is a list of rows that
 each open alone with a back arrow on the laptop too (wgp and a follow up); a press on the vote already cast
 says "You confirmed this." and the wait between vote changes is one minute with a running timer; the
-report's X closes it again; Being checked as words and a tag; the ask on return.
+report's X closes it again; Being checked as words and a tag; the ask on return; reason filters (All plus
+one button per reason, with counts) on the moderator's Flagged reports and Flagged comments; the Under
+review and Removed windows show the report as its map card.
 
 Progress: [█████████████░░░░░░░] 9/14 phases complete (64%)
 
