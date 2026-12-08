@@ -183,7 +183,9 @@ func TestActivityPartsInOrder(t *testing.T) {
 	}
 	// Amended 2026-12-07 (quick 261207-wgp): the Updates row opens the Updates
 	// screen with from=activity, so its back arrow goes to My activity.
-	wantHrefs := []string{"/profile?part=updates&from=activity", "/profile?part=confirmed", "/profile?part=disputed", "/profile?part=ended"}
+	// Amended 2026-12-08 (owner: "same thing for confirmed, disputed and
+	// ended"): every row opens its part with from=activity.
+	wantHrefs := []string{"/profile?part=updates&from=activity", "/profile?part=confirmed&from=activity", "/profile?part=disputed&from=activity", "/profile?part=ended&from=activity"}
 	if !slices.Equal(hrefs, wantHrefs) {
 		t.Errorf("hrefs = %v, want %v", hrefs, wantHrefs)
 	}
@@ -199,11 +201,19 @@ func TestActivityPartsInOrder(t *testing.T) {
 // activity; the Updates screen otherwise goes to Nearby; every other part goes
 // to Settings. The match is exact and case sensitive and the raw value is only
 // compared.
+//
+// Amended 2026-12-08 (owner: "everything in my activity should like updates and
+// small arrow to open and same thing for confirmed, disputed and ended"): every
+// part opened from the list (from exactly activity) goes back to My activity.
 func TestActivityBackHref(t *testing.T) {
 	for _, c := range []struct{ part, from, want string }{
 		{"confirmed", "", "/settings"},
-		{"confirmed", "activity", "/settings"},
-		{"ended", "activity", "/settings"},
+		{"confirmed", "activity", "/profile"},
+		{"disputed", "activity", "/profile"},
+		{"ended", "activity", "/profile"},
+		{"ended", "", "/settings"},
+		{"confirmed", "Activity", "/settings"},
+		{"disputed", "link", "/settings"},
 		{"updates", "", "/"},
 		{"updates", "activity", "/profile"},
 		{"updates", "Activity", "/"},
