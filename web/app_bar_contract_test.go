@@ -20,7 +20,11 @@ const appBarTemplate = "app_bar.html.tmpl"
 
 // appBarPlaceLabels are the words of the main places. They live in
 // mainNavItems in internal/api/handlers/nav.go and nowhere else.
-var appBarPlaceLabels = []string{"Nearby", "Official alerts", "My activity"}
+//
+// Amended 2026-12-09 (quick 261208-wsz): the Demo's list is the real list's three
+// places now, so "My activity" is no place label in nav.go any more (it is the
+// Demo page's own words) and the third place, Profile, takes its row here.
+var appBarPlaceLabels = []string{"Nearby", "Official alerts", "Profile"}
 
 // TestAppBarFromOneList pins D-01 and D-12: the partial draws both bars from
 // .Nav.Items, one range for the bottom bar and one for the top bar, and holds

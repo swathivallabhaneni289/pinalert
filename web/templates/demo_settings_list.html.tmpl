@@ -1,0 +1,59 @@
+{{/*
+  The Demo's Muted reports, Muted people and Blocked people pages (quick
+  261208-wsz plan 02, 2026-12-09; owner: "yes build both"). The shell of the real
+  settings_list_page.html.tmpl (people-list-page.css), with its empty state
+  shown and no list rows, no Remove all and no list script: the Demo has nobody
+  muted or blocked, and settings-list-page.js reads the real list API, which no
+  Demo page may call. The words are the real ones (settingsListKinds). No app
+  head (it would register the service worker); every address is a Demo one.
+*/}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
+  <title>Pinalert Demo: {{.Words.Title}}</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/people-list-page.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/demo.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  {{template "demo_strip" .}}
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  <main id="settings-list" class="people-page settings-list" data-kind="{{.Kind}}" data-demo="1" data-visit="{{.Visit}}" data-api-base="{{.APIBase}}">
+    <div class="people-page__head settings-list__head">
+      <a id="settings-list-back" class="btn people-page__back" href="{{.Nav.BackHref}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
+      <h1 id="settings-list-title" class="settings-list__title">{{.Words.Title}}</h1>
+    </div>
+    <div id="settings-list-empty">
+      <div class="empty-state">
+        <h2 id="settings-list-empty-title" tabindex="-1">{{.Words.EmptyTitle}}</h2>
+        <p>{{.Words.EmptyLine}}</p>
+      </div>
+    </div>
+  </main>
+  </div>
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/api-base.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/demo.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

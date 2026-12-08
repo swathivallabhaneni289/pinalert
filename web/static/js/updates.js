@@ -92,6 +92,87 @@
   var REVIEW_ASK_PREFIX = '/api/reports/';
   var REVIEW_ASK_SUFFIX = '/review-ask';
 
+  // ---- The Demo (quick 261208-wsz plan 03, 2026-12-09) ---------------------
+  //
+  // A Demo page is drawn for a real signed in visitor, so the real bell would
+  // read and change the real account's bell. On a page that says data-demo="1"
+  // every address therefore comes from the page, never from the defaults above:
+  // the four bell addresses are the page's own Demo API base plus /updates,
+  // /updates/read, /updates/dismiss and /updates/clear, and a row opens the
+  // Demo report address the bell's data-report-href holds. Both are checked
+  // against a closed pattern before they are used. When either check fails the
+  // bell fails closed: it starts nothing, sends nothing and draws no link. A
+  // review box row and a follower row are drawn plain on a Demo page, so no
+  // request under REVIEW_ASK_PREFIX and no /u/ link can happen there. A real
+  // page has no data-demo, so none of this changes it: LIST_URL and the other
+  // defaults stay as declared and REPORT_HREF stays '/?report='.
+  var REPORT_HREF = '/?report=';
+  var SAFE_BASE = /^\/(?!\/)[A-Za-z\d\/_-]*$/;
+  var DEMO_BASE = /^\/demo\/api\/v\/[A-Za-z0-9_-]{22}$/;
+  var DEMO_REPORT_HREF = /^\/demo\?(?:[A-Za-z0-9_-]+=[A-Za-z0-9_-]*&)*report=$/;
+
+  // pageCarrier is the element that carries a page attribute: the app shell,
+  // or main, as comments.js and api-base.js find it.
+  function pageCarrier(attr) {
+    var shell = typeof document.getElementById === 'function' ? document.getElementById('app-shell') : null;
+    if (shell && typeof shell.getAttribute === 'function' && shell.getAttribute(attr) !== null) {
+      return shell;
+    }
+    if (typeof document.querySelector !== 'function') {
+      return null;
+    }
+    try {
+      return document.querySelector('main[' + attr + ']');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function isDemoPage() {
+    if (window.PinalertDemoPage === true) {
+      return true;
+    }
+    var carrier = pageCarrier('data-demo');
+    return !!(carrier && carrier.getAttribute('data-demo') === '1');
+  }
+
+  // demoBase is the page's Demo API base when it has the exact shape, else null.
+  function demoBase() {
+    var base = window.PinalertApiBase;
+    if (typeof base !== 'string' || base === '') {
+      var carrier = pageCarrier('data-api-base');
+      base = carrier ? carrier.getAttribute('data-api-base') : null;
+    }
+    if (typeof base !== 'string' || !SAFE_BASE.test(base)) {
+      return null;
+    }
+    base = base.replace(/\/+$/, '');
+    return DEMO_BASE.test(base) ? base : null;
+  }
+
+  // demoPageOk is false on a Demo page whose base or report address failed its
+  // check, and on that page nothing below runs; it is true on every real page.
+  var demoPageOk = true;
+  var onDemoPage = isDemoPage();
+  if (onDemoPage) {
+    var demoApi = demoBase();
+    var demoReport = trigger.getAttribute('data-report-href');
+    if (demoApi !== null && typeof demoReport === 'string' && DEMO_REPORT_HREF.test(demoReport)) {
+      LIST_URL = demoApi + '/updates';
+      READ_URL = demoApi + '/updates/read';
+      DISMISS_URL = demoApi + '/updates/dismiss';
+      CLEAR_URL = demoApi + '/updates/clear';
+      REPORT_HREF = demoReport;
+    } else {
+      demoPageOk = false;
+    }
+  }
+  if (!demoPageOk) {
+    return;
+  }
+  // A Demo page draws no review box row and no follower row (see above).
+  var plainOnly = onDemoPage;
+
   // The plain row that says the reader's own report is hidden for review.
   var KIND_OWN_REVIEW = 'own_review';
 
@@ -275,17 +356,24 @@
   // review_report_id too while the report is under review or removed; the
   // server decides when it is set, so this check takes it like the others.
   function boxId(u) {
-    if (u.available === true && ID_PATTERN.test(String(u.review_report_id))) {
-      return String(u.review_report_id);
+    if (plainOnly) {
+      return '';
     }
-    return '';
+    return carriesBox(u) ? String(u.review_report_id) : '';
+  }
+
+  // carriesBox is true for a row the server marked as a box row, whatever the
+  // page. On a Demo page such a row is drawn plain (boxId is empty there), and
+  // rowHref still gives it no link, so it never falls through to a report.
+  function carriesBox(u) {
+    return u.available === true && ID_PATTERN.test(String(u.review_report_id));
   }
 
   // commentHref is the report at one comment, /?report=R&comment=C, with
   // &thread=T added only when the thread id passes too. The caller has checked
   // the report and comment ids.
   function commentHref(u) {
-    var href = '/?report=' + String(u.report_id) + '&comment=' + String(u.comment_id);
+    var href = REPORT_HREF + String(u.report_id) + '&comment=' + String(u.comment_id);
     if (ID_PATTERN.test(String(u.thread_id))) {
       href += '&thread=' + String(u.thread_id);
     }
@@ -295,13 +383,13 @@
   // rowHref is the one address a row opens, or the empty string for a plain
   // row or a box row.
   function rowHref(u) {
-    if (boxId(u) !== '') {
+    if (carriesBox(u)) {
       return '';
     }
     // A follower row opens the follower's profile only when the server's path
     // has the shape of a profile address, and never falls through to a report.
     if (u.kind === KIND_NEW_FOLLOWER) {
-      if (u.available === true && typeof u.profile_path === 'string' && PROFILE_PATH.test(u.profile_path)) {
+      if (!plainOnly && u.available === true && typeof u.profile_path === 'string' && PROFILE_PATH.test(u.profile_path)) {
         return u.profile_path;
       }
       return '';
@@ -322,12 +410,12 @@
         if (ID_PATTERN.test(String(u.comment_id))) {
           return commentHref(u);
         }
-        return '/?report=' + String(u.report_id) + COMMENTS_OPEN;
+        return REPORT_HREF + String(u.report_id) + COMMENTS_OPEN;
       }
       return '';
     }
     if (u.available === true && u.kind !== 'more' && ID_PATTERN.test(String(u.report_id))) {
-      return '/?report=' + String(u.report_id);
+      return REPORT_HREF + String(u.report_id);
     }
     return '';
   }

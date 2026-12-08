@@ -1398,7 +1398,10 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 				t.Errorf("%s links to the moderator screen (%s)", path, f)
 			}
 		}
-		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "settings.html.tmpl") ||
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the suffix is "/settings.html.tmpl"
+		// so the Demo's own demo_settings.html.tmpl, which has no moderator row, is not
+		// mistaken for the real Settings.
+		if strings.HasSuffix(path, "account_header.html.tmpl") || strings.HasSuffix(path, "/settings.html.tmpl") ||
 			strings.HasSuffix(path, "app_bar.html.tmpl") {
 			extraHolders++
 			body := p427StripTemplateComments(string(raw))

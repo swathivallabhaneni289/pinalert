@@ -10,9 +10,13 @@ package handlers
 // page uses, from the same service shapes, so a card reads exactly as it would
 // for a real account.
 //
-// What the Demo leaves out, because it has no account, no bell and no queue:
-// the Updates part, the reporter record card, the Waiting to send strip and the
-// moderation notes. Nothing is stored: the handler reads no session and no
+// Amended 2026-12-09 (quick 261208-wsz plan 03): the Updates part is drawn
+// again, over the practice bell's rows (internal/demo/updates.go), so the list
+// has the real five parts in the real order.
+//
+// What the Demo leaves out, because it has no account and no queue: the
+// reporter record card, the Waiting to send strip and the moderation notes.
+// Nothing is stored: the handler reads no session and no
 // account, writes no row and sets no cookie, and the cards are built in memory
 // from the world, so reloading the page (which starts a fresh world) empties it.
 
@@ -21,6 +25,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
 
 	"pinalert/internal/demo"
 	"pinalert/internal/service"
@@ -44,13 +49,15 @@ type demoActivityViewModel struct {
 
 // DemoActivityPage handles GET /demo/activity: the visit's My activity. The
 // visit is the one named by ?v= when it is valid and alive, else a new world,
-// as for the Demo's other places. ?part= picks one of the three parts on a phone
-// (the list otherwise); updates and posted are not Demo parts and read as the
-// list, like any other word. It is reached through DemoRoutes, behind the per IP visit
+// as for the Demo's other places. ?part= picks one of the five parts (the list
+// otherwise); posted is not a part and reads as the list, like any other word.
+// It is reached through DemoRoutes, behind the per IP visit
 // limit.
 func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		vm, world, ok := newDemoPlaceModel(w, r, store, cfg, NavActivity)
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo bar no longer
+		// holds My activity, so the phone title is set here, as the real page does.
+		vm, world, ok := newDemoPlaceModel(w, r, store, cfg, NavActivity, navTitle(activityTitle))
 		if !ok {
 			return
 		}
@@ -62,9 +69,6 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 			return
 		}
 		part := parseActivityPart(r.URL.Query().Get("part"), "")
-		if part == activityPartUpdates {
-			part = ""
-		}
 		view, err := buildActivityPage(page, part, world.Now())
 		if err != nil {
 			log.Printf("handlers: DemoActivityPage: %v", err)
@@ -74,27 +78,53 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 
 		from := demoFromWord(r)
 		listHref := demoPlaceHref(demoActivityPath, vm.Visit, from)
-		// Confirmed, Disputed and Ended, with no Updates (quick 261117-vuf).
-		// Amended 2026-12-07 (quick 261207-wgp): the real list lists Updates
-		// first again, but the Demo has no account and so no updates, so it keeps
-		// its own three parts and skips the Updates part here. Amended
-		// 2026-12-09: the real list gained Marked resolved (owner: "i think my
-		// activity should have marked resolve also"), and the Demo shows it too
-		// (owner, the same day: "i think the demo is not updated yet"), so the
-		// Demo has four parts: Confirmed, Disputed, Marked resolved and Ended.
-		parts := make([]activityPart, 0, len(view.Parts))
-		for _, p := range view.Parts {
-			if p.Key == activityPartUpdates {
-				continue
-			}
+		// The five parts of the real list, Updates first, as activityPartSpecs
+		// has them. Amended 2026-12-09 (quick 261208-wsz plan 03, owner: "yes
+		// build both"): the Demo has the Updates part again, filled from the
+		// practice bell's rows by the same fillUpdatesPart the real page calls
+		// (it was skipped on 2026-11-17 and 2026-12-07 because the Demo had no
+		// bell). A failed read shows the part's error state, as on the real page.
+		updates, uerr := world.Updates(r.Context(), service.ActivityUpdatesListSize)
+		if uerr != nil {
+			log.Printf("handlers: DemoActivityPage: updates: %v", uerr)
+		}
+		fillUpdatesPart(&view, updates, uerr != nil, world.Now())
+		for i := range view.Parts {
+			p := &view.Parts[i]
 			// The part screen's address stays in the Demo and in this visit. The
 			// key is always one of the part constants, never the request value.
-			p.Href = listHref + "&" + demoPartParam + "=" + p.Key
-			parts = append(parts, p)
+			// Amended 2026-12-09: a part opened from the list carries back=list,
+			// so its back arrow returns to the list, as from=activity does on the
+			// real page.
+			p.Href = listHref + "&" + demoPartParam + "=" + p.Key + "&" + demoBackParam + "=" + demoBackList
+			if p.Key == activityPartUpdates {
+				// A row opens its practice report in the Demo, never a real
+				// report address: the twin's ids are its own (T-wsz-10).
+				for j := range p.Updates {
+					p.Updates[j].Href = ""
+					if j < len(updates.Items) && updates.Items[j].ReportID != nil {
+						p.Updates[j].Href = vm.Nav.DemoLinks.ReportPrefix + strconv.FormatInt(*updates.Items[j].ReportID, 10)
+					}
+				}
+			}
 		}
-		if name := view.CurrentName(); name != "" {
+		parts := activityShownParts(view.Parts, view.CurrentPart)
+		// The back arrow mirrors activityBackHref: back=list goes to the list,
+		// the list itself and every other part go to the Demo Settings, and the
+		// Updates part, opened from the bell, goes to Nearby. The match on back
+		// is exact and the value is only compared, never written into the page.
+		// A bare list has no part, so it reads like any part but Updates.
+		name := view.CurrentName()
+		if name != "" {
 			vm.Nav.Title = name
+		}
+		switch {
+		case name != "" && r.URL.Query().Get(demoBackParam) == demoBackList:
 			vm.Nav.BackHref = listHref
+		case view.CurrentPart == activityPartUpdates:
+			vm.Nav.BackHref = vm.Nav.DemoLinks.Nearby
+		default:
+			vm.Nav.BackHref = vm.Nav.DemoLinks.Settings
 		}
 		serveDemoPlace(w, tmpl, demoActivityTemplate, demoActivityViewModel{
 			demoViewModel: vm,
@@ -106,6 +136,15 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 
 // demoPartParam is the query parameter that picks a part of My activity.
 const demoPartParam = "part"
+
+// demoBackParam and demoBackList (quick 261208-wsz plan 02, 2026-12-09): a part
+// opened from the My activity list carries back=list, so its back arrow goes to
+// the list. Only the exact word list counts, and it is never echoed; from stays
+// free for from=welcome.
+const (
+	demoBackParam = "back"
+	demoBackList  = "list"
+)
 
 // demoActivityData reads the visitor's activity out of a world as the service
 // shape the real page is built from. The neighbour votes that have fallen due

@@ -385,6 +385,9 @@ func seedTheComments(ctx context.Context, w *World, ids []int64) error {
 // table is caught by the seed tests, never at a visitor's request.
 func SeedSetup(w *World) {
 	_ = Seed(w)
+	// Amended 2026-12-09 (quick 261208-wsz): the visitor also has a past record
+	// for the Demo profile. Seed itself is unchanged.
+	_ = SeedVisitorRecord(w)
 }
 
 // SampleKeyPrefix starts the Key of every sample official alert.

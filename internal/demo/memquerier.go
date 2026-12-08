@@ -139,6 +139,7 @@ type memQuerier struct {
 	comments    []memComment
 	likes       map[memLike]struct{}
 	names       map[int64]string
+	areas       map[int64]string
 	lastComment int64
 }
 
@@ -151,6 +152,7 @@ func newMemQuerier(now func() time.Time) *memQuerier {
 		sessions: make(map[string]int64),
 		likes:    make(map[memLike]struct{}),
 		names:    make(map[int64]string),
+		areas:    make(map[int64]string),
 	}
 }
 
@@ -735,5 +737,61 @@ func (m *memQuerier) ResolutionUndoCounts(_ context.Context, arg sqlcgen.Resolut
 		out = append(out, *row)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ReportID < out[j].ReportID })
+	return out, nil
+}
+
+// setAreaName stores the coarse area name of a report, the in memory version of
+// the reports.area_name column the profile list reads (quick 261208-wsz). A
+// report with no stored name has a nil area, as the SQL row would.
+func (m *memQuerier) setAreaName(id int64, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.areas[id] = name
+}
+
+// ProfileReportCandidates mirrors profile_reports.sql ProfileReportCandidates
+// (amended 2026-12-09, quick 261208-wsz: the Demo draws a practice profile):
+// the reports filed from a session bound to the account, created strictly after
+// Since, newest first with the id as the tie break, at most RowLimit.
+func (m *memQuerier) ProfileReportCandidates(_ context.Context, arg sqlcgen.ProfileReportCandidatesParams) ([]sqlcgen.ProfileReportCandidatesRow, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []sqlcgen.ProfileReportCandidatesRow
+	for _, r := range m.reports {
+		acct := m.reporterOf(r)
+		if acct == nil || *acct != arg.AccountID {
+			continue
+		}
+		if !r.p.CreatedAt.After(arg.Since) {
+			continue
+		}
+		row := sqlcgen.ProfileReportCandidatesRow{
+			ID:                    r.id,
+			Category:              r.p.Category,
+			Severity:              r.p.Severity,
+			Description:           r.p.Description,
+			Latitude:              r.p.Latitude,
+			Longitude:             r.p.Longitude,
+			Geohash:               r.p.Geohash,
+			ShelterCapacityStatus: r.p.ShelterCapacityStatus,
+			ShelterHeadcount:      r.p.ShelterHeadcount,
+			CreatedAt:             r.p.CreatedAt,
+			ExpiresAt:             r.p.ExpiresAt,
+		}
+		if name, ok := m.areas[r.id]; ok {
+			n := name
+			row.AreaName = &n
+		}
+		out = append(out, row)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
+	if arg.RowLimit >= 0 && int(arg.RowLimit) < len(out) {
+		out = out[:arg.RowLimit]
+	}
 	return out, nil
 }

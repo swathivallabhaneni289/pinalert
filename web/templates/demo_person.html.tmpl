@@ -1,0 +1,171 @@
+{{/*
+  The Demo's own profile (quick 261208-wsz, 2026-12-09; owner: "Demo, there is no
+  profile or like the settings where the my activity thing and the other things
+  are mentioned", then "yes build both"). It copies the own profile branch of
+  person.html.tmpl, so the real stylesheet and the real person-reports.js find
+  every class and id they expect, and it is drawn from the visit's own practice
+  record: the visitor, the stars, Followers 3, Following 2 and five report rows
+  that open in the report window with working comments.
+
+  What the Demo leaves out, because it has no account to change and nothing may
+  reach the real one: the person back link, Edit profile, the edit panel and its
+  windows, the More menu, Follow, the bell, the blocked section, the Flag window,
+  the Block box and the review ask box. person.js, position.js, profile-edit.js,
+  username-check.js and flag.js are never loaded: person.js refreshes from the
+  real /api/people address. The page names no account id attribute. There is no app
+  head (it would register the service worker), and every address here is under
+  /demo, from .Nav.DemoLinks or the handler.
+*/}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
+  <title>Pinalert Demo: My profile</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/places.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/comments.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/window.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/person.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/demo.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  {{template "demo_strip" .}}
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  <main id="person-page" class="person-page"
+        data-demo="1"
+        data-visit="{{.Visit}}"
+        data-api-base="{{.APIBase}}"
+        data-fixed-lat="{{.FixedLat}}"
+        data-fixed-lon="{{.FixedLon}}"
+        data-username="{{.Profile.Username}}"
+        data-self="true">
+    <header id="person-header" class="person-header">
+      <span id="person-disc" class="person-disc" aria-hidden="true">{{.Profile.Initial}}</span>
+      <h1 id="person-username" class="person-username">{{.Profile.Username}}</h1>
+      <p class="person-username person-username--phone">{{.Profile.Username}}</p>
+      <p id="person-name" class="person-name">{{.Profile.Name}}</p>
+      <div id="person-stats-row" class="person-stats-row">
+      <div id="person-stats" class="person-stats">
+        <div id="person-stars" class="person-stars{{if not .Profile.StarsNumber}} person-stars--none{{end}}" role="group" aria-label="{{if .Profile.StarsNumber}}{{.Profile.StarsLabel}}{{else}}No ratings yet.{{end}}">
+          <span class="person-stars__icon" aria-hidden="true"></span>
+          <span class="person-stars__total"><span class="person-stars__number"{{if not .Profile.StarsNumber}} hidden{{end}}>{{.Profile.StarsNumber}}</span> <span class="person-stars__word">{{if .Profile.StarsCount}}{{.Profile.StarsCount}}{{else if .Profile.StarsNumber}}Stars{{else}}No ratings{{end}}</span></span>
+        </div>
+        <a id="person-followers-button" class="person-count" href="{{.FollowersHref}}" aria-label="{{.Profile.FollowersText}}"><span id="person-followers-count" class="person-count__number">{{.Profile.FollowersCount}}</span> <span id="person-followers-word" class="person-count__word">{{.Profile.FollowersWord}}</span></a>
+        <a id="person-following-button" class="person-count" href="{{.FollowingHref}}" aria-label="{{.Profile.FollowingText}}"><span id="person-following-count" class="person-count__number">{{.Profile.FollowingCount}}</span> <span id="person-following-word" class="person-count__word">{{.Profile.FollowingWord}}</span></a>
+      </div>
+      </div>
+      <div id="person-tag-line" class="person-tag-line">
+        <span id="person-tag" class="person-tag">{{.Profile.TagWord}}</span>
+        <p id="person-tag-sentence" class="person-tag-sentence"{{if not .Profile.TagSentence}} hidden{{end}}>{{.Profile.TagSentence}}</p>
+      </div>
+      <p id="person-facts" class="person-facts"><span id="person-member-since" class="person-meta">{{.Profile.MemberSince}}</span>{{if .Profile.HomeAreaName}}<span id="person-facts-dot" class="person-facts__dot" aria-hidden="true"> · </span><span id="person-home-area" class="person-meta person-meta--area">{{.Profile.HomeAreaName}}</span>{{end}}</p>
+    </header>
+
+    <section id="person-reports-section" class="person-reports" aria-labelledby="person-reports-title">
+      <h2 id="person-reports-title" class="person-reports__title">Recent reports</h2>
+      <div id="person-reports" class="person-reports__list">
+        {{if .ReportsFailed}}
+        <div class="error-state person-reports__state" id="person-reports-error">
+          <h3>Couldn't load reports</h3>
+          <p>Check your connection and try again.</p>
+          <a class="btn" href="{{.Nav.DemoLinks.Profile}}">Try again</a>
+        </div>
+        {{else if not .Reports}}
+        <div class="empty-state person-reports__state" id="person-reports-empty">
+          <h3>No reports in the last 30 days</h3>
+        </div>
+        {{else}}
+        <div class="person-report-box">
+          <div class="person-report-cols" aria-hidden="true">
+            <span class="person-report-cols__disc"></span>
+            <span>Report</span>
+            <span>Status</span>
+            <span>When</span>
+            <span>Distance</span>
+          </div>
+          <ol class="person-report-list">
+            {{range .Reports}}
+            <li class="person-report {{if .Live}}person-report--live {{.SeverityClass}}{{else}}person-report--finished{{end}}">
+              {{if .Opens}}
+              <button type="button" class="person-report__body person-report__body--opens" aria-haspopup="dialog" data-report-id="{{.ReportID}}" data-category="{{.Category}}" data-severity="{{.Severity}}" data-comments-open="{{if .CommentsOpen}}true{{else}}false{{end}}" data-live="{{if .Live}}true{{else}}false{{end}}"{{if .Href}} data-map-href="{{.Href}}"{{end}}{{if .AreaLine}} data-area="{{.AreaLine}}"{{end}}>
+                <span class="icon-badge person-report__disc" aria-hidden="true"><span class="icon-glyph {{.IconGlyph}}"></span></span>
+                <span class="person-report__report">{{if .AccessiblePrefix}}<span class="visually-hidden">{{.AccessiblePrefix}} </span>{{end}}<span class="person-report__title">{{.Title}}</span><span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span>{{if .BeingChecked}} <span class="person-report__check">Being checked</span>{{end}}</span>{{if .DisputedLine}}<span class="person-report__disputed" aria-hidden="true">{{.DisputedLine}}</span>{{end}}</span>
+                <span class="person-report__status"><span class="person-chip {{.ChipClass}}"{{if and .AccessiblePrefix .Live}} aria-hidden="true"{{end}}>{{.StatusWord}}</span></span>
+                <span class="person-report__when">{{.WhenText}}</span>
+                <span class="person-report__foot"><span class="person-report__distance" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-approx="{{.Approx}}"></span><span class="app-icon app-icon--chevron-right person-report__chevron" aria-hidden="true"></span></span>
+              </button>
+              {{else}}
+              <div class="person-report__body">
+                <span class="icon-badge person-report__disc" aria-hidden="true"><span class="icon-glyph {{.IconGlyph}}"></span></span>
+                <span class="person-report__report"><span class="visually-hidden">{{.AccessiblePrefix}} </span><span class="person-report__title">{{.Title}}</span><span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span></span>{{if .AreaLine}}<span class="person-report__label">{{.AreaLine}}</span>{{end}}</span>
+                <span class="person-report__status"><span class="person-chip {{.ChipClass}}">{{.StatusWord}}</span></span>
+                <span class="person-report__when">{{.WhenText}}</span>
+                <span class="person-report__foot" hidden><span class="person-report__distance" data-lat="{{.Lat}}" data-lon="{{.Lon}}" data-approx="{{.Approx}}"></span></span>
+              </div>
+              {{end}}
+            </li>
+            {{end}}
+          </ol>
+        </div>
+        {{if .ReportsCut}}<p class="person-reports__cut">{{.ReportsCutText}}</p>{{end}}
+        {{end}}
+      </div>
+    </section>
+  </main>
+  </div>
+
+  {{if .Reports}}
+  <div class="app-window report-window" id="report-window" hidden>
+    <div class="app-window__panel report-window__panel" role="dialog" aria-modal="true" aria-labelledby="report-window-title">
+      <div class="app-window__head report-window__head">
+        <h2 class="app-window__title report-window__title" id="report-window-title" tabindex="-1">Report</h2>
+        <button type="button" class="app-window__close" id="report-window-close" aria-label="Close"><span class="app-icon app-icon--x" aria-hidden="true"></span></button>
+      </div>
+      <div class="report-window__main" id="report-window-main">
+        <article class="report-window__report" id="report-window-report" aria-labelledby="report-window-words">
+          <div class="report-window__top">
+            <span class="icon-badge report-window__disc" id="report-window-disc" aria-hidden="true"><span class="icon-glyph" id="report-window-glyph"></span></span>
+            <span class="person-chip" id="report-window-chip"></span>
+          </div>
+          <p class="report-window__words" id="report-window-words"></p>
+          <p class="report-window__counts" id="report-window-counts"></p>
+          <p class="report-window__disputed" id="report-window-disputed" hidden></p>
+          <p class="report-window__line" id="report-window-when"></p>
+          <p class="report-window__line" id="report-window-area" hidden></p>
+          <a class="btn report-window__map" id="report-window-map" href="{{.Nav.DemoLinks.Nearby}}" hidden>Show on map</a>
+        </article>
+        <div class="report-window__comments leaflet-container"><div class="report-page" id="report-window-comments"></div></div>
+      </div>
+    </div>
+  </div>
+  {{template "comment_delete_confirm"}}
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  {{end}}
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/api-base.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/comments.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/person-reports.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/demo.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

@@ -282,6 +282,31 @@ func demoShape(v any) any {
 	}
 }
 
+// unifyReporterScore sets every reporter score in a shape to "value", so a null
+// score (a new reporter) and a number (a reporter with a record) compare equal.
+func unifyReporterScore(shape any) any {
+	switch x := shape.(type) {
+	case map[string]any:
+		for k, val := range x {
+			if k == "reporter" {
+				if rep, ok := val.(map[string]any); ok {
+					if _, has := rep["score"]; has {
+						rep["score"] = "value"
+					}
+				}
+			}
+			x[k] = unifyReporterScore(x[k])
+		}
+		return x
+	case []any:
+		for i := range x {
+			x[i] = unifyReporterScore(x[i])
+		}
+		return x
+	}
+	return shape
+}
+
 func mustDecodeAny(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -359,7 +384,11 @@ func TestDemoAPIShapesMatchReal(t *testing.T) {
 
 	check := func(name string, real, demoV any) {
 		t.Helper()
-		rs, ds := demoShape(real), demoShape(demoV)
+		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo
+		// visitor now carries the reporter score earned by the seeded past record,
+		// where the real test reporter is new with a null score. The score is the
+		// one value allowed to differ in kind, so it is read as a value on both.
+		rs, ds := unifyReporterScore(demoShape(real)), unifyReporterScore(demoShape(demoV))
 		if !reflect.DeepEqual(rs, ds) {
 			rj, _ := json.Marshal(rs)
 			dj, _ := json.Marshal(ds)
@@ -497,6 +526,17 @@ var (
 )
 
 // demoPartsOf splits a My activity page into its part sections by key.
+// demoHubKeysOf lists the part keys of the hub rows, in order (2026-12-09).
+func demoHubKeysOf(page string) []string {
+	var keys []string
+	for _, m := range demoHubKeyRe.FindAllStringSubmatch(page, -1) {
+		keys = append(keys, m[1])
+	}
+	return keys
+}
+
+var demoHubKeyRe = regexp.MustCompile(`data-part-link="([a-z]+)"`)
+
 func demoPartsOf(page string) map[string]string {
 	out := map[string]string{}
 	for _, m := range demoPartRe.FindAllStringSubmatch(page, -1) {
@@ -506,12 +546,14 @@ func demoPartsOf(page string) map[string]string {
 }
 
 // TestDemoActivityPageParts (plan 05-19, D-05, UI-SPEC 4c): a fresh visit shows
-// the four parts (Confirmed, Disputed, Marked resolved, Ended) with their empty
-// states and no Updates part, no queue strip and no reporter record. After a
+// the five parts (Updates, Confirmed, Disputed, Marked resolved, Ended) with
+// their empty states and no queue strip and no reporter record (amended
+// 2026-12-09, quick 261208-wsz plan 03: the Updates part is back, over the
+// practice bell's rows). After a
 // practice post, a confirm, a dispute and a resolve (2026-12-09) in the same
 // visit the cards are in the right parts, each with the Demo tag, and the part
 // the address names is the one marked current. A part word the Demo has no part
-// for (updates) reads as the list. The page sets no cookie and needs no account.
+// for (posted) reads as the list. The page sets no cookie and needs no account.
 func TestDemoActivityPageParts(t *testing.T) {
 	srv := demoPageServer(t, handlers.DemoLimit{})
 	client := &http.Client{}
@@ -539,6 +581,11 @@ func TestDemoActivityPageParts(t *testing.T) {
 	if len(parts) != 4 {
 		t.Fatalf("the page has %d parts, want 4 (%v)", len(parts), parts)
 	}
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the hub lists five parts,
+	// Updates first, and the list draws the four sections as the real page does.
+	if n := len(demoHubKeysOf(fresh)); n != 5 {
+		t.Fatalf("the hub has %d rows, want 5 (%v)", n, demoHubKeysOf(fresh))
+	}
 	for key, empty := range map[string]string{
 		"confirmed": "No confirmations yet",
 		"disputed":  "No disputes yet", "ended": "No ended reports nearby",
@@ -549,7 +596,7 @@ func TestDemoActivityPageParts(t *testing.T) {
 		}
 	}
 	last := -1
-	for _, name := range []string{"Confirmed", "Disputed", "Marked resolved", "Ended"} {
+	for _, name := range []string{"Updates", "Confirmed", "Disputed", "Marked resolved", "Ended"} {
 		at := strings.Index(fresh, `activity-hub__name">`+name+`</span>`)
 		if at <= last {
 			t.Errorf("hub name %q is missing or out of order", name)
@@ -561,9 +608,17 @@ func TestDemoActivityPageParts(t *testing.T) {
 			t.Errorf("the Demo page still holds %q", gone)
 		}
 	}
-	for _, banned := range []string{"Updates", "queue-strip", "reporter record", "data-account-id", "bell-trigger", "tel:"} {
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the "Updates" and
+	// "bell-trigger" bans became requirements below, the page now has the bell and
+	// the Updates part. The other bans stay.
+	for _, banned := range []string{"queue-strip", "reporter record", "data-account-id", "tel:"} {
 		if strings.Contains(fresh, banned) {
 			t.Errorf("the fresh activity page must not contain %q", banned)
+		}
+	}
+	for _, want := range []string{"Updates", `id="bell-trigger"`, `data-part-link="updates"`} {
+		if !strings.Contains(fresh, want) {
+			t.Errorf("the fresh activity page must contain %q", want)
 		}
 	}
 	if n := strings.Count(fresh, `class="report-row activity-card`); n != 0 {
@@ -646,7 +701,13 @@ func TestDemoActivityPageParts(t *testing.T) {
 	if got := get("&part=resolved"); !strings.Contains(got, `data-part="resolved"`) || !strings.Contains(got, `<h1 class="app-topbar__title">Marked resolved</h1>`) {
 		t.Errorf("part=resolved is not the current part titled Marked resolved")
 	}
-	for _, query := range []string{"&part=updates", "&part=posted", "&part=nonsense", "&tab=votes"} {
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): part=updates is a real
+	// screen now, titled Updates, with the Updates part alone.
+	if got := get("&part=updates"); !strings.Contains(got, `data-part="updates"`) || !strings.Contains(got, `<h1 class="app-topbar__title">Updates</h1>`) ||
+		len(demoPartsOf(got)) != 1 || demoPartsOf(got)["updates"] == "" {
+		t.Errorf("part=updates is not the Updates screen alone")
+	}
+	for _, query := range []string{"&part=posted", "&part=nonsense", "&tab=votes"} {
 		if got := get(query); !strings.Contains(got, `data-part=""`) {
 			t.Errorf("%s should read as the list (data-part is empty)", query)
 		}
@@ -713,7 +774,12 @@ func TestDemoPlacesWriteNothing(t *testing.T) {
 	visit := strings.TrimPrefix(m[1], "/demo/api/v/")
 	api := "/demo/api/v/" + visit
 
-	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo"} {
+	// Amended 2026-12-09 (quick 261208-wsz): the Demo's profile and its two lists
+	// are places of the visit too, and write nothing either.
+	// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo's Settings and its
+	// three lists write nothing and set no cookie either.
+	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo/profile", "/demo/profile/followers", "/demo/profile/following",
+		"/demo/settings", "/demo/settings/muted-reports", "/demo/settings/muted-people", "/demo/settings/blocked", "/demo"} {
 		if status, body := fetch(http.MethodGet, place+"?v="+visit, nil); status != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200: %.200s", place, status, body)
 		}
@@ -745,6 +811,31 @@ func TestDemoPlacesWriteNothing(t *testing.T) {
 	if status, body := fetch(http.MethodPost, api+"/reports/"+strconv.FormatInt(reportIDOf(near[0]), 10)+"/confirm",
 		map[string]float64{"latitude": demo.PretendLat, "longitude": demo.PretendLon}); status != http.StatusOK {
 		t.Fatalf("confirm = %d: %s", status, body)
+	}
+
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the practice bell's four
+	// routes write nothing and set no cookie either, and the Updates screen is a
+	// place of the visit too.
+	if status, body := fetch(http.MethodGet, api+"/updates", nil); status != http.StatusOK {
+		t.Fatalf("GET the Demo bell = %d: %s", status, body)
+	}
+	when := "2026-12-09T10:00:00.123456Z"
+	for _, w := range []struct {
+		path string
+		body map[string]any
+		want int
+	}{
+		{"/updates/read", map[string]any{"up_to": 1}, http.StatusNoContent},
+		{"/updates/dismiss", map[string]any{"id": 1, "created_at": when}, http.StatusNoContent},
+		{"/updates/clear", map[string]any{"up_to": 1, "created_at": when}, http.StatusNoContent},
+		{"/updates/read", map[string]any{"up_to": 0}, http.StatusBadRequest},
+	} {
+		if status, body := fetch(http.MethodPost, api+w.path, w.body); status != w.want {
+			t.Fatalf("POST %s = %d, want %d: %s", w.path, status, w.want, body)
+		}
+	}
+	if status, body := fetch(http.MethodGet, "/demo/activity?part=updates&v="+visit, nil); status != http.StatusOK {
+		t.Fatalf("GET the Demo Updates screen = %d: %.200s", status, body)
 	}
 
 	// Amended 2026-11-17 (quick 261117-vuf): the practice report is no card on
@@ -796,7 +887,10 @@ func TestDemoNavKeepsVisit(t *testing.T) {
 		if from != "" {
 			q += "&amp;from=welcome"
 		}
-		return []string{`href="/demo` + q + `"`, `href="/demo/alerts` + q + `"`, `href="/demo/activity` + q + `"`}
+		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the
+		// bars' three places are Nearby, Official alerts and Profile; My activity
+		// is still a Demo page of the visit, checked in the places loop below.
+		return []string{`href="/demo` + q + `"`, `href="/demo/alerts` + q + `"`, `href="/demo/profile` + q + `"`}
 	}
 
 	for _, from := range []string{"", "welcome"} {
@@ -808,7 +902,7 @@ func TestDemoNavKeepsVisit(t *testing.T) {
 		if from != "" {
 			wantExit = `href="/welcome"`
 		}
-		for _, place := range []string{"/demo", "/demo/alerts", "/demo/activity"} {
+		for _, place := range []string{"/demo", "/demo/alerts", "/demo/activity", "/demo/profile"} {
 			resp, body := demoPageGet(t, client, srv.URL+place+query)
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("GET %s%s = %d, want 200", place, query, resp.StatusCode)

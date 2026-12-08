@@ -169,9 +169,18 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	// star scripts join the ban list: the Demo has no Share and no stars.
 	// comments.js loads right after report-page.js (Task 2), as on the real
 	// Nearby page, so the report page carries the sample and practice comments.
+	//
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads right before app-bar.js, as on
+	// the real pages, because the Demo bar draws the person menu now (My profile,
+	// Exit demo). It is no longer banned here.
+	//
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js loads right after
+	// app-bar.js and before demo.js, the real pages' order, because the Demo bars
+	// draw the bell now. It takes every address from the page's Demo base and the
+	// bell's data-report-href, and is no longer banned here.
 	want := []string{"api-base.js", "app.js", "official-banner.js", "votes.js", "visibility.js", "trust.js",
 		"report-page.js", "comments.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
-		"map-tools.js", "app-bar.js", "demo.js"}
+		"map-tools.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -184,8 +193,8 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	if dm13Index(names, "api-base.js") == -1 || dm13Index(names, "api-base.js") > dm13Index(names, "app.js") {
 		t.Errorf("api-base.js must load before app.js: %v", names)
 	}
-	for _, banned := range []string{"notify.js", "queue.js", "flag.js", "mute.js", "updates.js",
-		"account-menu.js", "position.js", "reader.js", "reliable.js", "settings-alerts.js", "slow-notice.js",
+	for _, banned := range []string{"notify.js", "queue.js", "flag.js", "mute.js",
+		"position.js", "reader.js", "reliable.js", "settings-alerts.js", "slow-notice.js",
 		"low.js", "welcome.js", "share.js", "stars.js"} {
 		if dm13Index(names, banned) != -1 {
 			t.Errorf("the Demo page must not load %s", banned)
@@ -204,7 +213,13 @@ func TestDemoPageHasNoAccountAndNoStorageWrites(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-03h): the storage scan also
 	// covers comments.js and report-page.js, the two real scripts the Demo page
 	// now loads for the report page.
-	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js"} {
+	//
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the scan also covers account-menu.js and
+	// person-reports.js, the two real scripts the Demo pages now load.
+	//
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the scan also covers
+	// updates.js and reader.js, which the Demo pages load now.
+	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js", "account-menu.js", "person-reports.js", "updates.js", "reader.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustNotContain(t, name, code, "localStorage", "sessionStorage", "indexedDB", "IndexedDB",
 			"lowLastPosition", "document.cookie", "navigator.geolocation", "serviceWorker")
@@ -243,16 +258,28 @@ func TestDemoStripCopyAndExit(t *testing.T) {
 }
 
 // TestDemoNavHidesBellGearSearch pins that the app bar draws no Search a place
-// form, no bell, no gear and no person menu on the Demo, keeps the theme toggle,
-// and that the Demo's places point at the Demo.
+// form, no real gear and no real person menu on the Demo, draws the bell (amended
+// 2026-12-09, quick 261208-wsz plan 03), keeps the theme toggle, and that the
+// Demo's places point at the Demo.
 func TestDemoNavHidesBellGearSearch(t *testing.T) {
 	bar := p13ReadTemplate(t, "app_bar.html.tmpl")
-	for _, needle := range []string{`place_search.html.tmpl" .}}`, `id="bell-trigger"`,
+	// Amended 2026-12-09 (quick 261208-wsz plan 03, owner: "yes build both"): the
+	// bell is no longer under the Demo guard. It is drawn on the Demo bars from
+	// the same markup, with two Demo only branches checked below. The Search a
+	// place form, the real gear and the real person menu stay under it, and the
+	// moderator's back link too.
+	for _, needle := range []string{`place_search.html.tmpl" .}}`, `id="mod-back"`,
 		`class="app-topbar__gear"`, `template "account_header_menu" .`} {
 		if !dm13UnderDemoGuard(t, bar, needle) {
 			t.Errorf("%s is not under {{if not .Nav.Demo}}; the open blocks are %q", needle, dm13GuardsOf(t, bar, needle))
 		}
 	}
+	if dm13UnderDemoGuard(t, bar, `id="bell-trigger"`) || dm13UnderDemoGuard(t, bar, `id="bell-list"`) || dm13UnderDemoGuard(t, bar, `id="bell-clear-confirm"`) {
+		t.Error("the bell must be drawn on the Demo bars, but it sits under {{if not .Nav.Demo}}")
+	}
+	p13MustContain(t, "app_bar.html.tmpl", bar,
+		`data-poll-interval-ms="30000"{{if .Nav.Demo}} data-report-href="{{.Nav.DemoLinks.ReportPrefix}}"{{end}}>`,
+		`href="{{if .Nav.Demo}}{{.Nav.DemoLinks.Updates}}{{else}}/profile?part=updates{{end}}">See all updates</a>`)
 	// The theme toggle stays on the laptop bar in the Demo.
 	if dm13UnderDemoGuard(t, bar, `template "theme_toggle.html.tmpl" .`) {
 		t.Error("the theme toggle must stay in the Demo, but it sits under {{if not .Nav.Demo}}")
@@ -262,8 +289,18 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading nav.go: %v", err)
 	}
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's third place is Profile at /demo/profile; the
+	// real gear and person menu stay under the guard, and its else branch draws the
+	// Demo's own corner. My activity keeps its address for the Demo page.
 	p13MustContain(t, "nav.go", string(nav), "func demoNavFor(", "Demo bool",
-		`"/demo"`, `"/demo/alerts"`, `"/demo/activity"`)
+		`"/demo"`, `"/demo/alerts"`, `"/demo/activity"`, `"/demo/profile"`)
+	p13MustContain(t, "app_bar.html.tmpl", bar, `{{else}}`, `{{template "demo_corner" .}}`)
+	// Amended 2026-12-09 (quick 261208-wsz plan 02, owner: "yes build both"): the
+	// real gear line stays under the guard above, and the Demo's corner holds its
+	// own gear to the Demo Settings, under the same ShowGear condition.
+	corner := p13ReadTemplate(t, "demo_bar.html.tmpl")
+	p13MustContain(t, "demo_bar.html.tmpl", corner, `{{define "demo_corner"}}`, `{{if .Nav.ShowGear}}`,
+		`class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"`)
 }
 
 // TestApiBaseSeam pins that the three scripts that build report URLs hold no
@@ -487,7 +524,10 @@ func TestDemoAlertsPageMarkup(t *testing.T) {
 		"manifest", "serviceWorker", "tel:", `href="/alerts"`, `href="/profile`, `href="/settings`)
 
 	names := dm13Scripts(page)
-	want := []string{"api-base.js", "app-bar.js", "demo.js", "official-alerts.js"}
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads before app-bar.js for the
+	// person menu.
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js loads after app-bar.js, the bell's script.
+	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "official-alerts.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -615,13 +655,19 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 
 	// What the Demo leaves out.
 	p13MustNotContain(t, "demo activity page", page,
-		"data-account-id", "AccountID", ".Email", "queue-strip", "UpdatesFailed", "urow", "updates-rows", ".Record",
+		"data-account-id", "AccountID", ".Email", "queue-strip", ".Record",
 		"profile-record", `template "app_head"`, "manifest", "serviceWorker", "tel:", `href="/profile`, `href="/alerts"`,
-		`href="/settings`, "bell-", "PolicyPointer", "ContactEmail", "data-resend-page")
+		`href="/settings`, "PolicyPointer", "ContactEmail", "data-resend-page", "data-review-ask", "review_ask_box")
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the bans on UpdatesFailed,
+	// urow, updates-rows and bell- became requirements. The Demo has the real
+	// Updates part's markup (without the review box row, the moderator lines and
+	// any /profile address) and its bell comes from the one app bar.
+	p13MustContain(t, "demo activity page", page, "UpdatesFailed", `class="urow`, `id="updates-rows"`, `id="updates-clear"`,
+		`id="updates-remove-error"`, `id="updates-empty"`, `id="updates-error"`, `class="urow__remove"`, `{{$.Nav.DemoLinks.Updates}}`)
 
 	names := dm13Scripts(page)
 	want := []string{"api-base.js", "app.js", "votes.js", "visibility.js", "trust.js", "ended-cards.js",
-		"ended-nearby.js", "activity.js", "app-bar.js", "demo.js"}
+		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -631,7 +677,10 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 	if strings.Join(local, ",") != strings.Join(want, ",") {
 		t.Errorf("the Demo activity page loads %v, want %v in this order", local, want)
 	}
-	for _, banned := range []string{"notify.js", "queue.js", "updates.js", "account-menu.js", "position.js",
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js is loaded for the person menu, so it
+	// leaves this list.
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js leaves this list.
+	for _, banned := range []string{"notify.js", "queue.js", "position.js",
 		"flag.js", "mute.js", "reader.js", "settings-alerts.js"} {
 		if dm13Index(names, banned) != -1 {
 			t.Errorf("the Demo activity page must not load %s", banned)
@@ -642,4 +691,106 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 	// ended-nearby.js reads the page's fixed position before any stored one.
 	ended := dm13Code(p13ReadStatic(t, "static/js/ended-nearby.js"))
 	p13MustContain(t, "ended-nearby.js", ended, "data-fixed-lat", "data-fixed-lon")
+}
+
+// TestDemoProfilePagesMarkup pins the Demo's own profile and its two lists
+// (quick 261208-wsz, 2026-12-09, owner: "yes build both"): the real own profile
+// layout without anything that acts on the real account, the exact script lists,
+// and no script or form that would reach it.
+func TestDemoProfilePagesMarkup(t *testing.T) {
+	person := p13ReadTemplate(t, "demo_person.html.tmpl")
+	real := p13ReadTemplate(t, "person.html.tmpl")
+	list := p13ReadTemplate(t, "demo_people_list.html.tmpl")
+	bar := p13ReadTemplate(t, "demo_bar.html.tmpl")
+
+	p13Ordered(t, person, "demo person page",
+		`<body`, `{{template "demo_strip" .}}`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
+		`id="person-page"`, `id="person-header"`, `id="person-stats"`, `id="person-reports-section"`,
+		`id="report-window"`, `{{template "app_bottombar" .}}`)
+
+	root := dm13OpenTag(t, person, `id="person-page"`)
+	p13MustContain(t, "main#person-page", root,
+		`data-demo="1"`, `data-visit="{{.Visit}}"`, `data-api-base="{{.APIBase}}"`,
+		`data-fixed-lat="{{.FixedLat}}"`, `data-fixed-lon="{{.FixedLon}}"`, `data-self="true"`)
+
+	// The real layout: the same header, counts, row and window pieces as the
+	// real page, so the same stylesheet and person-reports.js apply.
+	for _, shape := range []string{
+		`id="person-disc" class="person-disc"`, `id="person-stars" class="person-stars`, `class="person-count"`,
+		`id="person-tag-line" class="person-tag-line"`, `id="person-facts" class="person-facts"`,
+		`class="person-report__body person-report__body--opens"`, `class="person-chip {{.ChipClass}}"`,
+		`id="report-window-comments"`, `id="report-window-chip"`, `class="empty-state person-reports__state"`,
+	} {
+		if !strings.Contains(real, shape) {
+			t.Errorf("person.html.tmpl no longer holds %q: this check would drift", shape)
+		}
+		if !strings.Contains(person, shape) {
+			t.Errorf("demo_person.html.tmpl lacks the real layout piece %q", shape)
+		}
+	}
+
+	// What the Demo leaves out, so nothing here can act on the real account.
+	p13MustNotContain(t, "demo person page", person,
+		"data-account-id", "AccountID", ".Email", `template "app_head"`, "manifest", "serviceWorker", "tel:",
+		"person-edit", "person-more", `id="person-follow"`, "person-bell", "person-blocked", "flag_dialog",
+		"comment_block_confirm", "review_ask_box", "profile_edit_windows", `href="/u/`, `href="/profile`,
+		`href="/settings`, `href="/"`, `action=`, "<form")
+
+	names := dm13Scripts(person)
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after person-reports.js.
+	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "updates.js", "demo.js"}
+	var local []string
+	for _, n := range names {
+		if n != "theme.js" {
+			local = append(local, n)
+		}
+	}
+	if strings.Join(local, ",") != strings.Join(want, ",") {
+		t.Errorf("the Demo profile loads %v, want %v in this order", local, want)
+	}
+	for _, banned := range []string{"person.js", "position.js", "profile-edit.js", "username-check.js", "flag.js",
+		"notify.js", "queue.js", "settings-alerts.js", "settings-people.js", "people-list-page.js"} {
+		if dm13Index(names, banned) != -1 {
+			t.Errorf("the Demo profile must not load %s", banned)
+		}
+	}
+
+	// The two lists: the real shell, server drawn rows that are not links, no
+	// search, no remove all and no list script.
+	p13Ordered(t, list, "demo people list page",
+		`<body`, `{{template "demo_strip" .}}`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
+		`id="people-page"`, `class="people-page__row"`, `{{template "app_bottombar" .}}`)
+	p13MustContain(t, "demo people list", list, `class="people-page__link"`, `class="people-page__disc"`,
+		`data-demo="1"`, `data-visit="{{.Visit}}"`, `data-api-base="{{.APIBase}}"`)
+	p13MustNotContain(t, "demo people list", list, `<a class="people-page__link"`, "people-page__search", "remove-all",
+		"people-page-more", "people-list-page.js", `template "app_head"`, "data-account-id", `href="/u/`, `action=`, "<form")
+	listNames := dm13Scripts(list)
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after app-bar.js.
+	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+	var listLocal []string
+	for _, n := range listNames {
+		if n != "theme.js" {
+			listLocal = append(listLocal, n)
+		}
+	}
+	if strings.Join(listLocal, ",") != strings.Join(wantList, ",") {
+		t.Errorf("the Demo people list loads %v, want %v in this order", listLocal, wantList)
+	}
+
+	// The person menu holds exactly My profile and Exit demo, with the real
+	// menu's ids and classes, and no log out form or box.
+	p13MustContain(t, "demo_bar.html.tmpl", bar, `{{define "demo_corner"}}`, `{{define "demo_account_menu"}}`,
+		`id="account-menu-trigger" class="account-trigger"`, `id="account-menu" role="menu" hidden`,
+		`class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}"`, `class="account-menu__item" href="{{.Nav.DemoLinks.Settings}}"`,
+		`class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}"`,
+		"auth-icon--user", "auth-icon--settings", "auth-icon--log-out", "My profile", "Settings", "Exit demo",
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the corner holds the phone's
+		// gear too, the real line with only its address changed, under ShowGear.
+		`{{if .Nav.ShowGear}}`, `class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"`)
+	p13MustNotContain(t, "demo_bar.html.tmpl", bar, "<form", "/auth/logout", "logout-confirm", `href="/`)
+	// Amended 2026-12-09 (quick 261208-wsz plan 02): the menu holds My profile,
+	// Settings and Exit demo, three items (it was two).
+	if n := strings.Count(bar, `role="menuitem"`); n != 3 {
+		t.Errorf("the Demo person menu holds %d items, want 3", n)
+	}
 }

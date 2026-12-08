@@ -56,7 +56,15 @@ func TestEveryPageIncludesAppHead(t *testing.T) {
 		// link; TestPublicPageHasNoScript pins that it holds no app head and no
 		// script.
 		if path == "templates/demo.html.tmpl" || path == "templates/demo_alerts.html.tmpl" ||
-			path == "templates/demo_activity.html.tmpl" || path == "templates/share_status.html.tmpl" {
+			path == "templates/demo_activity.html.tmpl" || path == "templates/share_status.html.tmpl" ||
+			// Amended 2026-12-09 (quick 261208-wsz): the Demo's profile and its two
+			// lists are exempt for the same reason, and are pinned to carry no app
+			// head by TestDemoProfilePagesMarkup.
+			path == "templates/demo_person.html.tmpl" || path == "templates/demo_people_list.html.tmpl" ||
+			// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo's Settings and its
+			// three lists are exempt for the same reason; the e2e checks pin that they
+			// carry no app head, service worker or install script.
+			path == "templates/demo_settings.html.tmpl" || path == "templates/demo_settings_list.html.tmpl" {
 			return nil
 		}
 		checked++

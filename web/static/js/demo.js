@@ -476,11 +476,31 @@
     }
   }
 
+  // askBell asks the bell to read its list now (quick 261208-wsz plan 03,
+  // 2026-12-09): the one reached_live row is written by the world at the very
+  // moment the practice report reads confirmed, and the bell would otherwise
+  // show it at its next 30 second poll. The event is the one updates.js listens
+  // for, fired once, the first time this page sees the confirmed step; a page
+  // that loads already confirmed (the marks the server drew) fires nothing, as
+  // the bell reads its list on load. It carries no data and sends no request
+  // itself.
+  function askBell() {
+    if (steps.bellAsked) {
+      return;
+    }
+    steps.bellAsked = true;
+    if (typeof CustomEvent !== 'function' || typeof document.dispatchEvent !== 'function') {
+      return;
+    }
+    document.dispatchEvent(new CustomEvent('pinalert:updates-refresh'));
+  }
+
   // readSteps sets the flags from the feed state the app holds.
   function readSteps(state) {
     if (!steps) {
       return;
     }
+    var wasConfirmed = steps.confirmed;
     readDone(state && state.demoSteps);
     var list = state && state.reports;
     if (Array.isArray(list)) {
@@ -498,6 +518,9 @@
           steps.voted = true;
         }
       }
+    }
+    if (steps.confirmed && !wasConfirmed) {
+      askBell();
     }
     scheduleStep();
   }
@@ -627,7 +650,8 @@
       confirmed: box.getAttribute('data-confirmed') === '1',
       voted: box.getAttribute('data-voted') === '1',
       shown: 0,
-      waiting: false
+      waiting: false,
+      bellAsked: box.getAttribute('data-confirmed') === '1'
     };
     readSteps(pinalert.state);
     pinalert.subscribe(readSteps);

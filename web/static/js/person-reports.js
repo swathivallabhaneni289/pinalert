@@ -492,11 +492,37 @@ window.PinalertPersonReports = (function () {
     openWindow(evt.currentTarget);
   }
 
+  // fixedPosition is the Demo's pretend position, from data-fixed-lat and
+  // data-fixed-lon on #person-page (amended 2026-12-09, quick 261208-wsz), or
+  // null when the page names no valid pair. Both must be numbers in range, the
+  // same checks ended-nearby.js makes. It is used only when no position was
+  // kept, so a real page, which has neither attribute, is unchanged.
+  function fixedPosition() {
+    var page = document.querySelector ? document.querySelector('#person-page') : null;
+    if (!page || typeof page.getAttribute !== 'function') {
+      return null;
+    }
+    var rawLat = page.getAttribute('data-fixed-lat');
+    var rawLon = page.getAttribute('data-fixed-lon');
+    if (rawLat === null || rawLon === null || rawLat === '' || rawLon === '') {
+      return null;
+    }
+    var lat = Number(rawLat);
+    var lon = Number(rawLon);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return null;
+    }
+    return { lat: lat, lon: lon };
+  }
+
   function init() {
     wireRows();
     var kept = null;
     if (window.PinalertPosition && typeof window.PinalertPosition.read === 'function') {
       kept = window.PinalertPosition.read();
+    }
+    if (!kept) {
+      kept = fixedPosition();
     }
     fillDistances(kept);
   }

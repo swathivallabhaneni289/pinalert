@@ -153,6 +153,16 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 		// above: Mount("/demo") claims every path under it.
 		pages.Get("/alerts", DemoAlertsPage(cfg.Template, store, cfg.Page))
 		pages.Get("/activity", DemoActivityPage(cfg.Template, store, cfg.Page))
+		// The Demo's own profile and its two lists (quick 261208-wsz, 2026-12-09).
+		pages.Get("/profile", DemoProfilePage(cfg.Template, store, cfg.Page))
+		pages.Get("/profile/followers", DemoPeopleListPage(cfg.Template, store, cfg.Page, "followers"))
+		pages.Get("/profile/following", DemoPeopleListPage(cfg.Template, store, cfg.Page, "following"))
+		// The Demo's Settings and its three People and reports lists (quick
+		// 261208-wsz plan 02, 2026-12-09).
+		pages.Get("/settings", DemoSettingsPage(cfg.Template, store, cfg.Page))
+		pages.Get("/settings/muted-reports", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListMutedReports))
+		pages.Get("/settings/muted-people", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListMutedPeople))
+		pages.Get("/settings/blocked", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListBlocked))
 	}
 	r.Get("/api/v/{visit}/reports", demoNearby(store))
 	r.Get("/api/v/{visit}/reports/{id}/timeline", demoTimeline(store))
@@ -168,6 +178,13 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 	for _, verb := range []string{"like", "unlike", "delete"} {
 		r.With(limiter.Middleware()).Post("/api/v/{visit}/comments/{id}/"+verb, demoCommentAction(store, verb))
 	}
+	// The practice bell (quick 261208-wsz plan 03, 2026-12-09): the list and the
+	// three writes of the real bell, from the world's own rows. Each write is
+	// behind the limiter like the other Demo POSTs.
+	r.Get("/api/v/{visit}/updates", demoGetUpdates(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/read", demoMarkUpdatesRead(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/dismiss", demoDismissUpdate(store))
+	r.With(limiter.Middleware()).Post("/api/v/{visit}/updates/clear", demoClearUpdates(store))
 	return r
 }
 

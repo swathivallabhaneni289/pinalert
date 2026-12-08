@@ -80,7 +80,10 @@ func TestDemoStepsMarkup(t *testing.T) {
 
 // TestDemoStepsScript pins demo.js: the four lines, text only writes, no
 // browser storage, and no listener on the refresh event (it fires after Mark
-// resolved too, which is not a vote).
+// resolved too, which is not a vote). Amended 2026-12-09 (quick 261208-wsz plan
+// 03): demo.js may DISPATCH pinalert:updates-refresh, once, when the confirmed
+// step is first seen, so the bell reads the world's one Now confirmed row at
+// once. It still never listens for it.
 func TestDemoStepsScript(t *testing.T) {
 	src := p13ReadStatic(t, "static/js/demo.js")
 	for _, line := range dsStepLines {
@@ -92,7 +95,9 @@ func TestDemoStepsScript(t *testing.T) {
 		"is_own_report", "confirmed_by_people", "your_vote", "steps=off")
 	code := dm13Code(src)
 	p13MustNotContain(t, "demo.js code", code, "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
-		"localStorage", "sessionStorage", "indexedDB", "document.cookie", "updates-refresh")
+		"localStorage", "sessionStorage", "indexedDB", "document.cookie",
+		`addEventListener('pinalert:updates-refresh'`)
+	p13MustContain(t, "demo.js code", code, `document.dispatchEvent(new CustomEvent('pinalert:updates-refresh'))`)
 }
 
 // TestDemoStepsStyles pins demo.css: the 44px row and X, the modest corner, a

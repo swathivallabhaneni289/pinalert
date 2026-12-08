@@ -1,0 +1,85 @@
+{{/*
+  The Demo's Followers and Following lists (quick 261208-wsz, 2026-12-09). The
+  shell of people_list_page.html.tmpl, drawn on the server from the visit's own
+  pretend people: a title, a Back to the Demo profile and one row for each person,
+  the letter and the username, with the real row classes. The rows are not links
+  (the pretend people have no profile page), and there is no search, no Remove
+  all, no Follow button and no list script. Every address is under /demo, from
+  .Nav.DemoLinks or the handler.
+*/}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
+  <title>Pinalert Demo: {{.Word}}</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/modal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/people-list-page.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/demo.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  {{template "demo_strip" .}}
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  <main id="people-page" class="people-page"
+        data-demo="1"
+        data-visit="{{.Visit}}"
+        data-api-base="{{.APIBase}}"
+        data-kind="{{.Kind}}"
+        data-username="{{.Username}}"
+        data-self="true">
+    <div class="people-page__head">
+      <a id="people-page-back" class="btn people-page__back" href="{{.BackHref}}" aria-label="Back"><span class="app-icon app-icon--arrow-left" aria-hidden="true"></span></a>
+      <div class="people-page__who">
+        <span class="people-page__disc" aria-hidden="true">{{.Initial}}</span>
+        <span class="people-page__who-text">
+          <span class="people-page__who-name">{{.Name}}</span>
+          <span class="people-page__who-handle">@{{.Username}}</span>
+        </span>
+      </div>
+      <div class="people-page__switch">
+        {{if eq .Kind "followers"}}{{template "demo_people_current_cell" .}}{{template "demo_people_other_cell" .}}{{else}}{{template "demo_people_other_cell" .}}{{template "demo_people_current_cell" .}}{{end}}
+      </div>
+    </div>
+    <div class="people-page__card">
+      <ul id="people-page-rows" class="people-page__list">
+        {{range .People}}
+        <li class="people-page__row" data-username="{{.Username}}">
+          <div class="people-page__link">
+            <span class="people-page__disc" aria-hidden="true">{{.Initial}}</span>
+            <span class="people-page__text">
+              <span class="people-page__line"><span class="people-page__name">{{.Username}}</span></span>
+              <span class="people-page__handle">@{{.Username}}</span>
+            </span>
+          </div>
+        </li>
+        {{end}}
+      </ul>
+    </div>
+  </main>
+  </div>
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/api-base.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/updates.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/demo.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>
+{{define "demo_people_current_cell"}}<h1 id="people-page-title" class="people-page__cell" tabindex="-1"><span id="people-page-count">{{.Count}}</span> <span id="people-page-word">{{.Word}}</span></h1>{{end -}}
+{{define "demo_people_other_cell"}}<a id="people-page-other" class="people-page__cell" href="{{.OtherHref}}"><span id="people-page-other-count">{{.OtherCount}}</span> <span id="people-page-other-word">{{.OtherWord}}</span></a>{{end -}}

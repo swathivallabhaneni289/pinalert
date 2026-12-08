@@ -59,7 +59,7 @@ function load({
   demoPage = true, withSteps = true, stepsHidden = false, reports = [], search = '', visit = VISIT,
   stripHeight = 52, lineHeight = 44, popupOpen = false, chipShown = true, marks = {}
 } = {}) {
-  const log = { writes: [], focus: [], history: [], timeouts: 0 };
+  const log = { writes: [], focus: [], history: [], timeouts: 0, events: [] };
   const timeouts = [];
   const subscribers = [];
   const listeners = [];
@@ -123,7 +123,9 @@ function load({
     getElementById(id) { return nodes[id] || null; },
     querySelector(sel) { return Object.hasOwn(select, sel) ? select[sel] : null; },
     querySelectorAll() { return []; },
-    addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); }
+    addEventListener(type, fn, capture) { listeners.push({ type, fn, capture }); },
+    // 2026-12-09 (quick 261208-wsz plan 03): the events demo.js dispatches.
+    dispatchEvent(event) { log.events.push(event.type); return true; }
   });
 
   const state = { reports };
@@ -589,4 +591,42 @@ test('steps: at the post moment the step line is written just before the practic
   const order = m.log.writes.map((w) => w[0]);
   assert.deepEqual(order, ['demo-steps-text', 'toast'], `writes in order ${order}`);
   assert.equal(m.text.textContent, LINES[1]);
+});
+
+// ---- The bell reads its list when the practice report is confirmed -------------
+//
+// 2026-12-09 (quick 261208-wsz plan 03): the world writes the one reached_live
+// row at the moment the report reads confirmed, so demo.js asks the bell to read
+// once, with the document event updates.js already listens for.
+
+test('bell: the first time the own report reads confirmed, pinalert:updates-refresh is dispatched once', () => {
+  const m = load();
+  m.post({ id: 26 });
+  m.state.reports = [own(26)];
+  m.notify();
+  assert.deepEqual(m.log.events, [], 'a posted, unconfirmed report asks nothing');
+  m.state.reports = [own(26, { confirmed: true })];
+  m.notify();
+  assert.deepEqual(m.log.events, ['pinalert:updates-refresh']);
+  m.notify();
+  m.state.reports = [own(27, { confirmed: true })];
+  m.notify();
+  assert.deepEqual(m.log.events, ['pinalert:updates-refresh'], 'only once');
+});
+
+test('bell: a page that loads already confirmed asks nothing, and one without the line asks nothing', () => {
+  const marked = load({ marks: { 'data-confirmed': '1' }, reports: [own(26, { confirmed: true })] });
+  marked.notify();
+  assert.deepEqual(marked.log.events, []);
+  const noLine = load({ withSteps: false });
+  noLine.state.reports = [own(26, { confirmed: true })];
+  noLine.notify();
+  assert.deepEqual(noLine.log.events, []);
+});
+
+test('bell: the visit mark in a Demo-Steps answer counts as the first sight too', () => {
+  const m = load();
+  m.state.demoSteps = 'posted,confirmed';
+  m.notify();
+  assert.deepEqual(m.log.events, ['pinalert:updates-refresh']);
 });

@@ -92,8 +92,11 @@ func TestBellListContract(t *testing.T) {
 			t.Errorf("the bell list %s lacks %s", list, want)
 		}
 	}
+	// Amended 2026-12-09 (quick 261208-wsz plan 03): the link's address is now
+	// {{if .Nav.Demo}}...{{else}}/profile?part=updates{{end}}, so the real address
+	// is pinned by its else branch.
 	p421InOrder(t, "bell list order", bar,
-		`id="bell-list"`, "Updates", `aria-label="Close"`, "No updates yet", `href="/profile?part=updates"`, "See all updates")
+		`id="bell-list"`, "Updates", `aria-label="Close"`, "No updates yet", `{{else}}/profile?part=updates{{end}}"`, "See all updates")
 	if strings.Count(bar, "No updates yet") != 1 || strings.Count(bar, "See all updates") != 1 {
 		t.Errorf("the bell list words must each appear once")
 	}

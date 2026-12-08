@@ -8,7 +8,10 @@
 //     report, marked from=link in its address) has a same origin referrer that
 //     is no longer the previous history entry, so the arrow follows its own
 //     address instead, and never leaves the site;
-//   - a modified click keeps the link's own meaning.
+//   - a modified click keeps the link's own meaning;
+//   - on a Demo page the arrow always follows its own address, which carries
+//     the visit, because demo.js took the visit off the earlier history entry
+//     (2026-12-09, quick 261208-wsz).
 //
 // Run it with: node --test web/app_bar_back_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -25,13 +28,17 @@ const source = fs.readFileSync(path.join(here, 'static', 'js', 'app-bar.js'), 'u
 
 // load runs app-bar.js on a page with a back arrow. referrer, search and the
 // history length are what the browser would report.
-function load({ referrer = 'https://pinalert.example/', search = '', length = 3 } = {}) {
+function load({ referrer = 'https://pinalert.example/', search = '', length = 3, demo = false } = {}) {
   let click = null;
   const backCalls = [];
   const link = { addEventListener(type, fn) { if (type === 'click') { click = fn; } } };
   const doc = {
     referrer,
-    querySelector(selector) { return selector === 'a.app-topbar__back' ? link : null; },
+    querySelector(selector) {
+      if (selector === 'a.app-topbar__back') { return link; }
+      if (demo && selector === '[data-demo="1"]') { return {}; }
+      return null;
+    },
     getElementById() { return null; },
     addEventListener() {},
     removeEventListener() {}
@@ -143,4 +150,11 @@ test('261202-pst: the laptop Back goes back in history from this site, else open
     assert.equal(m.event.prevented, false, JSON.stringify(options));
     assert.deepEqual(m.backCalls, []);
   }
+});
+
+test('on a Demo page the arrow follows its own address and keeps the practice visit', () => {
+  const { press, backCalls } = load({ demo: true });
+  const event = press();
+  assert.equal(event.prevented, false, 'the link with the visit in it is followed');
+  assert.deepEqual(backCalls, [], 'history is not used on a Demo page');
 });
