@@ -597,7 +597,9 @@ func TestDemoAlertsPageMarkup(t *testing.T) {
 	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads before app-bar.js for the
 	// person menu.
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js loads after app-bar.js, the bell's script.
-	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "official-alerts.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads immediately
+	// after demo.js; official-alerts.js stays after it.
+	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js", "official-alerts.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -736,8 +738,9 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 		`id="updates-remove-error"`, `id="updates-empty"`, `id="updates-error"`, `class="urow__remove"`, `{{$.Nav.DemoLinks.Updates}}`)
 
 	names := dm13Scripts(page)
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
 	want := []string{"api-base.js", "app.js", "votes.js", "visibility.js", "trust.js", "ended-cards.js",
-		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -808,7 +811,8 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 
 	names := dm13Scripts(person)
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after person-reports.js.
-	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "updates.js", "demo.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
+	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "updates.js", "demo.js", "demo-tour.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -836,7 +840,8 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 		"people-page-more", "people-list-page.js", `template "app_head"`, "data-account-id", `href="/u/`, `action=`, "<form")
 	listNames := dm13Scripts(list)
 	// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js, the bell's script, loads after app-bar.js.
-	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js"}
+	// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js loads right after demo.js.
+	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "updates.js", "demo.js", "demo-tour.js"}
 	var listLocal []string
 	for _, n := range listNames {
 		if n != "theme.js" {

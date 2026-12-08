@@ -105,7 +105,9 @@ func TestDemoSettingsPages(t *testing.T) {
 			// Amended 2026-12-09 (quick 261208-wsz plan 03): updates.js is the
 			// bell's script, which the Demo bars draw now; it takes its addresses
 			// from the page's Demo base.
-			case "/static/js/theme.js", "/static/js/api-base.js", "/static/js/account-menu.js", "/static/js/app-bar.js", "/static/js/updates.js", "/static/js/reader.js", "/static/js/demo.js":
+			// Amended 2026-12-09 (quick 261209-2jt plan 03): demo-tour.js, the guided
+			// tour, loads right after demo.js on every Demo page; it sends no request.
+			case "/static/js/theme.js", "/static/js/api-base.js", "/static/js/account-menu.js", "/static/js/app-bar.js", "/static/js/updates.js", "/static/js/reader.js", "/static/js/demo.js", "/static/js/demo-tour.js":
 			default:
 				t.Errorf("GET %s: the page loads %s, which is not on the Demo Settings list", path, m[1])
 			}

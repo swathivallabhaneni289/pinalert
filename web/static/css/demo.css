@@ -314,6 +314,16 @@ html[data-demo-tour] .modal-backdrop.post-window:not([hidden]) {
   }
 }
 
+/* 2026-12-09 (quick 261209-2jt plan 03): the pages the tour walks after Nearby
+   (Official alerts, Profile, Settings, My activity) scroll as a whole, so on the
+   laptop the last part would stay under the fixed bar. The page makes room for
+   the bar at its foot. Nearby keeps its fixed height shells and needs none. */
+@media (min-width: 900px) {
+  html[data-demo-tour] body:not(:has(> .app-shell)) {
+    padding-bottom: var(--demo-tour-height, 0px);
+  }
+}
+
 /* ---- Forced colours ----------------------------------------------------------- */
 
 @media (forced-colors: active) {

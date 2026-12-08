@@ -61,11 +61,12 @@ function load({
   params = {}, visit = VISIT, demoPage = true, nearby = true, reduced = false, rows = true, steps = true,
   openerShown = true, postMode = 'now', reportId = 26, withResizeObserver = true,
   world = true, layout = 'phone', commentsColumn = false, confirmSetsState = true, resolveSetsState = true,
-  takebackShows = true, bellRows = true, reports = null
+  takebackShows = true, bellRows = true, reports = null,
+  path = '/demo', phone = true, navLinks = true, menuCloser = false, toastMs = 8000, settingsItem = true
 } = {}) {
   const log = {
     rings: [], clicks: [], inputs: [], scrolls: [], focus: [], violations: [], tourPlaying: [], errors: [],
-    docAdds: [], winAdds: [], stopPropagation: 0
+    docAdds: [], winAdds: [], stopPropagation: 0, navs: []
   };
   const all = [];
   const timers = [];
@@ -194,6 +195,54 @@ function load({
   const card = mk('div', 'trust-card', { shown: true });
   const submit = mk('button', 'submit-report');
   select['#report-modal #submit-report'] = [submit];
+  // Amended 2026-12-09 (quick 261209-2jt plan 03): the page's real Demo links.
+  // The bar's three places (Nearby, Official alerts, Profile), the phone's gear,
+  // the laptop's person menu with its Settings item, the My activity row of
+  // Settings, the real toast, and the parts the other pages look at. A press on
+  // a link is recorded in log.navs with the address it had when it was pressed.
+  const linkKey = (p) => '.app-topbar__nav a[href^="' + p + '?"], .app-bar a[href^="' + p + '?"]';
+  const nav = {};
+  [['/demo', 'nav-nearby'], ['/demo/alerts', 'nav-alerts'], ['/demo/profile', 'nav-profile']].forEach(([p, id]) => {
+    const a = mk('a', id, { shown: navLinks });
+    a.attrs.href = p + '?v=' + visit;
+    a.onClick = () => { log.navs.push(a.attrs.href); };
+    select[linkKey(p)] = [a];
+    nav[id] = a;
+  });
+  const gear = mk('a', 'gear', { shown: phone });
+  gear.attrs.href = '/demo/settings?v=' + visit;
+  gear.onClick = () => { log.navs.push(gear.attrs.href); };
+  select['.app-topbar__gear'] = [gear];
+  const trigger = mk('button', 'account-menu-trigger', { shown: !phone });
+  const menu = mk('div', 'account-menu', { hidden: true });
+  const menuItem = mk('a', 'account-item-settings', { shown: false });
+  menuItem.attrs.href = '/demo/settings?v=' + visit;
+  menuItem.onClick = () => { log.navs.push(menuItem.attrs.href); };
+  select['#account-menu-trigger'] = [trigger];
+  select['#account-menu a[href^="/demo/settings"]'] = settingsItem ? [menuItem] : [];
+  // The real trigger stops its own click, as account-menu.js does.
+  trigger.onClick = (event) => {
+    event.stopPropagation();
+    menu.hidden = !menu.hidden;
+    menuItem.shown = !menu.hidden;
+  };
+  if (menuCloser) {
+    // account-menu.js: a click on the document outside the trigger and the menu
+    // closes the menu.
+    docListeners.push({ type: 'click', fn: (e) => {
+      if (e.target !== trigger && e.target !== menuItem && !menu.hidden) { menu.hidden = true; menuItem.shown = false; }
+    } });
+  }
+  const toast = mk('div', 'toast', { hidden: true });
+  const officialItem = mk('li', 'official-item');
+  select['#official-list .official-item'] = [officialItem];
+  select['#person-header'] = [mk('section', 'person-header')];
+  select['#settings-activity-section'] = [mk('section', 'settings-activity-section')];
+  const activityRow = mk('a', 'settings-activity-row');
+  activityRow.attrs.href = '/demo/activity?v=' + visit;
+  activityRow.onClick = () => { log.navs.push(activityRow.attrs.href); };
+  select['#settings-activity-box a.place-row[href^="/demo/activity"]'] = [activityRow];
+  select['nav.activity-hub'] = [mk('nav', 'activity-hub')];
   const link = mk('a', 'watch-tour', { hidden: true });
   link.attrs.href = '/demo?from=welcome';
   select['.demo-strip__tour'] = [link];
@@ -240,6 +289,7 @@ function load({
     PinalertDemoSteps: steps ? stepsStub : undefined,
     innerHeight: 800,
     innerWidth: 390,
+    location: { pathname: path },
     setTimeout(fn, ms) {
       const id = nextTimer;
       nextTimer += 1;
@@ -276,9 +326,12 @@ function load({
     parts[key] = mk(tag, id, { shown: false, ...extra });
     return parts[key];
   };
-  const reportAt = (id, lat, comments, extra = {}) => ({
-    id, is_own_report: false, view: 'active', latitude: lat, longitude: 80.6386, comment_count: comments,
-    your_vote: null, your_resolution: null, confirmed_by_people: false, ...extra
+  // km is the feed item's own distance_km. The page marks a row Too far to vote
+  // beyond 1 km (votes.js decides that on the real page; here the row's mark is
+  // drawn by the sandbox from the same number).
+  const reportAt = (id, km, comments, extra = {}) => ({
+    id, is_own_report: false, view: 'active', latitude: 16.5424, longitude: 80.6386, distance_km: km,
+    comment_count: comments, your_vote: null, your_resolution: null, confirmed_by_people: false, ...extra
   });
   const worldRows = {};
   const bellList = mk('div', 'bell-list', { hidden: true });
@@ -324,19 +377,19 @@ function load({
   const nearEntry = () => state.reports.find((r) => r.id === W.near);
   const notifyAll = () => { subscribers.slice().forEach((fn) => fn(state)); };
   if (world) {
-    shell.attrs['data-vote-radius-km'] = '1';
-    shell.attrs['data-fixed-lat'] = '16.5424';
-    shell.attrs['data-fixed-lon'] = '80.6386';
     state.reports = reports || [
-      reportAt(W.near, 16.5434, 6),
-      reportAt(W.nearer, 16.5500, 2),
-      reportAt(W.far, 16.5560, 9)
+      reportAt(W.near, 0.12, 6),
+      reportAt(W.nearer, 0.85, 2),
+      reportAt(W.far, 1.5, 9)
     ];
     [W.near, W.nearer, W.far].forEach((id) => {
       const r = mk('li', 'row-' + id);
       r.onClick = () => openReport(id);
       worldRows[id] = r;
       select['#report-list li.report-row[data-report-id="' + id + '"]'] = [r];
+      const entry = state.reports.find((x) => x.id === id);
+      const mark = mk('span', 'far-mark-' + id, { shown: !!entry && entry.distance_km > 1 });
+      select['#report-list li.report-row[data-report-id="' + id + '"] .report-row__far'] = [mark];
     });
     part('popup', 'div', 'popup');
     part('close', 'a', 'popup-close');
@@ -384,6 +437,9 @@ function load({
     parts.confirmResolve.onClick = () => {
       parts.confirmResolve.shown = false;
       parts.takeback.shown = takebackShows;
+      // The real toast of Mark resolved shows for toastMs and then goes.
+      toast.hidden = false;
+      win.setTimeout(() => { toast.hidden = true; }, toastMs);
       if (resolveSetsState) { nearEntry().view = 'resolved'; nearEntry().your_resolution = 'resolve'; notifyAll(); }
     };
     parts.openFull.onClick = () => {
@@ -410,7 +466,7 @@ function load({
   const fireCreated = () => {
     if (world) {
       state.reports = state.reports.concat([{
-        id: reportId, is_own_report: true, view: 'active', latitude: 16.5424, longitude: 80.6386,
+        id: reportId, is_own_report: true, view: 'active', latitude: 16.5424, longitude: 80.6386, distance_km: 0,
         comment_count: 0, your_vote: null, confirmed_by_people: false
       }]);
     }
@@ -429,7 +485,11 @@ function load({
 
   const m = {
     win, doc, log, state, body, root, rootProps, rootAttrs, select, shell, list, modal, title, laptopOpener,
-    phoneOpener, tile, description, card, submit, link, exit, all, row,
+    phoneOpener, tile, description, card, submit, link, exit, all, row, nav, gear, trigger, menu, menuItem, toast,
+    activityRow, officialItem,
+    // done is true once the tour has ended or has pressed a link to hand over to
+    // the next page (it plays nothing more on this page then).
+    done() { return !win.PinalertDemoTour.playing() || log.navs.length > 0; },
     docListeners, winListeners, subscribers,
     hitFn: null,
     get tour() { return win.PinalertDemoTour; },
@@ -499,13 +559,28 @@ function atBeat(m, key) {
 }
 
 // walkToEnd presses Next, with a short wait between presses for the page to
-// answer, until a reduced motion tour is at its end beat.
-function walkToEnd(m, limit = 80) {
-  for (let i = 0; i < limit && m.tour.beat() !== 'end'; i += 1) {
+// answer, until a reduced motion tour is at the given beat (by default the last
+// beat of Nearby, which presses the Official alerts place).
+// Amended 2026-12-09 (plan 03): Nearby no longer ends with the closing words; its
+// last beat presses the Official alerts place, and the closing words are on My
+// activity (walkPage).
+function walkToEnd(m, key = 'go-alerts', limit = 120) {
+  for (let i = 0; i < limit && m.tour.beat() !== key; i += 1) {
     m.advance(200);
+    if (m.toast && m.toast.hidden === false) { m.advance(9000); }
     m.nextBtn().click();
   }
-  assert.equal(m.tour.beat(), 'end', 'the walk reached the end beat');
+  assert.equal(m.tour.beat(), key, 'the walk reached the ' + key + ' beat');
+}
+
+// loadPage loads the Demo page a hand over word names, as that hand over
+// arrives: its path, the page's own visit in the address and the word.
+const PAGE_PATHS = {
+  start: '/demo', alerts: '/demo/alerts', profile: '/demo/profile', settings: '/demo/settings', activity: '/demo/activity'
+};
+function loadPage(key, opts = {}) {
+  const { params = {}, ...rest } = opts;
+  return load({ path: PAGE_PATHS[key], nearby: key === 'start', ...rest, params: { v: VISIT, tour: key, ...params } });
 }
 
 // ---- The hooks ---------------------------------------------------------------
@@ -517,8 +592,10 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
   assert.equal(t.PRACTICE_LINE.length, 33);
   assert.deepEqual(JSON.parse(JSON.stringify(t.TIMING)), {
     START_HOLD_MS: 1200, RING_MS: 1000, AFTER_MS: 500, TYPE_MS: 40, LOOK_MS: 2500, CONFIRMED_HOLD_MS: 2000,
-    END_MS: 3000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000
+    END_MS: 3000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000,
+    TOAST_WAIT_MS: 9000
   });
+  assert.deepEqual(Array.from(t.HANDOVER_KEYS), ['start', 'alerts', 'profile', 'settings', 'activity']);
   // Amended 2026-12-09 (plan 02): the beat list now runs on through steps 3 to 7.
   assert.deepEqual(Array.from(t.beats()), [
     'post-open', 'post-flood', 'post-type', 'post-send', 'neighbours',
@@ -526,9 +603,17 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
     'close-near', 'far-row', 'far-note',
     'close-far', 'near-row-2', 'open-full', 'history', 'comments-open', 'comments', 'comments-close',
     'resolve', 'resolve-yes',
-    'close-resolved', 'bell', 'bell-row', 'bell-close',
-    'end'
+    'close-resolved', 'toast-gone', 'bell', 'bell-row', 'bell-close',
+    'go-alerts'
   ]);
+  // Amended 2026-12-09 (plan 03): Nearby ends by pressing the Official alerts
+  // place; the other pages carry the rest of the order.
+  assert.deepEqual(Array.from(loadPage('alerts').tour.beats()), ['alerts', 'go-profile']);
+  assert.deepEqual(Array.from(loadPage('profile').tour.beats()),
+    ['profile', 'go-settings-gear', 'settings-menu', 'go-settings-item']);
+  assert.deepEqual(Array.from(loadPage('settings').tour.beats()), ['settings', 'go-activity']);
+  assert.deepEqual(Array.from(loadPage('activity').tour.beats()), ['activity', 'end']);
+  assert.deepEqual(Array.from(load({ path: '/demo/alerts', nearby: false }).tour.beats()), ['go-nearby']);
 });
 
 // ---- The start rule ------------------------------------------------------------
@@ -596,11 +681,15 @@ test('start: a page that is not the Demo does nothing at all', () => {
   assert.deepEqual(Array.from(m.tour.beats()), []);
 });
 
-test('start: a Demo page without Nearby shows Watch tour and plays nothing', () => {
-  const m = load({ nearby: false });
+test('start: a Demo page without Nearby and without a shown Nearby place shows Watch tour and plays nothing', () => {
+  // Amended 2026-12-09 (plan 03): with the bar's Nearby place shown, a fresh
+  // visit on such a page starts by pressing it (the next test).
+  const m = load({ nearby: false, navLinks: false });
   assert.equal(m.bar(), null);
   assert.equal(m.link.hidden, false);
   assert.equal(m.winListeners.length, 0);
+  m.advance(60000);
+  assert.deepEqual(m.log.clicks, []);
 });
 
 test('start: without the step line script nothing happens', () => {
@@ -792,8 +881,8 @@ test('the ring watch goes with the ring: a new ring, Stop and pagehide all disco
   atBeat(m, 'neighbours');
   assert.equal(live(m).length, 1);
   m.confirm();
-  m.advanceUntil(() => m.tour.beat() === 'end');
-  assert.equal(live(m).length, 0, 'the end beat has no ring, so nothing is watched');
+  m.advanceUntil(() => m.log.navs.length > 0);
+  assert.equal(live(m).length, 0, 'the press of the Official alerts place has no ring left, so nothing is watched');
 
   const n = load();
   atBeat(n, 'neighbours');
@@ -812,8 +901,8 @@ test('without a ResizeObserver the tour still runs, the block checked once when 
   m.bar().rect = { top: 748, bottom: 800, left: 0, right: 390, height: 52 };
   atBeat(m, 'neighbours');
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
-  assert.equal(m.tour.playing(), false);
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(m.log.navs, ['/demo/alerts?v=' + VISIT + '&tour=alerts']);
 });
 
 test('step 2: the ring is set again when the block is drawn anew while waiting', () => {
@@ -841,7 +930,8 @@ test('step 2: the tour adds no subscription after the look and leaves none behin
 // ---- The end ----------------------------------------------------------------------
 
 test('end: the closing words show for END_MS and then the tour cleans up like Stop', () => {
-  const m = load();
+  // Amended 2026-12-09 (plan 03): the closing words are on My activity.
+  const m = loadPage('activity');
   const t = timing();
   atBeat(m, 'end');
   assert.deepEqual(m.ringed(), [], 'the ring of the last look is gone while the closing words show');
@@ -864,18 +954,21 @@ test('end: the whole run in normal motion presses each control once, in order, i
   atBeat(m, 'neighbours');
   m.advance(8000);
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   assert.deepEqual(m.log.clicks, [
     'open-phone', 'tile-flood', 'submit-report',
     'popup-close', 'row-31', 'near-confirm-btn',
     'popup-close', 'row-41',
     'popup-close', 'row-31', 'comments-toggle', 'comments-close-btn',
     'near-resolve-btn', 'near-resolve-yes-btn',
-    'popup-close', 'bell-trigger', 'bell-close'
+    'popup-close', 'bell-trigger', 'bell-close', 'nav-alerts'
   ]);
+  assert.deepEqual(m.log.navs, ['/demo/alerts?v=' + VISIT + '&tour=alerts'], 'the last press hands over to Official alerts');
   assert.equal(m.description.value, LINE);
   assert.deepEqual(m.log.violations, []);
-  assert.ok(m.now() > 40000 && m.now() < 62000, 'ends within the planned time: ' + m.now());
+  // Amended 2026-12-09 (plan 03): the wait for the real toast and the press of
+  // the Official alerts place add to the Nearby part.
+  assert.ok(m.now() > 40000 && m.now() < 70000, 'ends within the planned time: ' + m.now());
   assert.deepEqual(m.ringed(), []);
 });
 
@@ -1035,11 +1128,11 @@ test('reduced motion: the neighbours beat waits for the confirmation before Next
   assert.equal(m.tour.beat(), 'close-own');
   assert.equal(m.caption(), 'Confirm a report nearby');
   walkToEnd(m);
-  assert.equal(m.caption(), 'Now try it yourself');
+  assert.equal(m.caption(), 'Official alerts');
   m.advance(60000);
-  assert.equal(m.tour.playing(), true, 'the end waits for Next as well');
+  assert.deepEqual(m.log.navs, [], 'the press of the Official alerts place waits for Next as well');
   m.nextBtn().click();
-  assert.equal(m.tour.playing(), false);
+  assert.equal(m.log.navs.length, 1);
 });
 
 test('reduced motion: the next hook is the same as pressing Next', () => {
@@ -1240,10 +1333,21 @@ test('replay: the script never rewrites the Watch tour link, and a second load w
 
 // ---- Steps 3 to 7 (plan 02, 2026-12-09) ---------------------------------------------------------
 
-const CTX = { radiusKm: 1, lat: 16.5424, lon: 80.6386, hasRow: () => true };
-const rep = (id, lat, extra = {}) => ({
-  id, is_own_report: false, view: 'active', latitude: lat, longitude: 80.6386, comment_count: 0, ...extra
+// The rules ask the page two things: has the report a row, and does that row show
+// the page's own Too far to vote mark. The sandbox says a row is far beyond 1 km
+// of the feed item's own distance_km; the tour measures nothing itself
+// (amended 2026-12-09: the tour's own great circle calculation and radius read
+// are gone, the page's mark and the feed's distance field decide).
+const ctxOf = (opts = {}) => ({
+  hasRow: opts.hasRow || (() => true),
+  isFar: opts.isFar || ((id) => ids.get(String(id)) > 1)
 });
+const ids = new Map();
+const rep = (id, km, extra = {}) => {
+  ids.set(String(id), km);
+  return { id, is_own_report: false, view: 'active', distance_km: km, comment_count: 0, ...extra };
+};
+const CTX = ctxOf();
 
 // beatLog walks a normal motion tour and records every beat once, with the
 // caption it showed, until the tour ends.
@@ -1259,64 +1363,89 @@ function walkLog(m, limit = 200000) {
   return seen;
 }
 
-test('near rule: the most comments win, ties go to the nearest, within the vote radius only', () => {
+test('near rule: the most comments win, ties go to the nearest, rows without the Too far mark only', () => {
   const t = load().tour;
   const near = (list, ctx = CTX) => t.nearReport(list, ctx);
-  assert.equal(near([rep(1, 16.5434, { comment_count: 2 }), rep(2, 16.5440, { comment_count: 5 })]), '2');
-  assert.equal(near([rep(1, 16.5440, { comment_count: 3 }), rep(2, 16.5434, { comment_count: 3 })]), '2', 'a tie goes to the nearest');
-  assert.equal(near([rep(1, 16.5434), rep(2, 16.5440)]), '1', 'missing and zero counts tie on distance');
-  assert.equal(near([rep(1, 16.5434, { comment_count: undefined }), rep(2, 16.5440, { comment_count: 1 })]), '2', 'a missing count is 0');
-  assert.equal(near([rep(1, 16.5560, { comment_count: 9 }), rep(2, 16.5434, { comment_count: 1 })]), '2', 'beyond the radius is not near');
-  assert.equal(near([rep(1, 16.5560, { comment_count: 9 })]), null, 'nothing near gives null');
+  assert.equal(near([rep(1, 0.1, { comment_count: 2 }), rep(2, 0.4, { comment_count: 5 })]), '2');
+  assert.equal(near([rep(1, 0.4, { comment_count: 3 }), rep(2, 0.1, { comment_count: 3 })]), '2', 'a tie goes to the nearest');
+  assert.equal(near([rep(1, 0.1), rep(2, 0.4)]), '1', 'missing and zero counts tie on distance');
+  assert.equal(near([rep(1, 0.1, { comment_count: undefined }), rep(2, 0.4, { comment_count: 1 })]), '2', 'a missing count is 0');
+  assert.equal(near([rep(1, 2.5, { comment_count: 9 }), rep(2, 0.1, { comment_count: 1 })]), '2', 'a row marked Too far to vote is not near');
+  assert.equal(near([rep(1, 2.5, { comment_count: 9 })]), null, 'nothing near gives null');
   assert.equal(near([]), null);
+  assert.equal(near([rep(1, undefined), rep(2, 0.4)]), '2', 'a missing distance sorts last on a tie');
+  assert.equal(near([rep(1, NaN), rep(2, 0.4)]), '2', 'an unreadable distance sorts last on a tie');
 });
 
 test('near rule: own, voted, disputed, past and rowless reports are skipped', () => {
   const t = load().tour;
   const base = { comment_count: 50 };
   const list = [
-    rep(1, 16.5434, { ...base, is_own_report: true }),
-    rep(2, 16.5434, { ...base, your_vote: 'confirm' }),
-    rep(3, 16.5434, { ...base, your_vote: 'dispute' }),
-    rep(4, 16.5434, { ...base, view: 'disputed' }),
-    rep(5, 16.5434, { ...base, view: 'past' }),
-    rep(6, 16.5434, { ...base, view: 'resolved' }),
-    rep(7, 16.5434, { ...base }),
-    rep(8, 16.5436, { comment_count: 1 })
+    rep(1, 0.1, { ...base, is_own_report: true }),
+    rep(2, 0.1, { ...base, your_vote: 'confirm' }),
+    rep(3, 0.1, { ...base, your_vote: 'dispute' }),
+    rep(4, 0.1, { ...base, view: 'disputed' }),
+    rep(5, 0.1, { ...base, view: 'past' }),
+    rep(6, 0.1, { ...base, view: 'resolved' }),
+    rep(7, 0.1, { ...base }),
+    rep(8, 0.2, { comment_count: 1 })
   ];
-  assert.equal(t.nearReport(list, { ...CTX, hasRow: (id) => id !== 7 }), '8', 'the best one has no row, so the next goes');
+  assert.equal(t.nearReport(list, ctxOf({ hasRow: (id) => String(id) !== '7' })), '8', 'the best one has no row, so the next goes');
   assert.equal(t.nearReport(list.slice(0, 6), CTX), null);
-  assert.equal(t.nearReport([rep(9, 16.5434, { your_vote: null })], CTX), '9');
+  assert.equal(t.nearReport([rep(9, 0.1, { your_vote: null })], CTX), '9');
 });
 
-test('far rule: the nearest report beyond the radius, active, with a row, not the visitor\'s own', () => {
+test('far rule: the nearest report whose row shows Too far to vote, active, with a row, not the visitor\'s own', () => {
   const t = load().tour;
   const far = (list, ctx = CTX) => t.farReport(list, ctx);
-  assert.equal(far([rep(1, 16.5700), rep(2, 16.5560), rep(3, 16.5434)]), '2');
-  assert.equal(far([rep(1, 16.5434), rep(2, 16.5500)]), null, 'nothing far gives null');
-  assert.equal(far([rep(1, 16.5560, { is_own_report: true }), rep(2, 16.5700)]), '2');
-  assert.equal(far([rep(1, 16.5560, { view: 'past' }), rep(2, 16.5560, { view: 'disputed' }), rep(3, 16.5700)]), '3');
-  assert.equal(far([rep(1, 16.5560), rep(2, 16.5700)], { ...CTX, hasRow: (id) => id !== 1 }), '2');
-  assert.equal(far([rep(1, 16.5560, { your_vote: 'confirm' })]), '1', 'a vote does not make a report not far');
+  assert.equal(far([rep(1, 4), rep(2, 1.6), rep(3, 0.1)]), '2');
+  assert.equal(far([rep(1, 0.1), rep(2, 0.5)]), null, 'nothing far gives null');
+  assert.equal(far([rep(1, 1.6, { is_own_report: true }), rep(2, 4)]), '2');
+  assert.equal(far([rep(1, 1.6, { view: 'past' }), rep(2, 1.6, { view: 'disputed' }), rep(3, 4)]), '3');
+  assert.equal(far([rep(1, 1.6), rep(2, 4)], ctxOf({ hasRow: (id) => String(id) !== '1' })), '2');
+  assert.equal(far([rep(1, 1.6, { your_vote: 'confirm' })]), '1', 'a vote does not make a report not far');
+  assert.equal(far([rep(1, undefined, {}), rep(2, 4)], ctxOf({ isFar: () => true })), '2', 'a missing distance sorts last');
   assert.equal(far([]), null);
 });
 
-test('the rules use a 6371 km sphere and the page radius', () => {
+test('the rules take the page\'s Too far mark and the feed\'s distance, and measure nothing', () => {
   const t = load().tour;
-  // 0.01 degrees of latitude is 1.112 km on that sphere.
-  assert.equal(t.nearReport([rep(1, 16.5524)], CTX), null);
-  assert.equal(t.farReport([rep(1, 16.5524)], CTX), '1');
-  assert.equal(t.nearReport([rep(1, 16.5524)], { ...CTX, radiusKm: 1.2 }), '1');
-  assert.equal(t.farReport([rep(1, 16.5524)], { ...CTX, radiusKm: 1.2 }), null);
+  // The page decides what is far: the same distances give different answers
+  // when the page marks other rows.
+  const list = [rep(1, 0.4), rep(2, 0.9)];
+  assert.equal(t.nearReport(list, ctxOf({ isFar: () => false })), '1');
+  assert.equal(t.farReport(list, ctxOf({ isFar: () => false })), null);
+  assert.equal(t.nearReport(list, ctxOf({ isFar: (id) => String(id) === '1' })), '2', 'the page marked row 1 far');
+  assert.equal(t.farReport(list, ctxOf({ isFar: (id) => String(id) === '1' })), '1');
+  assert.ok(!/Math\.asin|6371|vote-radius|data-fixed/.test(source.replace(/^\s*\/\/.*$/gm, '')), 'no geometry and no radius read in the script');
+});
+
+test('a row that is not shown is never chosen, near or far', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.worldRows[m.W.near].shown = false;
+  m.confirm();
+  m.advanceUntil(() => m.log.clicks.includes('near-confirm-btn'));
+  assert.ok(!m.log.clicks.includes('row-31'), 'the hidden row of the best report is not pressed');
+  assert.ok(m.log.clicks.includes('row-32'), 'the next near report is used');
+  const none = load();
+  atBeat(none, 'neighbours');
+  none.worldRows[none.W.far].shown = false;
+  none.confirm();
+  none.advanceUntil(() => none.done());
+  assert.ok(!none.log.clicks.includes('row-41'), 'no far row is shown, so none is pressed');
+  const t = load().tour;
+  const ctx = { hasRow: (id) => String(id) !== '1', isFar: () => false };
+  assert.equal(t.nearReport([{ id: 1, is_own_report: false, view: 'active', comment_count: 9 }], ctx), null);
 });
 
 test('the rules refuse an unsafe report id, so it never enters a selector', () => {
   const t = load().tour;
   for (const id of ['0', '01', '12"]', '1e3', '', -4, 1234567890123456789012, null, undefined]) {
-    assert.equal(t.nearReport([rep(id, 16.5434)], CTX), null, String(id));
-    assert.equal(t.farReport([rep(id, 16.5700)], CTX), null, String(id));
+    assert.equal(t.nearReport([rep(id, 0.1)], CTX), null, String(id));
+    assert.equal(t.farReport([rep(id, 4)], CTX), null, String(id));
   }
-  assert.equal(t.nearReport([rep(123456789012345678, 16.5434)], CTX), '123456789012345680', 'a long number is read as the page reads it');
+  assert.equal(t.nearReport([rep(123456789012345678, 0.1)], CTX), '123456789012345680', 'a long number is read as the page reads it');
 });
 
 test('steps 3 to 7: the beats run in order with their captions', () => {
@@ -1332,8 +1461,9 @@ test('steps 3 to 7: the beats run in order with their captions', () => {
     ['history', 'History and comments'], ['comments-open', 'History and comments'],
     ['comments', 'History and comments'], ['comments-close', 'History and comments'],
     ['resolve', 'Mark resolved'], ['resolve-yes', 'Mark resolved'],
-    ['close-resolved', 'Your updates'], ['bell', 'Your updates'], ['bell-row', 'Your updates'], ['bell-close', 'Your updates'],
-    ['end', 'Now try it yourself']
+    ['close-resolved', 'Your updates'], ['toast-gone', 'Your updates'], ['bell', 'Your updates'], ['bell-row', 'Your updates'],
+    ['bell-close', 'Your updates'],
+    ['go-alerts', 'Official alerts']
   ];
   assert.deepEqual(seen, expected, 'the phone has no Open full report beat');
 });
@@ -1344,7 +1474,7 @@ test('steps 3 to 7: each target shows its ring before it is pressed, and only on
   const clicksSeen = new Set();
   atBeat(m, 'neighbours');
   m.confirm();
-  while (m.tour.playing()) {
+  while (!m.done()) {
     m.advance(10);
     for (const id of m.log.clicks) {
       if (!clicksSeen.has(id + m.log.clicks.indexOf(id))) { clicksSeen.add(id + m.log.clicks.indexOf(id)); }
@@ -1366,7 +1496,7 @@ test('steps 3 to 7: the far report is only looked at, no vote button of it is ev
   m.advanceUntil(() => m.tour.beat() === 'far-note');
   m.advanceUntil(() => m.ringed().length === 1);
   assert.deepEqual(m.ringed().map((e) => e.id), ['vote-note'], 'the Too far to vote line is ringed');
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   for (const id of ['far-confirm-btn', 'far-dispute-btn', 'far-resolve-btn']) {
     assert.ok(!m.log.clicks.includes(id), id + ' is never pressed');
   }
@@ -1394,7 +1524,7 @@ test('steps 3 to 7: the near report is chosen once and kept for step 5 and step 
   m.advanceUntil(() => m.tour.beat() === 'close-near');
   // Another report becomes the best candidate by the rule; the tour keeps its own pick.
   m.state.reports.find((r) => r.id === 32).comment_count = 99;
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   assert.deepEqual(m.log.clicks.filter((c) => c.startsWith('row-')), ['row-31', 'row-41', 'row-31']);
   assert.equal(m.nearEntry().your_resolution, 'resolve');
   assert.equal(m.state.reports.find((r) => r.id === 32).your_resolution, null);
@@ -1404,7 +1534,7 @@ test('steps 3 to 7: Mark resolved is pressed on the nearby report only, never on
   const m = load();
   atBeat(m, 'neighbours');
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   const practice = m.state.reports.find((r) => r.id === 26);
   assert.ok(!practice.your_resolution && practice.view === 'active', 'the practice report is untouched');
   assert.equal(m.nearEntry().view, 'resolved');
@@ -1445,7 +1575,7 @@ test('steps 3 to 7: the phone report view is already the full report, so there i
   const m = load({ layout: 'phone' });
   atBeat(m, 'neighbours');
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   assert.ok(!m.log.clicks.includes('open-full-btn'));
 });
 
@@ -1461,23 +1591,23 @@ test('steps 3 to 7: the full report waits for the card to be drawn before the Op
   };
   atBeat(m, 'neighbours');
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   assert.ok(m.log.clicks.includes('near-confirm-btn'), 'the confirm waited for the card too');
   assert.ok(m.log.clicks.includes('open-full-btn'), 'the late button was found');
 });
 
 test('steps 3 to 7: nothing near ends the tour quietly at the near report, and nothing far at the far report', () => {
-  const noNear = load({ reports: [rep(41, 16.5560, { comment_count: 3 })] });
+  const noNear = load({ reports: [rep(41, 1.5, { comment_count: 3 })] });
   atBeat(noNear, 'neighbours');
   noNear.confirm();
-  noNear.advanceUntil(() => !noNear.tour.playing());
+  noNear.advanceUntil(() => noNear.done());
   assert.ok(!noNear.log.clicks.includes('row-41'));
   assert.ok(!(noNear.log.words || []).some((w) => w[1] === 'Now try it yourself'));
 
-  const noFar = load({ reports: [rep(31, 16.5434, { comment_count: 3 })] });
+  const noFar = load({ reports: [rep(31, 0.12, { comment_count: 3 })] });
   atBeat(noFar, 'neighbours');
   noFar.confirm();
-  noFar.advanceUntil(() => !noFar.tour.playing());
+  noFar.advanceUntil(() => noFar.done());
   assert.ok(noFar.log.clicks.includes('near-confirm-btn'), 'the confirm still happened');
   assert.ok(!noFar.log.clicks.includes('near-resolve-btn'));
   assert.equal(noFar.bar(), null);
@@ -1502,13 +1632,13 @@ test('steps 3 to 7: the take back block alone is enough for Yes, mark resolved, 
     const m = load(options);
     atBeat(m, 'neighbours');
     m.confirm();
-    m.advanceUntil(() => !m.tour.playing());
+    m.advanceUntil(() => m.done());
     assert.ok(m.log.clicks.includes('bell-close'), JSON.stringify(options) + ': the tour went on to the bell');
   }
   const neither = load({ resolveSetsState: false, takebackShows: false });
   atBeat(neither, 'neighbours');
   neither.confirm();
-  neither.advanceUntil(() => !neither.tour.playing());
+  neither.advanceUntil(() => neither.done());
   assert.ok(!neither.log.clicks.includes('bell-trigger'), 'with no sign of the resolve the tour stops quietly');
 });
 
@@ -1519,7 +1649,7 @@ test('steps 3 to 7: a close beat whose thing is already closed is skipped at onc
   m.advanceUntil(() => m.tour.beat() === 'bell-row');
   m.advanceUntil(() => m.ringed().length === 1);
   m.setBell(false);
-  m.advanceUntil(() => m.tour.beat() === 'end');
+  m.advanceUntil(() => m.tour.beat() === 'go-alerts');
   assert.ok(!m.log.clicks.includes('bell-close'), 'the list was closed by something else, so nothing is pressed');
   const nothingOpen = load();
   atBeat(nothingOpen, 'neighbours');
@@ -1587,8 +1717,9 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
   assert.equal(m.tour.beat(), 'close-own');
   const keys = [];
   const clicksAt = [];
-  while (m.tour.beat() !== 'end') {
+  while (m.tour.beat() !== 'go-alerts') {
     m.advance(500);
+    if (m.tour.beat() === 'toast-gone') { m.advance(9000); m.advance(500); }
     const before = pressed().length;
     const key = m.tour.beat();
     keys.push(key);
@@ -1604,7 +1735,11 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
     'close-far', 'near-row-2', 'open-full', 'history', 'comments-open', 'comments', 'comments-close',
     'resolve', 'resolve-yes', 'close-resolved', 'bell', 'bell-row', 'bell-close']);
   assert.ok(clicksAt.every((n) => n === 0 || n === 1), 'each Next presses at most one control: ' + clicksAt);
-  assert.equal(m.caption(), 'Now try it yourself');
+  assert.equal(m.caption(), 'Official alerts');
+  assert.deepEqual(m.ringed().map((e) => e.id), ['nav-alerts']);
+  assert.deepEqual(m.log.navs, []);
+  m.advance(60000);
+  assert.deepEqual(m.log.navs, [], 'the press of the Official alerts place waits for Next');
 });
 
 test('steps 3 to 7 with Reduce motion: a Next press that closes the bell list (the page closes it on any click) skips Close', () => {
@@ -1623,9 +1758,372 @@ test('steps 3 to 7 with Reduce motion: a Next press that closes the bell list (t
   // The page's own outside click rule runs before Next gets the click.
   m.setBell(false);
   m.nextBtn().click();
-  assert.equal(m.tour.beat(), 'end', 'the close beat is skipped because the list is closed');
+  assert.equal(m.tour.beat(), 'go-alerts', 'the close beat is skipped because the list is closed');
   assert.ok(!m.log.clicks.includes('bell-close'));
   assert.equal(m.tour.playing(), true);
+});
+
+// ---- The other pages and the hand over (plan 03, 2026-12-09) -------------------------------------
+
+const HANDOVER_WORDS = ['start', 'alerts', 'profile', 'settings', 'activity'];
+const FIRST_BEAT = { start: 'post-open', alerts: 'alerts', profile: 'profile', settings: 'settings', activity: 'activity' };
+const FIRST_CAPTION = {
+  start: 'Post a report', alerts: 'Official alerts', profile: 'Your profile', settings: 'Settings', activity: 'My activity'
+};
+// ownPress is the clicks that are not the bar's own buttons.
+const ownPress = (m) => m.log.clicks.filter((c) => !c.startsWith('demo-tour-'));
+
+test('hand over: each word on its own path with the page\'s own visit plays from that page\'s first beat', () => {
+  for (const word of HANDOVER_WORDS) {
+    const m = loadPage(word);
+    assert.equal(m.tour.playing(), true, word);
+    assert.equal(m.link.hidden, true, word + ': Watch tour waits while the tour plays');
+    m.advance(0);
+    assert.equal(m.tour.beat(), FIRST_BEAT[word], word);
+    assert.equal(m.caption(), FIRST_CAPTION[word], word);
+  }
+});
+
+test('hand over: a wrong path, a wrong visit, an unknown word, or the word with no visit plays nothing and shows Watch tour', () => {
+  const cases = [
+    ['a word on the wrong path', { path: '/demo/alerts', nearby: false, params: { v: VISIT, tour: 'profile' } }],
+    ['the start word off Nearby', { path: '/demo/alerts', nearby: false, params: { v: VISIT, tour: 'start' } }],
+    ['the start word on a page that is not Nearby', { path: '/demo', nearby: false, params: { v: VISIT, tour: 'start' } }],
+    ['an other visit', { path: '/demo/alerts', nearby: false, params: { v: OTHER_VISIT, tour: 'alerts' } }],
+    ['no visit (a reload address)', { path: '/demo/alerts', nearby: false, params: { tour: 'alerts' } }],
+    ['an unknown word', { path: '/demo/alerts', nearby: false, params: { v: VISIT, tour: 'bell' } }],
+    ['an empty word', { path: '/demo/alerts', nearby: false, params: { v: VISIT, tour: '' } }],
+    ['a word with other letters', { path: '/demo/alerts', nearby: false, params: { v: VISIT, tour: 'Alerts' } }],
+    ['a word on a list page', { path: '/demo/profile/followers', nearby: false, params: { v: VISIT, tour: 'profile' } }],
+    ['a word on a settings list page', { path: '/demo/settings/blocked', nearby: false, params: { v: VISIT, tour: 'settings' } }],
+    ['a word with a longer path', { path: '/demo/alerts/x', nearby: false, params: { v: VISIT, tour: 'alerts' } }]
+  ];
+  for (const [label, opts] of cases) {
+    const m = load(opts);
+    assert.equal(m.bar(), null, label);
+    assert.equal(m.tour.playing(), false, label);
+    assert.equal(m.link.hidden, false, label + ': Watch tour shows');
+    assert.equal(m.winListeners.length, 0, label);
+    m.advance(120000);
+    assert.deepEqual(m.log.clicks, [], label);
+    assert.deepEqual(Array.from(m.tour.beats()), [], label);
+  }
+});
+
+test('hand over: the page never writes the word anywhere, only compares it with its five constants', () => {
+  const m = loadPage('alerts', { params: { tour: 'alerts' } });
+  m.advanceUntil(() => m.done());
+  assert.ok(m.log.navs.every((h) => h.includes('tour=profile')), 'only the constant word of the next page is written');
+  const code = source.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.ok(!/arrivedParam\('tour'\)[^;]*(setAttribute|textContent|setWords)/.test(code));
+});
+
+test('fresh visit on a page other than Nearby: the tour starts by pressing the real Nearby place', () => {
+  for (const p of ['/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity', '/demo/profile/followers', '/demo/settings/muted-people']) {
+    const m = load({ path: p, nearby: false });
+    assert.equal(m.tour.playing(), true, p);
+    assert.equal(m.link.hidden, true, p);
+    m.advance(0);
+    assert.equal(m.tour.beat(), 'go-nearby', p);
+    assert.equal(m.caption(), 'Post a report', p);
+    m.advance(1);
+    assert.deepEqual(m.ringed().map((e) => e.id), ['nav-nearby'], p + ': ringed first');
+    assert.deepEqual(m.log.navs, [], p + ': not pressed yet');
+    m.advance(timing().RING_MS);
+    assert.deepEqual(m.log.navs, ['/demo?v=' + VISIT + '&tour=start'], p);
+    assert.deepEqual(m.ringed(), [], p + ': the ring is gone after the press');
+  }
+});
+
+test('fresh visit on a page other than Nearby: with no Nearby place shown, nothing plays, and it never polls for one', () => {
+  const m = load({ path: '/demo/profile', nearby: false, navLinks: false });
+  assert.equal(m.bar(), null);
+  assert.equal(m.link.hidden, false);
+  assert.equal(m.pending(), 0, 'no timer is waiting for the place to appear');
+  m.nav['nav-nearby'].shown = true;
+  m.advance(120000);
+  assert.equal(m.bar(), null, 'a place that shows up later does not start the tour');
+  // A post or a report in the address, or a visit the address named, plays nothing here either.
+  for (const params of [{ post: '1' }, { report: '9' }, { v: VISIT }]) {
+    const n = load({ path: '/demo/profile', nearby: false, params });
+    assert.equal(n.bar(), null, JSON.stringify(params));
+    assert.equal(n.link.hidden, false);
+  }
+});
+
+test('go: the link gets exactly tour=<word> before any #, keeps v, from and steps, and is pressed once', () => {
+  const m = loadPage('alerts');
+  m.nav['nav-profile'].attrs.href = '/demo/profile?v=' + VISIT + '&from=welcome&steps=off#top';
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(m.log.navs, ['/demo/profile?v=' + VISIT + '&from=welcome&steps=off&tour=profile#top']);
+  assert.deepEqual(ownPress(m), ['nav-profile']);
+  // The link has its own address back right after the press, so a page that comes
+  // back from the back button, and a later tap on the link, carry no word.
+  assert.equal(m.nav['nav-profile'].attrs.href, '/demo/profile?v=' + VISIT + '&from=welcome&steps=off#top');
+  // A word the link already had is replaced, never doubled.
+  const n = loadPage('alerts');
+  n.nav['nav-profile'].attrs.href = '/demo/profile?tour=old&v=' + VISIT + '&tour=other';
+  n.advanceUntil(() => n.done());
+  assert.deepEqual(n.log.navs, ['/demo/profile?v=' + VISIT + '&tour=profile']);
+  // A link with no query gets one.
+  const o = loadPage('alerts');
+  o.nav['nav-profile'].attrs.href = '/demo/profile';
+  o.advanceUntil(() => o.done());
+  assert.deepEqual(o.log.navs, ['/demo/profile?tour=profile']);
+});
+
+test('go: every hand over press gives the link its own address back at once', () => {
+  for (const word of ['alerts', 'profile', 'settings']) {
+    const m = loadPage(word, { phone: true });
+    const own = [m.nav['nav-profile'].attrs.href, m.gear.attrs.href, m.activityRow.attrs.href, m.nav['nav-alerts'].attrs.href];
+    m.advanceUntil(() => m.done());
+    assert.deepEqual([m.nav['nav-profile'].attrs.href, m.gear.attrs.href, m.activityRow.attrs.href, m.nav['nav-alerts'].attrs.href], own, word);
+    assert.ok(m.log.navs[0].includes('tour='), word + ': the press itself carried the word');
+  }
+  const n = load();
+  atBeat(n, 'neighbours');
+  n.confirm();
+  n.advanceUntil(() => n.done());
+  assert.equal(n.nav['nav-alerts'].attrs.href, '/demo/alerts?v=' + VISIT);
+  assert.ok(n.log.navs[0].endsWith('&tour=alerts'));
+  const l = loadPage('profile', { phone: false });
+  l.advanceUntil(() => l.done());
+  assert.equal(l.menuItem.attrs.href, '/demo/settings?v=' + VISIT);
+  assert.ok(l.log.navs[0].endsWith('&tour=settings'));
+});
+
+test('go: after the press nothing more runs on the page', () => {
+  for (const word of ['alerts', 'profile', 'settings']) {
+    const m = loadPage(word);
+    m.advanceUntil(() => m.done());
+    const clicks = m.log.clicks.slice();
+    const navs = m.log.navs.slice();
+    m.advance(120000);
+    assert.deepEqual(m.log.clicks, clicks, word + ': no press after the hand over');
+    assert.deepEqual(m.log.navs, navs, word);
+    assert.equal(m.pending(), 0, word + ': no timer left');
+    assert.deepEqual(m.ringed(), [], word);
+    assert.equal(m.subscribers.length, 0, word);
+  }
+});
+
+test('go: only a Demo link is rewritten and pressed; any other address ends the tour quietly', () => {
+  for (const href of ['https://example.com/demo/profile?v=x', '//evil.example/demo/profile', '/demonic?v=x', '/login', '', 'javascript:void(0)']) {
+    const m = loadPage('alerts');
+    m.nav['nav-profile'].attrs.href = href;
+    m.advanceUntil(() => !m.tour.playing());
+    assert.deepEqual(m.log.navs, [], JSON.stringify(href));
+    assert.equal(m.nav['nav-profile'].attrs.href, href, 'the address is left exactly as it was');
+    assert.equal(m.link.hidden, false);
+    assert.equal(m.bar(), null);
+  }
+});
+
+test('go: a link that never shows ends the tour quietly after FIND_WAIT_MS', () => {
+  const m = loadPage('alerts', { navLinks: false });
+  m.advanceUntil(() => !m.tour.playing());
+  assert.deepEqual(m.log.navs, []);
+  assert.equal(m.bar(), null);
+});
+
+test('official alerts: the first card is looked at, then the Profile place is pressed with tour=profile', () => {
+  const m = loadPage('alerts');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['official-item']);
+  const t = timing();
+  const at = m.now();
+  m.advanceUntil(() => m.tour.beat() === 'go-profile');
+  assert.ok(m.now() - at >= t.LOOK_MS - 10, 'the card is held for a moment');
+  assert.equal(m.caption(), 'Your profile');
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(m.log.navs, ['/demo/profile?v=' + VISIT + '&tour=profile']);
+});
+
+test('official alerts: the cards are waited for, and a list that stays empty ends the tour quietly', () => {
+  const m = loadPage('alerts');
+  m.select['#official-list .official-item'] = [];
+  m.advance(3000);
+  assert.deepEqual(m.ringed(), [], 'nothing to ring yet');
+  assert.equal(m.tour.playing(), true);
+  m.select['#official-list .official-item'] = [m.officialItem];
+  m.advanceUntil(() => m.ringed().length === 1);
+  const n = loadPage('alerts');
+  n.select['#official-list .official-item'] = [];
+  n.advanceUntil(() => !n.tour.playing());
+  assert.deepEqual(n.log.navs, []);
+});
+
+test('profile on the phone: the gear is pressed and the person menu is never touched', () => {
+  const m = loadPage('profile');
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(ownPress(m), ['gear']);
+  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
+  assert.equal(m.menu.hidden, true);
+  assert.equal(m.caption(), 'Settings');
+});
+
+test('profile on the laptop: the person menu is opened, then its Settings item is pressed; the gear is never touched', () => {
+  const m = loadPage('profile', { phone: false });
+  m.advanceUntil(() => m.tour.beat() === 'settings-menu');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['account-menu-trigger']);
+  assert.equal(m.menu.hidden, true);
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(ownPress(m), ['account-menu-trigger', 'account-item-settings']);
+  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
+  assert.equal(m.caption(), 'Settings');
+});
+
+test('profile on the laptop: the Settings item waits for the menu to be open and is ringed before it is pressed', () => {
+  const m = loadPage('profile', { phone: false });
+  const seen = [];
+  while (!m.done() && m.now() < 60000) {
+    m.advance(50);
+    const ringed = m.ringed().map((e) => e.id).join();
+    if (ringed && seen[seen.length - 1] !== ringed) { seen.push(ringed); }
+  }
+  assert.deepEqual(seen, ['person-header', 'account-menu-trigger', 'account-item-settings']);
+});
+
+test('profile: a laptop whose menu never opens ends the tour quietly', () => {
+  const m = loadPage('profile', { phone: false });
+  m.trigger.onClick = () => {};
+  m.advanceUntil(() => !m.tour.playing());
+  assert.deepEqual(m.log.navs, []);
+  assert.equal(m.link.hidden, false);
+});
+
+test('profile: with neither the gear nor the person button the tour ends quietly on that page', () => {
+  const m = loadPage('profile', { phone: false });
+  m.trigger.shown = false;
+  m.advanceUntil(() => !m.tour.playing());
+  assert.deepEqual(m.log.navs, []);
+  assert.equal(m.link.hidden, false);
+});
+
+test('reduced motion on the laptop: a Next press while the person menu is open leaves it open, so the Settings item is found', () => {
+  const m = loadPage('profile', { phone: false, reduced: true, menuCloser: true });
+  // The stand-in for account-menu.js really does close the menu on an outside press.
+  m.trigger.click();
+  assert.equal(m.menu.hidden, false);
+  m.exit.click();
+  assert.equal(m.menu.hidden, true, 'the stand-in closes the menu on a press outside it');
+  m.advance(100);
+  let opened = false;
+  for (let i = 0; i < 40 && m.log.navs.length === 0; i += 1) {
+    m.advance(300);
+    if (m.tour.beat() === 'go-settings-item') {
+      assert.equal(m.menu.hidden, false, 'the menu is open at the item beat');
+      opened = true;
+    }
+    m.nextBtn().click();
+    if (opened && m.log.navs.length === 0) { assert.equal(m.menu.hidden, false, 'a Next press never closes the menu'); }
+  }
+  assert.equal(opened, true);
+  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
+});
+
+test('settings: the activity section is looked at, then the My activity row is pressed with tour=activity', () => {
+  const m = loadPage('settings');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['settings-activity-section']);
+  assert.equal(m.caption(), 'Settings');
+  m.advanceUntil(() => m.tour.beat() === 'go-activity');
+  assert.equal(m.caption(), 'My activity');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['settings-activity-row']);
+  m.advanceUntil(() => m.done());
+  assert.deepEqual(m.log.navs, ['/demo/activity?v=' + VISIT + '&tour=activity']);
+});
+
+test('my activity: the hub is looked at, then the closing words show and the tour stops there', () => {
+  const m = loadPage('activity');
+  m.advanceUntil(() => m.ringed().length === 1);
+  assert.deepEqual(m.ringed().map((e) => e.id), ['activity-hub']);
+  assert.equal(m.caption(), 'My activity');
+  m.advanceUntil(() => m.tour.beat() === 'end');
+  assert.equal(m.caption(), 'Now try it yourself');
+  assert.deepEqual(m.ringed(), []);
+  m.advanceUntil(() => !m.tour.playing());
+  assert.equal(m.bar(), null);
+  assert.equal(m.link.hidden, false);
+  assert.deepEqual(m.log.navs, [], 'the visitor stays on My activity');
+  assert.deepEqual(m.log.tourPlaying, [true, false]);
+});
+
+test('every page: Stop at any moment leaves the page as it is, and nothing runs afterwards', () => {
+  for (const word of ['alerts', 'profile', 'settings', 'activity']) {
+    for (const stopAt of [0, 400, 1500, 3000, 4500, 7000]) {
+      const m = loadPage(word, { phone: word !== 'profile' || stopAt % 2 === 0 });
+      m.advance(stopAt);
+      if (!m.tour.playing()) { continue; }
+      m.stopBtn().click();
+      const clicks = m.log.clicks.slice();
+      m.advance(120000);
+      assert.deepEqual(m.log.clicks, clicks, word + ' at ' + stopAt);
+      assert.equal(m.pending(), 0, word + ' at ' + stopAt);
+      assert.equal(m.bar(), null);
+      assert.equal(m.link.hidden, false);
+      assert.deepEqual(m.ringed(), []);
+    }
+  }
+});
+
+test('every page: Next under Reduce motion presses one thing at a time and the closing words wait for Next', () => {
+  for (const word of ['alerts', 'profile', 'settings', 'activity']) {
+    const m = loadPage(word, { reduced: true, phone: false });
+    m.advance(100);
+    let guard = 0;
+    let lastCaption = null;
+    while (m.tour.playing() && m.log.navs.length === 0 && guard < 20) {
+      guard += 1;
+      const before = ownPress(m).length;
+      m.advance(30000);
+      lastCaption = m.caption();
+      assert.equal(ownPress(m).length, before, word + ': nothing is pressed without Next');
+      m.nextBtn().click();
+      assert.ok(ownPress(m).length - before <= 1, word + ': at most one press per Next');
+    }
+    if (word === 'activity') {
+      assert.equal(lastCaption, 'Now try it yourself', 'the closing words waited for the last Next');
+      assert.equal(m.tour.playing(), false);
+    } else {
+      assert.equal(m.log.navs.length, 1, word + ' hands over to the next page');
+    }
+  }
+});
+
+test('the real toast of Mark resolved is waited for before the bell opens, and never touched', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  m.confirm();
+  m.advanceUntil(() => m.tour.beat() === 'toast-gone');
+  assert.equal(m.toast.hidden, false, 'the real toast is still up');
+  assert.deepEqual(m.ringed(), [], 'nothing is ringed while waiting');
+  m.advanceUntil(() => m.log.clicks.includes('bell-trigger'));
+  assert.equal(m.toast.hidden, true, 'the bell opened only once the toast had gone');
+  assert.ok(!m.log.clicks.includes('toast'), 'the toast is never pressed');
+});
+
+test('the toast wait ends at its cap when the toast stays, and at once when there is no toast', () => {
+  const t = timing();
+  const stuck = load({ toastMs: 10 * 60 * 1000 });
+  atBeat(stuck, 'neighbours');
+  stuck.confirm();
+  stuck.advanceUntil(() => stuck.tour.beat() === 'toast-gone');
+  const at = stuck.now();
+  stuck.advanceUntil(() => stuck.tour.beat() === 'bell');
+  assert.ok(stuck.now() - at <= t.TOAST_WAIT_MS + 20, 'never waits longer than its cap: ' + (stuck.now() - at));
+  assert.ok(stuck.now() - at >= t.TOAST_WAIT_MS - 20);
+
+  const none = load();
+  atBeat(none, 'neighbours');
+  none.confirm();
+  none.advanceUntil(() => none.tour.beat() === 'toast-gone');
+  none.toast.hidden = true;
+  const from = none.now();
+  none.advanceUntil(() => none.tour.beat() === 'bell');
+  assert.ok(none.now() - from <= 200, 'with no toast the bell comes at once');
 });
 
 // ---- No requests, no storage ---------------------------------------------------------------------
@@ -1641,6 +2139,6 @@ test('the script sends nothing, stores nothing and holds no markup string', () =
   const m = load();
   m.advanceUntil(() => m.tour.beat() === 'neighbours');
   m.confirm();
-  m.advanceUntil(() => !m.tour.playing());
+  m.advanceUntil(() => m.done());
   assert.deepEqual(m.log.errors, []);
 });

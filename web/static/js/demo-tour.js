@@ -32,12 +32,22 @@
 // history and comments, Mark resolved on the nearby report (never on the
 // practice report, so the bell keeps its row) and the bell's Now confirmed row.
 // Which reports are used is chosen by two rules over the app's own feed state
-// (nearReport and farReport); the tour never names a report id or report words.
+// (nearReport and farReport): a row the page marks Too far to vote is far, any
+// other is near, and the feed item's own distance_km orders them. The tour
+// measures nothing and never names a report id or report words.
+//
+// Plan 03 (2026-12-09) walks the other Demo pages: Official alerts, Profile,
+// Settings and My activity. The tour crosses pages only by pressing the real
+// Demo links of the same visit, after adding one hand over word to the link
+// (tour=alerts, profile, settings, activity or start). A page honours that word
+// only for its own visit and its own path; a reload drops it (demo.js
+// dropVisit), so a reload never resumes a tour, it starts a fresh one: on
+// Nearby at once, on any other Demo page by pressing the real Nearby place
+// first.
 //
 // demo.js loads first and owns the address and the step line; this file reads
 // the address through window.PinalertDemoSteps and hides the step line while it
-// plays (setTourPlaying). Plan 03 adds the rest of the beats to the same beat
-// list.
+// plays (setTourPlaying).
 (function () {
   'use strict';
 
@@ -71,6 +81,9 @@
   var FIND_WAIT_MS = 8000;
   var POST_WAIT_MS = 10000;
   var CONFIRM_WAIT_MS = 20000;
+  // The real toast of Mark resolved stays 8 seconds (the app's action toast);
+  // the bell waits for it to leave, so it never sits over the list.
+  var TOAST_WAIT_MS = 9000;
   var TIMING = {
     START_HOLD_MS: START_HOLD_MS,
     RING_MS: RING_MS,
@@ -82,7 +95,8 @@
     FIND_POLL_MS: FIND_POLL_MS,
     FIND_WAIT_MS: FIND_WAIT_MS,
     POST_WAIT_MS: POST_WAIT_MS,
-    CONFIRM_WAIT_MS: CONFIRM_WAIT_MS
+    CONFIRM_WAIT_MS: CONFIRM_WAIT_MS,
+    TOAST_WAIT_MS: TOAST_WAIT_MS
   };
 
   // The practice report's words. The server accepts them (a Go test posts this
@@ -101,7 +115,13 @@
   // phone report view alike) that map.js marks as open.
   var OPEN = '.leaflet-popup[data-popup-open="true"]';
   var REPORT_ID_RE = /^[1-9][0-9]{0,17}$/;
-  var EARTH_KM = 6371;
+  // The hand over words, a closed list: the tour param of an arrived address is
+  // only ever compared with these five constants and the page's path with the
+  // constant path at the same place. It is never written anywhere.
+  var HANDOVER_KEYS = ['start', 'alerts', 'profile', 'settings', 'activity'];
+  var HANDOVER_PATHS = ['/demo', '/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity'];
+  var DEMO_HREF_RE = /^\/demo(?:[/?#]|$)/;
+  var TOUR_PAIR_RE = /^tour(?:=|$)/;
   var TOO_FAR_WORDS = 'Too far to vote';
 
   // The beats of Nearby (steps 1 to 7 and the end), in order. A beat is
@@ -194,14 +214,64 @@
     },
     // Step 7: the bell.
     { key: 'close-resolved', caption: 6, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
+    // The real toast of the resolve is left alone; the bell waits for it to go.
+    { key: 'toast-gone', caption: 6, kind: 'wait', until: toastGone, cap: TOAST_WAIT_MS },
     { key: 'bell', caption: 6, kind: 'tap', find: '#bell-trigger', after: function () { return isOpen('bell-list'); } },
     { key: 'bell-row', caption: 6, kind: 'look', find: '#bell-rows > li' },
     {
       key: 'bell-close', caption: 6, kind: 'close', find: '#bell-list .bell-list__close',
       closed: function () { return !isOpen('bell-list'); }, after: function () { return !isOpen('bell-list'); }
     },
+    // Step 8: on to Official alerts, by the real place of the bar.
+    { key: 'go-alerts', caption: 7, kind: 'go', find: linkSelector('/demo/alerts'), handover: 'alerts' }
+  ];
+
+  // The beats of the other Demo pages (plan 03). A go beat presses a real Demo
+  // link of the same visit with the next page's hand over word on it.
+  var ALERTS_BEATS = [
+    { key: 'alerts', caption: 7, kind: 'look', find: '#official-list .official-item' },
+    { key: 'go-profile', caption: 8, kind: 'go', find: linkSelector('/demo/profile'), handover: 'profile' }
+  ];
+  var GEAR = '.app-topbar__gear';
+  var PROFILE_BEATS = [
+    { key: 'profile', caption: 8, kind: 'look', find: '#person-header' },
+    // Settings is the phone's gear, or on the laptop the person menu and its
+    // Settings item.
+    {
+      key: 'go-settings-gear', caption: 9, kind: 'go', find: GEAR, handover: 'settings',
+      when: function () { return !!findShown(GEAR); }
+    },
+    {
+      key: 'settings-menu', caption: 9, kind: 'tap', find: '#account-menu-trigger',
+      when: function () { return !findShown(GEAR); },
+      before: function () { run.openedMenu = true; },
+      after: function () { return isOpen('account-menu'); }
+    },
+    {
+      key: 'go-settings-item', caption: 9, kind: 'go', find: '#account-menu a[href^="/demo/settings"]', handover: 'settings',
+      when: function () { return run.openedMenu === true; }
+    }
+  ];
+  var SETTINGS_BEATS = [
+    { key: 'settings', caption: 9, kind: 'look', find: '#settings-activity-section' },
+    {
+      key: 'go-activity', caption: 10, kind: 'go', find: '#settings-activity-box a.place-row[href^="/demo/activity"]',
+      handover: 'activity'
+    }
+  ];
+  var ACTIVITY_BEATS = [
+    { key: 'activity', caption: 10, kind: 'look', find: 'nav.activity-hub' },
     { key: 'end', caption: END_CAPTION, kind: 'end' }
   ];
+  // A fresh visit on a Demo page other than Nearby starts by pressing the real
+  // Nearby place of the bar, because the first step is there.
+  var ENTRY_BEATS = [
+    { key: 'go-nearby', caption: 0, kind: 'go', find: linkSelector('/demo'), handover: 'start' }
+  ];
+  // beatsFor answers the beats of the page a hand over word names.
+  function beatsFor(key) {
+    return [NEARBY_BEATS, ALERTS_BEATS, PROFILE_BEATS, SETTINGS_BEATS, ACTIVITY_BEATS][HANDOVER_KEYS.indexOf(key)];
+  }
 
   // run is the tour that is playing, or null.
   var run = null;
@@ -278,6 +348,20 @@
     return findShown(typeof beat.find === 'function' ? beat.find() : beat.find);
   }
 
+  // linkSelector is the bar's place link for a Demo path, of this visit only: the
+  // phone bottom bar and the laptop top bar carry them as path?v=..., so the '?'
+  // keeps /demo apart from /demo/alerts, and the wordmark and the alert banner
+  // are never matched.
+  function linkSelector(path) {
+    return '.app-topbar__nav a[href^="' + path + '?"], .app-bar a[href^="' + path + '?"]';
+  }
+
+  // toastGone says the real toast is not on the screen.
+  function toastGone() {
+    var toast = byId('toast');
+    return !toast || toast.hidden === true;
+  }
+
   function reportOpen() {
     return !!findShown(OPEN);
   }
@@ -319,28 +403,32 @@
     return '#report-list li.report-row[data-report-id="' + id + '"]';
   }
 
-  // hasRow says whether the list shows a row for the report. The id is checked
+  // hasRow says whether the list shows the report's row: drawn and taking part
+  // in layout, because the tour has to press it, and because the row's Too far
+  // to vote mark only means something on a row that is shown. The id is checked
   // before it enters a selector.
   function hasRow(id) {
-    return REPORT_ID_RE.test(String(id)) && document.querySelectorAll(rowSelector(id)).length > 0;
+    return REPORT_ID_RE.test(String(id)) && !!findShown(rowSelector(id));
   }
 
-  function toRadians(degrees) {
-    return degrees * Math.PI / 180;
+  // isFar says whether the list row shows the page's own Too far to vote mark.
+  // votes.js decides that from the pretend position and the page's vote radius
+  // (farFromCachedFix) and feed.js draws it on the row, so the tour measures
+  // nothing and reads no radius: it only asks what the page shows (2026-12-09,
+  // owner order: no second great circle calculation in the tour).
+  function isFar(id) {
+    return REPORT_ID_RE.test(String(id)) && !!findShown(rowSelector(id) + ' .report-row__far');
   }
 
-  // distanceKm is the great circle distance on a 6371 km sphere.
-  function distanceKm(lat1, lon1, lat2, lon2) {
-    var dLat = toRadians(lat2 - lat1);
-    var dLon = toRadians(lon2 - lon1);
-    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+  // kmOf is the feed item's own distance field (the server's number), or
+  // Infinity when it carries none, so a missing number sorts last on a tie.
+  function kmOf(report) {
+    var km = report.distance_km;
+    return typeof km === 'number' && isFinite(km) && km >= 0 ? km : Infinity;
   }
 
   // candidates are the reports a visitor could be sent to: not their own, in the
-  // active view, with a list row and a safe id, each with its distance from the
-  // pretend position.
+  // active view, with a list row and a safe id.
   function candidates(reports, ctx) {
     var out = [];
     for (var i = 0; i < reports.length; i += 1) {
@@ -351,25 +439,21 @@
       if (!REPORT_ID_RE.test(String(report.id)) || typeof ctx.hasRow !== 'function' || !ctx.hasRow(report.id)) {
         continue;
       }
-      var lat = Number(report.latitude);
-      var lon = Number(report.longitude);
-      if (!isFinite(lat) || !isFinite(lon)) {
-        continue;
-      }
-      out.push({ report: report, km: distanceKm(ctx.lat, ctx.lon, lat, lon) });
+      out.push({ report: report, km: kmOf(report), far: ctx.isFar(report.id) === true });
     }
     return out;
   }
 
   // nearReport is the id of the report to confirm: not the visitor's own, no
-  // confirm or dispute of theirs yet, active, with a row, within the vote
-  // radius; the one with the most comments, ties to the nearest. null for none.
+  // confirm or dispute of theirs yet, active, with a row that does not show Too
+  // far to vote; the one with the most comments, ties to the nearest by the
+  // feed's distance. null for none.
   function nearReport(reports, ctx) {
     var best = null;
     var list = candidates(reports, ctx);
     for (var i = 0; i < list.length; i += 1) {
       var vote = list[i].report.your_vote;
-      if (list[i].km > ctx.radiusKm || vote === 'confirm' || vote === 'dispute') {
+      if (list[i].far || vote === 'confirm' || vote === 'dispute') {
         continue;
       }
       var count = Number(list[i].report.comment_count) || 0;
@@ -380,39 +464,29 @@
     return best === null ? null : best.id;
   }
 
-  // farReport is the id of the nearest active report with a row that lies beyond
-  // the vote radius and is not the visitor's own. null for none.
+  // farReport is the id of the nearest (by the feed's distance) active report
+  // whose row shows Too far to vote and that is not the visitor's own. null for
+  // none.
   function farReport(reports, ctx) {
     var best = null;
     var list = candidates(reports, ctx);
     for (var i = 0; i < list.length; i += 1) {
-      if (list[i].km > ctx.radiusKm && (best === null || list[i].km < best.km)) {
+      if (list[i].far && (best === null || list[i].km < best.km)) {
         best = { id: String(list[i].report.id), km: list[i].km };
       }
     }
     return best === null ? null : best.id;
   }
 
-  // pageContext reads the vote radius and the pretend position the page carries.
+  // pageContext is what the choice rules ask of the page.
   function pageContext() {
-    var shell = byId('app-shell');
-    if (!shell) {
-      return null;
-    }
-    var ctx = {
-      radiusKm: parseFloat(shell.getAttribute('data-vote-radius-km')),
-      lat: parseFloat(shell.getAttribute('data-fixed-lat')),
-      lon: parseFloat(shell.getAttribute('data-fixed-lon')),
-      hasRow: hasRow
-    };
-    return isFinite(ctx.radiusKm) && isFinite(ctx.lat) && isFinite(ctx.lon) ? ctx : null;
+    return { hasRow: hasRow, isFar: isFar };
   }
 
   // chooseNear and chooseFar run when their beat starts; false ends the tour
   // quietly. The choice is made once and kept.
   function chooseNear() {
-    var ctx = pageContext();
-    var id = ctx ? nearReport(reportList(), ctx) : null;
+    var id = nearReport(reportList(), pageContext());
     if (id === null) {
       return false;
     }
@@ -421,8 +495,7 @@
   }
 
   function chooseFar() {
-    var ctx = pageContext();
-    var id = ctx ? farReport(reportList(), ctx) : null;
+    var id = farReport(reportList(), pageContext());
     if (id === null) {
       return false;
     }
@@ -796,6 +869,10 @@
       playLook(beat, next);
     } else if (beat.kind === 'end') {
       gate(END_MS, stop);
+    } else if (beat.kind === 'go') {
+      playGo(beat);
+    } else if (beat.kind === 'wait') {
+      waitFor(beat.until, beat.cap, next, next);
     } else if (beat.kind === 'close') {
       if (typeof beat.closed === 'function' && beat.closed()) {
         next();
@@ -828,6 +905,56 @@
           return;
         }
         waitFor(beat.after, beat.cap || FIND_WAIT_MS, function () { pause(next); }, stop);
+      });
+    });
+  }
+
+  // withHandOver writes the hand over word into a Demo link's address, before
+  // any #, and answers true. Any other link is left alone and answers false.
+  // The word is one of the five constants of the beat list, never page text.
+  function withHandOver(link, key) {
+    var href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
+    if (typeof href !== 'string' || !DEMO_HREF_RE.test(href) || HANDOVER_KEYS.indexOf(key) === -1) {
+      return false;
+    }
+    var hashAt = href.indexOf('#');
+    var hash = hashAt === -1 ? '' : href.slice(hashAt);
+    var base = hashAt === -1 ? href : href.slice(0, hashAt);
+    var queryAt = base.indexOf('?');
+    var path = queryAt === -1 ? base : base.slice(0, queryAt);
+    var kept = queryAt === -1 ? [] : base.slice(queryAt + 1).split('&').filter(function (pair) {
+      return pair !== '' && !TOUR_PAIR_RE.test(pair);
+    });
+    kept.push('tour=' + key);
+    link.setAttribute('href', path + '?' + kept.join('&') + hash);
+    return true;
+  }
+
+  // playGo rings a real Demo link, adds the hand over word to it and presses
+  // it. The next page takes the tour from there, so nothing more runs here: the
+  // timers and subscriptions are cleared before the press, and the bar stays
+  // until the page goes. The link is given its own address back right after the
+  // press (the address a press goes to is read during the press itself), so a
+  // page that comes back from the browser's back button carries no word, and a
+  // later tap on the link never resumes the tour.
+  function playGo(beat) {
+    findTarget(beat, FIND_WAIT_MS, function (target) {
+      ring(target);
+      gate(RING_MS, function () {
+        var link = locate(beat);
+        if (!link) {
+          stop();
+          return;
+        }
+        var own = link.getAttribute('href');
+        if (!withHandOver(link, beat.handover)) {
+          stop();
+          return;
+        }
+        unring();
+        clearWork();
+        link.click();
+        link.setAttribute('href', own);
       });
     });
   }
@@ -1050,24 +1177,57 @@
     }
   }
 
-  // start builds the bar and starts the beats. The tour starts when the visit
-  // is fresh (the page's own visit is not the one the address arrived with: a
-  // new world) and no practice post or open report was asked for in the
-  // address. Plan 03 adds the hand over resume for the other pages as one more
-  // branch here.
-  function start() {
+  // chooseBeats answers the beats this page plays, or null when it plays
+  // nothing. Two ways in:
+  //   - a hand over: the arrived tour word is one of the five constants, the
+  //     page's path is the path of that word and the arrived visit is the
+  //     page's own visit (the visit the tour was handed over inside); the page
+  //     plays from its first beat;
+  //   - a fresh visit (the arrived address did not name the page's own visit,
+  //     and asked for no post or report): on Nearby the whole tour from the
+  //     first step; on any other Demo page it starts by pressing the real
+  //     Nearby place, and only when that place is shown at once (no polling),
+  //     because a caption that leads nowhere is worse than none.
+  // Anything else plays nothing, and the strip shows Watch tour.
+  function chooseBeats() {
     var steps = window.PinalertDemoSteps;
     var visit = steps.pageVisit();
-    var fresh = visit !== null && steps.arrivedParam('v') !== visit &&
+    if (visit === null) {
+      return null;
+    }
+    var loc = window.location;
+    var pathname = loc && typeof loc.pathname === 'string' ? loc.pathname : '';
+    var word = steps.arrivedParam('tour');
+    var at = word === null ? -1 : HANDOVER_KEYS.indexOf(word);
+    if (at !== -1) {
+      var resumes = HANDOVER_PATHS[at] === pathname && steps.arrivedParam('v') === visit &&
+        (at !== 0 || isNearby());
+      return resumes ? beatsFor(HANDOVER_KEYS[at]) : null;
+    }
+    var fresh = steps.arrivedParam('v') !== visit &&
       steps.arrivedParam('post') === null && steps.arrivedParam('report') === null;
-    if (!isNearby() || !fresh) {
+    if (!fresh) {
+      return null;
+    }
+    if (isNearby()) {
+      return NEARBY_BEATS;
+    }
+    return findShown(linkSelector('/demo')) ? ENTRY_BEATS : null;
+  }
+
+  // start builds the bar and starts the beats of chooseBeats; with none it
+  // shows Watch tour and plays nothing.
+  function start() {
+    var steps = window.PinalertDemoSteps;
+    var beats = chooseBeats();
+    if (beats === null) {
       showTourLink();
       return;
     }
     var reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
     run = {
       reduced: reduced,
-      beats: NEARBY_BEATS,
+      beats: beats,
       index: -1,
       key: null,
       caption: null,
@@ -1080,6 +1240,7 @@
       nearId: null,
       farId: null,
       openedComments: false,
+      openedMenu: false,
       postedSeen: false,
       bar: null,
       captionEl: null,
@@ -1104,8 +1265,10 @@
     TIMING: TIMING,
     PRACTICE_LINE: PRACTICE_LINE,
     beats: function () {
-      return isDemoPage() && isNearby() ? NEARBY_BEATS.map(function (beat) { return beat.key; }) : [];
+      var list = isDemoPage() ? chooseBeats() : null;
+      return list === null ? [] : list.map(function (beat) { return beat.key; });
     },
+    HANDOVER_KEYS: HANDOVER_KEYS,
     nearReport: nearReport,
     farReport: farReport,
     playing: function () { return run !== null; },
