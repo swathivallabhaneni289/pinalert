@@ -795,3 +795,79 @@ func TestRevivedOwnRowSurvivesAnOlderReadMark(t *testing.T) {
 		t.Errorf("the list does not start with the revived row, unread: %+v", page.Items)
 	}
 }
+
+// TestReviewAskBoxCarriesTheCard pins the owner's 2026-12-08 change (the
+// report shown as its map card): on a real Postgres the author's box, in
+// review and after a removal, carries the author's own display name and
+// username and the confirmed and disputed counts as BuildTrust counts them
+// from the same votes, the author's own vote left out; the ask's answer
+// carries them too; and nobody else gets a box at all.
+func TestReviewAskBoxCarriesTheCard(t *testing.T) {
+	r := newRzRig(t)
+	ctx := context.Background()
+	if _, err := r.pool.Exec(ctx, `UPDATE accounts SET display_name = 'Asha K', username = 'asha_k', username_screen = 'clear' WHERE id = $1`, r.poster); err != nil {
+		t.Fatalf("naming the poster: %v", err)
+	}
+	vote := func(id, account int64, value service.VoteValue, cell string) {
+		t.Helper()
+		if _, err := r.pool.Exec(ctx, `INSERT INTO votes (report_id, account_id, kind, value, geohash_cell) VALUES ($1, $2, 'content', $3, $4)`,
+			id, account, string(value), cell); err != nil {
+			t.Fatalf("voting: %v", err)
+		}
+	}
+	// Two confirming places (two people in one of them), one disputing place,
+	// and the author's own confirm, which never counts.
+	votes := func(id int64) {
+		vote(id, r.poster, service.VoteConfirm, "tdr1v8a")
+		vote(id, r.flagger(), service.VoteConfirm, "tdr1v8a")
+		vote(id, r.flagger(), service.VoteConfirm, "tdr1v8a")
+		vote(id, r.flagger(), service.VoteConfirm, "tdr1v8b")
+		vote(id, r.flagger(), service.VoteDispute, "tdr1v8c")
+	}
+	check := func(label string, id int64, box service.ReviewAskBox) {
+		t.Helper()
+		rep := box.Report
+		if rep.AuthorName != "Asha K" || rep.AuthorUsername != "asha_k" {
+			t.Errorf("%s: author %q @%q, want Asha K @asha_k", label, rep.AuthorName, rep.AuthorUsername)
+		}
+		if rep.ConfirmedPlaces != 2 || rep.DisputedPlaces != 1 || rep.ConfirmedText != "2" || rep.DisputedText != "1" {
+			t.Errorf("%s: counts %d (%q) and %d (%q), want 2 and 1", label, rep.ConfirmedPlaces, rep.ConfirmedText, rep.DisputedPlaces, rep.DisputedText)
+		}
+		rows, err := r.q.CurrentVotesForReports(ctx, []int64{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		poster := r.poster
+		trust := service.BuildTrust(service.TrustInput{Rows: rows, ReportID: id, ReporterAccountID: &poster, Now: time.Now(), ExpiresAt: time.Now().Add(time.Hour)})
+		if rep.ConfirmedPlaces != trust.ConfirmedPlaces || rep.DisputedPlaces != trust.DisputedPlaces {
+			t.Errorf("%s: counts %d and %d, the trust object has %d and %d", label, rep.ConfirmedPlaces, rep.DisputedPlaces, trust.ConfirmedPlaces, trust.DisputedPlaces)
+		}
+	}
+
+	review := r.report(service.SeverityLow, service.ModerationReview)
+	votes(review)
+	box := r.state3(review)
+	if box.State != service.ReviewAskInReview {
+		t.Fatalf("state %q, want in_review", box.State)
+	}
+	check("in review", review, box)
+
+	removed := r.removed(service.RemovalFalse)
+	votes(removed)
+	check("removed", removed, r.state3(removed))
+	asked, err := r.ask(removed, "")
+	if err != nil {
+		t.Fatalf("Ask: %v", err)
+	}
+	if asked.State != service.ReviewAskAsked {
+		t.Errorf("ask answer state %q, want asked", asked.State)
+	}
+	check("the ask's answer", removed, asked)
+
+	stranger := r.flagger()
+	for _, id := range []int64{review, removed} {
+		if box, err := r.asks.State(ctx, stranger, id); !errors.Is(err, service.ErrReportNotFound) || box.Report.AuthorUsername != "" || box.Report.ConfirmedText != "" {
+			t.Errorf("a stranger on report %d: %+v, %v, want ErrReportNotFound and nothing", id, box, err)
+		}
+	}
+}

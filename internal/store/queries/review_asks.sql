@@ -16,7 +16,11 @@
 -- moderator_message is the newest message a moderator wrote on a remove or
 -- keep_removed decision made after the newest restore of the report (all
 -- decisions when it was never restored), NULL when there is none. Still never
--- who flagged and never who decided.
+-- who flagged and never who decided. Amended 2026-12-08 (owner: "i think this
+-- should whatever the details are there while its posted", then "yes" to the
+-- report shown as its map card): the author's own display name and username,
+-- for the card's top line. The service answers only the author, so these are
+-- only ever the reader's own.
 SELECT r.moderation_state, r.removed_reason,
        s.account_id AS author_account_id,
        COALESCE(a.deleted_at IS NOT NULL, false)::bool AS author_deleted,
@@ -25,7 +29,9 @@ SELECT r.moderation_state, r.removed_reason,
        (SELECT count(*) FROM report_review_asks q
          WHERE q.report_id = r.id)::bigint AS ask_total,
        r.description, r.category, r.severity, r.area_name, r.created_at,
-       lm.message AS moderator_message
+       lm.message AS moderator_message,
+       a.display_name AS author_display_name,
+       a.username AS author_username
 FROM reports r
 LEFT JOIN sessions s ON s.session_id = r.session_id
 LEFT JOIN accounts a ON a.id = s.account_id

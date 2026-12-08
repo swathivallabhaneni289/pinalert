@@ -57,6 +57,38 @@ type ReviewAskResponse struct {
 	// moderator's name and is never in a phone note. Absent while the report
 	// is in review and when there is none.
 	ModeratorMessage string `json:"moderator_message,omitempty" example:"Please say which road is flooded."`
+
+	// Amended 2026-12-08 (owner: "i think this should whatever the details
+	// are there while its posted", then "yes" to the report shown the way it
+	// looks on the map): what the report's map card shows, for its author
+	// only, so the box draws the report as that card.
+
+	// CategoryKey is the closed category value the card's icon is drawn from.
+	CategoryKey string `json:"category_key" enums:"flood,earthquake,fire,storm_cyclone,road_blocked,power_outage,shelter_open,traffic,rescue_needed,other" example:"flood"`
+	// SeverityLevel is the closed severity value the card's tag and colours
+	// are drawn from.
+	SeverityLevel string `json:"severity_level" enums:"low,medium,critical" example:"critical"`
+	// When is how long ago the report was posted, in the app's short words,
+	// as the card's "{Category} · {when}" line reads.
+	When string `json:"when" example:"2 hours ago"`
+	// Name is the author's own display name, absent when they have none.
+	Name string `json:"name,omitempty" example:"Ravi M"`
+	// Username is the author's own username, absent when they have none.
+	Username string `json:"username,omitempty" example:"ravi_m"`
+	// ConfirmedText is the report's confirmed count as the trust object's
+	// confirmed_text shows it: distinct places, 0 to 99, then 99+.
+	ConfirmedText string `json:"confirmed_text" example:"3"`
+	// DisputedText is the report's disputed count, with the same rule.
+	DisputedText string `json:"disputed_text" example:"0"`
+}
+
+// reviewAskCategoryKey is the closed category value, other for anything
+// outside the set, as the page's category word falls back.
+func reviewAskCategoryKey(c service.Category) string {
+	if _, ok := categoryLabels[c]; ok {
+		return string(c)
+	}
+	return string(service.CategoryOther)
 }
 
 func reviewAskWire(box service.ReviewAskBox, now time.Time) ReviewAskResponse {
@@ -69,6 +101,13 @@ func reviewAskWire(box service.ReviewAskBox, now time.Time) ReviewAskResponse {
 		Area:             box.Report.Area,
 		Posted:           "Posted " + profileRelativeTime(box.Report.CreatedAt, now),
 		ModeratorMessage: box.ModeratorMessage,
+		CategoryKey:      reviewAskCategoryKey(box.Report.Category),
+		SeverityLevel:    updateSeverityLevel(box.Report.Severity),
+		When:             profileRelativeTime(box.Report.CreatedAt, now),
+		Name:             box.Report.AuthorName,
+		Username:         box.Report.AuthorUsername,
+		ConfirmedText:    box.Report.ConfirmedText,
+		DisputedText:     box.Report.DisputedText,
 	}
 }
 
@@ -85,7 +124,9 @@ func reviewAskNotFound(w http.ResponseWriter) {
 // @Description and whether they can ask a moderator to review it. A report can be asked about 3 times in
 // @Description total, one at a time. For the author of a report hidden while a moderator reviews it: the
 // @Description state in_review, with no Why and no ask. Every answer carries the author's own report: its
-// @Description text, category, severity, coarse area (absent when none is stored) and when it was posted.
+// @Description text, category, severity, coarse area (absent when none is stored) and when it was posted,
+// @Description and what its map card shows: the closed category and severity values, the author's own
+// @Description display name and username, and the confirmed and disputed counts as the trust object counts them.
 // @Description It never names who flagged, how many flagged, from where, or the moderator. Any report that is
 // @Description not the caller's own removed or under review report gets 404 with nothing revealed. Requires
 // @Description a session verified by email; an unverified caller receives 401.

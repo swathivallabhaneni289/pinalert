@@ -61,7 +61,9 @@ SELECT r.moderation_state, r.removed_reason,
        (SELECT count(*) FROM report_review_asks q
          WHERE q.report_id = r.id)::bigint AS ask_total,
        r.description, r.category, r.severity, r.area_name, r.created_at,
-       lm.message AS moderator_message
+       lm.message AS moderator_message,
+       a.display_name AS author_display_name,
+       a.username AS author_username
 FROM reports r
 LEFT JOIN sessions s ON s.session_id = r.session_id
 LEFT JOIN accounts a ON a.id = s.account_id
@@ -77,18 +79,20 @@ WHERE r.id = $1
 `
 
 type ReviewAskFactsRow struct {
-	ModerationState  string
-	RemovedReason    *string
-	AuthorAccountID  *int64
-	AuthorDeleted    bool
-	AskOpen          bool
-	AskTotal         int64
-	Description      string
-	Category         string
-	Severity         string
-	AreaName         *string
-	CreatedAt        time.Time
-	ModeratorMessage *string
+	ModerationState   string
+	RemovedReason     *string
+	AuthorAccountID   *int64
+	AuthorDeleted     bool
+	AskOpen           bool
+	AskTotal          int64
+	Description       string
+	Category          string
+	Severity          string
+	AreaName          *string
+	CreatedAt         time.Time
+	ModeratorMessage  *string
+	AuthorDisplayName *string
+	AuthorUsername    *string
 }
 
 // Quick 261118-rz6: the author's side of an ask for review of a removed
@@ -107,7 +111,11 @@ type ReviewAskFactsRow struct {
 // moderator_message is the newest message a moderator wrote on a remove or
 // keep_removed decision made after the newest restore of the report (all
 // decisions when it was never restored), NULL when there is none. Still never
-// who flagged and never who decided.
+// who flagged and never who decided. Amended 2026-12-08 (owner: "i think this
+// should whatever the details are there while its posted", then "yes" to the
+// report shown as its map card): the author's own display name and username,
+// for the card's top line. The service answers only the author, so these are
+// only ever the reader's own.
 func (q *Queries) ReviewAskFacts(ctx context.Context, reportID int64) (ReviewAskFactsRow, error) {
 	row := q.db.QueryRow(ctx, reviewAskFacts, reportID)
 	var i ReviewAskFactsRow
@@ -124,6 +132,8 @@ func (q *Queries) ReviewAskFacts(ctx context.Context, reportID int64) (ReviewAsk
 		&i.AreaName,
 		&i.CreatedAt,
 		&i.ModeratorMessage,
+		&i.AuthorDisplayName,
+		&i.AuthorUsername,
 	)
 	return i, err
 }

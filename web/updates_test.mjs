@@ -15,7 +15,9 @@
 //     link value policy and opens the Policy page; every word is written with
 //     textContent; the severity class comes from a closed table;
 //   - on My activity the Updates rows are marked read once when they are on
-//     view (laptop stack on load, the phone part screen), then a poll runs.
+//     view (laptop stack on load, the phone part screen), then a poll runs;
+//   - (2026-12-08, owner) the review box draws the author's report as its map
+//     card, every word as text, with no control in it.
 //
 // Run it with: node --test web/updates_test.mjs
 // CI runs it with the other web/*.mjs files. It is not embedded in the server.
@@ -275,11 +277,10 @@ function load({ hidden = false, part = null, laptop = false, interval = '30000',
     const title = piece('h2', 'review-ask-title', false, 'Removed');
     title.setAttribute('data-removed', 'Removed');
     title.setAttribute('data-review', 'Under review');
-    // Quick 261120-w7m: the report block and the Under review line.
+    // Quick 261120-w7m: the report block and the Under review line. Amended
+    // 2026-12-08 (owner, the report as its map card): the block is empty in
+    // the template and updates.js builds the card inside it.
     piece('div', 'review-ask-report', true);
-    piece('p', 'review-ask-text', false);
-    piece('p', 'review-ask-what', false);
-    piece('p', 'review-ask-posted', false);
     piece('p', 'review-ask-in-review', true, 'Hidden from others while a moderator reviews it.');
     piece('p', 'review-ask-why', true);
     // Amended 2026-11-27 (owner, quick 261127-kn7): the moderator's message line.
@@ -982,29 +983,226 @@ async function openReviewBoxFrom() {
   return { env, button };
 }
 
-test('the box shows the report under the title, with the type line and the posted line', async () => {
+// ---- Amended 2026-12-08 (owner: "i think this should whatever the details
+// are there while its posted", then "yes" to showing the report the way it
+// looks on the map): the box draws the report as its map card ----------------
+
+// cardBody is one review box answer with everything the card shows.
+function cardBody(over = {}) {
+  return {
+    state: 'in_review', text: 'Cars stuck at the flyover', category: 'Traffic', category_key: 'traffic',
+    severity: 'Low', severity_level: 'low', area: 'Benz Circle', posted: 'Posted 9 min ago', when: '9 min ago',
+    name: 'Ravi M', username: 'ravi_m', confirmed_text: '3', disputed_text: '0', ...over
+  };
+}
+
+// cardOf is the card the script built inside the report block.
+const cardOf = (env) => askPart(env, 'report').find('review-ask__card');
+
+// classOf is an element's class list.
+const classOf = (el) => (el.getAttribute('class') || '').split(' ');
+
+// elementsUnder lists every element in the subtree under el, el included.
+function elementsUnder(el) {
+  const out = [el];
+  for (const child of el.children) {
+    if (child.tagName) { out.push(...elementsUnder(child)); }
+  }
+  return out;
+}
+
+// assertCard checks the card of cardBody(): the laptop bubble's order, every
+// word, the closed classes and no control at all.
+function assertCard(env) {
+  const report = askPart(env, 'report');
+  assert.equal(report.hidden, false);
+  assert.equal(report.children.length, 1, 'the block holds the one card');
+  const card = cardOf(env);
+  assert.ok(card, 'the card is built');
+  assert.deepEqual(classOf(card), ['review-ask__card', 'sev-low'], 'the severity colour comes from the closed table');
+  assert.deepEqual(card.children.map((c) => classOf(c)[0]),
+    ['review-ask__reporter', 'review-ask__pills', 'review-ask__title', 'review-ask__meta', 'review-ask__trust'],
+    'the reporter, the tag, the words, the category line and the counts, in the bubble order');
+
+  const head = card.find('review-ask__reporter');
+  assert.equal(head.tagName, 'DIV', 'the name line is not a link');
+  assert.equal(head.hasAttribute('href'), false);
+  const disc = head.find('review-ask__disc');
+  assert.equal(disc.textContent, 'R');
+  assert.equal(disc.getAttribute('aria-hidden'), 'true');
+  assert.equal(head.find('review-ask__name').textContent, 'Ravi M');
+  assert.equal(head.find('review-ask__handle').textContent, '@ravi_m');
+
+  const tag = card.find('review-ask__severity');
+  assert.deepEqual(classOf(tag), ['review-ask__severity', 'review-ask__severity--low']);
+  assert.equal(tag.textContent, 'Low');
+
+  assert.equal(card.find('review-ask__title').tagName, 'P');
+  assert.equal(card.find('review-ask__title').textContent, 'Cars stuck at the flyover');
+
+  const meta = card.find('review-ask__meta');
+  const badge = meta.find('icon-badge');
+  assert.deepEqual(classOf(badge), ['icon-badge', 'icon-badge--sm']);
+  assert.equal(badge.getAttribute('aria-hidden'), 'true');
+  assert.deepEqual(classOf(badge.children[0]), ['icon-glyph', 'icon-glyph--traffic']);
+  assert.equal(meta.find('review-ask__meta-line').textContent, 'Traffic · 9 min ago', 'the time, with no area and no Posted word');
+
+  const counts = card.find('review-ask__counts');
+  assert.equal(counts.textContent, '3 confirmed · 0 disputed');
+  assert.equal(counts.find('review-ask__dot').getAttribute('aria-hidden'), 'true');
+  const nums = elementsUnder(counts).filter((e) => classOf(e).includes('review-ask__num'));
+  assert.deepEqual(nums.map((n) => n.textContent), ['3', '0']);
+
+  for (const el of elementsUnder(card)) {
+    assert.ok(['DIV', 'SPAN', 'P'].includes(el.tagName), 'no control in the card: found ' + el.tagName);
+    assert.equal(el.hasAttribute('href'), false);
+    assert.equal(el.hasAttribute('tabindex'), false);
+    for (const banned of ['vote', 'more', 'open', 'share', 'fade', 'resolve', 'comment', 'flag']) {
+      assert.equal(classOf(el).some((c) => c.toLowerCase().includes(banned)), false, 'a ' + banned + ' part in the card');
+    }
+  }
+  // Every word of the card, and nothing else: no Confirm, Dispute, Mark
+  // resolved, Open full report, Share, comment count, Fades line or area.
+  assert.equal(card.textContent, 'RRavi M@ravi_mLowCars stuck at the flyoverTraffic · 9 min ago3 confirmed · 0 disputed');
+}
+
+test('2026-12-08: the Under review window draws the report as its map card, with no controls', async () => {
+  const { env } = await openReviewBoxFrom();
+  env.answer(cardBody());
+  await flush();
+  assert.equal(env.askBox.open, true);
+  assert.equal(askPart(env, 'title').textContent, 'Under review');
+  assertCard(env);
+  assert.equal(askPart(env, 'in-review').hidden, false, 'the Hidden from others line stays under the card');
+  for (const part of ['why', 'form', 'send', 'asked', 'none', 'error']) {
+    assert.equal(askPart(env, part).hidden, true, part + ' stays hidden');
+  }
+  assert.equal(env.doc.activeElement, askPart(env, 'title'), 'the title still takes the first focus');
+});
+
+test('2026-12-08: the Removed window draws the same card, then Why, the message, the note and Ask for review', async () => {
+  const { env } = await openBoxFrom();
+  env.answer(cardBody({ state: 'can_ask', why: 'Why: False', moderator_message: 'Say which road.' }));
+  await flush();
+  assert.equal(askPart(env, 'title').textContent, 'Removed');
+  assertCard(env);
+  assert.equal(askPart(env, 'in-review').hidden, true);
+  assert.equal(askPart(env, 'why').textContent, 'Why: False');
+  assert.equal(askPart(env, 'message').textContent, 'From a moderator: Say which road.');
+  assert.equal(askPart(env, 'form').hidden, false);
+  assert.equal(askPart(env, 'send').hidden, false);
+
+  for (const [state, shown] of [['asked', 'asked'], ['no_asks_left', 'none']]) {
+    const again = await openBoxFrom();
+    again.env.answer(cardBody({ state, why: 'Why: False' }));
+    await flush();
+    assertCard(again.env);
+    assert.equal(askPart(again.env, shown).hidden, false, shown + ' shows under the card');
+  }
+});
+
+test('2026-12-08: every word of the card is set as text and builds no markup', async () => {
+  const { env } = await openBoxFrom();
+  const hostile = '<img src=x onerror=alert(1)>';
+  env.answer(cardBody({
+    state: 'can_ask', text: 'Water over the bridge\n<b>near</b> the market', name: hostile, username: '<b>x</b>',
+    category: '<i>Flood</i>', when: '<u>now</u>', severity: '<s>Low</s>', confirmed_text: '<em>1</em>', disputed_text: hostile
+  }));
+  await flush();
+  const card = cardOf(env);
+  const leaves = {
+    'review-ask__title': 'Water over the bridge\n<b>near</b> the market',
+    'review-ask__name': hostile,
+    'review-ask__handle': '@<b>x</b>',
+    'review-ask__disc': 'B',
+    'review-ask__severity': '<s>Low</s>',
+    'review-ask__meta-line': '<i>Flood</i> · <u>now</u>'
+  };
+  for (const [cls, words] of Object.entries(leaves)) {
+    const el = card.find(cls);
+    assert.equal(el.textContent, words, cls + ' holds the words as text');
+    assert.equal(el.children.length, 0, cls + ' has no child built from the words');
+  }
+  assert.equal(card.find('review-ask__counts').textContent, '<em>1</em> confirmed · ' + hostile + ' disputed');
+  const tags = elementsUnder(card).map((e) => e.tagName);
+  assert.equal(tags.some((t) => !['DIV', 'SPAN', 'P'].includes(t)), false, 'only the card parts are elements: ' + tags.join(','));
+});
+
+test('2026-12-08: the severity and the icon reach a class only through the closed lists', async () => {
+  const { env } = await openBoxFrom();
+  env.answer(cardBody({ state: 'asked', severity_level: 'evil sev-critical', category_key: 'x" onload="y' }));
+  await flush();
+  const card = cardOf(env);
+  assert.deepEqual(classOf(card), ['review-ask__card'], 'no severity colour from an unknown level');
+  assert.equal(card.find('review-ask__severity'), null, 'no tag for an unknown level');
+  assert.deepEqual(classOf(card.find('icon-badge').children[0]), ['icon-glyph', 'icon-glyph--other'], 'an unknown category draws the Other icon');
+
+  for (const [level, cls] of [['medium', 'sev-medium'], ['critical', 'sev-critical']]) {
+    const again = await openBoxFrom();
+    again.env.answer(cardBody({ state: 'asked', severity_level: level, severity: level === 'medium' ? 'Medium' : 'Critical', category_key: 'flood' }));
+    await flush();
+    const c = cardOf(again.env);
+    assert.deepEqual(classOf(c), ['review-ask__card', cls]);
+    assert.deepEqual(classOf(c.find('review-ask__severity')), ['review-ask__severity', 'review-ask__severity--' + level]);
+    assert.deepEqual(classOf(c.find('icon-badge').children[0]), ['icon-glyph', 'icon-glyph--flood']);
+  }
+});
+
+test('2026-12-08: no name line without a username, the name falls back to it, and no made up counts', async () => {
+  let { env } = await openBoxFrom();
+  env.answer(cardBody({ state: 'asked', username: undefined, name: 'Ravi M', confirmed_text: undefined }));
+  await flush();
+  assert.equal(cardOf(env).find('review-ask__reporter'), null, 'no line without a username');
+  assert.equal(cardOf(env).find('review-ask__trust'), null, 'no counts line without both numerals');
+  assert.equal(cardOf(env).find('review-ask__title').textContent, 'Cars stuck at the flyover');
+
+  ({ env } = await openBoxFrom());
+  env.answer(cardBody({ state: 'asked', name: '   ', username: '_9lives' }));
+  await flush();
+  assert.equal(cardOf(env).find('review-ask__name').textContent, '_9lives', 'no display name shows the username');
+  assert.equal(cardOf(env).find('review-ask__disc').textContent, 'L', 'the disc takes the first a to z letter');
+});
+
+test('2026-12-08: a second answer replaces the card, and a failed read leaves the block empty and hidden', async () => {
+  const { env } = await openReviewBoxFrom();
+  env.answer(cardBody());
+  await flush();
+  askPart(env, 'close').fire('click');
+  const again = new FakeEl(env.doc, 'button');
+  again.setAttribute('data-review-ask', '61');
+  env.doc.documentElement.appendChild(again);
+  env.doc.fireDoc('click', { target: again, preventDefault() {} });
+  env.answer(cardBody({ state: 'can_ask', why: 'Why: Spam', text: 'Road blocked', category: 'Road blocked', category_key: 'road_blocked' }));
+  await flush();
+  assert.equal(askPart(env, 'report').children.length, 1, 'one card, never two');
+  assert.equal(cardOf(env).find('review-ask__title').textContent, 'Road blocked');
+
+  askPart(env, 'close').fire('click');
+  env.doc.fireDoc('click', { target: again, preventDefault() {} });
+  env.fail();
+  await flush();
+  assert.equal(askPart(env, 'report').hidden, true);
+  assert.equal(askPart(env, 'report').children.length, 0, 'no card left from the last answer');
+});
+
+test('the box shows the report under the title, with the category line', async () => {
   const { env } = await openBoxFrom();
   env.answer({ why: 'Why: False', state: 'can_ask', text: 'Water over the bridge\n<b>near</b> the market', category: 'Flood', severity: 'Low', area: 'Labbipet', posted: 'Posted 2 hours ago' });
   await flush();
   assert.equal(env.askBox.open, true);
   assert.equal(askPart(env, 'title').textContent, 'Removed');
   assert.equal(askPart(env, 'report').hidden, false);
-  assert.equal(askPart(env, 'text').textContent, 'Water over the bridge\n<b>near</b> the market', 'the words go in as text');
-  assert.equal(askPart(env, 'text').children.length, 0, 'no markup is built from the words');
-  assert.equal(askPart(env, 'what').textContent, 'Flood · Low · Labbipet');
-  assert.equal(askPart(env, 'posted').textContent, 'Posted 2 hours ago');
+  // Amended 2026-12-08 (owner, the report as its map card): the words are the
+  // card's title, and the category line is the card's, with the time the
+  // server sends in when (none here) and no area.
+  const title = cardOf(env).find('review-ask__title');
+  assert.equal(title.textContent, 'Water over the bridge\n<b>near</b> the market', 'the words go in as text');
+  assert.equal(title.children.length, 0, 'no markup is built from the words');
+  assert.equal(cardOf(env).find('review-ask__meta-line').textContent, 'Flood');
   assert.equal(askPart(env, 'in-review').hidden, true);
   assert.equal(askPart(env, 'why').hidden, false);
   assert.equal(askPart(env, 'send').hidden, false);
   assert.equal(env.doc.activeElement, askPart(env, 'title'), 'the title still takes the first focus');
-});
-
-test('with no area the type line is category and severity only', async () => {
-  const { env } = await openBoxFrom();
-  env.answer({ state: 'asked', text: 'Water over the bridge', category: 'Flood', severity: 'Low', posted: 'Posted just now' });
-  await flush();
-  assert.equal(askPart(env, 'what').textContent, 'Flood · Low');
-  assert.equal(askPart(env, 'asked').hidden, false);
 });
 
 test('the hidden row under review opens Under review with the report and the X only', async () => {
@@ -1019,7 +1217,7 @@ test('the hidden row under review opens Under review with the report and the X o
   assert.equal(env.doc.activeElement, askPart(env, 'title'), 'the title takes the first focus, no button looks chosen');
   assert.equal(env.panel.hidden, true, 'the bell list behind the box closes as the box opens');
   assert.equal(askPart(env, 'report').hidden, false);
-  assert.equal(askPart(env, 'text').textContent, 'Water over the bridge');
+  assert.equal(cardOf(env).find('review-ask__title').textContent, 'Water over the bridge');
   assert.equal(askPart(env, 'in-review').hidden, false);
   assert.equal(askPart(env, 'in-review').textContent, 'Hidden from others while a moderator reviews it.');
   for (const part of ['why', 'form', 'send', 'asked', 'none', 'error']) {
@@ -1044,7 +1242,7 @@ test('the same box opened again after in_review reads Removed for a removed repo
   await flush();
   assert.equal(askPart(env, 'title').textContent, 'Removed');
   assert.equal(askPart(env, 'in-review').hidden, true);
-  assert.equal(askPart(env, 'text').textContent, 'Road blocked');
+  assert.equal(cardOf(env).find('review-ask__title').textContent, 'Road blocked');
   assert.equal(askPart(env, 'why').textContent, 'Why: Spam');
 });
 

@@ -3716,7 +3716,7 @@
         },
         "/reports/{id}/review-ask": {
             "get": {
-                "description": "For the author of a removed report: why it was removed (absent when no reason was recorded)\nand whether they can ask a moderator to review it. A report can be asked about 3 times in\ntotal, one at a time. For the author of a report hidden while a moderator reviews it: the\nstate in_review, with no Why and no ask. Every answer carries the author's own report: its\ntext, category, severity, coarse area (absent when none is stored) and when it was posted.\nIt never names who flagged, how many flagged, from where, or the moderator. Any report that is\nnot the caller's own removed or under review report gets 404 with nothing revealed. Requires\na session verified by email; an unverified caller receives 401.",
+                "description": "For the author of a removed report: why it was removed (absent when no reason was recorded)\nand whether they can ask a moderator to review it. A report can be asked about 3 times in\ntotal, one at a time. For the author of a report hidden while a moderator reviews it: the\nstate in_review, with no Why and no ask. Every answer carries the author's own report: its\ntext, category, severity, coarse area (absent when none is stored) and when it was posted,\nand what its map card shows: the closed category and severity values, the author's own\ndisplay name and username, and the confirmed and disputed counts as the trust object counts them.\nIt never names who flagged, how many flagged, from where, or the moderator. Any report that is\nnot the caller's own removed or under review report gets 404 with nothing revealed. Requires\na session verified by email; an unverified caller receives 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -6369,10 +6369,42 @@
                     "type": "string",
                     "example": "Flood"
                 },
+                "category_key": {
+                    "description": "CategoryKey is the closed category value the card's icon is drawn from.",
+                    "type": "string",
+                    "enum": [
+                        "flood",
+                        "earthquake",
+                        "fire",
+                        "storm_cyclone",
+                        "road_blocked",
+                        "power_outage",
+                        "shelter_open",
+                        "traffic",
+                        "rescue_needed",
+                        "other"
+                    ],
+                    "example": "flood"
+                },
+                "confirmed_text": {
+                    "description": "ConfirmedText is the report's confirmed count as the trust object's\nconfirmed_text shows it: distinct places, 0 to 99, then 99+.",
+                    "type": "string",
+                    "example": "3"
+                },
+                "disputed_text": {
+                    "description": "DisputedText is the report's disputed count, with the same rule.",
+                    "type": "string",
+                    "example": "0"
+                },
                 "moderator_message": {
                     "description": "ModeratorMessage is a moderator's own words for the person who posted\nthe report, written on its removal or on keeping it removed. It is shown\nonly to that person, marked as from a moderator, never carries a\nmoderator's name and is never in a phone note. Absent while the report\nis in review and when there is none.",
                     "type": "string",
                     "example": "Please say which road is flooded."
+                },
+                "name": {
+                    "description": "Name is the author's own display name, absent when they have none.",
+                    "type": "string",
+                    "example": "Ravi M"
                 },
                 "posted": {
                     "description": "Posted is when the report was posted, in the app's short words.",
@@ -6383,6 +6415,16 @@
                     "description": "Severity is the severity word.",
                     "type": "string",
                     "example": "Critical"
+                },
+                "severity_level": {
+                    "description": "SeverityLevel is the closed severity value the card's tag and colours\nare drawn from.",
+                    "type": "string",
+                    "enum": [
+                        "low",
+                        "medium",
+                        "critical"
+                    ],
+                    "example": "critical"
                 },
                 "state": {
                     "type": "string",
@@ -6398,6 +6440,16 @@
                     "description": "Text is the report's whole description.",
                     "type": "string",
                     "example": "Water over the bridge near the market"
+                },
+                "username": {
+                    "description": "Username is the author's own username, absent when they have none.",
+                    "type": "string",
+                    "example": "ravi_m"
+                },
+                "when": {
+                    "description": "When is how long ago the report was posted, in the app's short words,\nas the card's \"{Category} · {when}\" line reads.",
+                    "type": "string",
+                    "example": "2 hours ago"
                 },
                 "why": {
                     "type": "string",

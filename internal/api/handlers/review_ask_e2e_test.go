@@ -403,3 +403,106 @@ func TestReviewAskFlow(t *testing.T) {
 		}
 	})
 }
+
+// TestReviewAskCardFields pins the owner's 2026-12-08 change to the box ("i
+// think this should whatever the details are there while its posted", then
+// "yes" to the report shown as its map card) over the real router: the
+// author's box, under review and removed, carries the closed category and
+// severity values, the card's time, the author's own display name and
+// username and the confirmed and disputed counts as the trust object counts
+// them (places, never the author's own vote); a stranger and the moderator
+// get the same 404 as before, with none of it; and the bell rows stay as they
+// were, with no name, username or count of the author.
+func TestReviewAskCardFields(t *testing.T) {
+	srv, mailer, pool := newE2EServerWith(t, p20Tweak(newP20Clock(), func(d *api.Deps) {
+		d.ModeratorEmails = modAllowList(t, "rzc-mod@example.com")
+	}))
+	author := newVerifiedClient(t, srv, mailer, "rzc-author@example.com")
+	stranger := newVerifiedClient(t, srv, mailer, "rzc-stranger@example.com")
+	moderator := newVerifiedClient(t, srv, mailer, "rzc-mod@example.com")
+	newVerifiedClient(t, srv, mailer, "rzc-voter-1@example.com")
+	newVerifiedClient(t, srv, mailer, "rzc-voter-2@example.com")
+	newVerifiedClient(t, srv, mailer, "rzc-voter-3@example.com")
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE accounts SET display_name = 'Asha K', username = 'asha_kk', username_screen = 'clear' WHERE email = 'rzc-author@example.com'`)
+
+	review := submitReportGetID(t, author, srv.URL, vvbBody("Cars stuck at the flyover"))
+	removed := submitReportGetID(t, author, srv.URL, vvbBody("Road blocked by a fallen tree"))
+	exec(`UPDATE reports SET moderation_state = 'review' WHERE id = $1`, review)
+	if status, _ := modActionBody(t, moderator, srv.URL, removed, "remove", `{"reason":"false"}`); status != http.StatusOK {
+		t.Fatalf("remove: %d", status)
+	}
+	// Two confirming places (two people in one), one disputing place, and the
+	// author's own confirm, which never counts.
+	for _, id := range []int64{review, removed} {
+		for _, v := range []struct{ email, value, cell string }{
+			{"rzc-author@example.com", "confirm", "tdr1v8a"},
+			{"rzc-voter-1@example.com", "confirm", "tdr1v8a"},
+			{"rzc-voter-2@example.com", "confirm", "tdr1v8a"},
+			{"rzc-stranger@example.com", "confirm", "tdr1v8b"},
+			{"rzc-voter-3@example.com", "dispute", "tdr1v8c"},
+		} {
+			exec(`INSERT INTO votes (report_id, account_id, kind, value, geohash_cell)
+				SELECT $1, a.id, 'content', $2, $3 FROM accounts a WHERE a.email = $4`, id, v.value, v.cell, v.email)
+		}
+	}
+
+	for _, c := range []struct {
+		name, state string
+		id          int64
+	}{{"under review", "in_review", review}, {"removed", "can_ask", removed}} {
+		status, raw := rzGet(t, author, srv.URL, c.id)
+		if status != http.StatusOK {
+			t.Fatalf("%s: GET %d %s", c.name, status, raw)
+		}
+		var box map[string]any
+		if err := json.Unmarshal(raw, &box); err != nil {
+			t.Fatalf("%s: decoding %s: %v", c.name, raw, err)
+		}
+		want := map[string]string{
+			"state": c.state, "category": "Flood", "category_key": "flood", "severity": "Low", "severity_level": "low",
+			"name": "Asha K", "username": "asha_kk", "confirmed_text": "2", "disputed_text": "1",
+		}
+		for key, value := range want {
+			if box[key] != value {
+				t.Errorf("%s: %s = %v, want %q", c.name, key, box[key], value)
+			}
+		}
+		when, _ := box["when"].(string)
+		if when == "" || box["posted"] != "Posted "+when {
+			t.Errorf("%s: when %q and posted %v, want the posted time without its Posted word", c.name, when, box["posted"])
+		}
+		for _, banned := range []string{"flag", "moderator", "spam", "latitude", "geohash", "tdr1v8"} {
+			if strings.Contains(strings.ToLower(string(raw)), banned) {
+				t.Errorf("%s: the box carries %q: %s", c.name, banned, raw)
+			}
+		}
+
+		for who, client := range map[string]*http.Client{"a stranger": stranger, "the moderator": moderator} {
+			status, raw := rzGet(t, client, srv.URL, c.id)
+			if status != http.StatusNotFound {
+				t.Errorf("%s on the %s report: %d %s, want 404", who, c.name, status, raw)
+			}
+			for _, leak := range []string{"asha_kk", "Asha K", "confirmed_text", "disputed_text", "category_key", "Cars stuck", "Road blocked"} {
+				if strings.Contains(string(raw), leak) {
+					t.Errorf("%s on the %s report: the 404 carries %q: %s", who, c.name, leak, raw)
+				}
+			}
+		}
+	}
+
+	// The bell rows about the author's own reports are as they were: no
+	// name, username or count of the author on any row.
+	_, bellRaw := p32uPoll(t, "bell", author, srv.URL)
+	for _, leak := range []string{"asha_kk", "Asha K", "confirmed_text", "disputed_text", "category_key"} {
+		if strings.Contains(string(bellRaw), leak) {
+			t.Errorf("the bell carries %q: %s", leak, bellRaw)
+		}
+	}
+}

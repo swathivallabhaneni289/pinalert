@@ -174,12 +174,14 @@ func TestReviewAskNoDashes(t *testing.T) {
 // and the CSS breaks a long word inside the block.
 func TestReviewAskBoxShowsTheReport(t *testing.T) {
 	box := p421ReadTemplate(t, "review_ask_box.html.tmpl")
+	// Amended 2026-12-08 (owner: "i think this should whatever the details are
+	// there while its posted", then "yes" to the report shown as its map
+	// card): the report block is empty in the template and updates.js builds
+	// the card inside it, so its three lines of text are gone
+	// (review_ask_card_contract_test.go pins the card).
 	p421InOrder(t, "the box", box,
 		`data-removed="Removed" data-review="Under review" id="review-ask-title" tabindex="-1">Removed</h2>`,
-		`<div class="review-ask__report" id="review-ask-report" hidden>`,
-		`<p class="review-ask__text" id="review-ask-text"></p>`,
-		`<p class="review-ask__what" id="review-ask-what"></p>`,
-		`<p class="review-ask__posted" id="review-ask-posted"></p>`,
+		`<div class="review-ask__report" id="review-ask-report" hidden></div>`,
 		`id="review-ask-in-review" hidden>Hidden from others while a moderator reviews it.</p>`,
 		`id="review-ask-why" hidden></p>`)
 	// Amended 2026-11-20 (quick 261120-b4k, owner on the Phase 4 flag check:
@@ -188,8 +190,8 @@ func TestReviewAskBoxShowsTheReport(t *testing.T) {
 	// (TestReviewAskBoxIsAWindow).
 	code := stripJSComments(p421ReadStatic(t, "js/updates.js"))
 	for _, want := range []string{
-		"'in_review'", "'data-review'", "'data-removed'", "ask.reportText.textContent = words",
-		"ask.reportWhat.textContent = what", "ask.reportPosted.textContent = posted", "ask.inReview.hidden = !inReview",
+		"'in_review'", "'data-review'", "'data-removed'", "ask.report.textContent = ''",
+		"ask.report.appendChild(buildReportCard(body, words))", "ask.inReview.hidden = !inReview",
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("updates.js lacks %q", want)
