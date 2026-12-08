@@ -157,6 +157,12 @@ func DemoRoutes(cfg DemoConfig) chi.Router {
 		pages.Get("/profile", DemoProfilePage(cfg.Template, store, cfg.Page))
 		pages.Get("/profile/followers", DemoPeopleListPage(cfg.Template, store, cfg.Page, "followers"))
 		pages.Get("/profile/following", DemoPeopleListPage(cfg.Template, store, cfg.Page, "following"))
+		// The Demo's Settings and its three People and reports lists (quick
+		// 261208-wsz plan 02, 2026-12-09).
+		pages.Get("/settings", DemoSettingsPage(cfg.Template, store, cfg.Page))
+		pages.Get("/settings/muted-reports", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListMutedReports))
+		pages.Get("/settings/muted-people", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListMutedPeople))
+		pages.Get("/settings/blocked", DemoSettingsListPage(cfg.Template, store, cfg.Page, SettingsListBlocked))
 	}
 	r.Get("/api/v/{visit}/reports", demoNearby(store))
 	r.Get("/api/v/{visit}/reports/{id}/timeline", demoTimeline(store))

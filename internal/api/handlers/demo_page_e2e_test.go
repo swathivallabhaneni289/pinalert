@@ -298,6 +298,9 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the third
 		// place of the bars is Profile at /demo/profile, not My activity.
 		`href="/demo"`, `href="/demo/alerts?v=`, `href="/demo/profile?v=`,
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo draws the phone gear
+		// now, and it opens the Demo Settings, never the real /settings.
+		`class="app-topbar__gear" href="/demo/settings?v=`,
 		`<h1 class="app-topbar__title">Pinalert</h1>`, `href="/demo?post=1"`,
 		// Amended 2026-10-29 by the Phase 5 review fix (WR-T07): Exit demo is named by
 		// its visible text, so the aria-label "Exit the demo" is gone (WCAG 2.5.3).
@@ -308,7 +311,7 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 		}
 	}
 	for _, banned := range []string{
-		`aria-label="Exit the demo"`, "data-account-id", "data-push-key", "tel:", "bell-trigger", "app-topbar__gear",
+		`aria-label="Exit the demo"`, "data-account-id", "data-push-key", "tel:", "bell-trigger",
 		// Amended 2026-12-09 (quick 261208-wsz): the Demo draws the person menu now
 		// (My profile, Exit demo), so the account-menu ids are allowed; the real
 		// menu's log out form and box stay banned.

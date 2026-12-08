@@ -50,7 +50,9 @@ type demoActivityViewModel struct {
 // limit.
 func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		vm, world, ok := newDemoPlaceModel(w, r, store, cfg, NavActivity)
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo bar no longer
+		// holds My activity, so the phone title is set here, as the real page does.
+		vm, world, ok := newDemoPlaceModel(w, r, store, cfg, NavActivity, navTitle(activityTitle))
 		if !ok {
 			return
 		}
@@ -89,12 +91,28 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 			}
 			// The part screen's address stays in the Demo and in this visit. The
 			// key is always one of the part constants, never the request value.
-			p.Href = listHref + "&" + demoPartParam + "=" + p.Key
+			// Amended 2026-12-09: a part opened from the list carries back=list,
+			// so its back arrow returns to the list, as from=activity does on the
+			// real page.
+			p.Href = listHref + "&" + demoPartParam + "=" + p.Key + "&" + demoBackParam + "=" + demoBackList
 			parts = append(parts, p)
 		}
-		if name := view.CurrentName(); name != "" {
+		// The back arrow mirrors activityBackHref: back=list goes to the list,
+		// the list itself and every other part go to the Demo Settings, and the
+		// Updates part (drawn in a later plan) goes to Nearby. The match on back
+		// is exact and the value is only compared, never written into the page.
+		// A bare list has no part, so it reads like any part but Updates.
+		name := view.CurrentName()
+		if name != "" {
 			vm.Nav.Title = name
+		}
+		switch {
+		case name != "" && r.URL.Query().Get(demoBackParam) == demoBackList:
 			vm.Nav.BackHref = listHref
+		case view.CurrentPart == activityPartUpdates:
+			vm.Nav.BackHref = vm.Nav.DemoLinks.Nearby
+		default:
+			vm.Nav.BackHref = vm.Nav.DemoLinks.Settings
 		}
 		serveDemoPlace(w, tmpl, demoActivityTemplate, demoActivityViewModel{
 			demoViewModel: vm,
@@ -106,6 +124,15 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 
 // demoPartParam is the query parameter that picks a part of My activity.
 const demoPartParam = "part"
+
+// demoBackParam and demoBackList (quick 261208-wsz plan 02, 2026-12-09): a part
+// opened from the My activity list carries back=list, so its back arrow goes to
+// the list. Only the exact word list counts, and it is never echoed; from stays
+// free for from=welcome.
+const (
+	demoBackParam = "back"
+	demoBackList  = "list"
+)
 
 // demoActivityData reads the visitor's activity out of a world as the service
 // shape the real page is built from. The neighbour votes that have fallen due

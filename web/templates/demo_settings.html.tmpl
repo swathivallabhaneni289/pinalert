@@ -1,0 +1,187 @@
+{{/*
+  The Demo's Settings (quick 261208-wsz plan 02, 2026-12-09; owner: "Demo, there
+  is no profile or like the settings where the my activity thing and the other
+  things are mentioned", then "yes build both"). It copies the non moderator
+  sections of settings.html.tmpl, with the same ids, classes, titles, section
+  lines and row labels, so the real stylesheets find everything they expect, and
+  demo_drift_test.go fails when the real page changes until this one matches.
+
+  What the Demo leaves out, because it has no account and nothing may reach the
+  real one:
+    - Notifications: the switch and the distance select have no script, so a
+      change stays on screen; no permission prompt, no request, no install row,
+      no blocked or unsupported variant, no home area variant, no error lines.
+    - People and reports: the three rows show 0 and open the three Demo lists.
+    - About Pinalert: no Add to Dock or Install app row (the Demo is not
+      installed) and no Low data view row (its choice sets a cookie and it leaves
+      the Demo; the Demo sign in page keeps its own Low data view button), so the
+      section line drops its clause about the lighter version. Disclaimer and
+      Policy are buttons that open the reader in place, with no address that
+      could leave the Demo.
+    - Account: one row, Exit demo; no Log out, Log out of all devices or Delete
+      my account, and none of their boxes.
+  No settings-alerts.js, settings-people.js, install-app.js or other account
+  script is loaded, the main names no account id or push key, and there is no
+  app head (it would register the service worker). Every address is a Demo one.
+*/}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/icons/app.svg" type="image/svg+xml">
+  <title>Pinalert Demo: Settings</title>
+  <link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/auth.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/chrome.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/app-bar.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/places.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/legal.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/window.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/updates.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/device-guide.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/person.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/phone.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/static/css/demo.css?v={{.AssetVersion}}">
+  <script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+</head>
+<body class="has-app-bar">
+  {{template "demo_strip" .}}
+  <div class="top-chrome">
+    {{template "app_topbar" .}}
+  </div>
+  <div id="notice-live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-content">
+  <main class="place-page place-page--settings" data-demo="1" data-visit="{{.Visit}}" data-api-base="{{.APIBase}}">
+    <h1 class="place-head">Settings</h1>
+
+    <section class="place-section" id="settings-activity-section" aria-labelledby="settings-activity-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-activity-title">Activity</h2>
+      </div>
+      <div class="place-box" id="settings-activity-box">
+        <a class="place-row" href="{{.Nav.DemoLinks.Activity}}">
+          <span class="place-row__text">
+            <span class="place-row__label">My activity</span>
+          </span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="place-section" id="settings-alerts-section" aria-labelledby="settings-phone-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-phone-title">Notifications</h2>
+        <p class="place-section__line">Choose what Pinalert tells you about.</p>
+      </div>
+      <div>
+      <div class="place-box" id="settings-alerts-box">
+        <div id="settings-device-row">
+          <label class="place-row place-row--switch" id="settings-device-on" for="settings-device-switch">
+            <span class="place-row__text">
+              <span class="place-row__label">Alerts on this device</span>
+              <span class="place-row__sub">Critical reports and severe official alerts near your home area, and posts by people you follow.</span>
+            </span>
+            <input class="place-switch" type="checkbox" role="switch" id="settings-device-switch" name="device_alerts">
+          </label>
+        </div>
+        <div id="settings-radius-wrap">
+          <div class="place-row" id="settings-radius-row">
+            <label class="place-row__text" for="settings-radius-select">
+              <span class="place-row__label">How far from my home area</span>
+            </label>
+            <select class="place-select" id="settings-radius-select" name="alert_radius_km">
+              {{- range .AlertRadii}}
+              <option value="{{.}}"{{if eq . $.AlertRadiusKm}} selected{{end}}>{{.}} km</option>
+              {{- end}}
+            </select>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="place-section" aria-labelledby="settings-people-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-people-title">People and reports</h2>
+        <p class="place-section__line">Reports and people you muted or blocked.</p>
+      </div>
+      <div id="settings-people-wrap">
+      <div class="place-box" id="settings-people-box">
+        <a class="place-row" id="settings-muted-row" href="{{.MutedReportsHref}}">
+          <span class="place-row__text">
+            <span class="place-row__label">Muted reports</span>
+          </span>
+          <span class="place-row__value" id="settings-muted-value">0</span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </a>
+        <a class="place-row" id="settings-muted-people-row" href="{{.MutedPeopleHref}}">
+          <span class="place-row__text">
+            <span class="place-row__label">Muted people</span>
+          </span>
+          <span class="place-row__value" id="settings-muted-people-value">0</span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </a>
+        <a class="place-row" id="settings-blocked-row" href="{{.BlockedHref}}">
+          <span class="place-row__text">
+            <span class="place-row__label">Blocked people</span>
+          </span>
+          <span class="place-row__value" id="settings-blocked-value">0</span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </a>
+      </div>
+      </div>
+    </section>
+
+    <section class="place-section" aria-labelledby="settings-about-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-about-title">About Pinalert</h2>
+        <p class="place-section__line">The rules and how your data is used.</p>
+      </div>
+      <div class="place-box">
+        <button type="button" class="place-row" data-open-reader="disclaimer" aria-haspopup="dialog">
+          <span class="place-row__text">
+            <span class="place-row__label">Disclaimer</span>
+            <span class="place-row__sub">Unofficial service, what it can and cannot promise</span>
+          </span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="place-row" data-open-reader="policy" aria-haspopup="dialog">
+          <span class="place-row__text">
+            <span class="place-row__label">Policy</span>
+            <span class="place-row__sub">Privacy, data kept, reporting rules</span>
+          </span>
+          <span class="app-icon app-icon--chevron-right" aria-hidden="true"></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="place-section" aria-labelledby="settings-account-title">
+      <div class="place-section__intro">
+        <h2 class="place-section__title" id="settings-account-title">Account</h2>
+      </div>
+      <div class="place-box">
+        <a class="place-row place-row--button" href="{{.Nav.DemoLinks.Exit}}">
+          <span class="place-row__text">
+            <span class="place-row__label">Exit demo</span>
+          </span>
+        </a>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  {{/* The legal text keeps the real Call button (tel:) and the contact address (mailto:); neither is a page link (2026-12-09, owner note in the summary). */}}
+  {{template "reader_dialog.html.tmpl" .}}
+
+  {{template "app_bottombar" .}}
+
+  <script src="/static/js/api-base.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/account-menu.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/app-bar.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/reader.js?v={{.AssetVersion}}" defer></script>
+  <script src="/static/js/demo.js?v={{.AssetVersion}}" defer></script>
+</body>
+</html>

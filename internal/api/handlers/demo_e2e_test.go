@@ -744,7 +744,10 @@ func TestDemoPlacesWriteNothing(t *testing.T) {
 
 	// Amended 2026-12-09 (quick 261208-wsz): the Demo's profile and its two lists
 	// are places of the visit too, and write nothing either.
-	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo/profile", "/demo/profile/followers", "/demo/profile/following", "/demo"} {
+	// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo's Settings and its
+	// three lists write nothing and set no cookie either.
+	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo/profile", "/demo/profile/followers", "/demo/profile/following",
+		"/demo/settings", "/demo/settings/muted-reports", "/demo/settings/muted-people", "/demo/settings/blocked", "/demo"} {
 		if status, body := fetch(http.MethodGet, place+"?v="+visit, nil); status != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200: %.200s", place, status, body)
 		}

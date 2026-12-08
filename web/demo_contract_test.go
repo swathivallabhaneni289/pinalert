@@ -275,6 +275,12 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 	p13MustContain(t, "nav.go", string(nav), "func demoNavFor(", "Demo bool",
 		`"/demo"`, `"/demo/alerts"`, `"/demo/activity"`, `"/demo/profile"`)
 	p13MustContain(t, "app_bar.html.tmpl", bar, `{{else}}`, `{{template "demo_corner" .}}`)
+	// Amended 2026-12-09 (quick 261208-wsz plan 02, owner: "yes build both"): the
+	// real gear line stays under the guard above, and the Demo's corner holds its
+	// own gear to the Demo Settings, under the same ShowGear condition.
+	corner := p13ReadTemplate(t, "demo_bar.html.tmpl")
+	p13MustContain(t, "demo_bar.html.tmpl", corner, `{{define "demo_corner"}}`, `{{if .Nav.ShowGear}}`,
+		`class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"`)
 }
 
 // TestApiBaseSeam pins that the three scripts that build report URLs hold no
@@ -745,10 +751,16 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 	// menu's ids and classes, and no log out form or box.
 	p13MustContain(t, "demo_bar.html.tmpl", bar, `{{define "demo_corner"}}`, `{{define "demo_account_menu"}}`,
 		`id="account-menu-trigger" class="account-trigger"`, `id="account-menu" role="menu" hidden`,
-		`class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}"`, `class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}"`,
-		"auth-icon--user", "auth-icon--log-out", "My profile", "Exit demo")
+		`class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}"`, `class="account-menu__item" href="{{.Nav.DemoLinks.Settings}}"`,
+		`class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}"`,
+		"auth-icon--user", "auth-icon--settings", "auth-icon--log-out", "My profile", "Settings", "Exit demo",
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the corner holds the phone's
+		// gear too, the real line with only its address changed, under ShowGear.
+		`{{if .Nav.ShowGear}}`, `class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"`)
 	p13MustNotContain(t, "demo_bar.html.tmpl", bar, "<form", "/auth/logout", "logout-confirm", `href="/`)
-	if n := strings.Count(bar, `role="menuitem"`); n != 2 {
-		t.Errorf("the Demo person menu holds %d items, want 2", n)
+	// Amended 2026-12-09 (quick 261208-wsz plan 02): the menu holds My profile,
+	// Settings and Exit demo, three items (it was two).
+	if n := strings.Count(bar, `role="menuitem"`); n != 3 {
+		t.Errorf("the Demo person menu holds %d items, want 3", n)
 	}
 }

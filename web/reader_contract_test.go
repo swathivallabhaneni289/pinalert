@@ -203,7 +203,9 @@ func TestReaderOpeners(t *testing.T) {
 		name := strings.TrimPrefix(path, "templates/")
 		raw, _ := fs.ReadFile(TemplatesFS, path)
 		src := string(raw)
-		if name != "index.html.tmpl" && name != "settings.html.tmpl" && strings.Contains(src, `{{template "reader_dialog.html.tmpl"`) {
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo's Settings opens the
+		// same reader window from its Disclaimer and Policy buttons.
+		if name != "index.html.tmpl" && name != "settings.html.tmpl" && name != "demo_settings.html.tmpl" && strings.Contains(src, `{{template "reader_dialog.html.tmpl"`) {
 			t.Errorf("%s includes the reader window; only Nearby and Settings open it", name)
 		}
 		return nil

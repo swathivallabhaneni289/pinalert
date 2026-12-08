@@ -80,6 +80,10 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 		// Demo places: the Demo strip, then the top bar.
 		"templates/demo_person.html.tmpl":      "demo+top",
 		"templates/demo_people_list.html.tmpl": "demo+top",
+		// Amended 2026-12-09 (quick 261208-wsz plan 02): the Demo's Settings and its
+		// three lists open like the other Demo places: the Demo strip, then the top bar.
+		"templates/demo_settings.html.tmpl":      "demo+top",
+		"templates/demo_settings_list.html.tmpl": "demo+top",
 		// Amended 2026-10-29 by Phase 8 plan 04 (D-05, UI-SPEC Surface 6): the
 		// public status page of a shared link is a page of its own with no bar,
 		// no strip and no top wrapper (a wordmark row only).
