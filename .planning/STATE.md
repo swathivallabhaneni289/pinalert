@@ -5,8 +5,8 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: robustness-real-world-resilience
 status: verifying
-stopped_at: "2026-12-08: owner check round on the test copy; Phase 4 all passed but CONTACT_EMAIL; Phase 8 comment moderation and reply row passed with owner asked changes; Phase 9 Follow and Unfollow passed; local main 128 commits past the last push (93342c35), every merge gated green; migration 00035 added (run 32 to 35 on Supabase BEFORE deploying)"
-last_updated: "2026-12-08T16:45:00.000Z"
+stopped_at: "2026-12-09: owner check round on the test copy; Phase 8 share link and laptop walk passed; Phase 9 bell row turning confirmed and the star box passed; two owner decisions built (a block hides the blocked person's reports, quick 261209-bhr; My activity gets Marked resolved and loses the part lines, quick 261209-mrs); local main 143 commits past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
+last_updated: "2026-12-08T20:45:00.000Z"
 progress:
   total_phases: 14
   completed_phases: 9
@@ -23,11 +23,10 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** A report showing "confirmed by N nearby" must be verifiably backed by N
 independent nearby confirmations, resistant to trivial gaming.
-**Current focus (2026-12-08):** every phase is built. The site is live at https://pinalert.onrender.com
+**Current focus (2026-12-09):** every phase is built. The site is live at https://pinalert.onrender.com
 on Supabase; the last push is 93342c35 (2026-12-07, CI green). Since then the owner's check round on the
-test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (128 commits, 30
-merges), each with a full gate on a fresh database (latest green, 1938cc85: 7691 Go tests and 2284 script
-tests, 0 failures). What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 35 (run them
+test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (143 commits, 35
+merges), each with a full gate on a fresh database. What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 35 (run them
 BEFORE deploying the new code: since 00035 the moderator decisions fail on a database below 35),
 and two Render settings. A phase counts finished only when its VERIFICATION.md says `status: passed`.
 
@@ -45,18 +44,32 @@ are done after launch. Still open, check by check:
   owner's word, laptop and phone sizes). Left: CONTACT_EMAIL on Render on deploy day, or an owner yes to
   none; then Phase 4 can close.
 - 5: SACHET read fixed (quick 261207-hko, pushed in 93342c35), still to be seen on the live site; Demo
-  from Welcome, the feed unavailable notice, OFFICIAL_REFRESH_TOKEN, a phone alert.
-- 7.1: sign in pages on the phone, in dark and Low data; a real code email (needs the Resend domain).
+  from Welcome (owner, on the Mac), the feed unavailable notice (Claude), OFFICIAL_REFRESH_TOKEN, a phone
+  alert.
+- 7.1: sign in pages in dark mode (owner, on the Mac) and at phone size (Claude, iPhone simulator); a
+  real code email (needs the Resend domain).
 - 8: PASSED 2026-12-08: Remove and Keep on a flagged comment, and the reply bell row. On the way the owner
   asked for, and got: removed comments in the moderator's Removed part behind a Show select, a Restore for
   a removed comment (migration 00035, bell row "A moderator restored your comment."), and comment and
-  reply bell rows that open the report at the comment. Left: a share link, the comment box over the phone
-  keyboard, the laptop pin and panel walk, the WhatsApp preview (live site).
+  reply bell rows that open the report at the comment. PASSED 2026-12-08: the share link (Share is the
+  icon alone; the Share window, Copy link and the public page in a Private window) and the laptop pin and
+  panel walk. Left: the comment box over the phone keyboard (Claude, iPhone simulator), the WhatsApp
+  preview (live site).
 - 9: Follow and Unfollow PASSED 2026-12-08; on the way your own report now shows your name line, empty
   Followers and Following lists show the title alone, and Muted reports, Muted people and Blocked people
-  open as their own pages. Left: a bell row turning confirmed, Show more, a phone follow alert, the
-  Followers scroll.
+  open as their own pages. PASSED 2026-12-08: a bell row turning confirmed ("confirmed by 2 people
+  nearby"); the star box, with Skip beside the stars keeping the report open, and the rating always inside
+  the report card, also when a resolve closes it (the corner box is gone). Owner decision 2026-12-09: a
+  block hides the blocked person's reports from the one who blocked, everywhere, Critical included, one
+  way (quick 261209-bhr, D-12 amended). Left: Show more after a reload (owner, on the Mac), the Followers
+  scroll (Claude, iPhone simulator), a phone follow alert (real phone, after launch).
 Real phone checks need a second live account, which needs the Resend domain first.
+
+Merged on local main 2026-12-09 (not pushed): blocked people's reports are hidden from the blocker
+(261209-bhr); My activity lists the reports you marked resolved in a Marked resolved row, and the line
+under each part's title is gone (261209-mrs). Merged 2026-12-08: Skip on the star box keeps the report open
+and sits beside the stars; the star box is always in the report card; Share on the report is the icon
+alone.
 
 Merged on local main 2026-12-07 and 08 from the owner's checks (not pushed): the bell gets an x on each
 row and Clear all, the same on the Updates page (quick 261207-mbh, td2); bell rows about ended reports drop
