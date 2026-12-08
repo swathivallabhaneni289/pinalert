@@ -151,41 +151,34 @@ func TestParseActivityPart(t *testing.T) {
 }
 
 // TestActivityPartsInOrder pins the parts, their one word names (quick
-// 261117-vuf), their left lines from UI-SPEC 3a, their hub icons and their
-// addresses. Updates is built first for its own screen.
+// 261117-vuf), their hub icons and their addresses. Updates is built first for
+// its own screen. Amended 2026-12-09 (owner: "i think my activity should have marked
+// resolve also", and "you can remove lines - Reports you said are true. and
+// similar ones"): Marked resolved is a part after
+// Disputed, and the parts carry no line under their titles.
 func TestActivityPartsInOrder(t *testing.T) {
 	view := wm5Cards(t, service.ActivityPage{}, "")
-	var keys, names, lines, icons, hrefs []string
+	var keys, names, icons, hrefs []string
 	for _, p := range view.Parts {
 		keys = append(keys, p.Key)
 		names = append(names, p.Name)
-		lines = append(lines, p.Line)
 		icons = append(icons, p.Icon)
 		hrefs = append(hrefs, p.Href)
 	}
-	if want := []string{"updates", "confirmed", "disputed", "ended"}; !slices.Equal(keys, want) {
+	if want := []string{"updates", "confirmed", "disputed", "resolved", "ended"}; !slices.Equal(keys, want) {
 		t.Errorf("keys = %v, want %v", keys, want)
 	}
-	if want := []string{"Updates", "Confirmed", "Disputed", "Ended"}; !slices.Equal(names, want) {
+	if want := []string{"Updates", "Confirmed", "Disputed", "Marked resolved", "Ended"}; !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
-	wantLines := []string{
-		"Changes on reports you posted or voted on, newest first.",
-		"Reports you said are true.",
-		"Reports you said are wrong.",
-		"Everyone's reports near you that ended in the last 7 days.",
-	}
-	if !slices.Equal(lines, wantLines) {
-		t.Errorf("lines = %v, want %v", lines, wantLines)
-	}
-	if want := []string{"bell", "check-circle", "circle-x", "history"}; !slices.Equal(icons, want) {
+	if want := []string{"bell", "check-circle", "circle-x", "shield-check", "history"}; !slices.Equal(icons, want) {
 		t.Errorf("icons = %v, want %v", icons, want)
 	}
 	// Amended 2026-12-07 (quick 261207-wgp): the Updates row opens the Updates
 	// screen with from=activity, so its back arrow goes to My activity.
 	// Amended 2026-12-08 (owner: "same thing for confirmed, disputed and
 	// ended"): every row opens its part with from=activity.
-	wantHrefs := []string{"/profile?part=updates&from=activity", "/profile?part=confirmed&from=activity", "/profile?part=disputed&from=activity", "/profile?part=ended&from=activity"}
+	wantHrefs := []string{"/profile?part=updates&from=activity", "/profile?part=confirmed&from=activity", "/profile?part=disputed&from=activity", "/profile?part=resolved&from=activity", "/profile?part=ended&from=activity"}
 	if !slices.Equal(hrefs, wantHrefs) {
 		t.Errorf("hrefs = %v, want %v", hrefs, wantHrefs)
 	}
@@ -240,11 +233,13 @@ func TestActivityShownParts(t *testing.T) {
 		}
 		return keys
 	}
-	four := []string{"updates", "confirmed", "disputed", "ended"}
-	for _, current := range []string{"", "confirmed", "disputed", "ended"} {
+	// Amended 2026-12-09 (owner: "i think my activity should have marked
+	// resolve also"): Marked resolved is drawn after Disputed.
+	five := []string{"updates", "confirmed", "disputed", "resolved", "ended"}
+	for _, current := range []string{"", "confirmed", "disputed", "resolved", "ended"} {
 		view := wm5Cards(t, wm5MixedPage(), current)
-		if got := keysOf(activityShownParts(view.Parts, view.CurrentPart)); !slices.Equal(got, four) {
-			t.Errorf("screen %q draws %v, want %v", current, got, four)
+		if got := keysOf(activityShownParts(view.Parts, view.CurrentPart)); !slices.Equal(got, five) {
+			t.Errorf("screen %q draws %v, want %v", current, got, five)
 		}
 	}
 	view := wm5Cards(t, wm5MixedPage(), "updates")
@@ -263,6 +258,7 @@ func TestActivityPartEmptyStates(t *testing.T) {
 		"updates":   {"No updates yet", "Changes on reports you posted or voted on will show here."},
 		"confirmed": {"No confirmations yet", "Reports you confirm will appear here."},
 		"disputed":  {"No disputes yet", "Reports you dispute will appear here."},
+		"resolved":  {"Nothing marked resolved yet", "Reports you mark resolved will appear here."},
 		"ended":     {"No ended reports nearby", "Nothing in this area was resolved or faded out in the last 7 days."},
 	}
 	for _, p := range view.Parts {
@@ -299,6 +295,10 @@ func TestActivityPartMembership(t *testing.T) {
 		{"vote dispute provisional", vote(service.VoteDispute, service.VisibilityProvisional, false), "disputed", "dispute", "Ongoing"},
 		{"vote dispute expired", vote(service.VoteDispute, service.VisibilityProvisional, true), "disputed", "dispute", "Expired"},
 		{"vote dispute retracted expired", vote(service.VoteDispute, service.VisibilityRetracted, true), "disputed", "dispute", "Resolved"},
+		// Added 2026-12-09 (owner: "i think my activity should have marked
+		// resolve also"): a standing resolve mark is only in Marked resolved.
+		{"resolve mark closed", vote(service.VoteResolve, service.VisibilityRetracted, false), "resolved", "resolve", "Resolved"},
+		{"resolve mark still open", vote(service.VoteResolve, service.VisibilityLive, false), "resolved", "resolve", "Ongoing"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -409,6 +409,7 @@ func TestActivityHubSummaries(t *testing.T) {
 			"updates":   "No updates yet",
 			"confirmed": "Nothing confirmed yet",
 			"disputed":  "Nothing disputed yet",
+			"resolved":  "Nothing marked resolved yet",
 			"ended":     "Last 7 days, near your area",
 		}
 		for _, p := range view.Parts {
@@ -841,4 +842,41 @@ func TestFillUpdatesPart(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestActivityResolvedPart is quick task 261209 (owner, 2026-12-09: "i think
+// my activity should have marked resolve also"). A report the account confirmed
+// and then marked resolved has a card in Confirmed and a card in Marked
+// resolved; the resolve card says what the account did, and the hub row counts
+// and names its newest card.
+func TestActivityResolvedPart(t *testing.T) {
+	confirm := wm5Vote(5, service.VoteConfirm, service.VisibilityRetracted, false)
+	resolve := wm5Vote(5, service.VoteResolve, service.VisibilityRetracted, false)
+	resolve.VotedAt = wm5Now.Add(-5 * time.Minute)
+	view := wm5Cards(t, service.ActivityPage{Votes: []service.VotedReport{resolve, confirm}}, "")
+
+	confirmed := wm5Part(t, view, "confirmed")
+	resolved := wm5Part(t, view, "resolved")
+	if len(confirmed.Rows) != 1 || len(resolved.Rows) != 1 {
+		t.Fatalf("Confirmed holds %d and Marked resolved %d cards, want 1 each", len(confirmed.Rows), len(resolved.Rows))
+	}
+	card := resolved.Rows[0]
+	if card.ReportID != 5 || card.Kind != "resolve" {
+		t.Errorf("resolve card = report %d kind %q, want report 5 kind resolve", card.ReportID, card.Kind)
+	}
+	if card.Action != "You marked this report resolved" || !strings.HasPrefix(card.WhenText, "You marked it resolved ") {
+		t.Errorf("resolve card words = %q / %q", card.Action, card.WhenText)
+	}
+	if confirmed.Rows[0].Kind != "vote" || !strings.HasPrefix(confirmed.Rows[0].WhenText, "You confirmed ") {
+		t.Errorf("confirm card = kind %q when %q", confirmed.Rows[0].Kind, confirmed.Rows[0].WhenText)
+	}
+	if !resolved.ShowCount || resolved.Count != 1 || resolved.Summary != "Latest: voted description" {
+		t.Errorf("Marked resolved hub row = count %d shown %v summary %q", resolved.Count, resolved.ShowCount, resolved.Summary)
+	}
+	if resolved.Name != "Marked resolved" || resolved.Icon != "shield-check" {
+		t.Errorf("Marked resolved part = name %q icon %q", resolved.Name, resolved.Icon)
+	}
+	if got := parseActivityPart("resolved", ""); got != "resolved" {
+		t.Errorf("parseActivityPart(resolved) = %q, want the part", got)
+	}
 }

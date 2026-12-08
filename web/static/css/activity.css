@@ -571,15 +571,16 @@ main.profile-page .activity-retry {
     display: none;
   }
 
-  main.profile-page .activity-part__count {
-    font-weight: var(--font-weight-regular);
-    color: var(--color-text-muted);
+  /* Amended 2026-12-09 (owner: "you can remove lines - Reports you said are
+     true. and similar ones"): with the part line gone and the part title
+     hidden, a part screen's left column held nothing, so the part is one
+     column there and its list takes the page's width. */
+  main.profile-page:not([data-part=""]) > .activity-part[data-current] {
+    display: block;
   }
 
-  main.profile-page .activity-part__line {
-    margin: var(--space-xs) 0 0;
-    font-size: var(--font-size-label);
-    line-height: var(--line-height-label);
+  main.profile-page .activity-part__count {
+    font-weight: var(--font-weight-regular);
     color: var(--color-text-muted);
   }
 

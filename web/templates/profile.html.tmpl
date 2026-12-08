@@ -48,7 +48,6 @@
     <section class="activity-part activity-part--{{.Key}}" id="part-{{.Key}}" data-part-key="{{.Key}}"{{if .Current}} data-current{{end}} aria-labelledby="activity-title-{{.Key}}">
       <div class="activity-part__head">
         <h2 class="activity-part__title" id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>
-        <p class="activity-part__line">{{.Line}}</p>
         {{/* Quick 261207-td2 (owner, 2026-12-07: "but the updates doesnt have clear all or x"): Clear all in the Updates head, drawn only while the part has rows, plain words, asking first in the bell box. A listed moderator gets it as in the bell, so no ViewOnly condition. */}}
         {{if and (eq .Key "updates") .Updates}}<button type="button" class="urow-clear" id="updates-clear">Clear all</button>{{end}}
       </div>

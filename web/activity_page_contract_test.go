@@ -109,7 +109,14 @@ func TestActivityPageTemplateMarkup(t *testing.T) {
 	// Amended 2026-10-17 by Phase 3.4 plan 14 (D-18, D-19): Ended nearby has no
 	// server count, so its title and hub row carry a hidden count element that
 	// ended-nearby.js fills after the read.
-	p13Ordered(t, tmpl, "part head", `id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>`, `activity-part__line">{{.Line}}`)
+	p13Ordered(t, tmpl, "part head", `id="activity-title-{{.Key}}">{{.Name}}{{if .ShowCount}} <span class="activity-part__count">{{.Count}}</span>{{else if eq .Key "ended"}} <span class="activity-part__count" id="ended-title-count" hidden></span>{{end}}</h2>`)
+	// Amended 2026-12-09 (owner: "i think my activity should have marked
+	// resolve also", and "you can remove lines - Reports you said are true. and
+	// similar ones"):
+	// no line under a part's title.
+	if strings.Contains(tmpl, "activity-part__line") {
+		t.Errorf("the template still draws a line under a part's title")
+	}
 
 	// The column head row and the six cells of a row, in the order the grid
 	// columns give them.
