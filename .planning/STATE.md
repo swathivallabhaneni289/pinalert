@@ -2,17 +2,17 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 03.3
-current_phase_name: installable-app-and-phone-alerts
+current_phase: 04
+current_phase_name: robustness-real-world-resilience
 status: verifying
-stopped_at: "2026-12-08: owner check round on the test copy; Phase 4 Stop updates and Being checked looks passed; local main 109 commits past the last push (93342c35), every merge gated green; 3.3, 4, 5, 7.1, 8, 9 wait for owner checks"
+stopped_at: "2026-12-08: owner check round on the test copy; Phase 3.3 closed on the owner's word; Phase 4 Stop updates and Being checked looks passed; local main 109 commits past the last push (93342c35), every merge gated green; 4, 5, 7.1, 8, 9 wait for owner checks"
 last_updated: "2026-12-08T10:10:00.000Z"
 progress:
   total_phases: 14
-  completed_phases: 8
+  completed_phases: 9
   total_plans: 300
   completed_plans: 299
-  percent: 57
+  percent: 64
 ---
 
 # Project State
@@ -32,10 +32,11 @@ and two Render settings. A phase counts finished only when its VERIFICATION.md s
 
 ## Current Position
 
-Phase: owner checks across 3.3, 4, 5, 7.1, 8, 9 (VERIFYING)
-Status: 8 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.4, 7). 3.1 and 3.2 closed 2026-12-07 on the
-owner's word (VoiceOver and High Contrast waived everywhere). Still open, check by check:
-- 3.3: real phone install and alerts with the site closed (Android and iPhone).
+Phase: owner checks across 4, 5, 7.1, 8, 9 (VERIFYING)
+Status: 9 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7). 3.1 and 3.2 closed 2026-12-07 on the
+owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
+("i think notifications will come cause we are getting them on the mac"); its three real phone checks
+are done after launch. Still open, check by check:
 - 4: Stop updates row PASSED (2026-12-08). Being checked PASSED (2026-12-08); on the owner's word it is now
   the words "Being checked" as a grey tag shaped like the Critical tag, in place of the flag, and a page
   asks for the list as soon as the reader comes back to it, so a moderator's Keep shows at once. Left:
@@ -59,7 +60,7 @@ each open alone with a back arrow on the laptop too (wgp and a follow up); a pre
 says "You confirmed this." and the wait between vote changes is one minute with a running timer; the
 report's X closes it again; Being checked as words and a tag; the ask on return.
 
-Progress: [███████████░░░░░░░░░] 8/14 phases complete (57%)
+Progress: [█████████████░░░░░░░] 9/14 phases complete (64%)
 
 ## Performance Metrics
 
