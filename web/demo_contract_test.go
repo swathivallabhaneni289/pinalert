@@ -169,9 +169,13 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 	// star scripts join the ban list: the Demo has no Share and no stars.
 	// comments.js loads right after report-page.js (Task 2), as on the real
 	// Nearby page, so the report page carries the sample and practice comments.
+	//
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads right before app-bar.js, as on
+	// the real pages, because the Demo bar draws the person menu now (My profile,
+	// Exit demo). It is no longer banned here.
 	want := []string{"api-base.js", "app.js", "official-banner.js", "votes.js", "visibility.js", "trust.js",
 		"report-page.js", "comments.js", "report-form.js", "sheet.js", "map.js", "modal.js", "ended-cards.js", "show-menu.js", "feed.js",
-		"map-tools.js", "app-bar.js", "demo.js"}
+		"map-tools.js", "account-menu.js", "app-bar.js", "demo.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -185,7 +189,7 @@ func TestDemoPageLoadsNoForbiddenScripts(t *testing.T) {
 		t.Errorf("api-base.js must load before app.js: %v", names)
 	}
 	for _, banned := range []string{"notify.js", "queue.js", "flag.js", "mute.js", "updates.js",
-		"account-menu.js", "position.js", "reader.js", "reliable.js", "settings-alerts.js", "slow-notice.js",
+		"position.js", "reader.js", "reliable.js", "settings-alerts.js", "slow-notice.js",
 		"low.js", "welcome.js", "share.js", "stars.js"} {
 		if dm13Index(names, banned) != -1 {
 			t.Errorf("the Demo page must not load %s", banned)
@@ -204,7 +208,10 @@ func TestDemoPageHasNoAccountAndNoStorageWrites(t *testing.T) {
 	// Amended 2026-11-27 (owner, quick 261127-03h): the storage scan also
 	// covers comments.js and report-page.js, the two real scripts the Demo page
 	// now loads for the report page.
-	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js"} {
+	//
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the scan also covers account-menu.js and
+	// person-reports.js, the two real scripts the Demo pages now load.
+	for _, name := range []string{"api-base.js", "demo.js", "comments.js", "report-page.js", "account-menu.js", "person-reports.js"} {
 		code := dm13Code(p13ReadStatic(t, "static/js/"+name))
 		p13MustNotContain(t, name, code, "localStorage", "sessionStorage", "indexedDB", "IndexedDB",
 			"lowLastPosition", "document.cookie", "navigator.geolocation", "serviceWorker")
@@ -262,8 +269,12 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading nav.go: %v", err)
 	}
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's third place is Profile at /demo/profile; the
+	// real gear and person menu stay under the guard, and its else branch draws the
+	// Demo's own corner. My activity keeps its address for the Demo page.
 	p13MustContain(t, "nav.go", string(nav), "func demoNavFor(", "Demo bool",
-		`"/demo"`, `"/demo/alerts"`, `"/demo/activity"`)
+		`"/demo"`, `"/demo/alerts"`, `"/demo/activity"`, `"/demo/profile"`)
+	p13MustContain(t, "app_bar.html.tmpl", bar, `{{else}}`, `{{template "demo_corner" .}}`)
 }
 
 // TestApiBaseSeam pins that the three scripts that build report URLs hold no
@@ -487,7 +498,9 @@ func TestDemoAlertsPageMarkup(t *testing.T) {
 		"manifest", "serviceWorker", "tel:", `href="/alerts"`, `href="/profile`, `href="/settings`)
 
 	names := dm13Scripts(page)
-	want := []string{"api-base.js", "app-bar.js", "demo.js", "official-alerts.js"}
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js loads before app-bar.js for the
+	// person menu.
+	want := []string{"api-base.js", "account-menu.js", "app-bar.js", "demo.js", "official-alerts.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -621,7 +634,7 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 
 	names := dm13Scripts(page)
 	want := []string{"api-base.js", "app.js", "votes.js", "visibility.js", "trust.js", "ended-cards.js",
-		"ended-nearby.js", "activity.js", "app-bar.js", "demo.js"}
+		"ended-nearby.js", "activity.js", "account-menu.js", "app-bar.js", "demo.js"}
 	var local []string
 	for _, n := range names {
 		if n != "theme.js" {
@@ -631,7 +644,9 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 	if strings.Join(local, ",") != strings.Join(want, ",") {
 		t.Errorf("the Demo activity page loads %v, want %v in this order", local, want)
 	}
-	for _, banned := range []string{"notify.js", "queue.js", "updates.js", "account-menu.js", "position.js",
+	// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): account-menu.js is loaded for the person menu, so it
+	// leaves this list.
+	for _, banned := range []string{"notify.js", "queue.js", "updates.js", "position.js",
 		"flag.js", "mute.js", "reader.js", "settings-alerts.js"} {
 		if dm13Index(names, banned) != -1 {
 			t.Errorf("the Demo activity page must not load %s", banned)
@@ -642,4 +657,98 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 	// ended-nearby.js reads the page's fixed position before any stored one.
 	ended := dm13Code(p13ReadStatic(t, "static/js/ended-nearby.js"))
 	p13MustContain(t, "ended-nearby.js", ended, "data-fixed-lat", "data-fixed-lon")
+}
+
+// TestDemoProfilePagesMarkup pins the Demo's own profile and its two lists
+// (quick 261208-wsz, 2026-12-09, owner: "yes build both"): the real own profile
+// layout without anything that acts on the real account, the exact script lists,
+// and no script or form that would reach it.
+func TestDemoProfilePagesMarkup(t *testing.T) {
+	person := p13ReadTemplate(t, "demo_person.html.tmpl")
+	real := p13ReadTemplate(t, "person.html.tmpl")
+	list := p13ReadTemplate(t, "demo_people_list.html.tmpl")
+	bar := p13ReadTemplate(t, "demo_bar.html.tmpl")
+
+	p13Ordered(t, person, "demo person page",
+		`<body`, `{{template "demo_strip" .}}`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
+		`id="person-page"`, `id="person-header"`, `id="person-stats"`, `id="person-reports-section"`,
+		`id="report-window"`, `{{template "app_bottombar" .}}`)
+
+	root := dm13OpenTag(t, person, `id="person-page"`)
+	p13MustContain(t, "main#person-page", root,
+		`data-demo="1"`, `data-visit="{{.Visit}}"`, `data-api-base="{{.APIBase}}"`,
+		`data-fixed-lat="{{.FixedLat}}"`, `data-fixed-lon="{{.FixedLon}}"`, `data-self="true"`)
+
+	// The real layout: the same header, counts, row and window pieces as the
+	// real page, so the same stylesheet and person-reports.js apply.
+	for _, shape := range []string{
+		`id="person-disc" class="person-disc"`, `id="person-stars" class="person-stars`, `class="person-count"`,
+		`id="person-tag-line" class="person-tag-line"`, `id="person-facts" class="person-facts"`,
+		`class="person-report__body person-report__body--opens"`, `class="person-chip {{.ChipClass}}"`,
+		`id="report-window-comments"`, `id="report-window-chip"`, `class="empty-state person-reports__state"`,
+	} {
+		if !strings.Contains(real, shape) {
+			t.Errorf("person.html.tmpl no longer holds %q: this check would drift", shape)
+		}
+		if !strings.Contains(person, shape) {
+			t.Errorf("demo_person.html.tmpl lacks the real layout piece %q", shape)
+		}
+	}
+
+	// What the Demo leaves out, so nothing here can act on the real account.
+	p13MustNotContain(t, "demo person page", person,
+		"data-account-id", "AccountID", ".Email", `template "app_head"`, "manifest", "serviceWorker", "tel:",
+		"person-edit", "person-more", `id="person-follow"`, "person-bell", "person-blocked", "flag_dialog",
+		"comment_block_confirm", "review_ask_box", "profile_edit_windows", `href="/u/`, `href="/profile`,
+		`href="/settings`, `href="/"`, `action=`, "<form")
+
+	names := dm13Scripts(person)
+	want := []string{"api-base.js", "app.js", "comments.js", "account-menu.js", "app-bar.js", "person-reports.js", "demo.js"}
+	var local []string
+	for _, n := range names {
+		if n != "theme.js" {
+			local = append(local, n)
+		}
+	}
+	if strings.Join(local, ",") != strings.Join(want, ",") {
+		t.Errorf("the Demo profile loads %v, want %v in this order", local, want)
+	}
+	for _, banned := range []string{"person.js", "position.js", "profile-edit.js", "username-check.js", "flag.js",
+		"updates.js", "notify.js", "queue.js", "settings-alerts.js", "settings-people.js", "people-list-page.js"} {
+		if dm13Index(names, banned) != -1 {
+			t.Errorf("the Demo profile must not load %s", banned)
+		}
+	}
+
+	// The two lists: the real shell, server drawn rows that are not links, no
+	// search, no remove all and no list script.
+	p13Ordered(t, list, "demo people list page",
+		`<body`, `{{template "demo_strip" .}}`, `<div class="top-chrome">`, `{{template "app_topbar" .}}`,
+		`id="people-page"`, `class="people-page__row"`, `{{template "app_bottombar" .}}`)
+	p13MustContain(t, "demo people list", list, `class="people-page__link"`, `class="people-page__disc"`,
+		`data-demo="1"`, `data-visit="{{.Visit}}"`, `data-api-base="{{.APIBase}}"`)
+	p13MustNotContain(t, "demo people list", list, `<a class="people-page__link"`, "people-page__search", "remove-all",
+		"people-page-more", "people-list-page.js", `template "app_head"`, "data-account-id", `href="/u/`, `action=`, "<form")
+	listNames := dm13Scripts(list)
+	wantList := []string{"api-base.js", "account-menu.js", "app-bar.js", "demo.js"}
+	var listLocal []string
+	for _, n := range listNames {
+		if n != "theme.js" {
+			listLocal = append(listLocal, n)
+		}
+	}
+	if strings.Join(listLocal, ",") != strings.Join(wantList, ",") {
+		t.Errorf("the Demo people list loads %v, want %v in this order", listLocal, wantList)
+	}
+
+	// The person menu holds exactly My profile and Exit demo, with the real
+	// menu's ids and classes, and no log out form or box.
+	p13MustContain(t, "demo_bar.html.tmpl", bar, `{{define "demo_corner"}}`, `{{define "demo_account_menu"}}`,
+		`id="account-menu-trigger" class="account-trigger"`, `id="account-menu" role="menu" hidden`,
+		`class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}"`, `class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}"`,
+		"auth-icon--user", "auth-icon--log-out", "My profile", "Exit demo")
+	p13MustNotContain(t, "demo_bar.html.tmpl", bar, "<form", "/auth/logout", "logout-confirm", `href="/`)
+	if n := strings.Count(bar, `role="menuitem"`); n != 2 {
+		t.Errorf("the Demo person menu holds %d items, want 2", n)
+	}
 }

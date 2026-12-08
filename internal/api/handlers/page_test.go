@@ -371,21 +371,34 @@ func TestNavForMarksOnlyTheCurrentPlace(t *testing.T) {
 		t.Errorf("navFor(NavActivity) title = %q, want none (the page passes its own)", activity.Title)
 	}
 
-	// The Demo's list is its own and unchanged: Nearby, Official alerts, My
-	// activity at /demo/activity.
-	demoV := demoNavFor(NavActivity, "", "")
+	// The Demo's list is its own: Nearby, Official alerts and Profile at the
+	// Demo's own pages. Amended 2026-12-09 (quick 261208-wsz, owner: "yes build
+	// both"): the third place was My activity at /demo/activity (quick
+	// 261117-lq0); the Demo has a Profile now, so it is the real list's third
+	// place at /demo/profile. My activity stays a Demo page, with no place of
+	// its own in the bars, as on the real bar.
+	demoV := demoNavFor(NavProfile, "", "")
 	gotDemo := make([]string, 0, len(demoV.Items))
 	for _, item := range demoV.Items {
 		gotDemo = append(gotDemo, item.Label+" "+item.Href+" "+item.Icon)
-		if item.Current != (item.Key == NavActivity) {
-			t.Errorf("demoNavFor(NavActivity) item %q current = %v", item.Label, item.Current)
+		if item.Current != (item.Key == NavProfile) {
+			t.Errorf("demoNavFor(NavProfile) item %q current = %v", item.Label, item.Current)
 		}
 	}
-	if strings.Join(gotDemo, ", ") != "Nearby /demo map-pin, Official alerts /demo/alerts megaphone, My activity /demo/activity user" {
-		t.Errorf("the Demo bar is %v, want Nearby, Official alerts, My activity at the Demo's own pages", gotDemo)
+	if strings.Join(gotDemo, ", ") != "Nearby /demo map-pin, Official alerts /demo/alerts megaphone, Profile /demo/profile user" {
+		t.Errorf("the Demo bar is %v, want Nearby, Official alerts, Profile at the Demo's own pages", gotDemo)
 	}
-	if demoV.Title != "My activity" {
-		t.Errorf("demoNavFor(NavActivity) title = %q, want My activity", demoV.Title)
+	if demoV.Title != "Profile" {
+		t.Errorf("demoNavFor(NavProfile) title = %q, want Profile", demoV.Title)
+	}
+	demoActivityV := demoNavFor(NavActivity, "", "")
+	for _, item := range demoActivityV.Items {
+		if item.Current {
+			t.Errorf("demoNavFor(NavActivity) marks %q current; My activity is not a main place", item.Label)
+		}
+	}
+	if demoActivityV.Title != "" {
+		t.Errorf("demoNavFor(NavActivity) title = %q, want none (the page passes its own)", demoActivityV.Title)
 	}
 
 	for _, tc := range []struct {
@@ -459,8 +472,11 @@ func TestNavViewSplitsAroundReport(t *testing.T) {
 			"Nearby /, Official alerts /alerts", "Profile /me current"},
 		{"the real bar on Nearby", navFor(NavNearby),
 			"Nearby / current, Official alerts /alerts", "Profile /me"},
+		// Amended 2026-12-09 (quick 261208-wsz): the Demo's corner place is Profile.
+		{"the Demo bar on Profile", demoNavFor(NavProfile, "", ""),
+			"Nearby /demo, Official alerts /demo/alerts", "Profile /demo/profile current"},
 		{"the Demo bar on My activity", demoNavFor(NavActivity, "", ""),
-			"Nearby /demo, Official alerts /demo/alerts", "My activity /demo/activity current"},
+			"Nearby /demo, Official alerts /demo/alerts", "Profile /demo/profile"},
 		{"two places", NavView{Items: []NavItem{nearby, alerts}},
 			"Nearby /, Official alerts /alerts", ""},
 		{"no places", NavView{}, "", ""},

@@ -80,6 +80,17 @@ func phoneExpandTemplate(t *testing.T, name string) string {
 				}
 				body, _, _ := strings.Cut(rest, "{{end}}")
 				return body
+			// Amended 2026-12-09 (quick 261208-wsz): the Demo's corner and person
+			// menu are two defined blocks of demo_bar.html.tmpl, called from the
+			// else branch of app_topbar, and expand like the real menu above.
+			case "demo_corner", "demo_account_menu":
+				whole := p13ReadTemplate(t, "demo_bar.html.tmpl")
+				_, rest, ok := strings.Cut(whole, `{{define "`+inc+`"}}`)
+				if !ok {
+					t.Fatalf("demo_bar.html.tmpl defines no %s", inc)
+				}
+				body, _, _ := strings.Cut(rest, "{{end}}")
+				return body
 			// Amended 2026-11-03 by quick 261103-jal (D6): the changes pop-up partial
 			// was removed, so its case is gone.
 			// Amended 2026-10-29 by Phase 7.1 plan 13c: installed_alerts_ask is a

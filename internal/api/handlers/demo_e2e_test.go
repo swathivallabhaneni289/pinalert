@@ -282,6 +282,31 @@ func demoShape(v any) any {
 	}
 }
 
+// unifyReporterScore sets every reporter score in a shape to "value", so a null
+// score (a new reporter) and a number (a reporter with a record) compare equal.
+func unifyReporterScore(shape any) any {
+	switch x := shape.(type) {
+	case map[string]any:
+		for k, val := range x {
+			if k == "reporter" {
+				if rep, ok := val.(map[string]any); ok {
+					if _, has := rep["score"]; has {
+						rep["score"] = "value"
+					}
+				}
+			}
+			x[k] = unifyReporterScore(x[k])
+		}
+		return x
+	case []any:
+		for i := range x {
+			x[i] = unifyReporterScore(x[i])
+		}
+		return x
+	}
+	return shape
+}
+
 func mustDecodeAny(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -359,7 +384,11 @@ func TestDemoAPIShapesMatchReal(t *testing.T) {
 
 	check := func(name string, real, demoV any) {
 		t.Helper()
-		rs, ds := demoShape(real), demoShape(demoV)
+		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo
+		// visitor now carries the reporter score earned by the seeded past record,
+		// where the real test reporter is new with a null score. The score is the
+		// one value allowed to differ in kind, so it is read as a value on both.
+		rs, ds := unifyReporterScore(demoShape(real)), unifyReporterScore(demoShape(demoV))
 		if !reflect.DeepEqual(rs, ds) {
 			rj, _ := json.Marshal(rs)
 			dj, _ := json.Marshal(ds)
@@ -713,7 +742,9 @@ func TestDemoPlacesWriteNothing(t *testing.T) {
 	visit := strings.TrimPrefix(m[1], "/demo/api/v/")
 	api := "/demo/api/v/" + visit
 
-	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo"} {
+	// Amended 2026-12-09 (quick 261208-wsz): the Demo's profile and its two lists
+	// are places of the visit too, and write nothing either.
+	for _, place := range []string{"/demo/alerts", "/demo/activity", "/demo/profile", "/demo/profile/followers", "/demo/profile/following", "/demo"} {
 		if status, body := fetch(http.MethodGet, place+"?v="+visit, nil); status != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200: %.200s", place, status, body)
 		}
@@ -796,7 +827,10 @@ func TestDemoNavKeepsVisit(t *testing.T) {
 		if from != "" {
 			q += "&amp;from=welcome"
 		}
-		return []string{`href="/demo` + q + `"`, `href="/demo/alerts` + q + `"`, `href="/demo/activity` + q + `"`}
+		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the
+		// bars' three places are Nearby, Official alerts and Profile; My activity
+		// is still a Demo page of the visit, checked in the places loop below.
+		return []string{`href="/demo` + q + `"`, `href="/demo/alerts` + q + `"`, `href="/demo/profile` + q + `"`}
 	}
 
 	for _, from := range []string{"", "welcome"} {
@@ -808,7 +842,7 @@ func TestDemoNavKeepsVisit(t *testing.T) {
 		if from != "" {
 			wantExit = `href="/welcome"`
 		}
-		for _, place := range []string{"/demo", "/demo/alerts", "/demo/activity"} {
+		for _, place := range []string{"/demo", "/demo/alerts", "/demo/activity", "/demo/profile"} {
 			resp, body := demoPageGet(t, client, srv.URL+place+query)
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("GET %s%s = %d, want 200", place, query, resp.StatusCode)

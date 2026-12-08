@@ -295,7 +295,9 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 		// Amended 2026-10-29 by plan 05-19: the places of the Demo bars carry the
 		// visit (?v=<visit>), so the three places of one visit show one world.
 		// The wordmark still points at the bare /demo.
-		`href="/demo"`, `href="/demo/alerts?v=`, `href="/demo/activity?v=`,
+		// Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the third
+		// place of the bars is Profile at /demo/profile, not My activity.
+		`href="/demo"`, `href="/demo/alerts?v=`, `href="/demo/profile?v=`,
 		`<h1 class="app-topbar__title">Pinalert</h1>`, `href="/demo?post=1"`,
 		// Amended 2026-10-29 by the Phase 5 review fix (WR-T07): Exit demo is named by
 		// its visible text, so the aria-label "Exit the demo" is gone (WCAG 2.5.3).
@@ -307,7 +309,10 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 	}
 	for _, banned := range []string{
 		`aria-label="Exit the demo"`, "data-account-id", "data-push-key", "tel:", "bell-trigger", "app-topbar__gear",
-		"account-menu", "map-search", "Unofficial, not a government service", "notice-strip",
+		// Amended 2026-12-09 (quick 261208-wsz): the Demo draws the person menu now
+		// (My profile, Exit demo), so the account-menu ids are allowed; the real
+		// menu's log out form and box stay banned.
+		`action="/auth/logout"`, `id="logout-confirm"`, "map-search", "Unofficial, not a government service", "notice-strip",
 		"/static/js/queue.js", "/static/js/notify.js", "/static/js/flag.js", "/static/js/mute.js",
 		"/static/js/position.js", "manifest.webmanifest", `href="/alerts"`, `href="/profile`,
 		`href="/settings"`, `href="/?post=1"`, `href="/"`,

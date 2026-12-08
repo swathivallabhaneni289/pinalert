@@ -362,8 +362,11 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 			!strings.Contains(menu, "auth-icon--map-pin") || strings.Contains(menu, "Moderator screen") {
 			t.Errorf("GET /moderate: the menu has no Nearby link to / with the pin icon, or still shows Moderator screen: %s", menu)
 		}
-		// The Demo pages never draw the person menu and never read a session.
-		for _, path := range []string{"/demo", "/demo/alerts", "/demo/activity"} {
+		// The Demo pages never read a session. Amended 2026-12-09 (quick
+		// 261208-wsz, owner: "yes build both"): they used to draw no person menu;
+		// they draw one now (My profile, Exit demo), which names no moderator
+		// screen, and the Demo profile joins the pages checked.
+		for _, path := range []string{"/demo", "/demo/alerts", "/demo/activity", "/demo/profile"} {
 			status, body := m4lGet(t, client, srv.URL, path)
 			if status != http.StatusOK {
 				t.Errorf("GET %s: status %d, want 200", path, status)

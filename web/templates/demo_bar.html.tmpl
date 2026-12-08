@@ -1,0 +1,34 @@
+{{/*
+  The Demo's corner of the app bar (quick 261208-wsz, 2026-12-09, owner: "yes
+  build both"): the person menu, drawn with the real menu's ids and classes so
+  account-menu.js, app-bar.css and auth.css work on it unchanged. The real menu
+  is account_header_menu (account_header.html.tmpl); the trigger and the list
+  are copied from it, and the menu holds two items that stay inside the Demo:
+  My profile and Exit demo. There is no log out form and no log out box, so
+  nothing in the Demo can act on the real account.
+
+  Every address comes from .Nav.DemoLinks (nav.go), built from the validated
+  visit and the from word, never from a request value.
+*/}}
+{{define "demo_corner"}}
+<div class="app-header">{{template "demo_account_menu" .}}</div>
+{{end}}
+
+{{define "demo_account_menu"}}
+  <button type="button" id="account-menu-trigger" class="account-trigger"
+          aria-label="Account menu" aria-haspopup="menu" aria-expanded="false"
+          aria-controls="account-menu">
+    <span class="auth-icon auth-icon--user" aria-hidden="true"></span>
+  </button>
+
+  <div id="account-menu" role="menu" hidden>
+    <a role="menuitem" class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}">
+      <span class="auth-icon auth-icon--user" aria-hidden="true"></span>
+      My profile
+    </a>
+    <a role="menuitem" class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}">
+      <span class="auth-icon auth-icon--log-out" aria-hidden="true"></span>
+      Exit demo
+    </a>
+  </div>
+{{end}}

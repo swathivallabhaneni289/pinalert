@@ -88,6 +88,9 @@
   <a class="app-topbar__gear" href="/settings" aria-label="Settings"><span class="app-icon app-icon--settings" aria-hidden="true"></span></a>
   {{end}}
   <div class="app-header">{{template "account_header_menu" .}}</div>
+  {{else}}
+  {{/* Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's corner is the person menu, drawn by demo_bar.html.tmpl with the real menu's ids and classes. The gear and the bell come in later plans of the same quick task. */}}
+  {{template "demo_corner" .}}
   {{end}}
 </header>
 {{end}}

@@ -396,3 +396,8 @@ func (s *PeopleService) displayStars(ctx context.Context, personID int64, sig Re
 	}
 	return display, tally.Raters, nil
 }
+
+// InitialOf is initialOf for callers outside the package that draw a person's
+// letter from a username alone, such as the Demo's pretend people lists (quick
+// 261208-wsz).
+func InitialOf(username string) string { return initialOf(username) }

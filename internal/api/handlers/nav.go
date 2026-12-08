@@ -1,6 +1,10 @@
 package handlers
 
-import "pinalert/internal/demo"
+import (
+	"strings"
+
+	"pinalert/internal/demo"
+)
 
 // The main places of the app (Phase 3.4, D-01, D-10, D-12). One ordered list
 // is rendered twice by web/templates/app_bar.html.tmpl, once into the phone
@@ -16,7 +20,8 @@ import "pinalert/internal/demo"
 // the third main place is Profile (NavProfile, your own profile at /me). My
 // activity is no longer a main place: its parts open from Settings, so on
 // /profile no item is current. NavActivity stays as the Demo's third place,
-// which keeps My activity (the Demo has no profile).
+// which was the Demo's third place until 2026-12-09, when the Demo got a Profile
+// too (quick 261208-wsz); it stays a Demo page.
 const (
 	NavNearby   = "nearby"
 	NavAlerts   = "alerts"
@@ -57,6 +62,24 @@ type NavView struct {
 	// Search a place field, no bell, no gear and no person menu, and the
 	// wordmark and the Post a report links point at the Demo.
 	Demo bool
+	// DemoLinks are the Demo's own addresses, filled only by demoNavFor (quick
+	// 261208-wsz, 2026-12-09). The Demo person menu and the Demo pages read them,
+	// so no Demo link names a real page. It is the zero value on every real page.
+	DemoLinks DemoNavLinks
+}
+
+// DemoNavLinks are the addresses a Demo page links to, each already carrying
+// the visit (v=) and from=welcome when the visitor came from the first-time flow.
+// Settings and Updates are filled now and first drawn by later plans of quick
+// 261208-wsz. ReportPrefix ends in "report=", so the page adds a decimal id.
+type DemoNavLinks struct {
+	Nearby       string
+	Profile      string
+	Settings     string
+	Activity     string
+	Updates      string
+	ReportPrefix string
+	Exit         string
 }
 
 // ShowGear reports whether the phone top bar draws the Settings gear. The gear
@@ -69,7 +92,7 @@ func (v NavView) ShowGear() bool {
 // The phone bottom bar draws Report among the places (quick 261202-bor, owner
 // 2026-12-02: "move the report to where profile is and keep profile to the
 // corner"). With three or more places the last one, the personal place (Profile,
-// or My activity in the Demo), goes after Report in the corner; with fewer,
+// in the Demo too), goes after Report in the corner; with fewer,
 // Report goes last. The template ranges the two halves around the Report link,
 // so the DOM order is the visual order and Tab follows it. The laptop top bar
 // still ranges Items whole. Both halves are slices of Items, so Current carries
@@ -104,13 +127,16 @@ var mainNavItems = []NavItem{
 	{Key: NavProfile, Label: "Profile", Href: "/me", Icon: "user"},
 }
 
-// demoNavItems is the Demo's list of places (quick 261117-lq0). The Demo has no
-// profile, so its third place stays My activity; the first two are the real
-// list's. demoNavFor rewrites each address to the Demo's own page.
+// demoNavItems is the Demo's list of places. Amended 2026-12-09 (quick
+// 261208-wsz, owner: "yes build both"): the Demo has a Profile now, so its three
+// places are the real list's, Nearby, Official alerts and Profile (quick
+// 261117-lq0 gave it My activity as the third place). demoNavFor rewrites each
+// address to the Demo's own page. My activity is still a Demo page, reached from
+// the Demo profile's menu in a later plan.
 var demoNavItems = []NavItem{
 	mainNavItems[0],
 	mainNavItems[1],
-	{Key: NavActivity, Label: "My activity", Href: "/profile", Icon: "user"},
+	mainNavItems[2],
 }
 
 // navOption changes a NavView built by navFor.
@@ -161,6 +187,7 @@ func navTitle(title string) navOption {
 var demoNavHrefs = map[string]string{
 	NavNearby:   "/demo",
 	NavAlerts:   "/demo/alerts",
+	NavProfile:  "/demo/profile",
 	NavActivity: "/demo/activity",
 }
 
@@ -192,14 +219,16 @@ func demoPlaceHref(path, visit, from string) string {
 // demoNavFor builds the bar data for a Demo page. The places and their order
 // are the real list (mainNavItems), so a place added or renamed there appears
 // in the Demo too; only the addresses change. Demo is true, which makes
-// app_bar.html.tmpl leave out the Search a place field, the bell, the gear and
-// the person menu, and point the wordmark and the Post a report links at the
-// Demo. Each place's address carries the visit (and from=welcome when the
-// visitor came from the first-time flow), so Nearby, Official alerts and My
-// activity show one world in one visit. Every word and address comes from this
-// file's constants and the validated visit (T-34-13). Amended 2026-11-17
-// (quick 261117-lq0): the places are demoNavItems, not mainNavItems, so the
-// Demo keeps My activity while the real bar shows Profile.
+// app_bar.html.tmpl leave out the Search a place field, the bell and the gear,
+// draw the Demo's own person menu (demo_bar.html.tmpl) and point the wordmark
+// and the Post a report links at the Demo. Each place's address carries the
+// visit (and from=welcome when the visitor came from the first-time flow), so
+// Nearby, Official alerts and Profile show one world in one visit. Every word
+// and address comes from this file's constants and the validated visit
+// (T-34-13). Amended 2026-12-09 (quick 261208-wsz): the places are the real
+// list's three, so the Demo bar reads Profile where it read My activity (quick
+// 261117-lq0), and DemoLinks holds the Demo's own addresses for the person menu
+// and the Demo pages.
 func demoNavFor(current, visit, from string, opts ...navOption) NavView {
 	v := navFrom(demoNavItems, current, opts...)
 	v.Demo = true
@@ -208,5 +237,32 @@ func demoNavFor(current, visit, from string, opts ...navOption) NavView {
 			v.Items[i].Href = demoPlaceHref(href, visit, from)
 		}
 	}
+	v.DemoLinks = demoLinksFor(visit, from)
 	return v
+}
+
+// demoLinksFor builds the Demo's own addresses for one visit. Every one is a
+// path under /demo (or the Exit constant) with the visit and from carried, so a
+// Demo link never reaches a real page or a real report id (quick 261208-wsz).
+func demoLinksFor(visit, from string) DemoNavLinks {
+	nearby := demoPlaceHref("/demo", visit, from)
+	activity := demoPlaceHref(demoNavHrefs[NavActivity], visit, from)
+	return DemoNavLinks{
+		Nearby:       nearby,
+		Profile:      demoPlaceHref(demoNavHrefs[NavProfile], visit, from),
+		Settings:     demoPlaceHref("/demo/settings", visit, from),
+		Activity:     activity,
+		Updates:      demoQueryJoin(activity) + "part=updates",
+		ReportPrefix: demoQueryJoin(nearby) + "report=",
+		Exit:         demoExitHref(from),
+	}
+}
+
+// demoQueryJoin ends an address so a query pair can follow: with "&" when it
+// has a query already, else with "?".
+func demoQueryJoin(href string) string {
+	if strings.Contains(href, "?") {
+		return href + "&"
+	}
+	return href + "?"
 }

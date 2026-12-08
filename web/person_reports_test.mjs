@@ -127,3 +127,53 @@ test('the script writes no Unknown word', () => {
 test('the script reaches the page only through textContent', () => {
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(source), false);
 });
+
+// Amended 2026-12-09 (quick 261208-wsz): the Demo's profile page carries the
+// pretend position as data-fixed-lat and data-fixed-lon on #person-page, and
+// the distance cells fill from it when no position was kept.
+function loadOnPage(cells, pageAttrs, withPosition) {
+  const page = {
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(pageAttrs, name) ? pageAttrs[name] : null; }
+  };
+  const document = {
+    readyState: 'complete',
+    querySelector: (sel) => (sel === '#person-page' ? page : (cells.length > 0 ? cells[0] : null)),
+    querySelectorAll: () => cells,
+    addEventListener() {}
+  };
+  const window = withPosition ? { PinalertPosition: { read: () => null } } : {};
+  vm.runInNewContext(source, { document, window, Math, Number, isFinite });
+  return window.PinalertPersonReports;
+}
+
+test('fixed attributes and no PinalertPosition give distances from the fixed point', () => {
+  const live = cell(13.0616, 77.5946, false);
+  const finished = cell(13.2716, 77.5946, true);
+  loadOnPage([live, finished], { 'data-fixed-lat': '12.9716', 'data-fixed-lon': '77.5946' }, false);
+  assert.equal(live.textContent, '10 km');
+  assert.equal(finished.textContent, 'About 33 km');
+});
+
+test('fixed attributes are used when PinalertPosition reads no position', () => {
+  const live = cell(13.0616, 77.5946, false);
+  loadOnPage([live], { 'data-fixed-lat': '12.9716', 'data-fixed-lon': '77.5946' }, true);
+  assert.equal(live.textContent, '10 km');
+});
+
+test('no fixed attributes keep today behaviour: cells stay empty', () => {
+  const live = cell(13.0616, 77.5946, false, 'stale words');
+  loadOnPage([live], {}, false);
+  assert.equal(live.textContent, '');
+});
+
+test('half a fixed pair or a bad number counts as none', () => {
+  const a = cell(13.0616, 77.5946, false, 'x');
+  loadOnPage([a], { 'data-fixed-lat': '12.9716' }, false);
+  assert.equal(a.textContent, '');
+  const b = cell(13.0616, 77.5946, false, 'x');
+  loadOnPage([b], { 'data-fixed-lat': '95', 'data-fixed-lon': '77.5' }, false);
+  assert.equal(b.textContent, '');
+  const c = cell(13.0616, 77.5946, false, 'x');
+  loadOnPage([c], { 'data-fixed-lat': 'abc', 'data-fixed-lon': '77.5' }, false);
+  assert.equal(c.textContent, '');
+});
