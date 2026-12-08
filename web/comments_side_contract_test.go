@@ -278,6 +278,9 @@ func TestIconShareAndHistoryLook(t *testing.T) {
 	share := p16Rule(t, rules, "", ".popup-card__actions .report-page__tools > .report-page__share:not([hidden])")
 	p16MustDecl(t, "the icon Share", share, map[string]string{
 		"flex": "none", "width": "var(--touch-target-min)", "height": "var(--touch-target-min)", "padding": "0",
+		// Amended 2026-12-08 (owner: "just give the symbol dont surround it
+		// with box"): the glyph alone, no edge and no fill.
+		"border": "0", "background": "transparent",
 	})
 	row := p16Rule(t, rules, "", ".report-timeline__row:not([hidden])")
 	p16MustDecl(t, "the history row", row, map[string]string{
@@ -343,11 +346,9 @@ func TestCommentsButtonOutranksGenericHover(t *testing.T) {
 			t.Fatalf("no hover and press rule with head %q", head)
 		}
 		hoverIndex[btn] = found
-		want := map[string]string{"background": "var(--color-bg)", "border-color": "currentColor"}
-		if btn == "report-page__comments-toggle" {
-			// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): the Comments button has no box, so hover and press draw nothing.
-			want = map[string]string{"background": "transparent", "border-color": "transparent"}
-		}
+		// Amended 2026-12-07 (owner, quick 261207-t68: "remove those boxes for comment and flag"): the Comments button has no box, so hover and press draw nothing.
+		// Amended 2026-12-08 (owner: "just give the symbol dont surround it with box"): Share the same.
+		want := map[string]string{"background": "transparent", "border-color": "transparent"}
 		p16MustDecl(t, btn+" hover", rules[found], want)
 		for _, part := range p16HeadParts(head) {
 			if !above(p11Specificity(t, part), genericSpec) {
