@@ -1812,7 +1812,9 @@ test('Block asks first in the box and only its Block button sends', async () => 
   assert.equal(blockPosts(env).length, 0, 'nothing is sent until the box says Block');
   assert.equal(b.title.textContent, 'Block ravi.k?');
   const lines = b.text.children.map((p) => p.textContent);
-  assert.deepEqual(lines, ['You will not see their comments. They are not told.', 'You can unblock them in Settings, Blocked people.']);
+  // Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+  // have to see it."): a block hides their reports too, so the line names both.
+  assert.deepEqual(lines, ['You will not see their reports or comments. They are not told.', 'You can unblock them in Settings, Blocked people.']);
   assert.equal(env.doc.activeElement, b.title, 'focus is on the title');
   assert.equal(b.cancel.focusCalls + b.yes.focusCalls, 0, 'no button is focused');
   b.cancel.fire('click');

@@ -398,9 +398,11 @@ test('Block asks with its two texts, then the blocked box gets focus', async () 
   const m = load({ route: FOLLOW_ROUTE(PROFILE_FOLLOWING) });
   m.click('person-block');
   assert.equal(m.els['person-confirm-title'].textContent, 'Block asha_k?');
+  // Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+  // have to see it."): the second text no longer says their reports still show.
   assert.deepEqual(m.els['person-confirm-text'].children.map((p) => p.textContent), [
     'They can no longer see your profile or follow you, and you stop following each other.',
-    'Their reports still show in the feed. You will not see their comments.'
+    'You will not see their reports or comments.'
   ]);
   assert.equal(m.els['person-confirm-go'].textContent, 'Block');
   m.click('person-confirm-go');

@@ -149,7 +149,10 @@ window.PinalertComments = (function () {
   // Block is offered only where the name is shown (review CR-01, 2026-10-30),
   // so there are no words for a person whose name is not shown.
   var BLOCK_LABEL = 'Block';
-  var BLOCK_LINE_SEEN = 'You will not see their comments. They are not told.';
+  // Amended 2026-12-09 (owner: "If we blocked it, just keep it hidden. We don't
+  // have to see it."): a block now hides their reports from you too, so the
+  // line names both.
+  var BLOCK_LINE_SEEN = 'You will not see their reports or comments. They are not told.';
   var BLOCK_LINE_SETTINGS = 'You can unblock them in Settings, Blocked people.';
   var BLOCK_BOX_ID = 'comment-block-confirm';
   var BLOCK_TITLE_ID = 'comment-block-title';
