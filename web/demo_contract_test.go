@@ -592,7 +592,7 @@ func TestDemoActivityPageMarkup(t *testing.T) {
 	// same scripts apply.
 	for _, shape := range []string{
 		`class="activity-hub__row" href="{{.Href}}" data-part-link="{{.Key}}"`,
-		`class="activity-part__head"`, `class="activity-part__title"`, `class="activity-part__line"`,
+		`class="activity-part__head"`, `class="activity-part__title"`,
 		`class="activity-box"`, `class="activity-cols"`, `class="profile-report-list"`,
 		`class="report-row activity-card activity-card--{{.Kind}}`, `class="activity-card__report"`,
 		`class="activity-card__status"`, `class="activity-chip"`, `class="activity-card__what"`,

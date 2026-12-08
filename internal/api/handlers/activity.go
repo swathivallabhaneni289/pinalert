@@ -27,6 +27,7 @@ const (
 	activityPartUpdates   = "updates"
 	activityPartConfirmed = "confirmed"
 	activityPartDisputed  = "disputed"
+	activityPartResolved  = "resolved"
 	activityPartEnded     = "ended"
 )
 
@@ -46,6 +47,7 @@ const (
 const (
 	activityKindVote    = "vote"
 	activityKindDispute = "dispute"
+	activityKindResolve = "resolve"
 )
 
 // The status words of a report row (UI-SPEC P34-C12). The two moderation words
@@ -59,14 +61,13 @@ const (
 	statusRemoved  = "Removed after review"
 )
 
-// activityPartSpec is one part's fixed words: its key, its name, the one line
-// the laptop shows under the title and the part screen shows on the phone, the
-// hub icon (the file name without .svg) and the plain words its empty state
-// shows.
+// activityPartSpec is one part's fixed words: its key, its name, the hub icon
+// (the file name without .svg) and the plain words its empty state shows.
+// Amended 2026-12-09 (owner: "you can remove lines - Reports you said are
+// true. and similar ones"): the one line under each part's title is gone.
 type activityPartSpec struct {
 	Key        string
 	Name       string
-	Line       string
 	Icon       string
 	EmptyTitle string
 	EmptyText  string
@@ -78,13 +79,18 @@ type activityPartSpec struct {
 // filled. Amended 2026-12-07 (quick 261207-wgp): it is first in the list and the
 // laptop stack too; activityShownParts keeps it alone only on its own screen.
 var activityPartSpecs = []activityPartSpec{
-	{activityPartUpdates, "Updates", "Changes on reports you posted or voted on, newest first.", "bell",
+	{activityPartUpdates, "Updates", "bell",
 		"No updates yet", "Changes on reports you posted or voted on will show here."},
-	{activityPartConfirmed, "Confirmed", "Reports you said are true.", "check-circle",
+	{activityPartConfirmed, "Confirmed", "check-circle",
 		"No confirmations yet", "Reports you confirm will appear here."},
-	{activityPartDisputed, "Disputed", "Reports you said are wrong.", "circle-x",
+	{activityPartDisputed, "Disputed", "circle-x",
 		"No disputes yet", "Reports you dispute will appear here."},
-	{activityPartEnded, "Ended", "Everyone's reports near you that ended in the last 7 days.", "history",
+	// Added 2026-12-09 (owner: "i think my activity should have marked resolve
+	// also"): the reports the account has marked resolved and not taken back,
+	// with the Mark resolved button's own icon.
+	{activityPartResolved, "Marked resolved", "shield-check",
+		"Nothing marked resolved yet", "Reports you mark resolved will appear here."},
+	{activityPartEnded, "Ended", "history",
 		"No ended reports nearby", "Nothing in this area was resolved or faded out in the last 7 days."},
 }
 
@@ -93,6 +99,7 @@ const (
 	hubUpdatesNone     = "No updates yet"
 	hubConfirmedNone   = "Nothing confirmed yet"
 	hubDisputedNone    = "Nothing disputed yet"
+	hubResolvedNone    = "Nothing marked resolved yet"
 	hubEndedSummary    = "Last 7 days, near your area"
 	hubLatestPrefix    = "Latest: "
 	activityPartPrefix = "/profile?part="
@@ -195,7 +202,6 @@ func parseActivityPart(rawPart, rawTab string) string {
 type activityPart struct {
 	Key        string
 	Name       string
-	Line       string
 	Icon       string
 	Summary    string
 	Count      int
@@ -456,10 +462,15 @@ type activityEntry struct {
 }
 
 // partOfKind is the one part a card of this kind is listed in (D-21): a confirm
-// vote only in Confirmed and a dispute only in Disputed.
+// vote only in Confirmed and a dispute only in Disputed. Added 2026-12-09: a
+// resolve mark only in Marked resolved, so a report the account confirmed and
+// then marked resolved has one card in each of the two parts.
 func partOfKind(kind string) string {
 	if kind == activityKindDispute {
 		return activityPartDisputed
+	}
+	if kind == activityKindResolve {
+		return activityPartResolved
 	}
 	return activityPartConfirmed
 }
@@ -498,6 +509,11 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 			pr.Tag = "Your dispute"
 			pr.Action = "You disputed this report"
 			pr.WhenText = "You disputed " + pr.When
+		} else if vr.Vote == service.VoteResolve {
+			pr.Kind = activityKindResolve
+			pr.Tag = "Your resolve"
+			pr.Action = "You marked this report resolved"
+			pr.WhenText = "You marked it resolved " + pr.When
 		} else {
 			pr.Kind = activityKindVote
 			pr.Tag = "Your vote"
@@ -529,7 +545,6 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 		p := activityPart{
 			Key:  spec.Key,
 			Name: spec.Name,
-			Line: spec.Line,
 			Icon: spec.Icon,
 			// Amended 2026-12-07 (quick 261207-wgp), then 2026-12-08 (owner: "same
 			// thing for confirmed, disputed and ended"): every row of the list opens
@@ -554,6 +569,9 @@ func buildActivityPage(page service.ActivityPage, current string, now time.Time)
 		case activityPartDisputed:
 			p.ShowCount = len(rows) > 0
 			p.Summary = latestSummary(rows, hubDisputedNone)
+		case activityPartResolved:
+			p.ShowCount = len(rows) > 0
+			p.Summary = latestSummary(rows, hubResolvedNone)
 		case activityPartEnded:
 			p.Summary = hubEndedSummary
 		}

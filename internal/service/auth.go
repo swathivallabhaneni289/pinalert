@@ -281,6 +281,28 @@ func (s *AuthService) ActivityPageForAccount(ctx context.Context, accountID int6
 		}
 		voted = append(voted, row)
 	}
+	// Added 2026-12-09 (owner: "i think my activity should have marked resolve
+	// also"): the reports the account has marked resolved. The same query with
+	// the resolution kind gives the newest resolution vote per report; only a
+	// standing resolve is listed, so a mark taken back (unresolve) or a reopen
+	// leaves the list. Its own posts stay on its profile, as for votes. A report
+	// the account also confirms or disputes is in both lists, one card each.
+	resolvedRows, err := s.q.VotedReportsByAccount(ctx, sqlcgen.VotedReportsByAccountParams{
+		AccountID: accountID,
+		Kind:      string(VoteKindResolution),
+	})
+	if err != nil {
+		return ActivityPage{}, fmt.Errorf("service: reading resolved reports for account %d: %w", accountID, err)
+	}
+	for _, row := range resolvedRows {
+		if _, own := postIDs[row.ID]; own {
+			continue
+		}
+		if VoteValue(row.VoteValue) != VoteResolve {
+			continue
+		}
+		voted = append(voted, row)
+	}
 	if len(rows) == 0 && len(voted) == 0 {
 		return ActivityPage{Posts: []ActivityReport{}, Votes: []VotedReport{}}, nil
 	}

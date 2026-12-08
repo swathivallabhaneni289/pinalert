@@ -482,13 +482,14 @@ func TestUpdatesPageControlsMarkup(t *testing.T) {
 		t.Errorf("the Updates branch holds ViewOnly; the x and Clear all stay open to a listed moderator")
 	}
 
-	// Clear all: once, in the Updates head after the part line, only while the
-	// part has rows.
+	// Clear all: once, in the Updates head, only while the part has rows.
+	// Amended 2026-12-09 (owner: "you can remove lines - Reports you said are
+	// true. and similar ones"): the part line before it is gone.
 	if n := strings.Count(tmpl, `id="updates-clear"`); n != 1 {
 		t.Errorf("the template writes id=\"updates-clear\" %d times, want 1", n)
 	}
 	p421InOrder(t, "Clear all in the head", tmpl,
-		`class="activity-part__head"`, `class="activity-part__line"`,
+		`class="activity-part__head"`,
 		`{{if and (eq .Key "updates") .Updates}}<button type="button" class="urow-clear" id="updates-clear">Clear all</button>{{end}}`,
 		`class="activity-part__body"`)
 

@@ -62,7 +62,7 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 			return
 		}
 		part := parseActivityPart(r.URL.Query().Get("part"), "")
-		if part == activityPartUpdates {
+		if part == activityPartUpdates || part == activityPartResolved {
 			part = ""
 		}
 		view, err := buildActivityPage(page, part, world.Now())
@@ -77,10 +77,14 @@ func DemoActivityPage(tmpl *template.Template, store *demo.Store, cfg PageConfig
 		// Confirmed, Disputed and Ended, with no Updates (quick 261117-vuf).
 		// Amended 2026-12-07 (quick 261207-wgp): the real list lists Updates
 		// first again, but the Demo has no account and so no updates, so it keeps
-		// its own three parts and skips the Updates part here.
+		// its own three parts and skips the Updates part here. Amended
+		// 2026-12-09: the real list gained Marked resolved (owner: "i think my
+		// activity should have marked resolve also"); the Demo's activity read
+		// carries only confirms and disputes, so the Demo keeps its three parts
+		// and skips that part too, as it does Updates.
 		parts := make([]activityPart, 0, len(view.Parts))
 		for _, p := range view.Parts {
-			if p.Key == activityPartUpdates {
+			if p.Key == activityPartUpdates || p.Key == activityPartResolved {
 				continue
 			}
 			// The part screen's address stays in the Demo and in this visit. The

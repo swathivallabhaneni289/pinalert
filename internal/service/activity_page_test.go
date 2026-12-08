@@ -64,15 +64,19 @@ func TestActivityPageReadsPostsAndVotesInOnePass(t *testing.T) {
 		t.Fatalf("ActivityPageForAccount: %v", err)
 	}
 
+	// Amended 2026-12-09 (owner: "i think my activity should have marked resolve
+	// also"): a second VotedReportsByAccount, of the resolution kind, reads the
+	// reports the account has marked resolved.
 	wantCalls := []string{
-		"ReportsByAccount", "VotedReportsByAccount", "ReporterAccountsForReports",
+		"ReportsByAccount", "VotedReportsByAccount", "VotedReportsByAccount", "ReporterAccountsForReports",
 		"ReporterHistoryReports", "CurrentVotesForReports", "ReportExtrasForReports",
 	}
 	if !slices.Equal(*calls, wantCalls) {
 		t.Fatalf("calls = %v, want %v", *calls, wantCalls)
 	}
-	if len(q.votedArgs) != 1 || q.votedArgs[0].AccountID != viewer || q.votedArgs[0].Kind != "content" {
-		t.Errorf("votedArgs = %+v, want one call for account %d and kind content", q.votedArgs, viewer)
+	if len(q.votedArgs) != 2 || q.votedArgs[0].AccountID != viewer || q.votedArgs[0].Kind != "content" ||
+		q.votedArgs[1].AccountID != viewer || q.votedArgs[1].Kind != "resolution" {
+		t.Errorf("votedArgs = %+v, want a content and a resolution call for account %d", q.votedArgs, viewer)
 	}
 	if len(q.reporterArgs) != 1 || !slices.Equal(q.reporterArgs[0], []int64{10, 11}) {
 		t.Errorf("reporterArgs = %v, want [[10 11]]", q.reporterArgs)
@@ -257,7 +261,10 @@ func TestActivityPageEmptyPageMakesOnlyTheTwoFirstReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ActivityPageForAccount: %v", err)
 	}
-	if want := []string{"ReportsByAccount", "VotedReportsByAccount"}; !slices.Equal(*calls, want) {
+	// Amended 2026-12-09 (owner: "i think my activity should have marked resolve
+	// also"): a second VotedReportsByAccount, of the resolution kind, reads the
+	// reports the account has marked resolved.
+	if want := []string{"ReportsByAccount", "VotedReportsByAccount", "VotedReportsByAccount"}; !slices.Equal(*calls, want) {
 		t.Errorf("calls = %v, want %v", *calls, want)
 	}
 	if page.Posts == nil || page.Votes == nil || len(page.Posts) != 0 || len(page.Votes) != 0 {
@@ -482,5 +489,46 @@ func TestActivityVotedRescueCoarsened(t *testing.T) {
 	own := page.Posts[0]
 	if own.Approximate || own.Row.Description != "a p31 own post" || own.Row.Latitude != 12.9716 {
 		t.Errorf("own post was coarsened: %+v", own)
+	}
+}
+
+// TestActivityPageListsStandingResolveMarks is quick task 261209 (owner,
+// 2026-12-09: "i think my activity should have marked resolve also"). The
+// resolution read lists a report the account has marked resolved and not taken
+// back; an unresolve (the take back) or a reopen is not a mark, and the
+// account's own post stays off the voted lists. A report the account confirmed
+// and then marked resolved is listed once for each, so it has a card in
+// Confirmed and one in Marked resolved.
+func TestActivityPageListsStandingResolveMarks(t *testing.T) {
+	ctx := context.Background()
+	q, m, _ := newFakes()
+	q.reportsRows = []sqlcgen.ReportsByAccountRow{p12ActivityRow(1)}
+	q.votedRows = []sqlcgen.VotedReportsByAccountRow{
+		wm5VotedRow(12, service.VoteConfirm, p12Now.Add(-30*time.Minute)),
+	}
+	q.resolvedRows = []sqlcgen.VotedReportsByAccountRow{
+		wm5VotedRow(1, service.VoteResolve, p12Now.Add(-time.Minute)),         // the account's own post
+		wm5VotedRow(10, service.VoteUnresolve, p12Now.Add(-2*time.Minute)),    // taken back
+		wm5VotedRow(11, service.VoteReopen, p12Now.Add(-3*time.Minute)),       // a reopen
+		wm5VotedRow(12, service.VoteResolve, p12Now.Add(-4*time.Minute)),      // confirmed, then marked resolved
+		wm5VotedRow(13, service.VoteResolve, p12Now.Add(-5*time.Minute)),      // marked resolved only
+		wm5VotedRow(14, service.VoteValue("bogus"), p12Now.Add(-time.Minute)), // not a vote value
+	}
+
+	page, err := wm5Service(q, m).ActivityPageForAccount(ctx, 42)
+	if err != nil {
+		t.Fatalf("ActivityPageForAccount: %v", err)
+	}
+	type got struct {
+		id   int64
+		vote service.VoteValue
+	}
+	var gotVotes []got
+	for _, v := range page.Votes {
+		gotVotes = append(gotVotes, got{v.Row.ID, v.Vote})
+	}
+	want := []got{{12, service.VoteResolve}, {13, service.VoteResolve}, {12, service.VoteConfirm}}
+	if !slices.Equal(gotVotes, want) {
+		t.Fatalf("votes = %v, want %v (newest vote first)", gotVotes, want)
 	}
 }

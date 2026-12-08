@@ -48,8 +48,12 @@ type fakeAuthQuerier struct {
 	// votedRows/votedErr/votedArgs drive VotedReportsByAccount (quick task
 	// 261013-wm5). reporterRows/reporterErr/reporterArgs drive
 	// ReporterAccountsForReports for the voted reports; the fake returns only
-	// the rows of the requested ids, like the query.
+	// the rows of the requested ids, like the query. Added 2026-12-09 (owner:
+	// "i think my activity should have marked resolve also"): resolvedRows are
+	// what VotedReportsByAccount answers for the resolution kind, so the content
+	// read and the resolve read can be told apart.
 	votedRows    []sqlcgen.VotedReportsByAccountRow
+	resolvedRows []sqlcgen.VotedReportsByAccountRow
 	votedErr     error
 	votedArgs    []sqlcgen.VotedReportsByAccountParams
 	reporterRows []sqlcgen.ReporterAccountsForReportsRow
@@ -140,6 +144,9 @@ func (f *fakeAuthQuerier) VotedReportsByAccount(ctx context.Context, arg sqlcgen
 	f.votedArgs = append(f.votedArgs, arg)
 	if f.votedErr != nil {
 		return nil, f.votedErr
+	}
+	if arg.Kind == string(service.VoteKindResolution) {
+		return f.resolvedRows, nil
 	}
 	return f.votedRows, nil
 }
@@ -557,7 +564,10 @@ func TestActivityForAccountReadsReporterHistoryOnce(t *testing.T) {
 		}
 		// 261013-wm5: the page now reads the account's votes in the same pass,
 		// so VotedReportsByAccount comes second. Every other assertion is kept.
-		wantCalls := []string{"ReportsByAccount", "VotedReportsByAccount", "ReporterHistoryReports", "CurrentVotesForReports", "ReportExtrasForReports"}
+		// Amended 2026-12-09 (owner: "i think my activity should have marked resolve
+		// also"): a second VotedReportsByAccount, of the resolution kind, reads the
+		// reports the account has marked resolved.
+		wantCalls := []string{"ReportsByAccount", "VotedReportsByAccount", "VotedReportsByAccount", "ReporterHistoryReports", "CurrentVotesForReports", "ReportExtrasForReports"}
 		if !slices.Equal(*calls, wantCalls) {
 			t.Fatalf("calls = %v, want %v", *calls, wantCalls)
 		}

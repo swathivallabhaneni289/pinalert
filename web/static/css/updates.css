@@ -373,17 +373,13 @@
   margin: 0 0 var(--space-sm);
 }
 
-/* The Updates head: the part line and Clear all. On the phone the line takes
-   the width and Clear all sits at its right end; the laptop block below
-   stacks them. The words of the head stay plain, no box. */
+/* The Updates head: Clear all, at the right end on the phone (its auto left
+   margin). Amended 2026-12-09 (owner: "you can remove lines - Reports you said
+   are true. and similar ones"): the part line beside it is gone. The words of
+   the head stay plain, no box. */
 main.profile-page .activity-part--updates .activity-part__head {
   display: flex;
   align-items: center;
-}
-
-main.profile-page .activity-part--updates .activity-part__line {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 main.profile-page .activity-part--updates .urow-clear:not([hidden]) {
@@ -533,8 +529,8 @@ main.profile-page a.activity-retry {
     grid-template-areas: "dot text when";
   }
 
-  /* Quick 261207-td2: the head is the left column, so the line and Clear all
-     stack, and Clear all's words line up with the line's words. */
+  /* Quick 261207-td2: the head is the left column, so the title and Clear
+     all stack. */
   main.profile-page .activity-part--updates .activity-part__head {
     flex-direction: column;
     align-items: flex-start;
