@@ -136,7 +136,6 @@ var f3cMaskCovers = map[string]f3cCover{
 	"person.css|.person-menu__item--block::before":                    {"person.css", f3cPersonGlyphs},
 	"person.css|.person-bell__icon":                                   {"person.css", f3cPersonGlyphs},
 	`person.css|.person-bell[aria-pressed="true"] .person-bell__icon`: {"person.css", f3cPersonGlyphs},
-	"person.css|.person-report__check-glyph":                          {"person.css", ".person-report__check-glyph"},
 	"phone.css|.leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
 	"report-page.css|.popup-card__actions .report-page__share:not([hidden])::before":                                      {"report-page.css", ".popup-card__actions .report-page__share:not([hidden])::before"},
 	// Added 2026-11-28 (owner, quick 261128-0cw): the Comments button glyph.
@@ -175,10 +174,9 @@ var f3cMaskCovers = map[string]f3cCover{
 	// Amended 2026-12-07 (owner, quick 261207-ne9: "but showing the comments option like a symbol on this will look better"): the never built open-icon rule is gone (the Comments symbol is its own button), so the chevron rule is covered by a head of its own.
 	"trust.css|.leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])":  {"trust.css", ".leaflet-container .popup-card__open-report .popup-card__open-chevron:not([hidden])"},
 	"trust.css|.leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},
-	"trust.css|.check-mark__glyph":                    {"trust.css", ".check-mark__glyph"},
-	"updates.css|.mute-control:not([hidden])::before": {"updates.css", ".mute-control:not([hidden])::before"},
-	"welcome.css|.welcome .app-icon--check":           f3cAppIcon,
-	"welcome.css|.welcome .app-icon--circle-alert":    f3cAppIcon,
+	"updates.css|.mute-control:not([hidden])::before":                                                {"updates.css", ".mute-control:not([hidden])::before"},
+	"welcome.css|.welcome .app-icon--check":                                                          f3cAppIcon,
+	"welcome.css|.welcome .app-icon--circle-alert":                                                   f3cAppIcon,
 }
 
 // f3cSystemColours are the CSS system colour keywords a forced colours theme
@@ -266,10 +264,6 @@ func TestF3cNamedIconsOptOutOfForcedColours(t *testing.T) {
 		{"main.css", "a .icon-glyph", "LinkText"},
 		{"main.css", "button .icon-glyph", "ButtonText"},
 		{"app-bar.css", ".app-icon", "CanvasText"},
-		{"person.css", ".person-report__check-glyph", "CanvasText"},
-		{"person.css", "button .person-report__check-glyph", "ButtonText"},
-		{"trust.css", ".check-mark__glyph", "CanvasText"},
-		{"trust.css", "button .check-mark__glyph", "ButtonText"},
 		{"moderate.css", `.mod-reason[aria-checked="true"]::before`, "ButtonText"},
 		{"report-page.css", ".popup-card__actions .report-page__share:not([hidden])::before", "ButtonText"},
 		{"comments.css", f3cComments + ".comment__disc--glyph::before", "CanvasText"},

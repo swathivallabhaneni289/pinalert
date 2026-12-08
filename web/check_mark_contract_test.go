@@ -5,6 +5,12 @@ package web
 // add the Being checked mark instead of hiding it. The behaviour of the mark
 // is in check_mark_test.mjs; this file holds the copy, the Policy sentence,
 // the places the mark is drawn and the stylesheet rules.
+//
+// Amended 2026-12-08 (owner, of the flag beside the Critical tag: "keep the
+// wording only"): the mark is the words "Being checked" written on the card
+// and the profile row, in place of the flag whose line opened on hover or a
+// tap. Nothing opens, so there is no button, tooltip, Escape level or outside
+// press listener for it.
 
 import (
 	"io/fs"
@@ -24,17 +30,20 @@ func cmRead(t *testing.T, fsys fs.FS, name string) string {
 // TestCheckMarkContract pins the mark's words and where it is drawn.
 func TestCheckMarkContract(t *testing.T) {
 	trust := cmRead(t, StaticFS, "static/js/trust.js")
-	// The name and the one line, each written once, and nothing else said.
-	for _, want := range []string{"var CHECK_NAME = 'Being checked';", "var CHECK_WORDS = 'Being checked.';",
-		"setAttribute('aria-label', CHECK_NAME)", "setAttribute('aria-describedby', tipId)",
-		"setAttribute('role', 'tooltip')", "Pinalert.setText(tip, CHECK_WORDS)",
-		"report.being_checked === true", "evt.stopPropagation()", "if (closeCheckLine()) {"} {
+	// The words, written once by textContent, and nothing else said.
+	for _, want := range []string{"var CHECK_WORDS = 'Being checked';", "Pinalert.setText(el, CHECK_WORDS)",
+		"el.className = 'check-mark';", "report.being_checked === true"} {
 		if !strings.Contains(trust, want) {
 			t.Errorf("trust.js lacks %q", want)
 		}
 	}
-	if n := strings.Count(trust, "'Being checked"); n != 2 {
-		t.Errorf("trust.js writes the Being checked words %d times, want the name and the line once each", n)
+	if n := strings.Count(trust, "'Being checked"); n != 1 {
+		t.Errorf("trust.js writes the Being checked words %d times, want once", n)
+	}
+	for _, gone := range []string{"CHECK_NAME", "check-mark__button", "check-mark__tip", "check-mark__glyph", "closeCheckLine", "showCheckLine", "onCheckOutside"} {
+		if strings.Contains(trust, gone) {
+			t.Errorf("trust.js still has %q of the old flag", gone)
+		}
 	}
 	// Every surface that draws the severity tag of a report a reader sees
 	// draws the mark right after it and refreshes it with the tag.
@@ -61,30 +70,45 @@ func TestCheckMarkContract(t *testing.T) {
 			t.Errorf("moderate.js lacks %q", want)
 		}
 	}
-	// The stylesheet: the glyph by a literal mask url, a 44px hit area, and the
-	// feed row's dot moved from the tag to the mark so the two read as one part.
+	// The stylesheet: the words at the label size, never broken across lines,
+	// and no flag; the feed row's dot moved from the tag to the mark so the
+	// two read as one part.
 	css := cmRead(t, StaticFS, "static/css/trust.css")
-	for _, want := range []string{`mask-image: url("/static/icons/flag.svg");`, ".check-mark__button::before",
-		"width: var(--touch-target-min);", "height: var(--touch-target-min);", ".check-mark__tip:not([hidden])",
-		"white-space: nowrap;", ".check-mark__button:focus-visible"} {
-		if !strings.Contains(css, want) {
-			t.Errorf("trust.css lacks %q", want)
+	rules := p16ParseCSS("static/css/trust.css", css)
+	found := false
+	for _, r := range rules {
+		if r.Media == "" && r.Head == ".check-mark:not([hidden])" {
+			found = true
+			for prop, want := range map[string]string{"font-size": "var(--font-size-label)", "font-weight": "var(--font-weight-semibold)", "white-space": "nowrap", "color": "var(--color-text)"} {
+				if r.Decls[prop] != want {
+					t.Errorf("trust.css .check-mark %s = %q, want %q", prop, r.Decls[prop], want)
+				}
+			}
 		}
 	}
+	if !found {
+		t.Error("trust.css has no .check-mark:not([hidden]) rule")
+	}
+	if strings.Contains(css, "check-mark__") {
+		t.Error("trust.css still styles a part of the old flag")
+	}
 	feed := cmRead(t, StaticFS, "static/css/feed.css")
+	if strings.Contains(feed, ".check-mark:not([hidden])::after") {
+		t.Error("feed.css still puts a dot after the words, which a wrap leaves at a line end")
+	}
 	for _, want := range []string{"#report-list .report-row .severity-label:not([hidden]):has(+ .check-mark:not([hidden]))::after",
-		"#report-list .report-row .check-mark:not([hidden])::after"} {
+		"#report-list .report-row .report-row__body:has(> .check-mark:not([hidden]))::after"} {
 		if !strings.Contains(feed, want) {
 			t.Errorf("feed.css lacks %q", want)
 		}
 	}
 	// The profile's live row: the mark sits in the label line inside the row's
-	// one control, as text and a line, never a second control. Amended
-	// 2026-11-23 (quick 261123-p5w, owner, Phase 9 check 1): the row is a button
-	// that opens the report window, and the label line is the short counts line
-	// in its own span; the mark still follows it once.
+	// one control, never a second control. Amended 2026-11-23 (quick
+	// 261123-p5w, owner, Phase 9 check 1): the row is a button that opens the
+	// report window, and the label line is the short counts line in its own
+	// span; the mark still follows it once. Amended 2026-12-08: the words alone.
 	person := cmRead(t, TemplatesFS, "templates/person.html.tmpl")
-	const personMark = `<span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span>{{if .BeingChecked}} <span class="person-report__check" data-check-mark><span class="person-report__check-glyph" aria-hidden="true"></span><span class="visually-hidden">Being checked.</span><span class="person-report__check-tip" aria-hidden="true" hidden>Being checked.</span></span>{{end}}</span>`
+	const personMark = `<span class="person-report__label"><span class="person-report__counts">{{.LabelLine}}</span>{{if .BeingChecked}} <span class="person-report__check">Being checked</span>{{end}}</span>`
 	if strings.Count(person, personMark) != 1 {
 		t.Error("person.html.tmpl does not draw the mark once in the live row's label line")
 	}
@@ -92,15 +116,13 @@ func TestCheckMarkContract(t *testing.T) {
 		t.Error("the profile row's mark must not be a button inside the row")
 	}
 	personCSS := cmRead(t, StaticFS, "static/css/person.css")
-	for _, want := range []string{`mask-image: url("/static/icons/flag.svg");`, ".person-report__check-tip:not([hidden])", "bottom: calc(100% + var(--space-sm));"} {
-		if !strings.Contains(personCSS, want) {
-			t.Errorf("person.css lacks %q", want)
-		}
+	if !strings.Contains(personCSS, ".person-report__check {") || strings.Contains(personCSS, "person-report__check-") {
+		t.Error("person.css must style the profile row's words and nothing of the old flag")
 	}
 	personJS := cmRead(t, StaticFS, "static/js/person-reports.js")
-	for _, want := range []string{"querySelectorAll('[data-check-mark]')", "evt.preventDefault();", "evt.key === 'Escape'", "wireCheckMarks: wireCheckMarks"} {
-		if !strings.Contains(personJS, want) {
-			t.Errorf("person-reports.js lacks %q", want)
+	for _, gone := range []string{"data-check-mark", "wireCheckMarks", "person-report__check"} {
+		if strings.Contains(personJS, gone) {
+			t.Errorf("person-reports.js still has %q of the old flag", gone)
 		}
 	}
 
@@ -125,7 +147,7 @@ func TestCheckMarkPolicyAndNoDashes(t *testing.T) {
 	// whole where it is one block, and line by line where it is spread out.
 	const dashes = "—–"
 	trust := cmRead(t, StaticFS, "static/js/trust.js")
-	start := strings.Index(trust, "---- The Being checked mark")
+	start := strings.Index(trust, "---- The Being checked words")
 	end := strings.Index(trust, "The one capture phase key listener for the whole page")
 	if start < 0 || end < start {
 		t.Fatal("trust.js lacks the Being checked section")

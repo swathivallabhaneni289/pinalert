@@ -1157,8 +1157,11 @@
 }
 
 /* Quick 261118-saj: the Being checked mark sits right after the severity
-   word, 8px from it, and carries the dot that ends the severity part, so the
-   tag and its mark read as one part with clear room on both sides. */
+   word, 8px from it, and the severity part ends with the mark instead of its
+   dot. Amended 2026-12-08 (owner: "keep the wording only"): the mark is the
+   words, wider than the flag was, so line one of the row holds the tag and
+   the words, and the category line always starts under them (the body's
+   ::after is a full width break). No dot is ever left at a line end. */
 #report-list .report-row .check-mark:not([hidden]) {
   order: 1;
 }
@@ -1167,20 +1170,17 @@
   content: none;
 }
 
-#report-list .report-row .check-mark:not([hidden])::after {
-  content: "\00b7";
-  content: "\00b7" / "";
-  margin-left: var(--space-sm);
+#report-list .report-row .report-row__body:has(> .check-mark:not([hidden]))::after {
+  content: "";
+  order: 1;
+  flex-basis: 100%;
+  height: 0;
 }
 
 /* The phone row's gap is 4px (phone.css), so the mark adds 4px of its own to
-   keep 8px from the tag, and its dot takes the phone's dot spacing. */
+   keep 8px from the tag. */
 @media (max-width: 899.98px) {
   #report-list .report-row .check-mark:not([hidden]) {
-    margin-left: var(--space-xs);
-  }
-
-  #report-list .report-row .check-mark:not([hidden])::after {
     margin-left: var(--space-xs);
   }
 }

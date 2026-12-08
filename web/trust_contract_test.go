@@ -351,16 +351,17 @@ func TestTrustDisclosure(t *testing.T) {
 	// Amended 2026-11-18 by quick 261118-saj: the Being checked mark adds the
 	// one outside press listener that closes its line, added once and never a
 	// key listener. Escape still has exactly one listener, onDocumentEscape,
-	// which closes an open line first (closeOneLevel).
-	const checkOutside = "document.addEventListener('pointerdown', onCheckOutside, true);"
-	if n := strings.Count(code, checkOutside); n != 1 {
-		t.Fatalf("trust.js has %d outside press listeners for the Being checked mark, want exactly 1", n)
+	// which closes an open line first (closeOneLevel). Amended 2026-12-08
+	// (owner: "keep the wording only"): the mark is words with no line, so the
+	// outside press listener is gone and Escape's is the one listener again.
+	if strings.Contains(code, "onCheckOutside") {
+		t.Fatal("trust.js still listens for presses outside the old Being checked line")
 	}
-	if n := strings.Count(code, listener) - 1; n != 1 {
-		t.Fatalf("trust.js has %d %s calls on code lines besides the mark's, want exactly 1 (A23)", n, listener)
+	if n := strings.Count(code, listener); n != 1 {
+		t.Fatalf("trust.js has %d %s calls on code lines, want exactly 1 (A23)", n, listener)
 	}
 	for _, line := range strings.Split(code, "\n") {
-		if strings.Contains(line, listener) && !strings.Contains(line, checkOutside) {
+		if strings.Contains(line, listener) {
 			p13MustContain(t, "the document listener statement", line, "'keydown'", "onDocumentEscape", ", true)")
 		}
 	}
@@ -378,10 +379,12 @@ func TestTrustDisclosure(t *testing.T) {
 	// closeOneLevel stands aside while focus is inside an element marked
 	// data-escape-first (an open comment More menu, the comment box while it
 	// holds a reply), so the innermost open thing closes first. The check reads
-	// the focused element's closest marked ancestor, and comes before the
-	// Being checked line and every popup step.
+	// the focused element's closest marked ancestor, and comes before every
+	// popup step. Amended 2026-12-08 (owner: "keep the wording only"): the
+	// Being checked mark is words with no line to open, so no closeCheckLine.
 	p13Ordered(t, one, "closeOneLevel", "'report-modal'", "'account-menu'", "'data-modal-open'",
-		"'[data-escape-first]'", "closeCheckLine()", "PinalertVotes.cancelResolveConfirm(", "closeRowPanel(")
+		"'[data-escape-first]'", "PinalertVotes.cancelResolveConfirm(", "closeRowPanel(")
+	p13MustNotContain(t, "closeOneLevel", one, "closeCheckLine")
 	p13MustContain(t, "closeOneLevel", one,
 		"typeof active.closest === 'function' && active.closest('[data-escape-first]')")
 	p13MustContain(t, "closeOneLevel", one, "surfaceIsDisplayed(")
@@ -403,7 +406,10 @@ func TestTrustDisclosure(t *testing.T) {
 	// role. The trust block itself still has none, so the ban reads trust.js
 	// with that section cut out, and the section is pinned by
 	// TestCheckMarkContract (check_mark_contract_test.go).
-	p13MustNotContain(t, "trust.js", withoutCheckMarkSection(t, trust),
+	//
+	// Amended 2026-12-08 (owner: "keep the wording only"): the mark is words
+	// on the card with no hover line, so the ban reads all of trust.js again.
+	p13MustNotContain(t, "trust.js", trust,
 		"aria-live", "tooltip", "mouseenter", "mouseover", "setAttribute('title'", ".title =")
 
 	// Plan 03-19 adds the popup branch (A23, A70): the owner of the open popup
@@ -429,23 +435,12 @@ func TestTrustDisclosure(t *testing.T) {
 	// The popup has no panel to collapse on close (plan 03-31).
 	p13MustNotContain(t, "trust.js code", code, "collapsePanelsIn")
 	// Amended 2026-11-18 by quick 261118-saj: the mark's outside press
-	// listener is the one other document listener, pinned above.
-	if n := strings.Count(withoutCheckMarkSection(t, code), "document.addEventListener("); n != 1 {
+	// listener is the one other document listener, pinned above. Amended
+	// 2026-12-08: that listener went with the mark's line, so the key listener
+	// is the one document listener of the whole file.
+	if n := strings.Count(code, "document.addEventListener("); n != 1 {
 		t.Errorf("trust.js has %d document listeners after the popup branch, want exactly 1", n)
 	}
-}
-
-// withoutCheckMarkSection returns src with the Being checked mark's section of
-// trust.js cut out (quick 261118-saj): from its first statement to the one
-// capture phase key listener. It works on the raw file and on its code lines.
-func withoutCheckMarkSection(t *testing.T, src string) string {
-	t.Helper()
-	start := strings.Index(src, "var CHECK_NAME = 'Being checked';")
-	end := strings.Index(src, "document.addEventListener('keydown', onDocumentEscape, true);")
-	if start < 0 || end < 0 || end < start {
-		t.Fatalf("trust.js lacks the Being checked mark section markers")
-	}
-	return src[:start] + src[end:]
 }
 
 // p13CSSRule is one parsed rule: the at-rule prelude it sits in (empty at top

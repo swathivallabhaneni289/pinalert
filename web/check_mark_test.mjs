@@ -3,16 +3,12 @@
 // 261118-saj (owner 2026-11-18):
 //
 //   - only being_checked true shows the mark; anything else hides it;
-//   - the button is named "Being checked" and described by its one line,
-//     "Being checked.", which starts hidden;
-//   - a mouse resting on it shows the line and leaving hides it; a touch
-//     pointer does not;
-//   - a tap or click shows the line until a second tap, Escape or a press
-//     anywhere else, and a press on the flag never reaches the row behind it;
-//   - Enter and Space press it without opening the row; Escape closes the
-//     line before anything else;
-//   - at most one line is open on the page;
 //   - every word is written as text.
+//
+// Amended 2026-12-08 (owner, of the flag beside the Critical tag: "keep the
+// wording only"): the mark is the words "Being checked" on the card, with no
+// button, no line, no hover and no Escape level, so a press on it is a press
+// on the row like any other words.
 //
 // Run it with: node --test web/check_mark_test.mjs
 
@@ -158,8 +154,6 @@ function mounted(env, report) {
   return { row, mark, opens };
 }
 
-const shown = (mark) => !mark.tip.hidden;
-
 test('only being_checked true shows the mark', () => {
   const env = load();
   for (const [report, want] of [
@@ -175,174 +169,20 @@ test('only being_checked true shows the mark', () => {
   }
 });
 
-test('the button is named Being checked and described by its one line', () => {
-  const { trust } = load();
-  const mark = trust.createCheckMark();
-  assert.equal(mark.el.hidden, true, 'a new mark starts hidden');
-  assert.equal(mark.button.tagName, 'BUTTON');
-  assert.equal(mark.button.type, 'button');
-  assert.equal(mark.button.getAttribute('aria-label'), 'Being checked');
-  assert.equal(mark.button.getAttribute('aria-describedby'), mark.tip.id);
-  assert.equal(mark.button.getAttribute('aria-expanded'), 'false');
-  assert.equal(mark.tip.getAttribute('role'), 'tooltip');
-  assert.equal(mark.tip.textContent, 'Being checked.');
-  assert.equal(mark.tip.hidden, true);
-  // Text only: the line is one text node, no markup.
-  assert.equal(mark.tip.children.length, 0);
-  const other = trust.createCheckMark();
-  assert.notEqual(other.tip.id, mark.tip.id, 'each line has its own id');
-});
-
-test('a mouse resting on the flag shows the line and leaving hides it', () => {
+test('the mark is the words Being checked, as text, with nothing to open', () => {
   const env = load();
-  const { mark } = mounted(env);
-  mark.button.dispatch('pointerenter', { pointerType: 'mouse' });
-  assert.equal(shown(mark), true);
-  assert.equal(mark.button.getAttribute('aria-expanded'), 'true');
-  mark.button.dispatch('pointerleave', { pointerType: 'mouse' });
-  assert.equal(shown(mark), false);
-});
-
-test('a touch pointer entering does not show the line; the tap does', () => {
-  const env = load();
-  const { mark, opens } = mounted(env);
-  mark.button.dispatch('pointerenter', { pointerType: 'touch' });
-  assert.equal(shown(mark), false);
-  mark.button.dispatch('click');
-  assert.equal(shown(mark), true);
-  assert.equal(opens.n, 0, 'the tap never reaches the row');
-  // Leaving with a touch pointer keeps it open.
-  mark.button.dispatch('pointerleave', { pointerType: 'touch' });
-  assert.equal(shown(mark), true);
-  // A second tap closes it.
-  mark.button.dispatch('click');
-  assert.equal(shown(mark), false);
-  assert.equal(opens.n, 0);
-});
-
-test('a click while hovering keeps the line until a second click', () => {
-  const env = load();
-  const { mark } = mounted(env);
-  mark.button.dispatch('pointerenter', { pointerType: 'mouse' });
-  mark.button.dispatch('click');
-  assert.equal(shown(mark), true, 'the first click keeps it open');
-  mark.button.dispatch('pointerleave', { pointerType: 'mouse' });
-  assert.equal(shown(mark), true, 'a kept line stays after the mouse leaves');
-  mark.button.dispatch('click');
-  assert.equal(shown(mark), false);
-});
-
-test('a press anywhere else closes it, a press on the mark does not', () => {
-  const env = load();
-  const { mark } = mounted(env);
-  mark.button.dispatch('click');
-  env.fire('pointerdown', { target: mark.button });
-  assert.equal(shown(mark), true);
-  env.fire('pointerdown', { target: mark.tip });
-  assert.equal(shown(mark), true);
-  env.fire('pointerdown', { target: env.doc.body });
-  assert.equal(shown(mark), false);
-});
-
-test('Escape closes the line first and is used up', () => {
-  const env = load();
-  const { mark } = mounted(env);
-  mark.button.focus();
-  mark.button.dispatch('click');
-  const evt = env.fire('keydown', { key: 'Escape' });
-  assert.equal(shown(mark), false);
-  assert.equal(evt.stopped, true, 'the popup behind it stays open');
-  // With no line open Escape is left to the others.
-  const again = env.fire('keydown', { key: 'Escape' });
-  assert.equal(again.stopped, false);
-});
-
-test('Enter and Space press the flag and never open the row', () => {
-  const env = load();
-  const { mark, opens } = mounted(env);
-  for (const key of ['Enter', ' ']) {
-    const evt = mark.button.dispatch('keydown', { key });
-    assert.equal(evt.stopped, true, key);
-    // A real button turns Enter and Space into a click.
-    mark.button.dispatch('click');
-    assert.equal(shown(mark), true, key + ' shows the line');
-    mark.button.dispatch('click');
-    assert.equal(shown(mark), false);
-  }
-  assert.equal(opens.n, 0);
-  // Other keys pass to the row.
-  const tab = mark.button.dispatch('keydown', { key: 'Tab' });
-  assert.equal(tab.stopped, false);
-});
-
-test('at most one line is open on the page', () => {
-  const env = load();
-  const a = mounted(env).mark;
-  const b = mounted(env).mark;
-  a.button.dispatch('click');
-  b.button.dispatch('click');
-  assert.equal(shown(a), false);
-  assert.equal(shown(b), true);
-});
-
-test('a refresh that drops the mark closes its line', () => {
-  const env = load();
-  const { mark } = mounted(env);
-  mark.button.dispatch('click');
-  env.trust.updateCheckMark(mark, { being_checked: false });
-  assert.equal(mark.el.hidden, true);
-  assert.equal(shown(mark), false);
-  assert.equal(mark.button.getAttribute('aria-expanded'), 'false');
-  assert.equal(env.trust.closeCheckLine(), false, 'nothing is left open');
-});
-
-// inList builds a mark in a row inside a list that scrolls, with the phone's
-// app bar under it, and gives the line the boxes a browser would: below the
-// flag it spans belowBox, above it spans aboveBox. The list ends at y 575 and
-// the app bar starts there too (review of quick 261118-saj).
-function inList(belowBox, aboveBox) {
-  const env = load();
-  const list = new FakeEl(env.doc, 'ul');
-  list.scrolls = true;
-  list.getBoundingClientRect = () => ({ top: 300, bottom: 575, height: 275 });
-  env.doc.body.appendChild(list);
-  const bar = new FakeEl(env.doc, 'nav');
-  bar.getBoundingClientRect = () => ({ top: 575, bottom: 640, height: 65 });
-  env.doc.querySelector = (sel) => (sel === 'body > .app-bar' ? bar : null);
-  env.window.innerHeight = 640;
-  env.window.getComputedStyle = (n) => ({ overflowY: n.scrolls ? 'auto' : 'visible' });
-  const row = new FakeEl(env.doc, 'li');
-  list.appendChild(row);
-  const mark = env.trust.createCheckMark();
-  row.appendChild(mark.el);
-  env.trust.updateCheckMark(mark, { being_checked: true });
-  mark.tip.getBoundingClientRect = () => {
-    const [top, bottom] = mark.el.classList.contains('check-mark--above') ? aboveBox : belowBox;
-    return { top, bottom, height: bottom - top };
-  };
-  return { env, mark };
-}
-
-const above = (mark) => mark.el.classList.contains('check-mark--above');
-
-test('a line that would pass the list or reach under the app bar opens above the flag', () => {
-  const { mark } = inList([578, 607], [517, 546]);
-  mark.button.dispatch('click');
-  assert.equal(shown(mark), true);
-  assert.equal(above(mark), true);
-  mark.button.dispatch('click');
-  assert.equal(above(mark), false, 'closing drops the side');
-});
-
-test('a line with room below the flag stays below it', () => {
-  const { mark } = inList([420, 449], [359, 388]);
-  mark.button.dispatch('pointerenter', { pointerType: 'mouse' });
-  assert.equal(shown(mark), true);
-  assert.equal(above(mark), false);
-});
-
-test('a line with less room above than below stays below the flag', () => {
-  const { mark } = inList([560, 589], [250, 279]);
-  mark.button.dispatch('click');
-  assert.equal(above(mark), false);
+  const { mark, row, opens } = mounted(env);
+  assert.equal(mark.el.tagName, 'SPAN');
+  assert.equal(mark.el.className, 'check-mark');
+  assert.equal(mark.el.textContent, 'Being checked');
+  assert.equal(mark.el.children.length, 0, 'no flag, button or line inside');
+  assert.equal(mark.el.getAttribute('role'), null);
+  assert.deepEqual(Object.keys(mark), ['el']);
+  assert.equal(mark.el.handlers.click, undefined, 'no press of its own');
+  for (const h of row.handlers.click) { h({ type: 'click', target: mark.el }); }
+  assert.equal(opens.n, 1, 'a press on the words is a press on the row');
+  assert.equal(env.trust.closeCheckLine, undefined);
+  const esc = env.fire('keydown', { key: 'Escape' });
+  assert.equal(esc.defaultPrevented, false, 'Escape has nothing of the mark to close');
+  assert.equal(mark.el.hidden, false);
 });

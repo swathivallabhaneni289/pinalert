@@ -897,66 +897,15 @@ button.person-report__body:focus-visible {
   color: var(--color-text);
 }
 
-/* Quick 261118-saj: the Being checked mark after the label line of a live row,
-   8px from the words, the same flag glyph as the feed. The row is one link, so
-   the mark is not a button; its line opens above it, inside the row, so the
-   laptop box's clipping never cuts it, and it covers only the title. */
+/* Quick 261118-saj: the Being checked words under the label line of a live
+   row. Amended 2026-12-08 (owner: "keep the wording only"): words in place
+   of the flag and its line, on a line of their own, so they never wrap with
+   an indent or run on from the counts without a break. */
 .person-report__check {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  margin-left: var(--space-xs);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  vertical-align: middle;
-}
-
-.person-report__check-glyph {
   display: block;
-  width: 14px;
-  height: 14px;
-  background-color: currentColor;
-  -webkit-mask-image: url("/static/icons/flag.svg");
-  mask-image: url("/static/icons/flag.svg");
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-}
-
-.person-report__check-tip:not([hidden]) {
-  position: absolute;
-  bottom: calc(100% + var(--space-sm));
-  left: 0;
-  z-index: 5;
-  display: block;
-  box-sizing: border-box;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg);
   color: var(--color-text);
-  box-shadow: var(--shadow-popup);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-label);
-  font-weight: var(--font-weight-regular);
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
-  pointer-events: none;
-}
-
-/* The line opens below the mark when above it would sit under the sticky
-   top bar; person-reports.js sets this while it is open. */
-.person-report__check[data-tip-below] .person-report__check-tip:not([hidden]) {
-  top: calc(100% + var(--space-sm));
-  bottom: auto;
 }
 
 .person-report__disputed {
@@ -1595,17 +1544,6 @@ button.person-report__body:focus-visible {
   .person-tag,
   .person-disc {
     border: 1px solid CanvasText;
-  }
-
-  /* Quick 261124-f3c (Phase 9 check 4.2): the Being checked flag of a profile
-     row is a mask, so it takes a system colour like the bell and More. */
-  .person-report__check-glyph {
-    forced-color-adjust: none;
-    background-color: CanvasText;
-  }
-
-  button .person-report__check-glyph {
-    background-color: ButtonText;
   }
 
   /* Quick 261113-k9t (owner decision 2026-11-13, the centred profile): the thin

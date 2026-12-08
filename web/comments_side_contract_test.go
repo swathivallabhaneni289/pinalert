@@ -74,14 +74,14 @@ func TestCommentsHostOutsideTheScroller(t *testing.T) {
 
 // TestCommentsEscapeLevel pins P5: an open comments column or sheet closes on
 // Escape after an open More menu or a held reply (their own handlers, marked
-// data-escape-first), after the Being checked line and the resolve confirm,
-// and before the popup itself.
+// data-escape-first), after the resolve confirm, and before the popup itself.
+// Amended 2026-12-08 (owner: "keep the wording only"): the Being checked mark
+// is words with no line to open, so it has no Escape level.
 func TestCommentsEscapeLevel(t *testing.T) {
 	trust := p13CodeLines(p13ReadStatic(t, "static/js/trust.js"))
 	body := jsFunctionBody(t, trust, "closeOneLevel()")
 	p13Ordered(t, body, "closeOneLevel",
 		"active.closest('[data-escape-first]')",
-		"closeCheckLine()",
 		"PinalertVotes.cancelResolveConfirm(owner)",
 		"closeCommentsLevel(owner)",
 		"return closePopupLevel(owner, focusInside || isPopupMarker(active))")
