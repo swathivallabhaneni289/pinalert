@@ -1029,10 +1029,39 @@ test('stop: the keydown, resize, pagehide and pageshow listeners go, so Tab is n
   const m = load();
   assert.ok(m.winListeners.some((l) => l.type === 'keydown' && l.capture));
   m.stopBtn().click();
-  assert.deepEqual(m.winListeners.map((l) => l.type), []);
+  // Amended 2026-12-09 (owner: black marks behind a pin after the tour closed a
+  // report): a Stop with focus outside the bar leaves one listener, the quiet
+  // that keeps the focus ring off until the first key press. It takes no key,
+  // and that first key press removes it.
+  assert.deepEqual(m.winListeners.map((l) => l.type), ['keydown']);
   assert.equal(m.docListeners.filter((l) => l.type === 'pinalert:report-posted').length, 0);
   const e = m.keydown({});
   assert.equal(e.defaultPrevented, false);
+  assert.equal(e.stopped, false);
+  assert.deepEqual(m.winListeners.map((l) => l.type), []);
+});
+
+test('stop: focus outside the bar keeps the focus ring off until the first key press; a Stop from the bar keeps its ring', () => {
+  // Added 2026-12-09 (owner: black marks behind a pin after the tour closed a
+  // report, then "yes" to a tour that leaves no marks). demo.css draws no ring
+  // while data-demo-tour-quiet is on the page.
+  const m = load();
+  m.exit.focus();
+  m.stopBtn().click();
+  assert.equal(m.rootAttrs['data-demo-tour-quiet'], '1', 'a mouse or touch Stop keeps the ring off');
+  assert.ok(!Object.hasOwn(m.rootAttrs, 'data-demo-tour'));
+  assert.equal(m.doc.activeElement, m.exit, 'focus is not moved');
+  m.keydown({ key: 'Shift' });
+  assert.ok(!Object.hasOwn(m.rootAttrs, 'data-demo-tour-quiet'), 'any key press brings the ring back');
+  m.keydown({});
+  assert.ok(!Object.hasOwn(m.rootAttrs, 'data-demo-tour-quiet'));
+
+  const n = load();
+  n.stopBtn().focus();
+  n.stopBtn().click();
+  assert.ok(!Object.hasOwn(n.rootAttrs, 'data-demo-tour-quiet'), 'a Stop from the keyboard keeps its ring');
+  assert.equal(n.doc.activeElement, n.link);
+  assert.deepEqual(n.winListeners.map((l) => l.type), []);
 });
 
 test('stop: focus that was on the bar goes to Watch tour; focus elsewhere is not moved', () => {
