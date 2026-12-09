@@ -206,10 +206,15 @@ func TestGlobeTilesNeverReachTheNetwork(t *testing.T) {
 // starting with FF D8 FF and under 1 MB. And no other raster image sits in the
 // repo's source tree: among the files git tracks (git ls-files at the module
 // root), skipping any path with a part that starts with a dot (.github,
-// .planning and .claude), the only raster files are these 85. Untracked
-// folders in a checkout, such as local design references, do not count, so
-// the test reads the same on the Mac as on a fresh clone. Without git, or
-// outside a git work tree, that half is skipped.
+// .planning and .claude), the only raster files are these 85 and the 4 Demo
+// screenshots below. Untracked folders in a checkout, such as local design
+// references, do not count, so the test reads the same on the Mac as on a
+// fresh clone. Without git, or outside a git work tree, that half is skipped.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the owner asked for 3 to 5
+// Demo screenshots in the README, so exactly docs/screenshots/nearby.png,
+// report.png, post.png and profile.png are allowed, by exact path. They show
+// made up Demo data only; any other screenshot of the app stays banned.
 func TestGlobeTileFolderContract(t *testing.T) {
 	want := map[string]bool{}
 	for z := 0; z <= GlobeMaxZoom; z++ {
@@ -292,6 +297,12 @@ func TestGlobeTileFolderContract(t *testing.T) {
 		t.Fatalf("listing the tracked files: %v", err)
 	}
 	raster := []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".avif", ".heic", ".tif", ".tiff"}
+	screenshots := map[string]bool{
+		"docs/screenshots/nearby.png":  true,
+		"docs/screenshots/report.png":  true,
+		"docs/screenshots/post.png":    true,
+		"docs/screenshots/profile.png": true,
+	}
 	tracked := 0
 	for _, rel := range strings.Split(string(list), "\x00") {
 		if rel == "" {
@@ -299,6 +310,9 @@ func TestGlobeTileFolderContract(t *testing.T) {
 		}
 		tracked++
 		if strings.HasPrefix(rel, tilesPrefix) {
+			continue
+		}
+		if screenshots[rel] {
 			continue
 		}
 		hidden := false
@@ -314,7 +328,7 @@ func TestGlobeTileFolderContract(t *testing.T) {
 		name := strings.ToLower(rel)
 		for _, ext := range raster {
 			if strings.HasSuffix(name, ext) {
-				t.Errorf("%s: the only raster images allowed in the repo are the 85 globe tiles", rel)
+				t.Errorf("%s: the only raster images allowed in the repo are the 85 globe tiles and the 4 Demo screenshots docs/screenshots/nearby.png, report.png, post.png and profile.png", rel)
 			}
 		}
 	}

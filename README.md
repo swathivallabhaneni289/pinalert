@@ -1,322 +1,126 @@
 # Pinalert
 
-A local, verified information feed for emergencies like floods or cyclones — a live,
-trustworthy map of what's actually happening on the ground, instead of unverified rumors and
-WhatsApp forwards. People near an affected area post short, location-tagged updates; nearby
-people confirm or dispute each one, so a report showing "confirmed by 12 people nearby" can be
-trusted while an unconfirmed one gets flagged.
+**A live local map for floods and cyclones, where every report shows how many people nearby have confirmed it.** People near an affected area post short reports pinned to a spot: a flooded road, an open shelter, a power cut. People nearby confirm or dispute each one. A report confirmed by people at three different spots can be trusted, an unconfirmed one is labelled as unconfirmed, and every report fades unless someone confirms it again, so the map shows what is true now.
 
-Status: planning — see [PROJECT-NOTES.md](./PROJECT-NOTES.md) for the full feature plan, tech
-plan, and data model.
+**Try it:** [pinalert.onrender.com/demo](https://pinalert.onrender.com/demo), no account needed. Every visit gets its own made up town and a short tour, and nothing there is real. The site runs on a free server that sleeps when idle, so the first load can take about a minute.
 
-Built with Go, PostgreSQL, and Leaflet.js. Deployed as a mobile-responsive website first, PWA
-next.
+**Status (December 10, 2026).** All 14 planned phases are built and the site is live at [pinalert.onrender.com](https://pinalert.onrender.com). Sign ups open once the email domain is set up.
 
-How confirmations are counted, why a place is a precision 7 geohash cell, the 1 km voting rule and the honest limits of all of it are written up in [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md).
+I took Pinalert from an idea to a live website by directing Claude, Anthropic's AI coding assistant. The idea, the product decisions, the look and the testing are mine; Claude wrote the code to my prompts. It is a Go server with PostgreSQL, pages drawn on the server and a Leaflet map.
 
-- The two counters, confirmed and disputed, count people at different spots within 1 km of the report, not votes. Several people at the same spot count once, so a crowd in one place cannot raise the number.
-- The still current word says whether people at different spots confirmed the report recently, and the map popup shows a 0 to 100 score for it.
-- The reporter tag rates how the reporter's earlier reports turned out, and the map popup shows a 0 to 100 score for it as well.
+**Documents:** [the trust model](./docs/TRUST-MODEL.md) (how confirmations are counted, every number and its limits), [moderation](./docs/MODERATION.md), [official alerts and the demo](./docs/OFFICIAL-ALERTS.md), [phone alerts](./docs/PUSH.md), [setup and operations](./SETUP.md), the [launch checklist](./docs/LAUNCH-CHECKLIST.md) and the [API docs](https://pinalert.onrender.com/swagger/index.html).
 
-## Run locally
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/nearby.png" width="200" alt="Nearby on a phone: a map of reports around Vijayawada with type filters, and the list of reports below it"><br><sub>Reports near you, on a map and in a list</sub></td>
+    <td align="center"><img src="docs/screenshots/report.png" width="200" alt="A report's trust panel: 3 confirmed and 0 disputed, confirmed by 3 people at different spots, still happening with a score of 98 out of 100"><br><sub>Who confirmed it, and whether it is still true</sub></td>
+    <td align="center"><img src="docs/screenshots/post.png" width="200" alt="Post a report: a map with the pin, and tiles for flood, earthquake, traffic, shelter open, power out, road blocked, fire, storm and other"><br><sub>Post what you see, where you see it</sub></td>
+    <td align="center"><img src="docs/screenshots/profile.png" width="200" alt="A profile with 3.8 stars, followers, the Reliable reporter tag and recent reports"><br><sub>Every reporter builds a track record</sub></td>
+  </tr>
+</table>
 
-1. **Provision Postgres.** Either use a local Postgres 16/17 instance (Homebrew's `postgresql@16`
-   works fine for development), or create a free project on
-   [Neon](https://neon.tech) or [Supabase](https://supabase.com) — genuinely persistent free
-   Postgres, unlike Render's free tier (expires after 30 days) or Railway (no indefinite free
-   tier).
-2. **Export required environment variables:**
-   ```bash
-   export DATABASE_URL="postgres://localhost:5432/pinalert?sslmode=disable"  # or your Neon/Supabase connection string
-   export SESSION_SECRET="$(openssl rand -base64 32)"
-   export BASE_URL="http://localhost:8080"        # the site origin; roots every share link and og:url, push still reads it; outside ENV=development it must be an https address, see below
-   export ENV=development                          # unlocks the SESSION_SECRET/RESEND_API_KEY dev fallbacks below
-   export RESEND_API_KEY="re_..."                   # optional when ENV=development, required otherwise, see Email delivery below
-   export RESEND_FROM="Pinalert <onboarding@resend.dev>"  # optional; defaults to the Resend sandbox sender when unset
-   export NOMINATIM_CONTACT_EMAIL="you@example.com"  # optional, safe to leave unset; see below
-   # export OPENAI_API_KEY="sk-..."                  # optional everywhere; unset means the built in word check, which sends nothing to another service (the owner's choice, 2026-11-23); set means OpenAI's moderation service checks texts
-   # export MODERATION_MODEL="omni-moderation-2024-09-26"  # optional, only read with OPENAI_API_KEY set; that pinned snapshot is the default
-   # export CONTACT_EMAIL="contact@yourdomain.com"   # optional, empty means no contact block on any page
-   # export EMERGENCY_PRIMARY="112"                  # optional, default 112
-   # export EMERGENCY_OLDER="100,101,108"            # optional, this is the default; set but empty drops the older numbers text
-   # export EMERGENCY_STATE_LINES="1070,1077"        # optional, this is the default; set but empty drops the state helpline row
-   # export CLIENT_IP_HEADER="Header-Your-Host-Sets" # optional when ENV=development, required otherwise: the server will not start without it; pick it with the host canary check in the checklist below
-   # export MODERATOR_EMAILS="you@example.com"       # optional, one verified email (amended 2026-12-02, quick 261202-one); unset means no moderator; a malformed entry or a second address stops startup
-   # export VAPID_PUBLIC_KEY="..."                   # optional, phone notifications; make the pair once with: go run ./cmd/vapidkeys, and keep it as host secrets
-   # export VAPID_PRIVATE_KEY="..."                  # optional, set both or neither; one alone stops startup
-   # export VAPID_SUBJECT="you@example.com"          # optional, an email or https address for the push services; falls back to CONTACT_EMAIL, then an https BASE_URL
-   # export OFFICIAL_REFRESH_TOKEN="..."             # optional, at least 32 characters; switches on POST /internal/official/refresh for the outside cron; unset means that route answers 404
-   ```
-   The server refuses to start without `SESSION_SECRET` unless `ENV=development` is also set —
-   never let a missing secret silently fall back to an auto-generated one, which would invalidate
-   every session on every restart. `RESEND_API_KEY` follows the identical rule: with
-   `ENV=development` and no key set, the server prints each 6 digit sign in code to its own log
-   instead of sending it (a line with `code=`; there is never a link to print); with any other
-   `ENV` (including unset), a missing `RESEND_API_KEY` makes the process exit at startup rather
-   than boot into a state where nobody can receive their code email. `BASE_URL` is no longer used
-   by sign in, because no email carries a link any more. Amended 2026-10-29 by Phase 8: it now roots
-   every share link and the `og:url` of the public report page, and phone notifications still read
-   it as a fallback contact. Outside `ENV=development` the server refuses to start unless `BASE_URL`
-   is an `https://` address, so a share link can never leave with `localhost` in it. Both place searches (the report form's and the map's) ask Photon
-   (photon.komoot.io, OpenStreetMap data, by komoot) first, because it matches close spellings and
-   half typed words, and fall back to OSM Nominatim only when Photon fails, takes over 2 seconds
-   and then over 2.5 seconds on one retry, or finds nothing. Nominatim's usage policy requires an identifying contact in the outbound
-   User-Agent rather than a stock HTTP library agent string; setting `NOMINATIM_CONTACT_EMAIL` puts
-   your address in that header, which both services receive, and in Nominatim's optional `email`
-   parameter. There is no signup and no API key for
-   either service. Leaving it unset is safe and the server still starts, falling back to the project
-   repository URL as the identifier, so unlike `SESSION_SECRET` and `RESEND_API_KEY` this variable
-   never blocks boot. The text check, the limits, the moderator screen and the numbers settings are
-   described in [docs/MODERATION.md](./docs/MODERATION.md). With no `OPENAI_API_KEY` the server
-   uses its own built in word check in every `ENV` and logs one line saying so; it never refuses to
-   start over the key. A malformed `CONTACT_EMAIL`, a missing `CLIENT_IP_HEADER` outside
-   `ENV=development`, a `CLIENT_IP_HEADER` that is not a plain header
-   name and a malformed `MODERATOR_EMAILS` entry each stop startup with a message that names the
-   setting. Amended 2026-12-02 (owner, quick 261202-one): so does a second address in
-   `MODERATOR_EMAILS`, with "only one moderator account is allowed".
-3. **Apply the schema** (a dedicated binary, never run automatically by the server):
-   ```bash
-   make migrate
-   ```
-4. **Start the server:**
-   ```bash
-   make run
-   ```
-5. Open the URL printed on startup.
+Pinalert is unofficial and not a government service. It cannot send help. In danger, call 112.
 
-### Preview with made up people
+## The problem
 
-`make preview` shows the app with people and reports already in it. It makes the local database
-`p9_preview` again from nothing, fills it with the made up people of `cmd/seedprofiles` (swathi.v,
-anita.r and others, every address at example.com) and their reports around Benz Circle, Vijayawada,
-and starts the server at http://127.0.0.1:8788 (`PREVIEW_PORT` changes the port). Sign in as
-`swathi.v@example.com` with the shared password it prints, and choose Don't Allow if the browser asks
-for your location, so the map opens at Benz Circle. It needs Go and a local Postgres, and no setting
-from your shell reaches the server. Run it just before showing: the seeded reports end 3 to
-5 hours later.
+When a flood hits an Indian city, the news people need (which roads are under water, which shelters are open, where the power is out) travels as WhatsApp forwards and social media posts. A forward carries no place and no time, it keeps circulating after the water goes down, and nothing tells a real report from a rumor. Official alerts help, but they cover a whole district, not your street.
 
-### Running tests
+**The bet:** people who are there can vouch for each other. If an app counts how many different nearby spots back a report, and lets reports fade unless they are confirmed again, a reader can tell what is true right now. Pinalert is for people in and around a flooded area who need to know what is happening on their own streets.
 
-- `make test-short` — skips any test that needs a database; safe to run with no `DATABASE_URL` set.
-- `make test` — the full suite, including store-layer tests against a real Postgres; requires
-  `DATABASE_URL`.
-- Point `DATABASE_URL` at a throwaway database created for the run, because the suite truncates every table it touches, and drop it afterwards.
-- `node --test web/*.mjs` runs the browser script tests (the shipped scripts in a Node sandbox); it needs Node only, no npm install.
+## What makes it different
 
-### CI
+The number on a report counts places, not votes.
 
-Every push and pull request runs `go build`, `go vet`, the browser script tests
-(`node --test web/*.mjs`, on the runner's own Node), and `go test` against a `postgres:16`
-GitHub Actions service container (see `.github/workflows/ci.yml`) — no local setup needed to see
-CI results on a PR.
+- **Different spots, not a crowd.** "Confirmed by 3 people" means people at 3 different spots, each about 150 m across. Several people at one spot count once, so a crowd in one place, or one person with several accounts in one place, can't raise the number.
+- **Only people nearby can vote.** You can confirm or dispute a report only from within 1 km of it, and only with an account whose email was checked. The reporter's own vote doesn't count.
+- **Two spots before it counts.** A report needs confirmations from 2 different spots before it is treated as confirmed. Until then it says "Not confirmed yet".
+- **Reports fade.** A report fades after 8 hours (24 for a critical one) unless someone at a new spot confirms it, which keeps it alive up to 24 hours (48 for critical) after it was posted.
+- **Still true?** Each report says whether it is up to date, getting old or needs re-confirming, from how recently different spots confirmed it, with a score from 0 to 100.
+- **A track record.** Once a reporter has 5 reports with a clear result, they get a tag such as Reliable reporter, from how their earlier reports turned out.
 
-## Email delivery (Resend)
+The full rules, the numbers behind them and their honest limits are in [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md). Every number there comes from a named test anyone can rerun.
 
-Pinalert sends its sign in email through [Resend](https://resend.com)'s free tier. There are four
-emails, all plain, all with a 6 digit code or a short notice and no link: the sign up code, the
-Forgot password code, a note to the owner of an address that already has an account when someone
-tries Create account with it, and a note to an address with no account when someone tries Forgot
-password with it. `internal/mailer/loader.go` selects the implementation at startup:
-`RESEND_API_KEY` unset with `ENV=development` prints the code to the server log (a
-build-and-test convenience, not a substitute for real delivery; a green test suite proves nothing
-about whether real mail arrives);
-`RESEND_API_KEY` set sends through Resend's official Go SDK; `RESEND_API_KEY` unset with any other
-`ENV` refuses to start.
+## Key decisions
 
-**Pre-launch requirement: read before sharing this app with anyone but yourself.** Resend's
-sandbox sender `onboarding@resend.dev` (the default when `RESEND_FROM` is unset) delivers **only**
-to the Resend account owner's own signup address. Until a custom domain is added and DNS-verified,
-every other visitor's code email is silently undeliverable, and because login is mandatory to
-view anything at all (see PROJECT.md's Access Model), an undeliverable code email means an
-unusable app for that person, not a degraded experience.
+| Decision | What I chose | Why | What it costs |
+|---|---|---|---|
+| Who can post and vote | An account with a checked email and a password, needed before posting or voting. I first built anonymous posting, then took it out. | Anonymous votes let one person confirm their own rumor from several phones. One account per person closes that gap. | A sign up step before your first report, at a stressful moment. |
+| What the number counts | Different spots about 150 m across, within 1 km of the report, not votes | A crowd at one spot can't raise the number, so it means separate people saw the same thing. | People confirming from the same building count once, so the number undercounts. |
+| How long a report lives | 8 hours (24 for critical), longer only when someone at a new spot confirms it, up to 24 hours (48 for critical) after posting | Flood news goes stale fast, and stale news that keeps circulating is the problem Pinalert exists to fix. | A true report fades if nobody nearby confirms it again. |
+| Phone app or website | A website that installs like an app: a home screen icon, full screen, and alerts while it is closed. No app store apps. | In an emergency people open links, not app stores. One set of screens keeps the phone and the laptop the same, with no store fees. | On an iPhone, phone alerts work only after adding Pinalert to the Home Screen. |
+| Inform or arrange help | Pinalert informs. I removed rescue requests, safe check ins, needs and offers, and the Rescue needed report type. | An unofficial app can't send help, and anyone with a phone to post a report can call for help instead. | People who need rescue are pointed to 112, not to the app. |
+| Official alerts | NDMA SACHET's public alerts for your district (they carry IMD, CWC and state authority alerts), plus GDACS hazard events, shown apart from crowd reports and never counted in them | Official warnings next to local reports, from public feeds that need no key | Pinalert relays them unofficially, and has to follow any change in the feeds. |
+| Money | Free services only: OpenFreeMap tiles, Render's free server, Supabase's free database, Resend's free email, and a built in word check instead of a paid moderation service | It should stay up at no cost. | The free server sleeps when idle, so the first visit takes about a minute, and a word list misses meaning a trained model would catch. |
 
-Resend sends over HTTPS (port 443), so hosts that block the mail ports (Render's free plan blocks
-25, 465 and 587) are fine.
+## What I left out on purpose
 
-**Owner check today, before any domain.** In your own Terminal app (a new window you close
-afterwards, so the key stays out of your shell history and out of every later command; `read -s`
-takes it without showing it):
+- **Arranging help.** Rescue requests, safe check ins, needs and offers, and responder claims. Pinalert can't send help, so it doesn't collect requests for it, and it tells people in danger to call 112.
+- **Anonymous posting.** It was in the first version. I took it out because one person could confirm their own report from several phones.
+- **Sign in by phone number.** No SMS code service has a free tier at real volume, and cheap rates in India need business sender registration.
+- **App store apps.** The website installs like an app instead.
+- **Photos on reports.** The core loop works without them, and photos would need an image safety check first.
+- **Live updates.** Pages refresh on a timer and when you come back to them. A live connection would be one more thing to run.
+- **PostGIS.** Plain latitude and longitude with an indexed distance query is enough for a city.
+
+## What it does
+
+- **Nearby.** Reports near you on a map and in a list, filtered by type or by how well confirmed they are.
+- **Post a report.** Pick what it is (flood, road blocked, shelter open, power out, traffic, fire, storm, earthquake or other), how serious it is, and the spot, with the pin or an address search.
+- **Confirm, dispute, resolve.** From within 1 km. A mistaken Mark resolved can be taken back.
+- **The report page.** The trust panel, what happened so far, comments with replies and likes, and a share link with a preview.
+- **Official alerts.** Government alerts for your district from NDMA SACHET, a banner on Nearby, and GDACS hazard pins on the map.
+- **People.** Public profiles with stars and a reporter tag, and following someone to hear when they post.
+- **Updates.** A bell for changes to reports you posted, confirmed or follow, and silent phone alerts once Pinalert is installed.
+- **Safety.** Flag a report or a comment, mute, block, a moderator screen for flags, and a built in word check on what people write.
+- **Weak signal.** A low data view, and a report written with no signal is kept on the phone and sent once the signal is back.
+- **Demo.** A made up town anyone can try without an account.
+
+## How I built it with Claude
+
+I built Pinalert by prompting Claude Code. I decided what the app should do and how it should look, and Claude wrote the code to those instructions.
+
+**My part**
+
+- **The idea.** I picked it from five project ideas because the trust check is a real problem to solve, not just storing and listing data.
+- **The research.** The feature research behind the plan (similar apps such as Citizen, Waze and Ushahidi, Indian floods and cyclones such as Chennai 2015, Kerala 2018 and Cyclone Fani, and trust systems such as Community Notes) is in [PROJECT-NOTES.md](./PROJECT-NOTES.md). I chose what to keep from it.
+- **The product calls.** The decisions in the table above are mine, including the ones I reversed after trying them: anonymous posting became accounts, and rescue requests came out.
+- **The look.** I gave reference pictures and the rules: phone first, calm, few words, no decoration.
+- **The plan.** The work ran in 14 phases, and I set each phase's scope in a discussion round before it was built.
+- **The testing.** I walked each phase on the iPhone simulator and in Safari on my Mac and sent back what to change, until it worked the way I wanted. A phase closed only on my word.
+- **The quality bar.** Every phase went through code and security reviews, and I had the problems fixed and checked again before anything was pushed.
+
+**Claude's part**
+
+- Writing the Go server, the 35 database migrations, the pages, the scripts and the tests, following those plans.
+- Looking up libraries and data sources (for example SACHET's alert feed and OpenFreeMap's tiles), and running the reviews and checks I asked for.
+
+Each phase's scope, plan and test record are in [`.planning/`](./.planning), the record of what I asked for and approved along the way.
+
+A few things that took real care:
+
+- **One counting rule.** One function counts the spots, and every number on every screen comes from it, so no two screens can disagree.
+- **The server decides.** The page never sends its own count or spot. The server works out the voter's spot from their position and checks the 1 km rule itself.
+- **Checkable numbers.** Every number in the trust model write-up comes from a named test.
+- **Tests.** More than 2,900 Go test functions (92 test files run against a real PostgreSQL database) and 84 Node test files for the page scripts. GitHub Actions runs them all on every push.
+
+## Tech stack
+
+| Part | Tools |
+|---|---|
+| Server | Go 1.26 with the chi router, pages drawn on the server with Go templates, plain JavaScript with no build step |
+| Data | PostgreSQL (Supabase in production) through pgx and sqlc, 35 SQL migrations run with goose, geohash cells for counting spots, no PostGIS |
+| Map | Leaflet 1.9.4, with MapLibre GL 5.24 drawing OpenFreeMap vector tiles (OpenStreetMap tiles when WebGL is missing) |
+| Sign in | Passwords hashed with argon2id, a 6 digit emailed code that checks the address, limits on attempts |
+| Email and phone alerts | Resend for email, Web Push with VAPID keys for silent phone alerts |
+| Official alerts | NDMA SACHET (Common Alerting Protocol) and GDACS |
+| Hosting and checks | Render (free web service), Supabase (database), GitHub Actions (tests on every push), OpenAPI docs at `/swagger/` |
+
+## Run it locally
+
+You need Go 1.26 and PostgreSQL. From the repository folder:
 
 ```sh
-cd ~/code/pinalert
-read -s RESEND_API_KEY     # paste the key, nothing is shown, press Return
-export RESEND_API_KEY
-go run ./cmd/mailcheck -to YOUR_RESEND_SIGNUP_EMAIL
-exit
+make preview
 ```
 
-The `-to` address must be the one the Resend account was made with until a domain is verified.
-Use a new API key named Pinalert, never one from another project, and never paste it into a chat
-or a file. `mailcheck` sends one sample code email, touches no database and starts no server, and
-prints either `Sent. Check the inbox and the spam folder.` or the kind of failure. Add `-kind
-reset` for the Forgot password wording. Never start the test copy, `make run` or any server in
-that shell: it would see the real key and send real email to the made up people of the test data.
-
-**On deploy day,** buy a domain (about $10 a year), add and verify it in Resend (Domains, Add
-Domain, then the DNS records), set `RESEND_FROM` to an address at it (for example
-`Pinalert <codes@YOUR_DOMAIN>`), then run `mailcheck` to an address that is not the sign up one.
-If this Resend account already holds another project's domain and the free plan's domain limit is
-reached, make a separate Resend account for Pinalert.
-
-**If the key leaks,** delete it in the Resend dashboard (API Keys) and set a new one. Nothing else
-needs to change.
-
-Before sharing a deployed instance with real visitors, the owner steps are these (the verified
-sender is the first):
-
-1. In the Resend dashboard, go to **Domains → Add Domain**, then add the printed DKIM/SPF records
-   at your DNS registrar and wait for verification to complete.
-2. Set `RESEND_FROM` to an address at that verified domain (e.g. `Pinalert <alerts@yourdomain.com>`)
-   and redeploy; `onboarding@resend.dev` must not be the sender in anything but local development.
-3. Set the contact email (`CONTACT_EMAIL`; empty means no contact block anywhere). The address is
-   your choice, and nothing contact related is public until it is set.
-4. Check the emergency numbers on the live government pages (112.gov.in, which neither earlier
-   check could open, and your state disaster management authority's site). Change only
-   `EMERGENCY_PRIMARY` (default 112), `EMERGENCY_OLDER` (default 100,101,108) and
-   `EMERGENCY_STATE_LINES` (default 1070,1077; set but empty drops the text) if they differ. Never
-   present 1070 or 1077 as national numbers.
-5. Pick `CLIENT_IP_HEADER` with the host canary check before the first start outside
-   `ENV=development`: the server will not start there without it. Start from the header your host
-   documents (CF-Connecting-IP on Render, Fly-Client-IP on Fly.io, X-Real-IP on Railway). Then send
-   one canary request through the host with that header set to a made up value, to any small page
-   that shows the headers it received (a throwaway echo service on the same host is enough), and
-   check that the host replaced the made up value with your real address. Set `CLIENT_IP_HEADER`
-   to that header only when it did. A header the host passes through unchanged would let anyone
-   choose their own address, and a wrong header makes the per address limits on place search and
-   the sign in and code limits see one shared address for every visitor.
-6. Set `MODERATOR_EMAILS` to the verified email of your one moderator account. Amended 2026-12-02
-   (owner, quick 261202-one): one address only; a second one stops startup. Amended 2026-11-24 (owner,
-   quick 261124-m4l): no bookmark is needed; a listed moderator lands on `/moderate` at sign in
-   and sees a Moderator screen item in the person menu and a Moderator screen row in Settings (the
-   phone's way there). Nobody else sees anything. Amended 2026-11-24 (owner, quick 261124-v8n): a
-   moderator account is view only. Its sign up asks for a name only (no username, no home area, no
-   location step), and the server refuses its posts, votes, flags, comments and follows. Make it
-   with an address used only for moderating, list that address before the account signs up, and
-   restart the server after changing it. See docs/MODERATION.md.
-7. Leave `OPENAI_API_KEY` unset to keep the built in word check (the owner's choice, 2026-11-23:
-   free, no account, nothing sent to another service). Only if you choose OpenAI's moderation
-   service instead, set the key and first record the fixture scores once with the recorder (see
-   [docs/MODERATION.md](./docs/MODERATION.md)), which also shows whether a fresh zero balance key
-   is accepted. The Policy describes whichever check runs, and the two texts are two different
-   agreements. So once any account exists, switching `OPENAI_API_KEY` on or off changes the Policy
-   text: on that day move the Policy "Last updated" date and `service.CurrentTermsVersion`
-   together, as in step 9, so every account agrees again to the text that now runs.
-8. Have a lawyer or mentor read the Disclaimer and Policy pages before any wide promotion.
-9. On the day of the first public deploy, move the Policy "Last updated" date and
-   `service.CurrentTermsVersion` (in `internal/service/profile.go`) together to that day, so every
-   account agrees again to the text that ships (`TestTermsVersionFollowsPolicyDate` keeps the two
-   equal).
-
-Resend's free tier is also quota-limited (roughly 100 sends/day at the time this was written;
-re-check the current figure in your own Resend dashboard rather than trusting this document). The
-server holds a daily ceiling of **90 sends a day** (UTC days, all four emails together) so the
-free 100 is never used up, and keeps 20 of those 90 for Forgot password emails. Sends are also
-paced at 15 in any 10 minutes (5 kept for Forgot password), and once the other emails are spent one
-sender (a client network with `CLIENT_IP_HEADER`, or every request without a valid cookie) may take
-only 3 of the kept slots a day, so one network cannot spend the reserve. Several networks working
-together still can; see "Signing in" in [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md). A person is
-also limited to one code email every 45 seconds (the person is told the seconds left) and 5 an hour for each address. A send past the
-ceiling shows the person "Something went wrong. Try again." and says nothing about why.
-
-### Signing in: client address header and hashing speed
-
-- **`CLIENT_IP_HEADER` canary.** Sign in has a per device limit and a per address lock in the
-  database that need no setup. A limit by network address exists too, and `CLIENT_IP_HEADER`
-  names the header your host sets for it. Find the header with the host canary in step 5 of the
-  checklist above, then set `CLIENT_IP_HEADER`, which turns the sign in network buckets and the
-  per network share of the Forgot password reserve on. It is **required outside
-  `ENV=development`**: the server will not start without it. Without it, a script that drops
-  cookies is held back only by the per address lock and the hashing cost, and a script that
-  fetches a fresh cookie before each Forgot password can spend the emails kept for real resets
-  (see "Signing in" in [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md)).
-- **Hashing speed.** Passwords are hashed with argon2id at m=19456 (19 MiB), t=2, p=1, the OWASP
-  minimum, with at most 3 hashes running at once. On a very small host, if sign in feels slow or
-  the host reports out of memory, use the fallback m=12288, t=3 (OWASP equal strength) by
-  editing `DefaultParams` in `internal/auth/password.go`; `TestDefaultParamsFloor` accepts it. Hashes already stored are checked with the numbers they carry and are
-  re-made with the new numbers the next time the person signs in.
-
-## Phone notifications
-
-Pinalert can send a short, silent note to a person's lock screen when a Critical report is posted near
-their home area, when a severe official alert covers it, and when a person they follow with Notify me
-on posts. Changes and comments on a person's reports, and posts by Reliable reporters nearby, show in
-the bell only. It is off until both
-`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are set; with neither set the app works as before. People
-switch it on with Alerts on this device in Settings, under Notifications. [docs/PUSH.md](./docs/PUSH.md) covers making the keys,
-https, the push services the server accepts, what a lock screen shows, what the site cannot promise
-(an iPhone follows its own sound settings, and a sleeping host sends nothing) and the steps for
-checking it on real devices. [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md) says who gets which note.
-Never commit the keys. Phone notifications need migration 00011, so run `make migrate` once on an
-existing database after pulling.
-
-## The report page, sharing and comments
-
-Phase 8 gave every report a page of its own. It shows the trust block, a short history of how the
-report got where it is ("What happened so far"), and the comments. People signed in with a username
-can comment from anywhere, reply one level, like a comment with a thumbs up and flag a comment. A
-comment, a reply or a like never changes any trust number: only people at different spots within
-1 km still confirm or dispute. Comments close when the report is resolved or has faded.
-
-Share on a report gives a link such as `https://your-site/r/<random token>`. Anyone can open it
-without an account. The public page shows only the category and severity, a rough area, the
-reporter's words, what is happening for a Critical report, whether it is still active, disputed,
-resolved or ended with how many people confirmed it, and when. It never shows an exact spot, a
-name or a comment, and the link preview says "Open to see if this is still true right now" with no
-count and none of the reporter's words, so a forward cannot go stale. The link is built from
-`BASE_URL`, which must be an https address outside `ENV=development`.
-
-Without `CLIENT_IP_HEADER` the public page has no per address limit at all, and only the long
-random token protects it. Set the header after the host canary check (see the checklist above)
-before sharing links widely.
-
-Moderators keep or remove flagged and held comments on `/moderate`. [docs/MODERATION.md](./docs/MODERATION.md)
-covers the comment checks and limits, and [docs/TRUST-MODEL.md](./docs/TRUST-MODEL.md) says why
-comments and likes stay out of every number. This phase needs migrations 00017, 00018 and 00019, so
-run `make migrate` once on an existing database after pulling (run the migration first, then start
-the new server).
-
-## Official alerts and the Demo
-
-Pinalert copies government alerts from NDMA SACHET onto Official alerts, a one line banner on Nearby and, for Severe and Extreme alerts at a person's home area, a silent phone note. The sign in screen offers Try the demo, a practice copy of the 2024 Vijayawada floods where nothing is saved. [docs/OFFICIAL-ALERTS.md](./docs/OFFICIAL-ALERTS.md) explains the sources and their credits, how the feed is fetched and kept honest, where an alert applies, how the Demo proves the real trust rule, and what is still open (NDMA has not been asked for written terms). Set `OFFICIAL_REFRESH_TOKEN` (at least 32 characters) on the host and add the same value as a GitHub secret, with the repository variable `PINALERT_BASE_URL`, to switch on the outside refresh. Official alerts need migrations 00012 and 00013, so run `make migrate` once on an existing database after pulling.
-
-## Account access and logout
-
-An account is an email and a password. The email is proved once, at sign up, by a 6 digit code
-that is typed in; there is no emailed link. Amended 2026-10-29 by Phase 7.1: the older "no
-account-recovery path" decision (D-11) is replaced. **Forgot password** on the sign in card emails
-a new 6 digit code, and the person then chooses a new password. A reset signs the account out
-everywhere, so a stolen session does not survive it. Losing access to the inbox is still the only
-unrecoverable case: no support flow hands an account back, and the previous account's reports stay
-attached to the unreachable address.
-
-Logging out is a different, much safer action: it is fully **reversible**. Clicking "Log out" from
-the account menu clears the session cookie on that device and returns to the login gate, but the
-account itself, and everything it has ever reported, is untouched. Signing in again with the same
-email and password (on the same device or a new one) restores the full report history on
-`/profile`.
-
-An account made before Phase 7.1 with the old emailed link has no password. Its sign in stops
-working when migration 00014 runs. The person uses **Create account** with the same email, types
-the code, chooses a password and fills in the username, name and home area once; their reports are
-still theirs. Passwords, usernames and typed codes need migrations 00014, 00015 and 00016, so run
-`make migrate` once on an existing database after pulling (run the migration first, then start the
-new server).
-
-## API documentation
-
-With the server running (`make run`), the JSON API is documented at:
-
-- **`/swagger/index.html`** — a browsable Swagger UI: expand an operation to see its parameters,
-  request/response schemas, every enum value, and try a live request against your own database.
-- **`/swagger/doc.json`** — the raw machine-readable spec.
-
-The document is [Swagger 2.0](https://swagger.io/specification/v2/), generated by
-[`swag`](https://github.com/swaggo/swag) from doc-comment annotations on the handlers in
-`internal/api/handlers` — it is not hand-maintained, and it is not OpenAPI 3.x (`swag` doesn't
-emit that format; tooling that expects OAS3 specifically should account for this).
-
-**Whenever a handler's request or response shape changes**, run `make swag` and commit the
-regenerated `docs/` output in the same change. `TestSwaggerSpecCoversRoutes`
-(`internal/api/handlers/swagger_test.go`) is the backstop: it fails the build if the committed
-spec ever stops covering both `/reports` operations, drops an enum value, or starts documenting a
-`session_id`/`sessionId` field — so a forgotten regeneration is caught in CI, not shipped silently.
+It builds the app, fills a fresh local database with made up people and reports around Benz Circle, Vijayawada, and serves it at http://127.0.0.1:8788. Sign in as `swathi.v@example.com` with the password it prints, and choose Don't Allow if the browser asks for your location. Full setup, every setting, the tests and deployment are in [SETUP.md](./SETUP.md).
