@@ -263,6 +263,7 @@ Recent decisions affecting current work:
 | 261209-m8f | Your own profile gets the same ... (More) button as other profiles, beside the counts, with Edit profile inside it in place of the Edit profile button (owner: "yes") | 2026-12-09 | f9fb0b92 | [261209-m8f-edit-profile-in-the-more-menu-on-your-ow](./quick/261209-m8f-edit-profile-in-the-more-menu-on-your-ow/) |
 | 261209-prv | One command local preview: `make preview` remakes the local database p9_preview with the made up people of cmd/seedprofiles and their reports around Benz Circle, then serves the app at 127.0.0.1:8788 (owner: "yes make the one command"; gsd-fast, no folder) | 2026-12-09 | 35cd70ee | - |
 | 261209-swv | The preview's main made up account is swathi.v, shown as Swathi V, in place of ravi.k: cmd/seedprofiles and its test, scripts/preview.sh and the README (owner: "can you change ravi.k to swathi.v?"; gsd-fast, no folder) | 2026-12-09 | b955e88a | - |
+| 261210-009 | A professional README: the pitch, the Demo link, the status, 4 Demo screenshots, the problem, what makes it different, key decisions, what was left out on purpose, how it was built and the stack; the setup text moved verbatim to SETUP.md with every pointer and test following it; the launch to-dos in docs/LAUNCH-CHECKLIST.md; the raster scan allows the 4 screenshots by exact path (owner: "fix the README, make it professional") | 2026-12-10 | b70d20f6 | [261210-009-professional-readme-setup-text-moved-to-](./quick/261210-009-professional-readme-setup-text-moved-to-/) |
 
 ### Roadmap Evolution
 
