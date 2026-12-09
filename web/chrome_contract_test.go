@@ -9,9 +9,11 @@ import (
 
 const (
 	chromeHeaderCall = `{{template "account_header.html.tmpl" .}}`
-	// chromeHeaderMenuCall is the shared menu markup of the account header; the
-	// top bar calls it inside a div (plan 26, code review part 3 WR-05).
-	chromeHeaderMenuCall = `{{template "account_header_menu" .}}`
+	// chromeTopbarMenuCall is the menu markup the top bar calls inside a div
+	// (plan 26, code review part 3 WR-05). Amended 2026-12-09 (owner, quick
+	// 261209-kdj): it is the top bar's own gear menu, topbar_account_menu, not
+	// the account header's account_header_menu.
+	chromeTopbarMenuCall = `{{template "topbar_account_menu" .}}`
 	chromeToggleCall     = `{{template "theme_toggle.html.tmpl" .}}`
 	// chromeTopbarCall is the shared top bar of the main places (Phase 3.4);
 	// its block in app_bar.html.tmpl calls the account header.
@@ -169,8 +171,10 @@ func TestDisclaimerBarOnEveryFullPage(t *testing.T) {
 				// calls the shared menu markup (account_header_menu, defined in
 				// account_header.html.tmpl) inside a div, not the partial whose
 				// root is a header. The same markup is still drawn once.
-				if !strings.Contains(topbar, chromeHeaderMenuCall) {
-					t.Errorf("%s: the app_topbar block must call the account header", path)
+				// Amended 2026-12-09 (owner, quick 261209-kdj): the call is to the
+				// top bar's gear menu, topbar_account_menu.
+				if !strings.Contains(topbar, chromeTopbarMenuCall) {
+					t.Errorf("%s: the app_topbar block must call its menu", path)
 				}
 				if strings.Contains(text, chromeHeaderCall) {
 					t.Errorf("%s: the account header is drawn by the top bar, not called again", path)

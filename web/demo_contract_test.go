@@ -334,8 +334,10 @@ func TestDemoNavHidesBellGearSearch(t *testing.T) {
 	// the same markup, with two Demo only branches checked below. The Search a
 	// place form, the real gear and the real person menu stay under it, and the
 	// moderator's back link too.
+	// Amended 2026-12-09 (owner, quick 261209-kdj): the real menu the bar draws is
+	// topbar_account_menu, the gear button, and it stays under the guard.
 	for _, needle := range []string{`place_search.html.tmpl" .}}`, `id="mod-back"`,
-		`class="app-topbar__gear"`, `template "account_header_menu" .`} {
+		`class="app-topbar__gear"`, `template "topbar_account_menu" .`} {
 		if !dm13UnderDemoGuard(t, bar, needle) {
 			t.Errorf("%s is not under {{if not .Nav.Demo}}; the open blocks are %q", needle, dm13GuardsOf(t, bar, needle))
 		}

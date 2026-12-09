@@ -209,8 +209,14 @@ func TestNoHeaderInsideHeader(t *testing.T) {
 	if strings.Contains(topbar, `"account_header.html.tmpl"`) {
 		t.Errorf("app_topbar includes account_header.html.tmpl, whose root is a header: a header nested in a header (part 3 WR-05)")
 	}
-	if !strings.Contains(topbar, `<div class="app-header">{{template "account_header_menu" .}}</div>`) {
-		t.Errorf("app_topbar must wrap the shared account menu markup in a div.app-header (part 3 WR-05)")
+	// Amended 2026-12-09 (owner, quick 261209-kdj): the bar wraps its own gear
+	// menu, topbar_account_menu, in the div; the root header keeps
+	// account_header_menu, and a contract test keeps their items equal.
+	if !strings.Contains(topbar, `<div class="app-header">{{template "topbar_account_menu" .}}</div>`) {
+		t.Errorf("app_topbar must wrap its account menu markup in a div.app-header (part 3 WR-05)")
+	}
+	if strings.Contains(topbar, `{{template "account_header_menu" .}}`) {
+		t.Errorf("app_topbar calls account_header_menu; the bar draws topbar_account_menu, with no My profile")
 	}
 
 	header := p421ReadTemplate(t, "account_header.html.tmpl")

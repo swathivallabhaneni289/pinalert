@@ -154,12 +154,15 @@ func TestSettingsPeopleRows(t *testing.T) {
 	}
 
 	// The person menu holds My profile first.
+	// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): the top bar's menu
+	// opens from the gear and holds Settings and Log out; My profile left it, as
+	// Profile in the bar is the one way to the profile.
 	menu := p421Text(p421Region(t, body, `<div id="account-menu"`))
-	if menu != "My profile Settings Log out" {
-		t.Errorf("person menu text = %q, want %q", menu, "My profile Settings Log out")
+	if menu != "Settings Log out" {
+		t.Errorf("person menu text = %q, want %q", menu, "Settings Log out")
 	}
-	if !strings.Contains(body, `<a role="menuitem" class="account-menu__item" href="/me">`) {
-		t.Errorf("the person menu has no My profile link to /me")
+	if strings.Contains(body, `<a role="menuitem" class="account-menu__item" href="/me">`) {
+		t.Errorf("the top bar menu still holds a My profile link to /me")
 	}
 }
 

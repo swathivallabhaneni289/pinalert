@@ -204,6 +204,13 @@ func TestDemoSettingsMatchesRealSettings(t *testing.T) {
 // are the Profile place, the gear and the strip's Exit demo. The test still
 // reads the real menu, so a change there is noticed, and pins that the Demo
 // corner draws no menu and that its gear opens the Demo Settings.
+//
+// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our
+// project?", then "i think the log out should be there"): the real top bar's
+// menu is topbar_account_menu, a gear button whose menu holds Settings and Log
+// out, with no My profile. It is read too, so a change there is noticed. The
+// Demo corner keeps its gear straight to the Demo Settings: a Demo has no Log
+// out, and Exit demo is on its strip.
 func TestDemoPersonMenuMatchesReal(t *testing.T) {
 	tmpl, err := ParsePageTemplate()
 	if err != nil {
@@ -249,6 +256,16 @@ func TestDemoPersonMenuMatchesReal(t *testing.T) {
 	}
 	if got, want := labelsOf(realMenu), []string{"My profile", "Settings", "Log out"}; !slices.Equal(got, want) {
 		t.Errorf("the real person menu reads %v, want %v: the Demo menu must be reconsidered", got, want)
+	}
+	topMenu := render("topbar_account_menu", struct {
+		Chrome Chrome
+		Nav    NavView
+	}{Chrome{}.withDefaults(), navFor(NavNearby)})
+	if driftTriggerRe.FindString(topMenu) == "" || !strings.Contains(topMenu, container) {
+		t.Errorf("the real top bar menu has no trigger or no container")
+	}
+	if got, want := labelsOf(topMenu), []string{"Settings", "Log out"}; !slices.Equal(got, want) {
+		t.Errorf("the real top bar menu reads %v, want %v: the Demo corner must be reconsidered", got, want)
 	}
 }
 

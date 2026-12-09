@@ -33,8 +33,42 @@ import (
 // Moderator screen (or Nearby), Settings, Log out. The extra item is set only
 // for a moderator account, so everyone else still sees My profile, Settings
 // and Log out, in that order, exactly as before.
+//
+// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): the
+// file holds two menus. The root header's account_header_menu (the Low data
+// view and the moderator screen) is checked as before. The top bar's
+// topbar_account_menu opens from the gear and holds the same items without My
+// profile: the extra item, Settings and Log out, so everyone else sees two.
 func TestPersonMenuItems(t *testing.T) {
-	header := p421ReadTemplate(t, "account_header.html.tmpl")
+	whole := p421ReadTemplate(t, "account_header.html.tmpl")
+	defineBlock := func(name string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(whole, `{{define "`+name+`"}}`)
+		block, _, closed := strings.Cut(rest, "\n{{end}}\n")
+		if !ok || !closed {
+			t.Fatalf("account_header.html.tmpl has no whole %s block", name)
+		}
+		return block
+	}
+	header := defineBlock("account_header_menu")
+	top := defineBlock("topbar_account_menu")
+	if got := strings.Count(top, `role="menuitem"`); got != 3 {
+		t.Errorf("the top bar menu has %d items, want exactly 3 (the server drawn extra item, Settings and Log out)", got)
+	}
+	topExtraStart := strings.Index(top, "{{with .Chrome.MenuExtra}}")
+	topExtraEnd := strings.Index(top, "{{end}}\n    <a role=\"menuitem\" class=\"account-menu__item\" href=\"/settings\">")
+	if topExtraStart == -1 || topExtraEnd < topExtraStart {
+		t.Fatalf("the top bar menu has no {{with .Chrome.MenuExtra}} block right before Settings")
+	}
+	if got := strings.Count(top[:topExtraStart]+top[topExtraEnd:], `role="menuitem"`); got != 2 {
+		t.Errorf("the top bar menu draws %d items for everyone, want exactly 2 (Settings and Log out)", got)
+	}
+	p421InOrder(t, "the top bar menu items", top, `class="app-icon app-icon--settings"`, `<div id="account-menu" role="menu" hidden>`, "{{with .Chrome.MenuExtra}}", `href="/settings"`, "Settings", `action="/auth/logout"`, "Log out", `id="logout-confirm"`)
+	for _, banned := range []string{`href="/me"`, "My profile", "auth-icon--user", "{{if not .Chrome.ViewOnly}}"} {
+		if strings.Contains(top, banned) {
+			t.Errorf("the top bar menu holds %q; Profile in the bar is the one way to the profile", banned)
+		}
+	}
 	if got := strings.Count(header, `role="menuitem"`); got != 4 {
 		t.Errorf("the person menu has %d items, want exactly 4 (My profile, Settings, the server drawn extra item and Log out)", got)
 	}
@@ -123,7 +157,9 @@ func TestBellListContract(t *testing.T) {
 	// Amended 2026-10-17 by Phase 3.4 plan 26 (code review part 3 WR-05): the
 	// person menu is drawn by account_header_menu inside a div, so the order is
 	// pinned on that call and the div that wraps it.
-	p421InOrder(t, "bell before gear before person", bar, `id="bell-trigger"`, "app-topbar__gear", `<div class="app-header">{{template "account_header_menu" .}}</div>`)
+	// Amended 2026-12-09 (owner, quick 261209-kdj): the bar calls its own gear
+	// menu, topbar_account_menu, inside the same div.
+	p421InOrder(t, "bell before gear before person", bar, `id="bell-trigger"`, "app-topbar__gear", `<div class="app-header">{{template "topbar_account_menu" .}}</div>`)
 
 	js := stripJSComments(p421ReadStatic(t, "js/app-bar.js"))
 	for _, want := range []string{"aria-expanded", "'Escape'", "bell-trigger", "bell-list", "history.back()", "document.referrer"} {

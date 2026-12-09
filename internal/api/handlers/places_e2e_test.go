@@ -462,9 +462,13 @@ func TestSettingsBackAndNoGear(t *testing.T) {
 	//
 	// Amended 2026-10-29 by Phase 9 plan 12 (D-04, owner decision 2026-10-16, UI-SPEC
 	// 7c): My profile is the first item, so the text starts with it.
+	//
+	// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): the menu opens from
+	// the gear and has no My profile, as Profile in the bar is the one way to
+	// the profile.
 	menu := p421Text(p421Region(t, body, `<div id="account-menu"`))
-	if menu != "My profile Settings Log out" {
-		t.Errorf("person menu text = %q, want %q", menu, "My profile Settings Log out")
+	if menu != "Settings Log out" {
+		t.Errorf("person menu text = %q, want %q", menu, "Settings Log out")
 	}
 }
 

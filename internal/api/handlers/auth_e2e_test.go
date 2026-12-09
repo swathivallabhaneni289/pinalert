@@ -625,11 +625,16 @@ func TestProfileRendersSharedHeader(t *testing.T) {
 	// /settings (the menu is unchanged), and the link to /profile was the bar's
 	// My activity, which the bar no longer draws; so the menu target pinned here
 	// is /me.
+	//
+	// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): the top bar's menu opens from the
+	// gear and has no My profile, as Profile in the bar is the one way to the
+	// profile, so the menu target pinned here is /settings, and the menu must
+	// not link to /me.
 	wantSubstrings := []string{
 		`aria-label="Account menu"`,
 		`aria-haspopup="menu"`,
 		`role="menu"`,
-		`role="menuitem" class="account-menu__item" href="/me"`,
+		`role="menuitem" class="account-menu__item" href="/settings"`,
 		`action="/auth/logout"`,
 		"account-menu.js?v=",
 	}
@@ -637,6 +642,9 @@ func TestProfileRendersSharedHeader(t *testing.T) {
 		if !strings.Contains(bodyStr, want) {
 			t.Errorf("/profile is missing shared-header contract substring: %s", want)
 		}
+	}
+	if strings.Contains(bodyStr, `role="menuitem" class="account-menu__item" href="/me"`) {
+		t.Errorf("/profile: the top bar menu still holds My profile")
 	}
 	// Amended 2026-10-16 by Phase 3.4 (owner decision, 03.4-CONTEXT D-18 to D-21,
 	// T-34-32): the signed in address is no longer printed on the page, because
