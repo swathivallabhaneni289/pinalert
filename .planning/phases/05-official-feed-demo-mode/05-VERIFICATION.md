@@ -2,7 +2,10 @@
 phase: 05-official-feed-demo-mode
 verified: 2026-10-29T08:10:00Z
 verified_commit: 1a72f388
-status: human_needed
+status: passed
+status_before_owner_closure: human_needed
+closed: 2026-12-09
+owner_closure: "2026-12-09, owner: 'yes close it'. Checks passed on the test copy: the Nearby banner, the Settings switch, the Mac alert note, the Policy sentences kept as drafted, the sign in globe (the iPhone SE size in the simulator) and the GDACS pin and card (owner); the feed unavailable notice (owner 2026-12-07, Claude again 2026-12-09 on a throwaway server with the feeds blocked); the Demo from the sign in page (2026-11-26) and from Welcome (2026-12-07), and again from both after the Demo gained Profile, Settings and the guided tour (owner 2026-12-09, 'yes the demo works'). After launch: official alerts arriving on the live site (OFFICIAL_REFRESH_TOKEN set on Render and as a GitHub secret) and one silent official alert on a real installed phone. Before wide promotion: the NDMA terms email."
 score: 8/8 must-haves verified in code and tests
 behavior_unverified: 0
 overrides_applied: 0

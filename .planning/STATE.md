@@ -5,14 +5,14 @@ milestone_name: milestone
 current_phase: 04
 current_phase_name: robustness-real-world-resilience
 status: verifying
-stopped_at: "2026-12-09: Phases 8 and 9 closed on the owner's word ('yes close them'); their real phone notes are checked after launch; two owner decisions built (a block hides the blocked person's reports, quick 261209-bhr; My activity gets Marked resolved and loses the part lines, quick 261209-mrs); local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
-last_updated: "2026-12-08T20:45:00.000Z"
+stopped_at: "2026-12-09: Phase 5 closed on the owner's word ('yes close it'), its live alerts and phone alert checked after launch; Phases 8 and 9 closed the same day; owner asks built today: the laptop gear menu (261209-kdj), no boxes in the laptop corner, Edit profile in the profile More (261209-m8f), the Demo tour leaves no focus marks; local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
+last_updated: "2026-12-09T15:51:26.000Z"
 progress:
   total_phases: 14
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 300
   completed_plans: 299
-  percent: 79
+  percent: 86
 ---
 
 # Project State
@@ -32,9 +32,10 @@ and two Render settings. A phase counts finished only when its VERIFICATION.md s
 
 ## Current Position
 
-Phase: owner checks across 4, 5, 7.1 (VERIFYING)
-Status: 11 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 7, 8, 9). 8 and 9 closed 2026-12-09 on the
-owner's word ("yes close them"); their real phone notes are checked after launch. 3.1 and 3.2 closed 2026-12-07 on the
+Phase: owner checks across 4, 7.1 (VERIFYING)
+Status: 12 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 5, 7, 8, 9). 5 closed 2026-12-09 on the owner's
+word ("yes close it"); its alerts on the live site and one silent phone alert are checked after launch.
+8 and 9 closed 2026-12-09 on the owner's word ("yes close them"); their real phone notes are checked after launch. 3.1 and 3.2 closed 2026-12-07 on the
 owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
 ("i think notifications will come cause we are getting them on the mac"); its three real phone checks
 are done after launch. Still open, check by check:
@@ -44,11 +45,13 @@ are done after launch. Still open, check by check:
   moderator's flagged lists), and the Low data view and offline queue (run by Claude in WebKit at the
   owner's word, laptop and phone sizes). Left: CONTACT_EMAIL on Render on deploy day, or an owner yes to
   none; then Phase 4 can close.
-- 5: SACHET read fixed (quick 261207-hko, pushed in 93342c35), still to be seen on the live site; Demo
-  from Welcome (owner, on the Mac), the feed unavailable notice (Claude), OFFICIAL_REFRESH_TOKEN, a phone
-  alert.
-- 7.1: sign in pages in dark mode (owner, on the Mac) and at phone size (Claude, iPhone simulator); a
-  real code email (needs the Resend domain).
+- 5: CLOSED 2026-12-09. Every check on the test copy passed (the last: the Demo from the sign in page and
+  Welcome after the Demo gained Profile, Settings and the tour, owner; the feed unavailable notice, Claude).
+  After launch: official alerts arriving on the live site (OFFICIAL_REFRESH_TOKEN on Render and GitHub) and
+  one silent alert on a real phone; the NDMA email before wide promotion. See owner_closure in
+  05-VERIFICATION.md.
+- 7.1: the sign in pages PASSED 2026-12-09 in dark mode (owner, on the Mac) and at phone size (Claude,
+  WebKit and the iPhone simulator). Left: a real code email (needs the Resend domain).
 - 8 and 9: CLOSED 2026-12-09. Every check passed (the last ones: the WhatsApp preview on the live site,
   owner; the comment box over the phone keyboard, the people list after a restart and the h1 swap, Claude
   in the iPhone simulator and WebKit); forced colours waived; the real phone comment and follow notes after
@@ -73,7 +76,7 @@ report's X closes it again; Being checked as words and a tag; the ask on return;
 one button per reason, with counts) on the moderator's Flagged reports and Flagged comments; the Under
 review and Removed windows show the report as its map card.
 
-Progress: [████████████████░░░░] 11/14 phases complete (79%)
+Progress: [█████████████████░░░] 12/14 phases complete (86%)
 
 ## Performance Metrics
 
