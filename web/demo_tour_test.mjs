@@ -39,7 +39,7 @@ const CAPTIONS = [
   'Post a report', 'Neighbours confirm it', 'Confirm a report nearby', 'Too far to vote',
   'History and comments', 'Mark resolved', 'Your updates', 'Official alerts', 'Your profile', 'Settings',
   // Amended 2026-12-09: the tour ends back on the map with new closing words.
-  'My activity', 'Back to the map', 'Create your account. Report only what you see.'
+  'My activity', 'Back to the map', "You're ready to help. Create your account and share only what you see."
 ];
 
 // load builds a page around demo-tour.js. params is the address the page

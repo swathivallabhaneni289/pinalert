@@ -67,7 +67,7 @@
     'Settings',
     'My activity',
     'Back to the map',
-    'Create your account. Report only what you see.'
+    "You're ready to help. Create your account and share only what you see."
   ];
   var END_CAPTION = 12;
 

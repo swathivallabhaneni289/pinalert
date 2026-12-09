@@ -44,7 +44,7 @@ const LINES = [
   'Step 3 of 3: Confirm or dispute a report near you',
   // Amended 2026-12-09: the closing line the owner asked for (was "That's it.
   // Look around, or exit the demo.").
-  'Create your account. Report only what you see.'
+  "You're ready to help. Create your account and share only what you see."
 ];
 const SERVER_CONFIRMED = 'server confirmed sentence';
 
