@@ -132,11 +132,15 @@ var f3cMaskCovers = map[string]f3cCover{
 	"person.css|.person-stars--none .person-stars__icon": {"person.css", ".person-stars--none .person-stars__icon"},
 	// Amended 2026-12-02 (owner, quick 261202-pmr): the More chevron is gone;
 	// the ellipsis glyph and the menu item glyphs share the bell's rule.
-	"person.css|.person-more__icon":                                   {"person.css", f3cPersonGlyphs},
-	"person.css|.person-menu__item--mute::before":                     {"person.css", f3cPersonGlyphs},
-	`person.css|.person-menu__item--mute[data-muted="true"]::before`:  {"person.css", f3cPersonGlyphs},
-	"person.css|.person-menu__item--remove::before":                   {"person.css", f3cPersonGlyphs},
-	"person.css|.person-menu__item--block::before":                    {"person.css", f3cPersonGlyphs},
+	"person.css|.person-more__icon":                                  {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--mute::before":                    {"person.css", f3cPersonGlyphs},
+	`person.css|.person-menu__item--mute[data-muted="true"]::before`: {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--remove::before":                  {"person.css", f3cPersonGlyphs},
+	"person.css|.person-menu__item--block::before":                   {"person.css", f3cPersonGlyphs},
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): the pencil of the Edit profile item, covered like
+	// the other item glyphs.
+	"person.css|.person-menu__item--edit::before":                     {"person.css", f3cPersonGlyphs},
 	"person.css|.person-bell__icon":                                   {"person.css", f3cPersonGlyphs},
 	`person.css|.person-bell[aria-pressed="true"] .person-bell__icon`: {"person.css", f3cPersonGlyphs},
 	"phone.css|.leaflet-container .leaflet-detail-pane .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before": {"trust.css", ".leaflet-container .leaflet-popup a.leaflet-popup-close-button:not([hidden])::before"},

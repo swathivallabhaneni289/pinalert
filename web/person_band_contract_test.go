@@ -111,6 +111,9 @@ func TestPersonProfileCompact(t *testing.T) {
 	// (owner, quick 261201-jle): every profile is public, so the private line is
 	// gone. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on
 	// profile pages; rating only in the star box after Mark resolved.
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): the Edit profile button is gone from the action row;
+	// the item id="person-edit-item" sits in the More menu, right after it.
 	fkuIDs(t, "the header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -125,6 +128,7 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-following-button"`,
 		`id="person-more"`,
 		`id="person-more-menu"`,
+		`id="person-edit-item"`,
 		`id="person-tag-line" class="person-tag-line"`,
 		`id="person-tag"`,
 		`id="person-tag-sentence"`,
@@ -132,7 +136,6 @@ func TestPersonProfileCompact(t *testing.T) {
 		`id="person-member-since"`,
 		`id="person-home-area"`,
 		`id="person-actions"`,
-		`id="person-edit"`,
 		`id="person-follow"`,
 		`id="person-unfollow"`,
 		`id="person-bell"`,

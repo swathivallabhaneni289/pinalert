@@ -35,6 +35,9 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 	// private line is gone from the header.
 	// Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile
 	// pages; rating only in the star box after Mark resolved.
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): the Edit profile button is gone from the action row;
+	// the item id="person-edit-item" sits in the More menu, right after it.
 	p421InOrder(t, "the profile header order", tmpl,
 		`id="person-header"`,
 		`id="person-disc"`,
@@ -47,12 +50,12 @@ func TestPersonPageHeaderOrder(t *testing.T) {
 		`id="person-following-button"`,
 		`id="person-more"`,
 		`id="person-more-menu"`,
+		`id="person-edit-item"`,
 		`id="person-tag"`,
 		`id="person-tag-sentence"`,
 		`id="person-member-since"`,
 		`id="person-home-area"`,
 		`id="person-actions"`,
-		`id="person-edit"`,
 		`id="person-follow"`,
 		`id="person-unfollow"`,
 		`id="person-action-error"`,
@@ -537,16 +540,35 @@ func TestPersonBellMarkup(t *testing.T) {
 		}
 	}
 	// The bell is in the branch for another person's page, never in your own.
-	selfStart := strings.Index(tmpl, "{{if .Profile.IsSelf}}\n      <div id=\"person-actions\"")
-	otherStart := strings.Index(tmpl, "{{else}}\n      {{/* Follow and Following")
-	if selfStart < 0 || otherStart < selfStart {
-		t.Fatalf("the IsSelf and other-person branches of #person-actions were not found")
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): your own page has no action row at all, so the
+	// action row sits in one {{if not .Profile.IsSelf}} block that ends right
+	// before #person-action-error, and the menu's own page branch holds no bell.
+	otherStart := strings.Index(tmpl, "{{if not .Profile.IsSelf}}\n      {{/* Follow and Following")
+	errAt := strings.Index(tmpl, `<p id="person-action-error"`)
+	if otherStart < 0 || errAt < otherStart {
+		t.Fatalf("the other-person block of #person-actions was not found")
 	}
-	if strings.Contains(tmpl[selfStart:otherStart], "person-bell") {
+	block := tmpl[otherStart:errAt]
+	if !strings.HasSuffix(strings.TrimSpace(block), "{{end}}") {
+		t.Errorf("the {{if not .Profile.IsSelf}} block does not end before #person-action-error")
+	}
+	if !strings.Contains(block, `id="person-bell"`) || !strings.Contains(block, `id="person-actions"`) {
+		t.Errorf("the bell is not in the other person's block of #person-actions")
+	}
+	menuAt := strings.Index(tmpl, `id="person-more-menu"`)
+	if menuAt < 0 {
+		t.Fatalf("the More menu was not found")
+	}
+	menuSrc := tmpl[menuAt : menuAt+strings.Index(tmpl[menuAt:], "</div>")]
+	elseAt := strings.LastIndex(menuSrc, "{{else}}")
+	if elseAt < 0 {
+		t.Fatalf("the own page branch of the More menu was not found")
+	}
+	ownMenu := menuSrc[elseAt:]
+	ownMenu = ownMenu[:strings.Index(ownMenu, "{{end}}")]
+	if strings.Contains(ownMenu, "person-bell") {
 		t.Errorf("your own page draws the bell")
-	}
-	if !strings.Contains(tmpl[otherStart:], `id="person-bell"`) {
-		t.Errorf("the bell is not in the other person's branch of #person-actions")
 	}
 
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(p421ReadStatic(t, "css/person.css"), "")
