@@ -261,6 +261,7 @@ Recent decisions affecting current work:
 | 261209-bhr | A block hides the blocked person's reports from the blocker everywhere, Critical included, one way (owner: "If we blocked it, just keep it hidden. We don't have to see it.") | 2026-12-09 | d6d6ad4e | [261209-bhr-blocked-people-reports-are-hidden](./quick/261209-bhr-blocked-people-reports-are-hidden/) |
 | 261209-kdj | On the laptop the person button is a gear whose menu holds Settings and Log out; My profile left it, as Profile in the bar is the one way to the profile (owner: "i think the log out should be there") | 2026-12-09 | 80df2bc5 | [261209-kdj-no-person-button-on-the-real-app-bars](./quick/261209-kdj-no-person-button-on-the-real-app-bars/) |
 | 261209-m8f | Your own profile gets the same ... (More) button as other profiles, beside the counts, with Edit profile inside it in place of the Edit profile button (owner: "yes") | 2026-12-09 | f9fb0b92 | [261209-m8f-edit-profile-in-the-more-menu-on-your-ow](./quick/261209-m8f-edit-profile-in-the-more-menu-on-your-ow/) |
+| 261209-prv | One command local preview: `make preview` remakes the local database p9_preview with the made up people of cmd/seedprofiles and their reports around Benz Circle, then serves the app at 127.0.0.1:8788 (owner: "yes make the one command"; gsd-fast, no folder) | 2026-12-09 | 35cd70ee | - |
 
 ### Roadmap Evolution
 
