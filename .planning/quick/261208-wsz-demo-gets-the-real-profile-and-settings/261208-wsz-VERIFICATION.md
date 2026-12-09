@@ -44,7 +44,7 @@ Evidence level: code read plus these checks run by me (in memory only, no databa
 - v= on links: every Demo link is built by `demoPlaceHref` or `demoLinksFor` with the validated visit (Nearby, Profile, Settings, Activity, Updates, ReportPrefix), by `listHref` plus the part and `back=list`, or by `DemoLinks` for each back arrow (profile lists, settings lists, My activity). Exit demo is the one deliberate exception. The shared test helper only requires the `/demo` prefix and from carry, not v= on every link, so this rests on code reading, not on a test (see warning 2).
 - Cookies and database: no `SetCookie` or database type in demo_profile.go, demo_settings.go, demo_updates.go or demo_activity.go; `demoNewPageChecks` asserts no `Set-Cookie`; TestDemoPackageHasNoDatabase passes.
 - Dashes in the diff `b26ce5a4..HEAD`: zero em dash and zero en dash in added lines and in the five commit messages.
-- Hiring, portfolio, recruiter, job application wording in added lines and commit messages: none.
+- Wording that breaks the owner's neutral wording rule, in added lines and commit messages: none.
 - Python: no .py file added and no Python mentioned in the added lines.
 - The shared composer: `PeopleService.Profile` now calls `ComposeProfile`; the extraction keeps the same fields and the same star rules.
 

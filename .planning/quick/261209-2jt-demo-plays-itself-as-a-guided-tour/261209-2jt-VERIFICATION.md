@@ -45,7 +45,7 @@ Branch quick-261209-2jt, commits 14bfe443, bdafd219, bde7e044, 50a99e12 on top o
 ## Repo rules on git diff aa187b57..HEAD
 
 - No em or en dash in any added line or commit message.
-- No hiring, portfolio or job application wording. The only hit of a wide word scan is the ordinary word "resumes" in tour code comments and test names, which is about resuming a tour, not a job.
+- Wording stays neutral, as the owner's wording rule asks.
 - No Python file, no migration, no deleted file, no image.
 - All 4 commits carry the Co-Authored-By trailer.
 - The untracked plan and summary files in the task directory mention the forbidden words only as a rule against them; they are not part of the git diff.

@@ -162,7 +162,7 @@ Live facts found at planning time (HEAD 87c86ec7):
 - Amend each failing test with that dated note; keep its intent; delete no test function.
 - Commits are path limited: git commit -m "..." -- <paths>. Each message ends with exactly this one trailer line
   and no other: Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-  No push, no merge, no migration. No repo file or commit may mention job applications, portfolios or hiring.
+  No push, no merge, no migration. Keep all wording neutral, as the owner's wording rule asks.
 - Fix only what is listed. No redesign, no extra wording, no removal of account-menu.js script tags, no deletion of
   dead CSS that tests pin (phone.css `.app-topbar > .app-header`, app-bar.css `.app-topbar .app-header`).
 - Out of scope: low.html.tmpl and moderate.html.tmpl markup and their menu tests; any Demo behaviour; the Welcome
