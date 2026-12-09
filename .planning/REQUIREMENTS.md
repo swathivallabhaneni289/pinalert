@@ -377,7 +377,9 @@ Requirements for initial release. Each maps to roadmap phases.
       on the laptop, stacks About you, Phone notifications, People and reports, About Pinalert
       (Disclaimer, Policy, Low data view) and Account (Log out of all devices, Delete my account).
       A row appears only once its feature exists, and later phases add their rows here, never a
-      second settings place (added 2026-10-16, Phase 3.4)
+      second settings place (added 2026-10-16, Phase 3.4). Amended 2026-12-09 (owner, quick
+      261209-kdj): on the laptop the person menu opens from a gear and holds Settings and Log out;
+      My profile left it, as Profile in the bar is the one way to the profile
 
 - [ ] **LAYOUT-07**: After the first sign in, a five step first-time flow runs (full screen with a
       progress bar on the phone, a wide window with the step list on the laptop): Welcome,

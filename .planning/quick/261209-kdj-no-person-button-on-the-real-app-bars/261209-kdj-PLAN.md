@@ -6,32 +6,22 @@ wave: 1
 depends_on: []
 files_modified:
   - web/templates/account_header.html.tmpl
-  - web/templates/settings.html.tmpl
   - web/templates/app_bar.html.tmpl
-  - web/static/js/account-menu.js
-  - web/logout_confirm_test.mjs
-  - internal/api/handlers/no_person_button_e2e_test.go
+  - web/static/css/app-bar.css
+  - web/topbar_menu_contract_test.go
+  - web/chrome_contract_test.go
+  - web/demo_contract_test.go
+  - web/moderate_contract_test.go
+  - web/phone_markup_contract_test.go
   - web/places_contract_test.go
   - web/review34_part3_contract_test.go
-  - web/app_bar_contract_test.go
-  - web/chrome_contract_test.go
-  - web/phone_markup_contract_test.go
-  - web/demo_contract_test.go
-  - web/static/css/phone.css
-  - web/static/css/app-bar.css
-  - web/static/css/demo.css
-  - web/sheet_contract_test.go
-  - web/phone_layout_contract_test.go
-  - web/layout_rules_contract_test.go
-  - internal/api/handlers/chrome.go
-  - internal/api/handlers/nav.go
-  - internal/api/handlers/page_test.go
   - internal/api/handlers/auth_e2e_test.go
+  - internal/api/handlers/demo_drift_test.go
+  - internal/api/handlers/moderator_menu_e2e_test.go
+  - internal/api/handlers/moderator_view_only_e2e_test.go
   - internal/api/handlers/places_e2e_test.go
   - internal/api/handlers/settings_people_e2e_test.go
   - internal/api/handlers/ways_in_e2e_test.go
-  - internal/api/handlers/moderator_menu_e2e_test.go
-  - internal/api/handlers/demo_drift_test.go
 autonomous: true
 requirements: [LAYOUT-06, LAYOUT-09]
 
@@ -83,6 +73,17 @@ must_haves:
       via: ".Chrome.MenuExtra set by withMenuFor for a listed moderator"
       pattern: "Chrome.MenuExtra"
 ---
+## Revision 2026-12-09: the owner changed the direction
+
+While this plan was being built, the owner looked at it again ("so we wont have the profile in the gear?", "im asking if the gear will settings and the log out option", then "i think the log out should be there"). The menu stays on the laptop and opens from a gear; only My profile leaves it. The builder was stopped, and its worktree and test database were removed unmerged. The orchestrator built the revised scope inline:
+
+1. web/templates/account_header.html.tmpl: a new define, topbar_account_menu, for the laptop top bar. It has the same ids, the same server drawn extra item, Settings, Log out form and Log out box as account_header_menu; the button shows the gear (app-icon app-icon--settings, the glyph the bar's other buttons use) and there is no My profile. account_header_menu stays byte for byte for the Low data view and the Moderator screen.
+2. web/templates/app_bar.html.tmpl: the top bar calls topbar_account_menu inside the same div.app-header, so the phone still hides it and shows its own gear.
+3. web/static/css/app-bar.css: .app-topbar .account-trigger takes the bell's square (8px corner, no shadow).
+4. Tests: web/topbar_menu_contract_test.go keeps the two menus' button tag, shared items and Log out box equal; the tests that pinned My profile in a top bar menu, or the top bar's call by its define name, were amended with dated notes; TestModeratorMenuOnEveryPage now pins each page's menu and button glyph; TestDemoPersonMenuMatchesReal reads the top bar menu too.
+
+The phone, the Demo, the Low data view and the Moderator screen are unchanged. The tasks below are the first direction, kept for the record; they were not shipped.
+
 
 <objective>
 Remove the round person button from the real app's top bar (owner 2026-12-09: "wait we have 2 profiles in our

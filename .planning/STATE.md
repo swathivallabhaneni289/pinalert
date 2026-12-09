@@ -253,6 +253,7 @@ Recent decisions affecting current work:
 | 261010-psc | Stop the page scrolling to the list row when a map pin is clicked (amendment A87) | 2026-10-10 | 69470d6 | [261010-psc-stop-the-page-scrolling-when-a-pin-is-clicked](./quick/261010-psc-stop-the-page-scrolling-when-a-pin-is-clicked/) |
 | 261013-ubs | Fix the red GitHub CI cross: truncate the cooldown test time to microseconds (test only) | 2026-10-13 | 874f03e | [261013-ubs-fix-the-red-github-ci-cross-truncate-the](./quick/261013-ubs-fix-the-red-github-ci-cross-truncate-the/) |
 | 261209-bhr | A block hides the blocked person's reports from the blocker everywhere, Critical included, one way (owner: "If we blocked it, just keep it hidden. We don't have to see it.") | 2026-12-09 | d6d6ad4e | [261209-bhr-blocked-people-reports-are-hidden](./quick/261209-bhr-blocked-people-reports-are-hidden/) |
+| 261209-kdj | On the laptop the person button is a gear whose menu holds Settings and Log out; My profile left it, as Profile in the bar is the one way to the profile (owner: "i think the log out should be there") | 2026-12-09 | 80df2bc5 | [261209-kdj-no-person-button-on-the-real-app-bars](./quick/261209-kdj-no-person-button-on-the-real-app-bars/) |
 
 ### Roadmap Evolution
 
