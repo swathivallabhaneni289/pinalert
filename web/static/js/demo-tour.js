@@ -85,9 +85,6 @@
   var FIND_WAIT_MS = 8000;
   var POST_WAIT_MS = 10000;
   var CONFIRM_WAIT_MS = 20000;
-  // The real toast of Mark resolved stays 8 seconds (the app's action toast);
-  // the bell waits for it to leave, so it never sits over the list.
-  var TOAST_WAIT_MS = 9000;
   var TIMING = {
     START_HOLD_MS: START_HOLD_MS,
     RING_MS: RING_MS,
@@ -99,8 +96,7 @@
     FIND_POLL_MS: FIND_POLL_MS,
     FIND_WAIT_MS: FIND_WAIT_MS,
     POST_WAIT_MS: POST_WAIT_MS,
-    CONFIRM_WAIT_MS: CONFIRM_WAIT_MS,
-    TOAST_WAIT_MS: TOAST_WAIT_MS
+    CONFIRM_WAIT_MS: CONFIRM_WAIT_MS
   };
 
   // The practice report's words. The server accepts them (a Go test posts this
@@ -196,7 +192,13 @@
       before: function () { run.openedComments = true; },
       after: function () { return !!findShown(COMMENTS); }
     },
-    { key: 'comments', caption: 4, kind: 'look', find: COMMENTS },
+    // Amended 2026-12-09 (owner: no unnecessary gaps): the comments are looked
+    // at only when the tour opened them. On a laptop they show beside the
+    // history, so the history look already shows both.
+    {
+      key: 'comments', caption: 4, kind: 'look', find: COMMENTS,
+      when: function () { return run.openedComments === true; }
+    },
     {
       key: 'comments-close', caption: 4, kind: 'close', find: COMMENTS + ' .comments__close-button',
       when: function () { return run.openedComments === true; },
@@ -218,8 +220,9 @@
     },
     // Step 7: the bell.
     { key: 'close-resolved', caption: 6, kind: 'close', find: CLOSE_REPORT, closed: noReportOpen, after: noReportOpen },
-    // The real toast of the resolve is left alone; the bell waits for it to go.
-    { key: 'toast-gone', caption: 6, kind: 'wait', until: toastGone, cap: TOAST_WAIT_MS },
+    // Amended 2026-12-09 (owner: no unnecessary gaps): the bell opens at once.
+    // It no longer waits about six seconds for the resolve toast to leave; the
+    // toast sits at the bottom and the list at the top.
     { key: 'bell', caption: 6, kind: 'tap', find: '#bell-trigger', after: function () { return isOpen('bell-list'); } },
     { key: 'bell-row', caption: 6, kind: 'look', find: '#bell-rows > li' },
     {
@@ -239,22 +242,10 @@
   var GEAR = '.app-topbar__gear';
   var PROFILE_BEATS = [
     { key: 'profile', caption: 8, kind: 'look', find: '#person-header' },
-    // Settings is the phone's gear, or on the laptop the person menu and its
-    // Settings item.
-    {
-      key: 'go-settings-gear', caption: 9, kind: 'go', find: GEAR, handover: 'settings',
-      when: function () { return !!findShown(GEAR); }
-    },
-    {
-      key: 'settings-menu', caption: 9, kind: 'tap', find: '#account-menu-trigger',
-      when: function () { return !findShown(GEAR); },
-      before: function () { run.openedMenu = true; },
-      after: function () { return isOpen('account-menu'); }
-    },
-    {
-      key: 'go-settings-item', caption: 9, kind: 'go', find: '#account-menu a[href^="/demo/settings"]', handover: 'settings',
-      when: function () { return run.openedMenu === true; }
-    }
+    // Settings is the gear. Amended 2026-12-09 (owner: "yeah remove that box"):
+    // the Demo has no person menu, so the laptop uses the gear as the phone
+    // does (it was the person menu and its Settings item there).
+    { key: 'go-settings-gear', caption: 9, kind: 'go', find: GEAR, handover: 'settings' }
   ];
   var SETTINGS_BEATS = [
     { key: 'settings', caption: 9, kind: 'look', find: '#settings-activity-section' },
@@ -364,12 +355,6 @@
   // are never matched.
   function linkSelector(path) {
     return '.app-topbar__nav a[href^="' + path + '?"], .app-bar a[href^="' + path + '?"]';
-  }
-
-  // toastGone says the real toast is not on the screen.
-  function toastGone() {
-    var toast = byId('toast');
-    return !toast || toast.hidden === true;
   }
 
   function reportOpen() {
@@ -1260,7 +1245,6 @@
       nearId: null,
       farId: null,
       openedComments: false,
-      openedMenu: false,
       postedSeen: false,
       bar: null,
       captionEl: null,

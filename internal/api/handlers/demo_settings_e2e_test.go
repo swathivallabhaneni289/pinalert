@@ -166,7 +166,9 @@ func TestDemoSettingsPages(t *testing.T) {
 
 // TestDemoSettingsChrome pins the gear and the person menu: the phone gear and
 // the laptop menu's Settings item open the Demo Settings, on the other Demo
-// pages (the gear is not drawn on the Settings screen itself).
+// pages (the gear is not drawn on the Settings screen itself). Amended
+// 2026-12-09 (owner: "yeah remove that box"): the Demo has no person menu, so
+// the gear alone opens the Demo Settings, on the phone and the laptop.
 func TestDemoSettingsChrome(t *testing.T) {
 	srv := demoPageServer(t, handlers.DemoLimit{})
 	client := &http.Client{}
@@ -191,17 +193,8 @@ func TestDemoSettingsChrome(t *testing.T) {
 			if has := strings.Contains(body, gear+`" aria-label="Settings"`); has == onSettings {
 				t.Errorf("GET %s%s: the gear opens the Demo Settings = %v, want %v", place, query, has, !onSettings)
 			}
-			if !strings.Contains(body, item+`"`) {
-				t.Errorf("GET %s%s: the person menu has no Settings item for the Demo Settings", place, query)
-			}
-			menu := body[strings.Index(body, `id="account-menu"`):]
-			menu = menu[:strings.Index(menu, "</div>")]
-			var labels []string
-			for _, a := range demoAnchorRe.FindAllStringSubmatch(menu, -1) {
-				labels = append(labels, strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(a[2], "")), " "))
-			}
-			if got := strings.Join(labels, "|"); got != "My profile|Settings|Exit demo" {
-				t.Errorf("GET %s%s: the person menu reads %q, want My profile|Settings|Exit demo", place, query, got)
+			if strings.Contains(body, `id="account-menu"`) || strings.Contains(body, item) {
+				t.Errorf("GET %s%s: the Demo still draws the person menu", place, query)
 			}
 		}
 	}

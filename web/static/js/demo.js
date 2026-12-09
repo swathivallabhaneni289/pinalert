@@ -97,13 +97,16 @@
   // adds the practice prefix to the server's confirmed sentence (TRUST-02,
   // T-05-92). Everything it writes is text content (T-05-93). Only the Demo page
   // takes part: on any other page the post event is ignored.
-  // Two seconds, at most half the pretend neighbours' gap (NeighbourInterval,
-  // 4 s), so the climb shows near 4 s and 8 s (Phase 5 review fix IN-B02).
-  var PRACTICE_POLL_MS = 2000;
+  // At most half the pretend neighbours' gap (NeighbourInterval), so every step
+  // of the climb shows (Phase 5 review fix IN-B02). Amended 2026-12-09 (owner:
+  // no unnecessary gaps in the Demo): the gap is 2 s now (it was 4 s), so the
+  // poll is one second (it was two) and the climb shows near 2 s and 4 s.
+  var PRACTICE_POLL_MS = 1000;
   // The poll gives up after this many ticks (two minutes): the neighbours
   // finish within seconds, so a report that never shows up is a dropped visit or
   // a filtered list and polling forever would only be noise (T-05-94).
-  var PRACTICE_POLL_LIMIT = 60;
+  // Amended 2026-12-09: 120 one second ticks, still two minutes (it was 60).
+  var PRACTICE_POLL_LIMIT = 120;
   var POSTED_TOAST = 'Practice report posted. Pretend neighbours will confirm it in a few seconds.';
   var CONFIRMED_PREFIX = 'Practice report confirmed. ';
   var REPORT_POSTED_EVENT = 'pinalert:report-posted';
