@@ -264,7 +264,11 @@ html:has(.app-topbar) {
 
 /* The bell (Phase 3.4, D-32, UI-SPEC Surface 9): a 44 by 44 button named
    Updates with a hairline border and an 8px corner on a laptop, borderless on
-   a phone (phone.css). It carries no count while no updates exist. */
+   a phone (phone.css). It carries no count while no updates exist.
+   Amended 2026-12-09 (owner: "remove these boxes", a picture of the bell,
+   the light and dark button and the gear, each in a bordered square):
+   no border and no background on either size, the icon alone in its 44 by 44
+   target; the 8px corner shapes the focus ring. */
 .app-topbar__bell {
   display: flex;
   flex: none;
@@ -273,9 +277,9 @@ html:has(.app-topbar) {
   width: var(--touch-target-min);
   height: var(--touch-target-min);
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: none;
   color: var(--color-text);
   cursor: pointer;
 }
@@ -301,21 +305,27 @@ html:has(.app-topbar) {
    and the moderator screen keep; inside the bar the same button is an ordinary
    flex child, so this rule, one class heavier and loaded later, lays it back
    into the flow. The phone hides it (phone.css); the phone follows the device
-   setting. */
+   setting.
+   Amended 2026-12-09 (owner: "remove these boxes", a picture of the bell,
+   the light and dark button and the gear, each in a bordered square):
+   no border and no background, at rest, on hover and when pressed, the icon
+   alone in its 44 by 44 target between the bell and the gear; the 8px corner
+   shapes the focus ring. */
 .app-topbar .theme-toggle {
   position: static;
   flex: none;
   right: auto;
   bottom: auto;
   z-index: auto;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
-  background: var(--color-bg);
+  background: none;
   box-shadow: none;
 }
 
-.app-topbar .theme-toggle:hover {
-  background: var(--color-surface);
+.app-topbar .theme-toggle:hover,
+.app-topbar .theme-toggle:active {
+  background: none;
 }
 
 /* The list opens under the bar, right aligned to the bar, and is anchored to
@@ -409,9 +419,14 @@ html:has(.app-topbar) {
 /* Amended 2026-12-09 (owner, quick 261209-kdj): in the bar the menu button
    shows the gear and takes the bell's square, an 8px corner and no shadow,
    as the light and dark button does here. The Low data view and the moderator
-   screen keep the round person button of auth.css. */
+   screen keep the round person button of auth.css.
+   Amended 2026-12-09 (owner: "remove these boxes", a picture of the bell,
+   the light and dark button and the gear, each in a bordered square):
+   no border and no background either, like the bell. */
 .app-topbar .account-trigger {
+  border: 0;
   border-radius: 8px;
+  background: none;
   box-shadow: none;
 }
 
