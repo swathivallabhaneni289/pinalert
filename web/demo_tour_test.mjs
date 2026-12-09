@@ -38,7 +38,8 @@ const RING = 'demo-tour-ring';
 const CAPTIONS = [
   'Post a report', 'Neighbours confirm it', 'Confirm a report nearby', 'Too far to vote',
   'History and comments', 'Mark resolved', 'Your updates', 'Official alerts', 'Your profile', 'Settings',
-  'My activity', 'Now try it yourself'
+  // Amended 2026-12-09: the tour ends back on the map with new closing words.
+  'My activity', 'Back to the map', 'Create your account. Report only what you see.'
 ];
 
 // load builds a page around demo-tour.js. params is the address the page
@@ -579,16 +580,19 @@ function walkToEnd(m, key = 'go-alerts', limit = 120) {
 // loadPage loads the Demo page a hand over word names, as that hand over
 // arrives: its path, the page's own visit in the address and the word.
 const PAGE_PATHS = {
-  start: '/demo', alerts: '/demo/alerts', profile: '/demo/profile', settings: '/demo/settings', activity: '/demo/activity'
+  start: '/demo', alerts: '/demo/alerts', profile: '/demo/profile', settings: '/demo/settings', activity: '/demo/activity',
+  // Added 2026-12-09: the tour ends back on the map.
+  end: '/demo'
 };
 function loadPage(key, opts = {}) {
   const { params = {}, ...rest } = opts;
-  return load({ path: PAGE_PATHS[key], nearby: key === 'start', ...rest, params: { v: VISIT, tour: key, ...params } });
+  return load({ path: PAGE_PATHS[key], nearby: key === 'start' || key === 'end', ...rest, params: { v: VISIT, tour: key, ...params } });
 }
 
 // ---- The hooks ---------------------------------------------------------------
 
-test('hooks: the twelve captions, the timing table and the pinned line', () => {
+// Amended 2026-12-09: thirteen captions now (the tour ends back on the map).
+test('hooks: the thirteen captions, the timing table and the pinned line', () => {
   const t = load().tour;
   assert.deepEqual(Array.from(t.CAPTIONS), CAPTIONS);
   assert.equal(t.PRACTICE_LINE, LINE);
@@ -601,7 +605,8 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
     END_MS: 4000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000,
     TOAST_WAIT_MS: 9000
   });
-  assert.deepEqual(Array.from(t.HANDOVER_KEYS), ['start', 'alerts', 'profile', 'settings', 'activity']);
+  // Amended 2026-12-09: end added, the tour ends back on the map.
+  assert.deepEqual(Array.from(t.HANDOVER_KEYS), ['start', 'alerts', 'profile', 'settings', 'activity', 'end']);
   // Amended 2026-12-09 (plan 02): the beat list now runs on through steps 3 to 7.
   assert.deepEqual(Array.from(t.beats()), [
     'post-open', 'post-flood', 'post-type', 'post-send', 'neighbours',
@@ -618,7 +623,9 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
   assert.deepEqual(Array.from(loadPage('profile').tour.beats()),
     ['profile', 'go-settings-gear', 'settings-menu', 'go-settings-item']);
   assert.deepEqual(Array.from(loadPage('settings').tour.beats()), ['settings', 'go-activity']);
-  assert.deepEqual(Array.from(loadPage('activity').tour.beats()), ['activity', 'end']);
+  // Amended 2026-12-09: My activity hands over to the map, where the tour ends.
+  assert.deepEqual(Array.from(loadPage('activity').tour.beats()), ['activity', 'go-end']);
+  assert.deepEqual(Array.from(loadPage('end').tour.beats()), ['end']);
   assert.deepEqual(Array.from(load({ path: '/demo/alerts', nearby: false }).tour.beats()), ['go-nearby']);
 });
 
@@ -789,7 +796,7 @@ test('step 1: a post that arrives later is waited for; one that never arrives en
   assert.equal(refused.bar(), null);
   assert.equal(refused.modal.hidden, false, 'the window stays for the visitor');
   assert.equal(refused.description.value, LINE, 'and so does the typed line');
-  assert.ok(!refused.log.words || !refused.log.words.some((w) => w[1] === 'Now try it yourself'), 'no end caption on a quiet end');
+  assert.ok(!refused.log.words || !refused.log.words.some((w) => w[1] === CAPTIONS[CAPTIONS.length - 1]), 'no end caption on a quiet end');
 });
 
 // ---- Step 2: the neighbours ------------------------------------------------------
@@ -941,14 +948,17 @@ test('step 2: the tour adds no subscription after the look and leaves none behin
 
 test('end: the closing words show for END_MS and then the tour cleans up like Stop', () => {
   // Amended 2026-12-09 (plan 03): the closing words are on My activity.
-  const m = loadPage('activity');
+  // Amended 2026-12-09 again: they are back on the map (owner).
+  const m = loadPage('end');
   const t = timing();
   atBeat(m, 'end');
   assert.deepEqual(m.ringed(), [], 'the ring of the last look is gone while the closing words show');
-  assert.equal(m.caption(), 'Now try it yourself');
-  m.advance(t.END_MS - 1);
+  assert.equal(m.caption(), CAPTIONS[CAPTIONS.length - 1]);
+  // Amended 2026-12-09: on the map the end beat is the first beat, so atBeat
+  // (a 10 ms step) lands up to 10 ms after it began; the margin is 20 ms.
+  m.advance(t.END_MS - 20);
   assert.equal(m.tour.playing(), true);
-  m.advance(1);
+  m.advance(20);
   assert.equal(m.tour.playing(), false);
   assert.equal(m.bar(), null);
   assert.deepEqual(m.log.tourPlaying, [true, false]);
@@ -1229,7 +1239,7 @@ test('a target that never shows ends the tour quietly after FIND_WAIT_MS', () =>
   assert.equal(m.bar(), null);
   assert.deepEqual(m.log.clicks, []);
   assert.equal(m.link.hidden, false);
-  assert.ok(!(m.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+  assert.ok(!(m.log.words || []).some((w) => w[1] === CAPTIONS[CAPTIONS.length - 1]));
 });
 
 test('a control inside an inert part is not a target', () => {
@@ -1528,7 +1538,7 @@ test('steps 3 to 7: only a line that starts with Too far to vote is the far note
   assert.equal(m.tour.playing(), true);
   m.advance(1200);
   assert.equal(m.tour.playing(), false, 'no such line: the tour ends quietly');
-  assert.ok(!(m.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+  assert.ok(!(m.log.words || []).some((w) => w[1] === CAPTIONS[CAPTIONS.length - 1]));
 });
 
 test('steps 3 to 7: the near report is chosen once and kept for step 5 and step 6', () => {
@@ -1616,7 +1626,7 @@ test('steps 3 to 7: nothing near ends the tour quietly at the near report, and n
   noNear.confirm();
   noNear.advanceUntil(() => noNear.done());
   assert.ok(!noNear.log.clicks.includes('row-41'));
-  assert.ok(!(noNear.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+  assert.ok(!(noNear.log.words || []).some((w) => w[1] === CAPTIONS[CAPTIONS.length - 1]));
 
   const noFar = load({ reports: [rep(31, 0.12, { comment_count: 3 })] });
   atBeat(noFar, 'neighbours');
@@ -1625,7 +1635,7 @@ test('steps 3 to 7: nothing near ends the tour quietly at the near report, and n
   assert.ok(noFar.log.clicks.includes('near-confirm-btn'), 'the confirm still happened');
   assert.ok(!noFar.log.clicks.includes('near-resolve-btn'));
   assert.equal(noFar.bar(), null);
-  assert.ok(!(noFar.log.words || []).some((w) => w[1] === 'Now try it yourself'));
+  assert.ok(!(noFar.log.words || []).some((w) => w[1] === CAPTIONS[CAPTIONS.length - 1]));
 });
 
 test('steps 3 to 7: a confirm that never shows in the state ends the tour quietly after FIND_WAIT_MS', () => {
@@ -2062,25 +2072,24 @@ test('settings: the activity section is looked at, then the My activity row is p
   assert.deepEqual(m.log.navs, ['/demo/activity?v=' + VISIT + '&tour=activity']);
 });
 
-test('my activity: the hub is looked at, then the closing words show and the tour stops there', () => {
+// Amended 2026-12-09: My activity now goes back to the map with the word end;
+// the closing words show there (see the end tests).
+test('my activity: the hub is looked at, then the Nearby place is pressed with tour=end', () => {
   // Amended 2026-12-09: look beats show their block with no ring, so this
   // test follows what the tour points at (pointed) rather than the ring.
   const m = loadPage('activity');
   m.advanceUntil(() => m.pointed().length === 1);
   assert.deepEqual(m.pointed().map((e) => e.id), ['activity-hub']);
   assert.equal(m.caption(), 'My activity');
-  m.advanceUntil(() => m.tour.beat() === 'end');
-  assert.equal(m.caption(), 'Now try it yourself');
-  assert.deepEqual(m.pointed(), []);
-  m.advanceUntil(() => !m.tour.playing());
-  assert.equal(m.bar(), null);
-  assert.equal(m.link.hidden, false);
-  assert.deepEqual(m.log.navs, [], 'the visitor stays on My activity');
-  assert.deepEqual(m.log.tourPlaying, [true, false]);
+  m.advanceUntil(() => m.tour.beat() === 'go-end');
+  assert.equal(m.caption(), 'Back to the map');
+  m.advanceUntil(() => m.log.navs.length === 1);
+  assert.deepEqual(m.log.navs, ['/demo?v=' + VISIT + '&tour=end']);
 });
 
 test('every page: Stop at any moment leaves the page as it is, and nothing runs afterwards', () => {
-  for (const word of ['alerts', 'profile', 'settings', 'activity']) {
+  // Amended 2026-12-09: the end on the map is checked too.
+  for (const word of ['alerts', 'profile', 'settings', 'activity', 'end']) {
     for (const stopAt of [0, 400, 1500, 3000, 4500, 7000]) {
       const m = loadPage(word, { phone: word !== 'profile' || stopAt % 2 === 0 });
       m.advance(stopAt);
@@ -2098,7 +2107,8 @@ test('every page: Stop at any moment leaves the page as it is, and nothing runs 
 });
 
 test('every page: Next under Reduce motion presses one thing at a time and the closing words wait for Next', () => {
-  for (const word of ['alerts', 'profile', 'settings', 'activity']) {
+  // Amended 2026-12-09: My activity hands over too; the closing words are on the map.
+  for (const word of ['alerts', 'profile', 'settings', 'activity', 'end']) {
     const m = loadPage(word, { reduced: true, phone: false });
     m.advance(100);
     let guard = 0;
@@ -2112,8 +2122,8 @@ test('every page: Next under Reduce motion presses one thing at a time and the c
       m.nextBtn().click();
       assert.ok(ownPress(m).length - before <= 1, word + ': at most one press per Next');
     }
-    if (word === 'activity') {
-      assert.equal(lastCaption, 'Now try it yourself', 'the closing words waited for the last Next');
+    if (word === 'end') {
+      assert.equal(lastCaption, CAPTIONS[CAPTIONS.length - 1], 'the closing words waited for the last Next');
       assert.equal(m.tour.playing(), false);
     } else {
       assert.equal(m.log.navs.length, 1, word + ' hands over to the next page');

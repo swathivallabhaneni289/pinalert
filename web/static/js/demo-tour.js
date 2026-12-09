@@ -39,7 +39,7 @@
 // Plan 03 (2026-12-09) walks the other Demo pages: Official alerts, Profile,
 // Settings and My activity. The tour crosses pages only by pressing the real
 // Demo links of the same visit, after adding one hand over word to the link
-// (tour=alerts, profile, settings, activity or start). A page honours that word
+// (tour=alerts, profile, settings, activity, end or start). A page honours that word
 // only for its own visit and its own path; a reload drops it (demo.js
 // dropVisit), so a reload never resumes a tour, it starts a fresh one: on
 // Nearby at once, on any other Demo page by pressing the real Nearby place
@@ -51,7 +51,8 @@
 (function () {
   'use strict';
 
-  // The words of the bar, in the order the tour uses them. All twelve are
+  // Amended 2026-12-09: the tour ends back on the map with closing words (owner).
+  // The words of the bar, in the order the tour uses them. All thirteen are
   // declared here; each beat names its caption by index.
   var CAPTIONS = [
     'Post a report',
@@ -65,9 +66,10 @@
     'Your profile',
     'Settings',
     'My activity',
-    'Now try it yourself'
+    'Back to the map',
+    'Create your account. Report only what you see.'
   ];
-  var END_CAPTION = 11;
+  var END_CAPTION = 12;
 
   // The timing, in milliseconds. A ring shows RING_MS before its tap.
   // Amended 2026-12-09: the owner asked for a slower tour, so the pacing
@@ -118,10 +120,10 @@
   var OPEN = '.leaflet-popup[data-popup-open="true"]';
   var REPORT_ID_RE = /^[1-9][0-9]{0,17}$/;
   // The hand over words, a closed list: the tour param of an arrived address is
-  // only ever compared with these five constants and the page's path with the
+  // only ever compared with these six constants and the page's path with the
   // constant path at the same place. It is never written anywhere.
-  var HANDOVER_KEYS = ['start', 'alerts', 'profile', 'settings', 'activity'];
-  var HANDOVER_PATHS = ['/demo', '/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity'];
+  var HANDOVER_KEYS = ['start', 'alerts', 'profile', 'settings', 'activity', 'end'];
+  var HANDOVER_PATHS = ['/demo', '/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity', '/demo'];
   var DEMO_HREF_RE = /^\/demo(?:[/?#]|$)/;
   var TOUR_PAIR_RE = /^tour(?:=|$)/;
   var TOO_FAR_WORDS = 'Too far to vote';
@@ -263,6 +265,12 @@
   ];
   var ACTIVITY_BEATS = [
     { key: 'activity', caption: 10, kind: 'look', find: 'nav.activity-hub' },
+    // Amended 2026-12-09: the tour ends back on the map (owner), so My activity
+    // presses the real Nearby place with the word end.
+    { key: 'go-end', caption: 11, kind: 'go', find: linkSelector('/demo'), handover: 'end' }
+  ];
+  // Back on Nearby, the closing words show and the tour stops there.
+  var END_BEATS = [
     { key: 'end', caption: END_CAPTION, kind: 'end' }
   ];
   // A fresh visit on a Demo page other than Nearby starts by pressing the real
@@ -272,7 +280,7 @@
   ];
   // beatsFor answers the beats of the page a hand over word names.
   function beatsFor(key) {
-    return [NEARBY_BEATS, ALERTS_BEATS, PROFILE_BEATS, SETTINGS_BEATS, ACTIVITY_BEATS][HANDOVER_KEYS.indexOf(key)];
+    return [NEARBY_BEATS, ALERTS_BEATS, PROFILE_BEATS, SETTINGS_BEATS, ACTIVITY_BEATS, END_BEATS][HANDOVER_KEYS.indexOf(key)];
   }
 
   // run is the tour that is playing, or null.
@@ -923,7 +931,7 @@
 
   // withHandOver writes the hand over word into a Demo link's address, before
   // any #, and answers true. Any other link is left alone and answers false.
-  // The word is one of the five constants of the beat list, never page text.
+  // The word is one of the six constants of the beat list, never page text.
   function withHandOver(link, key) {
     var href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
     if (typeof href !== 'string' || !DEMO_HREF_RE.test(href) || HANDOVER_KEYS.indexOf(key) === -1) {
@@ -1191,7 +1199,7 @@
 
   // chooseBeats answers the beats this page plays, or null when it plays
   // nothing. Two ways in:
-  //   - a hand over: the arrived tour word is one of the five constants, the
+  //   - a hand over: the arrived tour word is one of the six constants, the
   //     page's path is the path of that word and the arrived visit is the
   //     page's own visit (the visit the tour was handed over inside); the page
   //     plays from its first beat;
@@ -1213,7 +1221,7 @@
     var at = word === null ? -1 : HANDOVER_KEYS.indexOf(word);
     if (at !== -1) {
       var resumes = HANDOVER_PATHS[at] === pathname && steps.arrivedParam('v') === visit &&
-        (at !== 0 || isNearby());
+        (HANDOVER_PATHS[at] !== '/demo' || isNearby());
       return resumes ? beatsFor(HANDOVER_KEYS[at]) : null;
     }
     var fresh = steps.arrivedParam('v') !== visit &&

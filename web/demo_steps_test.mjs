@@ -2,7 +2,7 @@
 // checks the Demo's step line (quick 261126-x3r, owner 2026-11-26: "the demo
 // should guide us on what to do"):
 //
-//   - the line walks Step 1, Step 2, Step 3 and "That's it." from the real post
+//   - the line walks Step 1, Step 2, Step 3 and the closing line from the real post
 //     event and the server's own feed fields (is_own_report,
 //     confirmed_by_people, your_vote);
 //   - a step done out of order counts, a done step stays done, and the fields
@@ -42,7 +42,9 @@ const LINES = [
   'Step 1 of 3: Post a practice report',
   'Step 2 of 3: Watch people nearby confirm it',
   'Step 3 of 3: Confirm or dispute a report near you',
-  "That's it. Look around, or exit the demo."
+  // Amended 2026-12-09: the closing line the owner asked for (was "That's it.
+  // Look around, or exit the demo.").
+  'Create your account. Report only what you see.'
 ];
 const SERVER_CONFIRMED = 'server confirmed sentence';
 
@@ -236,7 +238,7 @@ test('steps: the own report reading confirmed_by_people gives Step 3', () => {
   assert.equal(m.text.textContent, LINES[2]);
 });
 
-test('steps: a confirm on another report then gives "That\'s it."', () => {
+test('steps: a confirm on another report then gives the closing line', () => {
   const m = load();
   m.post(own(7));
   m.state.reports = [own(7, { confirmed: true })];
@@ -257,7 +259,7 @@ test('steps: a dispute counts the same as a confirm', () => {
   assert.equal(m.text.textContent, LINES[3]);
 });
 
-test('steps: out of order, a vote first keeps Step 1, the post gives Step 2, Confirmed gives "That\'s it." directly', () => {
+test('steps: out of order, a vote first keeps Step 1, the post gives Step 2, Confirmed gives the closing line directly', () => {
   const m = load();
   m.state.reports = [other(1, { vote: 'confirm' })];
   m.notify();

@@ -488,6 +488,8 @@ func TestDemoTourHandOverAddressesKeepTheVisit(t *testing.T) {
 	words := []struct{ path, word string }{
 		{"/demo/alerts", "alerts"}, {"/demo/profile", "profile"}, {"/demo/settings", "settings"},
 		{"/demo/activity", "activity"}, {"/demo", "start"},
+		// Added 2026-12-09: the tour ends back on the map with the word end.
+		{"/demo", "end"},
 	}
 	for _, w := range words {
 		for _, from := range []string{"", "&from=welcome"} {
