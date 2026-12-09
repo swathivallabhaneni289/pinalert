@@ -17,7 +17,7 @@ Pinalert is built and live at [pinalert.onrender.com](https://pinalert.onrender.
 - On a real iPhone: the pages in a Safari tab, then add Pinalert to the Home Screen, sign in inside the installed app (with code autofill) and receive one silent alert. See "Owner device checks" in [PUSH.md](./PUSH.md).
 - A phone alert on a real Android phone.
 - Official alerts, the Nearby banner and GDACS hazard pins on a real phone, and one live SACHET alert end to end.
-- Comment and follow notes on a real phone.
+- A follow alert on a real phone, and a reply to a comment showing in the bell there (comments never send a phone alert).
 - How quick sign in feels on the live host.
 
 ## Before wide promotion
@@ -25,3 +25,4 @@ Pinalert is built and live at [pinalert.onrender.com](https://pinalert.onrender.
 - A lawyer or mentor reads the Disclaimer and Policy pages. India's IT Rules 2021 may apply to a public app like this one.
 - Read SACHET's website policy and ask NDMA in writing about relaying its alerts. See "Limits and open questions" in [OFFICIAL-ALERTS.md](./OFFICIAL-ALERTS.md).
 - A second person reads the four late sign in fixes, SK-01, SK-02, SK-05 and SK-06, in [07.1-REVIEW-FIX-SKEPTIC-2.md](../.planning/phases/07.1-password-sign-in-and-usernames/07.1-REVIEW-FIX-SKEPTIC-2.md).
+- Security headers: add a strict Content-Security-Policy and `nosniff` in one middleware, as UF-03-02 in [03-SECURITY.md](../.planning/phases/03-trust-model-hardening-diversity-weighted-trust/03-SECURITY.md) asks.
