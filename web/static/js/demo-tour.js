@@ -720,6 +720,16 @@
     watchSize(el);
   }
 
+  // view brings a block the tour points at into sight, clear of the bar, with
+  // no ring. Added 2026-12-09: a ring round a block of words sat on the words
+  // (owner), so only a control about to be pressed gets the ring.
+  function view(el) {
+    unring();
+    run.ringEl = el;
+    scrollIfNeeded(el);
+    watchSize(el);
+  }
+
   // ---- The bar -----------------------------------------------------------------
 
   function makeButton(id, className, words) {
@@ -1006,7 +1016,7 @@
   // happen when there is one, and holds so it can be read.
   function playLook(beat, next) {
     findTarget(beat, FIND_WAIT_MS, function (target) {
-      ring(target);
+      view(target);
       var hold = function () { gate(beat.hold || LOOK_MS, next); };
       if (typeof beat.until !== 'function') {
         hold();
@@ -1046,7 +1056,7 @@
           var fresh = locate(beat);
           if (fresh) {
             target = fresh;
-            ring(fresh);
+            view(fresh);
           }
         }
         if (beat.until()) {
@@ -1275,6 +1285,8 @@
     farReport: farReport,
     playing: function () { return run !== null; },
     beat: function () { return run ? run.key : null; },
+    // viewed is the block a look beat shows with no ring (added 2026-12-09).
+    viewed: function () { return run && run.ringEl && !run.ringEl.classList.contains(RING_CLASS) ? run.ringEl : null; },
     stop: stop,
     next: advance
   };

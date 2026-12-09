@@ -498,6 +498,9 @@ function load({
     nextBtn() { return all.find((e) => e.id === 'demo-tour-next' && e.isConnected) || null; },
     stopBtn() { return all.find((e) => e.id === 'demo-tour-stop' && e.isConnected) || null; },
     ringed() { return all.filter((e) => e.classes.has(RING)); },
+    // Added 2026-12-09: a look beat now shows its block with no ring (owner: the
+    // ring sat on the words); pointed() is the viewed block, else the ringed control.
+    pointed() { const v = win.PinalertDemoTour && win.PinalertDemoTour.viewed(); return v ? [v] : all.filter((e) => e.classes.has(RING)); },
     pending() { return timers.length; },
     now() { return now; },
     // advance moves the fake clock by ms, running every timer that falls due.
@@ -791,11 +794,13 @@ test('step 1: a post that arrives later is waited for; one that never arrives en
 
 // ---- Step 2: the neighbours ------------------------------------------------------
 
-test('step 2: the trust block is ringed, nothing moves on until the report reads confirmed, then it holds', () => {
+test('step 2: the trust block is shown, nothing moves on until the report reads confirmed, then it holds', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load();
   const t = timing();
   atBeat(m, 'neighbours');
-  assert.deepEqual(m.ringed().map((e) => e.id), ['trust-card']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['trust-card']);
   assert.equal(m.caption(), 'Neighbours confirm it');
   m.advance(8000);
   assert.equal(m.tour.beat(), 'neighbours', 'still waiting on the neighbours');
@@ -908,17 +913,19 @@ test('without a ResizeObserver the tour still runs, the block checked once when 
   assert.deepEqual(m.log.navs, ['/demo/alerts?v=' + VISIT + '&tour=alerts']);
 });
 
-test('step 2: the ring is set again when the block is drawn anew while waiting', () => {
+test('step 2: the block is shown again when it is drawn anew while waiting', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load();
   atBeat(m, 'neighbours');
-  assert.deepEqual(m.ringed().map((e) => e.id), ['trust-card']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['trust-card']);
   m.card.parentNode.removeChild(m.card);
   const again = m.doc.createElement('div');
   again.id = 'trust-card-2';
   m.body.appendChild(again);
   m.select[OPEN + ' .trust-card'] = [again];
   m.advance(200);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['trust-card-2']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['trust-card-2']);
 });
 
 test('step 2: the tour adds no subscription after the look and leaves none behind at the end', () => {
@@ -1090,6 +1097,8 @@ test('reduced motion: Next is shown, and nothing is pressed until Next is presse
 });
 
 test('reduced motion: each Next press taps exactly one ringed control, the line is one write, and the end waits for Next', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load({ reduced: true });
   const pressed = () => m.log.clicks.filter((c) => c !== 'demo-tour-next');
   m.advance(5000);
@@ -1098,20 +1107,20 @@ test('reduced motion: each Next press taps exactly one ringed control, the line 
   assert.deepEqual(pressed(), ['open-phone']);
   m.advance(60000);
   assert.deepEqual(pressed(), ['open-phone'], 'the next control only gets a ring and waits');
-  assert.deepEqual(m.ringed().map((e) => e.id), ['tile-flood']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['tile-flood']);
   m.nextBtn().click();
   assert.deepEqual(pressed(), ['open-phone', 'tile-flood']);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['description']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['description']);
   assert.equal(m.description.value, '');
   m.nextBtn().click();
   assert.equal(m.description.value, LINE, 'the whole line in one write');
   assert.equal(m.log.inputs.length, 1, 'and one input event');
   assert.deepEqual(m.log.inputs[0], { value: LINE, bubbles: true });
-  assert.deepEqual(m.ringed().map((e) => e.id), ['submit-report']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['submit-report']);
   m.nextBtn().click();
   assert.deepEqual(pressed(), ['open-phone', 'tile-flood', 'submit-report']);
   assert.equal(m.tour.beat(), 'neighbours');
-  assert.deepEqual(m.ringed().map((e) => e.id), ['trust-card']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['trust-card']);
 });
 
 test('reduced motion: the neighbours beat waits for the confirmation before Next counts', () => {
@@ -1493,12 +1502,14 @@ test('steps 3 to 7: each target shows its ring before it is pressed, and only on
 });
 
 test('steps 3 to 7: the far report is only looked at, no vote button of it is ever pressed', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load();
   atBeat(m, 'neighbours');
   m.confirm();
   m.advanceUntil(() => m.tour.beat() === 'far-note');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['vote-note'], 'the Too far to vote line is ringed');
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['vote-note'], 'the Too far to vote line is ringed');
   m.advanceUntil(() => m.done());
   for (const id of ['far-confirm-btn', 'far-dispute-btn', 'far-resolve-btn']) {
     assert.ok(!m.log.clicks.includes(id), id + ' is never pressed');
@@ -1646,11 +1657,13 @@ test('steps 3 to 7: the take back block alone is enough for Yes, mark resolved, 
 });
 
 test('steps 3 to 7: a close beat whose thing is already closed is skipped at once', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load();
   atBeat(m, 'neighbours');
   m.confirm();
   m.advanceUntil(() => m.tour.beat() === 'bell-row');
-  m.advanceUntil(() => m.ringed().length === 1);
+  m.advanceUntil(() => m.pointed().length === 1);
   m.setBell(false);
   m.advanceUntil(() => m.tour.beat() === 'go-alerts');
   assert.ok(!m.log.clicks.includes('bell-close'), 'the list was closed by something else, so nothing is pressed');
@@ -1663,16 +1676,18 @@ test('steps 3 to 7: a close beat whose thing is already closed is skipped at onc
 });
 
 test('steps 3 to 7: the bell waits for its list to open and its row to show', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load({ bellRows: false });
   atBeat(m, 'neighbours');
   m.confirm();
   m.advanceUntil(() => m.tour.beat() === 'bell-row');
   m.advance(3000);
-  assert.deepEqual(m.ringed(), [], 'no row yet, so no ring');
+  assert.deepEqual(m.pointed(), [], 'no row yet, so no ring');
   assert.equal(m.tour.playing(), true);
   m.bellRow.shown = true;
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['bell-row-1']);
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['bell-row-1']);
 });
 
 test('steps 3 to 7: Stop during step 5 leaves the open report and its comments as they are', () => {
@@ -1710,6 +1725,8 @@ test('steps 3 to 7: Stop at any moment of the run leaves no timer, no ring and n
 });
 
 test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing at a time', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = load({ reduced: true, layout: 'laptop' });
   const pressed = () => m.log.clicks.filter((c) => !c.startsWith('demo-tour-'));
   m.advance(timing().START_HOLD_MS + 100); // Amended 2026-12-09: past the start hold, not a fixed 1300 ms.
@@ -1726,7 +1743,7 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
     const before = pressed().length;
     const key = m.tour.beat();
     keys.push(key);
-    const ringed = m.ringed().map((e) => e.id);
+    const ringed = m.pointed().map((e) => e.id);
     assert.equal(ringed.length, 1, key + ' has one ring waiting');
     m.advance(60000);
     assert.equal(pressed().length, before, key + ' presses nothing until Next');
@@ -1739,7 +1756,7 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
     'resolve', 'resolve-yes', 'close-resolved', 'bell', 'bell-row', 'bell-close']);
   assert.ok(clicksAt.every((n) => n === 0 || n === 1), 'each Next presses at most one control: ' + clicksAt);
   assert.equal(m.caption(), 'Official alerts');
-  assert.deepEqual(m.ringed().map((e) => e.id), ['nav-alerts']);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['nav-alerts']);
   assert.deepEqual(m.log.navs, []);
   m.advance(60000);
   assert.deepEqual(m.log.navs, [], 'the press of the Official alerts place waits for Next');
@@ -1930,9 +1947,11 @@ test('go: a link that never shows ends the tour quietly after FIND_WAIT_MS', () 
 });
 
 test('official alerts: the first card is looked at, then the Profile place is pressed with tour=profile', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = loadPage('alerts');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['official-item']);
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['official-item']);
   const t = timing();
   const at = m.now();
   m.advanceUntil(() => m.tour.beat() === 'go-profile');
@@ -1978,11 +1997,13 @@ test('profile on the laptop: the person menu is opened, then its Settings item i
 });
 
 test('profile on the laptop: the Settings item waits for the menu to be open and is ringed before it is pressed', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = loadPage('profile', { phone: false });
   const seen = [];
   while (!m.done() && m.now() < 60000) {
     m.advance(50);
-    const ringed = m.ringed().map((e) => e.id).join();
+    const ringed = m.pointed().map((e) => e.id).join();
     if (ringed && seen[seen.length - 1] !== ringed) { seen.push(ringed); }
   }
   assert.deepEqual(seen, ['person-header', 'account-menu-trigger', 'account-item-settings']);
@@ -2027,26 +2048,30 @@ test('reduced motion on the laptop: a Next press while the person menu is open l
 });
 
 test('settings: the activity section is looked at, then the My activity row is pressed with tour=activity', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = loadPage('settings');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['settings-activity-section']);
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['settings-activity-section']);
   assert.equal(m.caption(), 'Settings');
   m.advanceUntil(() => m.tour.beat() === 'go-activity');
   assert.equal(m.caption(), 'My activity');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['settings-activity-row']);
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['settings-activity-row']);
   m.advanceUntil(() => m.done());
   assert.deepEqual(m.log.navs, ['/demo/activity?v=' + VISIT + '&tour=activity']);
 });
 
 test('my activity: the hub is looked at, then the closing words show and the tour stops there', () => {
+  // Amended 2026-12-09: look beats show their block with no ring, so this
+  // test follows what the tour points at (pointed) rather than the ring.
   const m = loadPage('activity');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['activity-hub']);
+  m.advanceUntil(() => m.pointed().length === 1);
+  assert.deepEqual(m.pointed().map((e) => e.id), ['activity-hub']);
   assert.equal(m.caption(), 'My activity');
   m.advanceUntil(() => m.tour.beat() === 'end');
   assert.equal(m.caption(), 'Now try it yourself');
-  assert.deepEqual(m.ringed(), []);
+  assert.deepEqual(m.pointed(), []);
   m.advanceUntil(() => !m.tour.playing());
   assert.equal(m.bar(), null);
   assert.equal(m.link.hidden, false);
@@ -2144,4 +2169,17 @@ test('the script sends nothing, stores nothing and holds no markup string', () =
   m.confirm();
   m.advanceUntil(() => m.done());
   assert.deepEqual(m.log.errors, []);
+});
+
+test('look beats show their block with no ring; only a control about to be pressed is ringed (2026-12-09)', () => {
+  const m = load();
+  atBeat(m, 'neighbours');
+  assert.deepEqual(m.ringed(), [], 'the trust block gets no ring');
+  assert.deepEqual(m.pointed().map((e) => e.id), ['trust-card'], 'but it is the block shown');
+  const p = loadPage('settings');
+  p.advanceUntil(() => p.pointed().length === 1);
+  assert.deepEqual(p.ringed(), []);
+  p.advanceUntil(() => p.ringed().length === 1);
+  assert.deepEqual(p.ringed().map((e) => e.id).length, 1, 'the row to press is ringed');
+  assert.equal(p.tour.viewed(), null);
 });
