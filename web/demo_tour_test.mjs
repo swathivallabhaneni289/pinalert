@@ -590,9 +590,12 @@ test('hooks: the twelve captions, the timing table and the pinned line', () => {
   assert.deepEqual(Array.from(t.CAPTIONS), CAPTIONS);
   assert.equal(t.PRACTICE_LINE, LINE);
   assert.equal(t.PRACTICE_LINE.length, 33);
+  // Amended 2026-12-09: the owner asked for a slower tour; the pacing values
+  // are about a third longer (was 1200, 1000, 500, 40, 2500, 2000, 3000; typing went to 50, since the fake clock steps by 10 ms) and
+  // the wait caps are unchanged.
   assert.deepEqual(JSON.parse(JSON.stringify(t.TIMING)), {
-    START_HOLD_MS: 1200, RING_MS: 1000, AFTER_MS: 500, TYPE_MS: 40, LOOK_MS: 2500, CONFIRMED_HOLD_MS: 2000,
-    END_MS: 3000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000,
+    START_HOLD_MS: 1600, RING_MS: 1300, AFTER_MS: 700, TYPE_MS: 50, LOOK_MS: 3300, CONFIRMED_HOLD_MS: 2700,
+    END_MS: 4000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000,
     TOAST_WAIT_MS: 9000
   });
   assert.deepEqual(Array.from(t.HANDOVER_KEYS), ['start', 'alerts', 'profile', 'settings', 'activity']);
@@ -1113,7 +1116,7 @@ test('reduced motion: each Next press taps exactly one ringed control, the line 
 
 test('reduced motion: the neighbours beat waits for the confirmation before Next counts', () => {
   const m = load({ reduced: true });
-  m.advance(1300);
+  m.advance(timing().START_HOLD_MS + 100); // Amended 2026-12-09: past the start hold, not a fixed 1300 ms.
   for (let i = 0; i < 4; i += 1) { m.nextBtn().click(); }
   assert.equal(m.tour.beat(), 'neighbours');
   m.nextBtn().click();
@@ -1137,7 +1140,7 @@ test('reduced motion: the neighbours beat waits for the confirmation before Next
 
 test('reduced motion: the next hook is the same as pressing Next', () => {
   const m = load({ reduced: true });
-  m.advance(1300);
+  m.advance(timing().START_HOLD_MS + 100); // Amended 2026-12-09: past the start hold, not a fixed 1300 ms.
   m.tour.next();
   assert.deepEqual(m.log.clicks, ['open-phone']);
 });
@@ -1709,7 +1712,7 @@ test('steps 3 to 7: Stop at any moment of the run leaves no timer, no ring and n
 test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing at a time', () => {
   const m = load({ reduced: true, layout: 'laptop' });
   const pressed = () => m.log.clicks.filter((c) => !c.startsWith('demo-tour-'));
-  m.advance(1300);
+  m.advance(timing().START_HOLD_MS + 100); // Amended 2026-12-09: past the start hold, not a fixed 1300 ms.
   for (let i = 0; i < 4; i += 1) { m.nextBtn().click(); }
   m.confirm();
   m.advance(100);
@@ -1744,7 +1747,7 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
 
 test('steps 3 to 7 with Reduce motion: a Next press that closes the bell list (the page closes it on any click) skips Close', () => {
   const m = load({ reduced: true });
-  m.advance(1300);
+  m.advance(timing().START_HOLD_MS + 100); // Amended 2026-12-09: past the start hold, not a fixed 1300 ms.
   for (let i = 0; i < 4; i += 1) { m.nextBtn().click(); }
   m.confirm();
   m.advance(100);
