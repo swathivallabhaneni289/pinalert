@@ -69,14 +69,15 @@ func TestDemoTourScriptLoadsOnlyOnDemoPages(t *testing.T) {
 
 // TestDemoTourReadsAHandOverOnlyFromItsClosedList pins the hand over rule in
 // the script: the arrived tour word is compared only with the closed list of the
-// five constant words, the page path only with the constant paths, and the word
+// six constant words (amended 2026-12-09: end added, the tour ends back on
+// the map), the page path only with the constant paths, and the word
 // is never written anywhere (the words written into a link come from the beat
 // list's own constants).
 func TestDemoTourReadsAHandOverOnlyFromItsClosedList(t *testing.T) {
 	code := dm13Code(p13ReadStatic(t, "static/js/demo-tour.js"))
 	p13MustContain(t, "demo-tour.js", code,
-		"var HANDOVER_KEYS = ['start', 'alerts', 'profile', 'settings', 'activity'];",
-		"var HANDOVER_PATHS = ['/demo', '/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity'];",
+		"var HANDOVER_KEYS = ['start', 'alerts', 'profile', 'settings', 'activity', 'end'];",
+		"var HANDOVER_PATHS = ['/demo', '/demo/alerts', '/demo/profile', '/demo/settings', '/demo/activity', '/demo'];",
 		"HANDOVER_KEYS.indexOf(word)")
 	// The arrived word is read once, and only into the comparison.
 	if n := strings.Count(code, "arrivedParam('tour')"); n != 1 {
@@ -87,13 +88,13 @@ func TestDemoTourReadsAHandOverOnlyFromItsClosedList(t *testing.T) {
 	p13MustContain(t, "demo-tour.js", code, "withHandOver(link, beat.handover)", "'tour=' + key")
 	p13MustNotContain(t, "demo-tour.js", code, "'tour=' + word", "'tour=' + arrived", "location.search", "location.href",
 		"location.hash", "document.URL", "document.referrer")
-	// Every go beat names one of the five words.
+	// Every go beat names one of the six words.
 	re := regexp.MustCompile(`handover: '([a-z]+)'`)
 	found := re.FindAllStringSubmatch(code, -1)
 	if len(found) < 5 {
 		t.Fatalf("demo-tour.js has %d go beats with a hand over word, want at least 5", len(found))
 	}
-	allowed := map[string]bool{"start": true, "alerts": true, "profile": true, "settings": true, "activity": true}
+	allowed := map[string]bool{"start": true, "alerts": true, "profile": true, "settings": true, "activity": true, "end": true}
 	for _, m := range found {
 		if !allowed[m[1]] {
 			t.Errorf("a go beat names the hand over word %q, outside the closed list", m[1])
