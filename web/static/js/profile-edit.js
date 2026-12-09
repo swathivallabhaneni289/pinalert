@@ -4,7 +4,8 @@
 // area is never emptied or removed are Phase 7.1, plan 15). Quick 261113-t4y
 // (owner decision 2026-11-13, the compact profile): this file was settings.js and
 // drove the About you rows of Settings; those moved to the profile page behind
-// the Edit profile button, and this file now also opens and closes the edit panel
+// Edit profile (a button then, an item of the More menu since 2026-12-09), and
+// this file now also opens and closes the edit panel
 // (Edit profile, Done, Escape) and redraws the profile header at once after a
 // save, with no reload. The windows, their rules and their ids are unchanged.
 // Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
@@ -1241,8 +1242,9 @@
   }
 
   // openPanel shows the three rows and hides the counts, the tag line, the
-  // details and the action row (person.css, by the editing class). Focus goes to
-  // the first row; after a tap it is moved without the focus ring.
+  // details (person.css, by the editing class; the action row is gone from your
+  // own page, amended 2026-12-09, quick 261209-m8f). Focus goes to the first row;
+  // after a tap it is moved without the focus ring.
   function openPanel(byPointer) {
     if (!hasPanel || panelOpen()) {
       return;
