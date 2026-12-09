@@ -21,7 +21,7 @@ var dsStepLines = []string{
 	"Step 3 of 3: Confirm or dispute a report near you",
 	// Amended 2026-12-09: the closing line the owner asked for (was "That's it.
 	// Look around, or exit the demo.").
-	"Create your account. Report only what you see.",
+	"You're ready to help. Create your account and share only what you see.",
 }
 
 // TestDemoStepsOnlyOnDemoNearby: among all templates only demo.html.tmpl holds
@@ -93,7 +93,7 @@ func TestDemoStepsScript(t *testing.T) {
 			t.Errorf("demo.js lacks the step line %q", line)
 		}
 	}
-	p13MustContain(t, "demo.js", src, `'Create your account. Report only what you see.'`, "setText(", "textContent",
+	p13MustContain(t, "demo.js", src, `"You're ready to help. Create your account and share only what you see."`, "setText(", "textContent",
 		"is_own_report", "confirmed_by_people", "your_vote", "steps=off")
 	code := dm13Code(src)
 	p13MustNotContain(t, "demo.js code", code, "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",

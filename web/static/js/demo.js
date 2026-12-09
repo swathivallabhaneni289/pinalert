@@ -400,7 +400,7 @@
     'Step 3 of 3: Confirm or dispute a report near you',
     // Amended 2026-12-09: the closing words asked for by the owner (was "That's it. Look
     // around, or exit the demo.").
-    'Create your account. Report only what you see.'
+    "You're ready to help. Create your account and share only what you see."
   ];
 
   // steps is the running line, or null where there is none.
