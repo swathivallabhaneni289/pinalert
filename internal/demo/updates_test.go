@@ -59,15 +59,16 @@ func TestBellRowAppearsOnceAtTheThreshold(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Before the threshold, one neighbour has confirmed and there is no row: the
-	// real bell has none for a single confirmation.
-	clk.Advance(4 * time.Second)
+	// real bell has none for a single confirmation. Amended 2026-12-09: the
+	// steps follow NeighbourInterval (now 2 s, they were a fixed 4 s).
+	clk.Advance(NeighbourInterval)
 	if err := w.ApplyDue(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := w.UpdateRowCount(); n != 0 {
 		t.Fatalf("one confirmation made %d rows, want 0", n)
 	}
-	clk.Advance(4 * time.Second)
+	clk.Advance(NeighbourInterval)
 	if err := w.ApplyDue(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -121,7 +121,9 @@ test('demo.js: a practice post shows the toast, opens the report and polls every
   assert.equal(m.calls.intervals.length, 1);
   // Amended 2026-10-29 by the Phase 5 review fix (IN-B02): the practice poll is
   // 2000 ms (it was 3000), so the climb shows near 4 s and 8 s.
-  assert.equal(m.calls.intervals[0].ms, 2000);
+  // Amended 2026-12-09 (owner: no unnecessary gaps): the neighbours vote 2 s
+  // apart, so the poll is 1000 ms and the climb shows near 2 s and 4 s.
+  assert.equal(m.calls.intervals[0].ms, 1000);
   assert.equal(m.subscribers.length, 1, 'it follows the feed state');
 });
 
@@ -388,12 +390,16 @@ test('app.js: on the real page a 404 never calls PinalertDemoEnded', async () =>
 // (internal/demo/neighbours.go), so the practice poll runs at most half that
 // gap: each read lands soon after a vote falls due, near 4 s and 8 s.
 
-test('IN-B02: the practice poll is 2000 ms, at most half the neighbour gap of the server', () => {
+// Amended 2026-12-09: the gap is 2 s and the poll 1000 ms (they were 4 s and 2000 ms).
+test('IN-B02: the practice poll is 1000 ms, at most half the neighbour gap of the server', () => {
   const source = fs.readFileSync(path.join(here, '..', 'internal', 'demo', 'neighbours.go'), 'utf8');
   const gap = /const NeighbourInterval = (\d+) \* time\.Second/.exec(source);
   assert.ok(gap, 'NeighbourInterval is still a whole number of seconds');
   const poll = /var PRACTICE_POLL_MS = (\d+);/.exec(read('demo.js'));
   assert.ok(poll);
-  assert.equal(Number(poll[1]), 2000);
+  assert.equal(Number(poll[1]), 1000);
   assert.ok(Number(poll[1]) <= Number(gap[1]) * 1000 / 2, 'the poll is at most half the neighbour gap');
+  const limit = /var PRACTICE_POLL_LIMIT = (\d+);/.exec(read('demo.js'));
+  assert.ok(limit);
+  assert.equal(Number(limit[1]) * Number(poll[1]), 120000, 'the poll still gives up after two minutes');
 });

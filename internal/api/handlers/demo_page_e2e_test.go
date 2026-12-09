@@ -319,6 +319,9 @@ func TestDemoPageRendersWhatItPromises(t *testing.T) {
 		// Amended 2026-12-09 (quick 261208-wsz): the Demo draws the person menu now
 		// (My profile, Exit demo), so the account-menu ids are allowed; the real
 		// menu's log out form and box stay banned.
+		// Amended 2026-12-09 (owner: "yeah remove that box"): the person menu
+		// is gone from the Demo, so its button is banned again.
+		`id="account-menu-trigger"`,
 		`action="/auth/logout"`, `id="logout-confirm"`, "map-search", "Unofficial, not a government service", "notice-strip",
 		"/static/js/queue.js", "/static/js/notify.js", "/static/js/flag.js", "/static/js/mute.js",
 		"/static/js/position.js", "manifest.webmanifest", `href="/alerts"`, `href="/profile`,

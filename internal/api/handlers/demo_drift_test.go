@@ -12,6 +12,7 @@ package handlers
 
 import (
 	"bytes"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -197,6 +198,12 @@ func TestDemoSettingsMatchesRealSettings(t *testing.T) {
 	}
 }
 
+// TestDemoPersonMenuMatchesReal: amended 2026-12-09 (owner: "in the demo
+// there's 2 profile on the screen", then "yeah remove that box"). The Demo has
+// no person menu any more; it held My profile, Settings and Exit demo, which
+// are the Profile place, the gear and the strip's Exit demo. The test still
+// reads the real menu, so a change there is noticed, and pins that the Demo
+// corner draws no menu and that its gear opens the Demo Settings.
 func TestDemoPersonMenuMatchesReal(t *testing.T) {
 	tmpl, err := ParsePageTemplate()
 	if err != nil {
@@ -214,14 +221,21 @@ func TestDemoPersonMenuMatchesReal(t *testing.T) {
 		Chrome Chrome
 		Nav    NavView
 	}{Chrome{}.withDefaults(), navFor(NavNearby)})
-	demoMenu := render("demo_account_menu", struct{ Nav NavView }{demoNavFor(NavNearby, "", "")})
+	demoNav := demoNavFor(NavNearby, "", "")
+	demoCorner := render("demo_corner", struct{ Nav NavView }{demoNav})
 
-	if r, d := driftTriggerRe.FindString(realMenu), driftTriggerRe.FindString(demoMenu); r == "" || r != d {
-		t.Errorf("the Demo menu trigger differs from the real one:\nreal: %s\ndemo: %s", r, d)
+	if driftTriggerRe.FindString(realMenu) == "" {
+		t.Errorf("the real menu has no trigger")
 	}
 	const container = `<div id="account-menu" role="menu" hidden>`
-	if !strings.Contains(realMenu, container) || !strings.Contains(demoMenu, container) {
-		t.Errorf("the menu container differs: real has it %v, demo has it %v", strings.Contains(realMenu, container), strings.Contains(demoMenu, container))
+	if !strings.Contains(realMenu, container) {
+		t.Errorf("the real menu has no container")
+	}
+	if strings.Contains(demoCorner, "account-menu") || driftMenuRe.MatchString(demoCorner) {
+		t.Errorf("the Demo corner draws a person menu: %s", demoCorner)
+	}
+	if want := `class="app-topbar__gear" href="` + template.HTMLEscapeString(demoNav.DemoLinks.Settings) + `" aria-label="Settings"`; !strings.Contains(demoCorner, want) {
+		t.Errorf("the Demo corner lacks the gear to the Demo Settings (%s): %s", want, demoCorner)
 	}
 	labelsOf := func(menu string) []string {
 		var out []string
@@ -235,9 +249,6 @@ func TestDemoPersonMenuMatchesReal(t *testing.T) {
 	}
 	if got, want := labelsOf(realMenu), []string{"My profile", "Settings", "Log out"}; !slices.Equal(got, want) {
 		t.Errorf("the real person menu reads %v, want %v: the Demo menu must be reconsidered", got, want)
-	}
-	if got, want := labelsOf(demoMenu), []string{"My profile", "Settings", "Exit demo"}; !slices.Equal(got, want) {
-		t.Errorf("the Demo person menu reads %v, want %v", got, want)
 	}
 }
 

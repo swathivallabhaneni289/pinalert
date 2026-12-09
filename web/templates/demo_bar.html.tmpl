@@ -14,33 +14,16 @@
 
   Every address comes from .Nav.DemoLinks (nav.go), built from the validated
   visit and the from word, never from a request value.
+
+  Amended 2026-12-09 (owner: "in the demo there's 2 profile on the screen",
+  then "yeah remove that box"): the Demo has no person menu. Its items were
+  already on the screen (Profile in the bar, Exit demo in the strip), so the
+  corner holds only the gear, which opens the Demo Settings on the phone and on
+  the laptop alike (demo.css draws it on the laptop). account-menu.js still
+  loads and, finding no button, does nothing.
 */}}
 {{define "demo_corner"}}
 {{if .Nav.ShowGear}}
 <a class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"><span class="app-icon app-icon--settings" aria-hidden="true"></span></a>
 {{end}}
-<div class="app-header">{{template "demo_account_menu" .}}</div>
-{{end}}
-
-{{define "demo_account_menu"}}
-  <button type="button" id="account-menu-trigger" class="account-trigger"
-          aria-label="Account menu" aria-haspopup="menu" aria-expanded="false"
-          aria-controls="account-menu">
-    <span class="auth-icon auth-icon--user" aria-hidden="true"></span>
-  </button>
-
-  <div id="account-menu" role="menu" hidden>
-    <a role="menuitem" class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}">
-      <span class="auth-icon auth-icon--user" aria-hidden="true"></span>
-      My profile
-    </a>
-    <a role="menuitem" class="account-menu__item" href="{{.Nav.DemoLinks.Settings}}">
-      <span class="auth-icon auth-icon--settings" aria-hidden="true"></span>
-      Settings
-    </a>
-    <a role="menuitem" class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}">
-      <span class="auth-icon auth-icon--log-out" aria-hidden="true"></span>
-      Exit demo
-    </a>
-  </div>
 {{end}}

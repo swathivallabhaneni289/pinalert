@@ -63,7 +63,7 @@ function load({
   openerShown = true, postMode = 'now', reportId = 26, withResizeObserver = true,
   world = true, layout = 'phone', commentsColumn = false, confirmSetsState = true, resolveSetsState = true,
   takebackShows = true, bellRows = true, reports = null,
-  path = '/demo', phone = true, navLinks = true, menuCloser = false, toastMs = 8000, settingsItem = true
+  path = '/demo', phone = true, navLinks = true, toastMs = 8000
 } = {}) {
   const log = {
     rings: [], clicks: [], inputs: [], scrolls: [], focus: [], violations: [], tourPlaying: [], errors: [],
@@ -201,6 +201,9 @@ function load({
   // the laptop's person menu with its Settings item, the My activity row of
   // Settings, the real toast, and the parts the other pages look at. A press on
   // a link is recorded in log.navs with the address it had when it was pressed.
+  // Amended 2026-12-09 (owner: "yeah remove that box"): the Demo has no person
+  // menu, so its stand-in is gone and the gear shows on the laptop too. phone
+  // no longer changes the page; the tests keep naming it as they were written.
   const linkKey = (p) => '.app-topbar__nav a[href^="' + p + '?"], .app-bar a[href^="' + p + '?"]';
   const nav = {};
   [['/demo', 'nav-nearby'], ['/demo/alerts', 'nav-alerts'], ['/demo/profile', 'nav-profile']].forEach(([p, id]) => {
@@ -210,30 +213,10 @@ function load({
     select[linkKey(p)] = [a];
     nav[id] = a;
   });
-  const gear = mk('a', 'gear', { shown: phone });
+  const gear = mk('a', 'gear');
   gear.attrs.href = '/demo/settings?v=' + visit;
   gear.onClick = () => { log.navs.push(gear.attrs.href); };
   select['.app-topbar__gear'] = [gear];
-  const trigger = mk('button', 'account-menu-trigger', { shown: !phone });
-  const menu = mk('div', 'account-menu', { hidden: true });
-  const menuItem = mk('a', 'account-item-settings', { shown: false });
-  menuItem.attrs.href = '/demo/settings?v=' + visit;
-  menuItem.onClick = () => { log.navs.push(menuItem.attrs.href); };
-  select['#account-menu-trigger'] = [trigger];
-  select['#account-menu a[href^="/demo/settings"]'] = settingsItem ? [menuItem] : [];
-  // The real trigger stops its own click, as account-menu.js does.
-  trigger.onClick = (event) => {
-    event.stopPropagation();
-    menu.hidden = !menu.hidden;
-    menuItem.shown = !menu.hidden;
-  };
-  if (menuCloser) {
-    // account-menu.js: a click on the document outside the trigger and the menu
-    // closes the menu.
-    docListeners.push({ type: 'click', fn: (e) => {
-      if (e.target !== trigger && e.target !== menuItem && !menu.hidden) { menu.hidden = true; menuItem.shown = false; }
-    } });
-  }
   const toast = mk('div', 'toast', { hidden: true });
   const officialItem = mk('li', 'official-item');
   select['#official-list .official-item'] = [officialItem];
@@ -486,7 +469,7 @@ function load({
 
   const m = {
     win, doc, log, state, body, root, rootProps, rootAttrs, select, shell, list, modal, title, laptopOpener,
-    phoneOpener, tile, description, card, submit, link, exit, all, row, nav, gear, trigger, menu, menuItem, toast,
+    phoneOpener, tile, description, card, submit, link, exit, all, row, nav, gear, toast,
     activityRow, officialItem,
     // done is true once the tour has ended or has pressed a link to hand over to
     // the next page (it plays nothing more on this page then).
@@ -568,10 +551,11 @@ function atBeat(m, key) {
 // Amended 2026-12-09 (plan 03): Nearby no longer ends with the closing words; its
 // last beat presses the Official alerts place, and the closing words are on My
 // activity (walkPage).
+// Amended 2026-12-09 (owner: no unnecessary gaps): the walk no longer waits out
+// the toast of Mark resolved, as the bell no longer does.
 function walkToEnd(m, key = 'go-alerts', limit = 120) {
   for (let i = 0; i < limit && m.tour.beat() !== key; i += 1) {
     m.advance(200);
-    if (m.toast && m.toast.hidden === false) { m.advance(9000); }
     m.nextBtn().click();
   }
   assert.equal(m.tour.beat(), key, 'the walk reached the ' + key + ' beat');
@@ -600,10 +584,11 @@ test('hooks: the thirteen captions, the timing table and the pinned line', () =>
   // Amended 2026-12-09: the owner asked for a slower tour; the pacing values
   // are about a third longer (was 1200, 1000, 500, 40, 2500, 2000, 3000; typing went to 50, since the fake clock steps by 10 ms) and
   // the wait caps are unchanged.
+  // Amended 2026-12-09 (owner: no unnecessary gaps): TOAST_WAIT_MS is gone, the
+  // bell no longer waits for the toast of Mark resolved to leave.
   assert.deepEqual(JSON.parse(JSON.stringify(t.TIMING)), {
     START_HOLD_MS: 1600, RING_MS: 1300, AFTER_MS: 700, TYPE_MS: 50, LOOK_MS: 3300, CONFIRMED_HOLD_MS: 2700,
-    END_MS: 4000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000,
-    TOAST_WAIT_MS: 9000
+    END_MS: 4000, FIND_POLL_MS: 150, FIND_WAIT_MS: 8000, POST_WAIT_MS: 10000, CONFIRM_WAIT_MS: 20000
   });
   // Amended 2026-12-09: end added, the tour ends back on the map.
   assert.deepEqual(Array.from(t.HANDOVER_KEYS), ['start', 'alerts', 'profile', 'settings', 'activity', 'end']);
@@ -614,14 +599,15 @@ test('hooks: the thirteen captions, the timing table and the pinned line', () =>
     'close-near', 'far-row', 'far-note',
     'close-far', 'near-row-2', 'open-full', 'history', 'comments-open', 'comments', 'comments-close',
     'resolve', 'resolve-yes',
-    'close-resolved', 'toast-gone', 'bell', 'bell-row', 'bell-close',
+    // Amended 2026-12-09: no toast-gone wait before the bell.
+    'close-resolved', 'bell', 'bell-row', 'bell-close',
     'go-alerts'
   ]);
   // Amended 2026-12-09 (plan 03): Nearby ends by pressing the Official alerts
   // place; the other pages carry the rest of the order.
   assert.deepEqual(Array.from(loadPage('alerts').tour.beats()), ['alerts', 'go-profile']);
-  assert.deepEqual(Array.from(loadPage('profile').tour.beats()),
-    ['profile', 'go-settings-gear', 'settings-menu', 'go-settings-item']);
+  // Amended 2026-12-09 (owner: "yeah remove that box"): the gear, on both layouts.
+  assert.deepEqual(Array.from(loadPage('profile').tour.beats()), ['profile', 'go-settings-gear']);
   assert.deepEqual(Array.from(loadPage('settings').tour.beats()), ['settings', 'go-activity']);
   // Amended 2026-12-09: My activity hands over to the map, where the tour ends.
   assert.deepEqual(Array.from(loadPage('activity').tour.beats()), ['activity', 'go-end']);
@@ -1483,7 +1469,8 @@ test('steps 3 to 7: the beats run in order with their captions', () => {
     ['history', 'History and comments'], ['comments-open', 'History and comments'],
     ['comments', 'History and comments'], ['comments-close', 'History and comments'],
     ['resolve', 'Mark resolved'], ['resolve-yes', 'Mark resolved'],
-    ['close-resolved', 'Your updates'], ['toast-gone', 'Your updates'], ['bell', 'Your updates'], ['bell-row', 'Your updates'],
+    // Amended 2026-12-09 (owner: no unnecessary gaps): no toast-gone wait.
+    ['close-resolved', 'Your updates'], ['bell', 'Your updates'], ['bell-row', 'Your updates'],
     ['bell-close', 'Your updates'],
     ['go-alerts', 'Official alerts']
   ];
@@ -1571,7 +1558,10 @@ test('steps 3 to 7: the laptop opens the full report into the panel, and the com
   m.confirm();
   const seen = walkLog(m).map((s) => s[0]);
   assert.ok(seen.includes('open-full'));
-  assert.ok(seen.includes('comments'), 'the column is looked at');
+  // Amended 2026-12-09 (owner: no unnecessary gaps): a column open from the
+  // start shows beside the history, so the history look shows it and there is
+  // no second look at it (there was one).
+  assert.ok(!seen.includes('comments'), 'the column is not looked at a second time');
   assert.ok(!seen.includes('comments-open'), 'no beat opens a column that is open');
   assert.ok(!seen.includes('comments-close'), 'and none closes it');
   assert.ok(m.log.clicks.includes('open-full-btn'));
@@ -1749,7 +1739,6 @@ test('steps 3 to 7 with Reduce motion: every new beat waits for Next, one thing 
   const clicksAt = [];
   while (m.tour.beat() !== 'go-alerts') {
     m.advance(500);
-    if (m.tour.beat() === 'toast-gone') { m.advance(9000); m.advance(500); }
     const before = pressed().length;
     const key = m.tour.beat();
     keys.push(key);
@@ -1916,9 +1905,11 @@ test('go: every hand over press gives the link its own address back at once', ()
   n.advanceUntil(() => n.done());
   assert.equal(n.nav['nav-alerts'].attrs.href, '/demo/alerts?v=' + VISIT);
   assert.ok(n.log.navs[0].endsWith('&tour=alerts'));
+  // Amended 2026-12-09 (owner: "yeah remove that box"): the laptop presses the
+  // gear too (it was the person menu's Settings item).
   const l = loadPage('profile', { phone: false });
   l.advanceUntil(() => l.done());
-  assert.equal(l.menuItem.attrs.href, '/demo/settings?v=' + VISIT);
+  assert.equal(l.gear.attrs.href, '/demo/settings?v=' + VISIT);
   assert.ok(l.log.navs[0].endsWith('&tour=settings'));
 });
 
@@ -1985,76 +1976,41 @@ test('official alerts: the cards are waited for, and a list that stays empty end
   assert.deepEqual(n.log.navs, []);
 });
 
-test('profile on the phone: the gear is pressed and the person menu is never touched', () => {
-  const m = loadPage('profile');
-  m.advanceUntil(() => m.done());
-  assert.deepEqual(ownPress(m), ['gear']);
-  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
-  assert.equal(m.menu.hidden, true);
-  assert.equal(m.caption(), 'Settings');
-});
-
-test('profile on the laptop: the person menu is opened, then its Settings item is pressed; the gear is never touched', () => {
-  const m = loadPage('profile', { phone: false });
-  m.advanceUntil(() => m.tour.beat() === 'settings-menu');
-  m.advanceUntil(() => m.ringed().length === 1);
-  assert.deepEqual(m.ringed().map((e) => e.id), ['account-menu-trigger']);
-  assert.equal(m.menu.hidden, true);
-  m.advanceUntil(() => m.done());
-  assert.deepEqual(ownPress(m), ['account-menu-trigger', 'account-item-settings']);
-  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
-  assert.equal(m.caption(), 'Settings');
-});
-
-test('profile on the laptop: the Settings item waits for the menu to be open and is ringed before it is pressed', () => {
-  // Amended 2026-12-09: look beats show their block with no ring, so this
-  // test follows what the tour points at (pointed) rather than the ring.
-  const m = loadPage('profile', { phone: false });
-  const seen = [];
-  while (!m.done() && m.now() < 60000) {
-    m.advance(50);
-    const ringed = m.pointed().map((e) => e.id).join();
-    if (ringed && seen[seen.length - 1] !== ringed) { seen.push(ringed); }
-  }
-  assert.deepEqual(seen, ['person-header', 'account-menu-trigger', 'account-item-settings']);
-});
-
-test('profile: a laptop whose menu never opens ends the tour quietly', () => {
-  const m = loadPage('profile', { phone: false });
-  m.trigger.onClick = () => {};
-  m.advanceUntil(() => !m.tour.playing());
-  assert.deepEqual(m.log.navs, []);
-  assert.equal(m.link.hidden, false);
-});
-
-test('profile: with neither the gear nor the person button the tour ends quietly on that page', () => {
-  const m = loadPage('profile', { phone: false });
-  m.trigger.shown = false;
-  m.advanceUntil(() => !m.tour.playing());
-  assert.deepEqual(m.log.navs, []);
-  assert.equal(m.link.hidden, false);
-});
-
-test('reduced motion on the laptop: a Next press while the person menu is open leaves it open, so the Settings item is found', () => {
-  const m = loadPage('profile', { phone: false, reduced: true, menuCloser: true });
-  // The stand-in for account-menu.js really does close the menu on an outside press.
-  m.trigger.click();
-  assert.equal(m.menu.hidden, false);
-  m.exit.click();
-  assert.equal(m.menu.hidden, true, 'the stand-in closes the menu on a press outside it');
-  m.advance(100);
-  let opened = false;
-  for (let i = 0; i < 40 && m.log.navs.length === 0; i += 1) {
-    m.advance(300);
-    if (m.tour.beat() === 'go-settings-item') {
-      assert.equal(m.menu.hidden, false, 'the menu is open at the item beat');
-      opened = true;
+// Amended 2026-12-09 (owner: "in the demo there's 2 profile on the screen",
+// then "yeah remove that box"): the Demo has no person menu, so the tour opens
+// Settings with the gear on the phone and the laptop alike. The laptop tests of
+// the person menu (opened, its Settings item waited for and ringed, a menu that
+// never opens, a Next press that keeps it open) went with it.
+test('profile on the phone and the laptop: the header is shown, then the gear is ringed and pressed', () => {
+  for (const phone of [true, false]) {
+    const m = loadPage('profile', { phone });
+    const seen = [];
+    while (!m.done() && m.now() < 60000) {
+      m.advance(50);
+      const shown = m.pointed().map((e) => e.id).join();
+      if (shown && seen[seen.length - 1] !== shown) { seen.push(shown); }
     }
-    m.nextBtn().click();
-    if (opened && m.log.navs.length === 0) { assert.equal(m.menu.hidden, false, 'a Next press never closes the menu'); }
+    assert.deepEqual(seen, ['person-header', 'gear'], 'phone ' + phone);
+    assert.deepEqual(ownPress(m), ['gear'], 'phone ' + phone);
+    assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings'], 'phone ' + phone);
+    assert.equal(m.caption(), 'Settings');
   }
-  assert.equal(opened, true);
-  assert.deepEqual(m.log.navs, ['/demo/settings?v=' + VISIT + '&tour=settings']);
+});
+
+test('profile: the tour never looks for a person menu', () => {
+  const code = source.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.ok(!code.includes('account-menu'), 'the script names no person menu');
+  assert.ok(!code.includes('openedMenu'));
+});
+
+test('profile: with no gear the tour ends quietly on that page', () => {
+  for (const phone of [true, false]) {
+    const m = loadPage('profile', { phone });
+    m.gear.shown = false;
+    m.advanceUntil(() => !m.tour.playing());
+    assert.deepEqual(m.log.navs, [], 'phone ' + phone);
+    assert.equal(m.link.hidden, false, 'phone ' + phone);
+  }
 });
 
 test('settings: the activity section is looked at, then the My activity row is pressed with tour=activity', () => {
@@ -2131,37 +2087,21 @@ test('every page: Next under Reduce motion presses one thing at a time and the c
   }
 });
 
-test('the real toast of Mark resolved is waited for before the bell opens, and never touched', () => {
+// Amended 2026-12-09 (owner: no unnecessary gaps): the bell no longer waits
+// about six seconds for the toast of Mark resolved to leave. The two tests of
+// that wait (the toast waited for, the wait's cap) became this one.
+test('the bell opens right after the report closes, with the real toast of Mark resolved still up and never touched', () => {
+  const t = timing();
   const m = load();
   atBeat(m, 'neighbours');
   m.confirm();
-  m.advanceUntil(() => m.tour.beat() === 'toast-gone');
-  assert.equal(m.toast.hidden, false, 'the real toast is still up');
-  assert.deepEqual(m.ringed(), [], 'nothing is ringed while waiting');
+  m.advanceUntil(() => m.tour.beat() === 'close-resolved');
+  assert.equal(m.toast.hidden, false, 'the real toast is up');
+  const at = m.now();
   m.advanceUntil(() => m.log.clicks.includes('bell-trigger'));
-  assert.equal(m.toast.hidden, true, 'the bell opened only once the toast had gone');
+  assert.equal(m.toast.hidden, false, 'the bell did not wait for the toast to go');
+  assert.ok(m.now() - at <= 2 * (t.RING_MS + t.AFTER_MS) + 300, 'no wait between closing the report and the bell: ' + (m.now() - at));
   assert.ok(!m.log.clicks.includes('toast'), 'the toast is never pressed');
-});
-
-test('the toast wait ends at its cap when the toast stays, and at once when there is no toast', () => {
-  const t = timing();
-  const stuck = load({ toastMs: 10 * 60 * 1000 });
-  atBeat(stuck, 'neighbours');
-  stuck.confirm();
-  stuck.advanceUntil(() => stuck.tour.beat() === 'toast-gone');
-  const at = stuck.now();
-  stuck.advanceUntil(() => stuck.tour.beat() === 'bell');
-  assert.ok(stuck.now() - at <= t.TOAST_WAIT_MS + 20, 'never waits longer than its cap: ' + (stuck.now() - at));
-  assert.ok(stuck.now() - at >= t.TOAST_WAIT_MS - 20);
-
-  const none = load();
-  atBeat(none, 'neighbours');
-  none.confirm();
-  none.advanceUntil(() => none.tour.beat() === 'toast-gone');
-  none.toast.hidden = true;
-  const from = none.now();
-  none.advanceUntil(() => none.tour.beat() === 'bell');
-  assert.ok(none.now() - from <= 200, 'with no toast the bell comes at once');
 });
 
 // ---- No requests, no storage ---------------------------------------------------------------------

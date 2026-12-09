@@ -169,8 +169,13 @@ func TestDemoProfilePages(t *testing.T) {
 			t.Errorf("GET %s: %d record rows have a Demo address, want 5", path, n)
 		}
 		// The bars: Nearby, Official alerts and Profile, the person menu.
+		// Amended 2026-12-09 (owner: "yeah remove that box"): no person menu; the
+		// gear opens the Demo Settings and Exit demo is the strip's.
+		if strings.Contains(body, `id="account-menu-trigger"`) {
+			t.Errorf("GET %s: the Demo still draws the person button", path)
+		}
 		for _, want := range []string{`class="app-topbar__link" href="/demo?v=`, `href="/demo/alerts?v=`, `href="/demo/profile?v=`,
-			`id="account-menu-trigger"`, `>Exit demo</a>`, "My profile",
+			`class="app-topbar__gear" href="/demo/settings?v=`, `>Exit demo</a>`, "My profile",
 			// Amended 2026-12-09 (quick 261208-wsz plan 03): the bell is on the bars.
 			`id="bell-trigger"`, `data-report-href="/demo?v=`} {
 			if !strings.Contains(body, want) {

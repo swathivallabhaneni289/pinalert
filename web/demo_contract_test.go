@@ -505,7 +505,9 @@ func TestDemoPracticeFlowSource(t *testing.T) {
 	demo := p13ReadStatic(t, "static/js/demo.js")
 	// Amended 2026-10-29 by the Phase 5 review fix (IN-B02): the practice poll is
 	// 2000 ms (it was 3000), at most half the neighbours' 4 second gap.
-	p13MustContain(t, "demo.js", demo, "PRACTICE_POLL_MS = 2000", dm17Sentence, "'Practice report confirmed. '",
+	// Amended 2026-12-09 (owner: no unnecessary gaps): 1000 ms, at most half the
+	// neighbours' gap, which is 2 seconds now.
+	p13MustContain(t, "demo.js", demo, "PRACTICE_POLL_MS = 1000", dm17Sentence, "'Practice report confirmed. '",
 		"pinalert:report-posted", "Pinalert.subscribe(", "openReport(", "function onPosted(", "function watchPractice(",
 		"function stopWatching(", "function announceConfirmed(", "function onEndedVisit(", "confirmed_by_people")
 	// The page reads the sentences from the server's trust object and types none.
@@ -852,20 +854,18 @@ func TestDemoProfilePagesMarkup(t *testing.T) {
 		t.Errorf("the Demo people list loads %v, want %v in this order", listLocal, wantList)
 	}
 
-	// The person menu holds exactly My profile and Exit demo, with the real
-	// menu's ids and classes, and no log out form or box.
-	p13MustContain(t, "demo_bar.html.tmpl", bar, `{{define "demo_corner"}}`, `{{define "demo_account_menu"}}`,
-		`id="account-menu-trigger" class="account-trigger"`, `id="account-menu" role="menu" hidden`,
-		`class="account-menu__item" href="{{.Nav.DemoLinks.Profile}}"`, `class="account-menu__item" href="{{.Nav.DemoLinks.Settings}}"`,
-		`class="account-menu__item" href="{{.Nav.DemoLinks.Exit}}"`,
-		"auth-icon--user", "auth-icon--settings", "auth-icon--log-out", "My profile", "Settings", "Exit demo",
-		// Amended 2026-12-09 (quick 261208-wsz plan 02): the corner holds the phone's
-		// gear too, the real line with only its address changed, under ShowGear.
+	// Amended 2026-12-09 (owner: "in the demo there's 2 profile on the screen",
+	// then "yeah remove that box"): the Demo has no person menu any more (it held
+	// My profile, Settings and Exit demo). The corner is the gear alone, the real
+	// line with only its address changed, under ShowGear, and demo.css draws it
+	// on the laptop where the person button was.
+	p13MustContain(t, "demo_bar.html.tmpl", bar, `{{define "demo_corner"}}`,
 		`{{if .Nav.ShowGear}}`, `class="app-topbar__gear" href="{{.Nav.DemoLinks.Settings}}" aria-label="Settings"`)
-	p13MustNotContain(t, "demo_bar.html.tmpl", bar, "<form", "/auth/logout", "logout-confirm", `href="/`)
-	// Amended 2026-12-09 (quick 261208-wsz plan 02): the menu holds My profile,
-	// Settings and Exit demo, three items (it was two).
-	if n := strings.Count(bar, `role="menuitem"`); n != 3 {
-		t.Errorf("the Demo person menu holds %d items, want 3", n)
+	p13MustNotContain(t, "demo_bar.html.tmpl", bar, "<form", "/auth/logout", "logout-confirm", `href="/`,
+		`{{define "demo_account_menu"}}`, `id="account-menu-trigger"`, `id="account-menu"`, "account-menu__item", "app-header")
+	if n := strings.Count(bar, `role="menuitem"`); n != 0 {
+		t.Errorf("the Demo corner holds %d menu items, want none", n)
 	}
+	demoCSS := p13ReadStatic(t, "static/css/demo.css")
+	p13MustContain(t, "demo.css", demoCSS, "@media (min-width: 900px)", ".app-topbar__gear {")
 }

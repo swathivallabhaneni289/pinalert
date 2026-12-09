@@ -92,11 +92,13 @@ func TestPlanNeighboursGeometry(t *testing.T) {
 		if v.AccountID == VisitorAccountID {
 			t.Errorf("neighbour %d is the visitor", k)
 		}
-		if want := posted.Add(time.Duration(k) * 4 * time.Second); !v.DueAt.Equal(want) {
+		// Amended 2026-12-09 (owner: no unnecessary gaps in the Demo): the
+		// neighbours vote every 2 seconds (it was 4).
+		if want := posted.Add(time.Duration(k) * 2 * time.Second); !v.DueAt.Equal(want) {
 			t.Errorf("neighbour %d is due at %v, want %v", k, v.DueAt, want)
 		}
 	}
-	if NeighbourInterval != 4*time.Second {
+	if NeighbourInterval != 2*time.Second {
 		t.Errorf("NeighbourInterval = %v", NeighbourInterval)
 	}
 }
@@ -138,30 +140,32 @@ func TestNeighboursClimbToConfirmed(t *testing.T) {
 		t.Fatalf("at t0: visibility=%v lead=%q, want provisional and %q", v.Visibility, v.Trust.LeadSentence, needTwo)
 	}
 
-	clk.Advance(3 * time.Second)
+	// Amended 2026-12-09: the steps follow NeighbourInterval (now 2 s, it was
+	// 4 s and the steps were written as 3 s, 4 s and 8 s).
+	clk.Advance(NeighbourInterval - time.Second)
 	if v = viewOf(t, w, id); v.Trust.LeadSentence != needTwo || v.Trust.ConfirmedPlaces != 0 {
-		t.Fatalf("at t0+3s: lead=%q confirmed=%d, nobody should have voted yet", v.Trust.LeadSentence, v.Trust.ConfirmedPlaces)
+		t.Fatalf("a second before the first neighbour: lead=%q confirmed=%d, nobody should have voted yet", v.Trust.LeadSentence, v.Trust.ConfirmedPlaces)
 	}
 
-	clk.Advance(1 * time.Second) // t0 + 4 s
-	if !w.Now().Equal(t0.Add(4 * time.Second)) {
-		t.Fatalf("clock is %v, want t0+4s", w.Now())
+	clk.Advance(1 * time.Second) // t0 + one interval
+	if !w.Now().Equal(t0.Add(NeighbourInterval)) {
+		t.Fatalf("clock is %v, want t0 plus one interval", w.Now())
 	}
 	v = viewOf(t, w, id)
 	if v.Trust.ConfirmedPlaces != 1 || v.Trust.LeadSentence != needOne {
-		t.Fatalf("at t0+4s: confirmed=%d lead=%q, want 1 and %q", v.Trust.ConfirmedPlaces, v.Trust.LeadSentence, needOne)
+		t.Fatalf("after one interval: confirmed=%d lead=%q, want 1 and %q", v.Trust.ConfirmedPlaces, v.Trust.LeadSentence, needOne)
 	}
 	if v.Visibility != service.VisibilityProvisional {
-		t.Fatalf("at t0+4s the report is %v, want still provisional", v.Visibility)
+		t.Fatalf("after one interval the report is %v, want still provisional", v.Visibility)
 	}
 
-	clk.Advance(4 * time.Second) // t0 + 8 s
+	clk.Advance(NeighbourInterval) // t0 + two intervals
 	v = viewOf(t, w, id)
 	if v.Visibility != service.VisibilityLive || !v.ConfirmedByPeople {
-		t.Fatalf("at t0+8s: visibility=%v confirmedByPeople=%v, want live and confirmed", v.Visibility, v.ConfirmedByPeople)
+		t.Fatalf("after two intervals: visibility=%v confirmedByPeople=%v, want live and confirmed", v.Visibility, v.ConfirmedByPeople)
 	}
 	if v.Trust.ConfirmedSentence != confirmedTwo {
-		t.Fatalf("at t0+8s the sentence is %q, want %q", v.Trust.ConfirmedSentence, confirmedTwo)
+		t.Fatalf("after two intervals the sentence is %q, want %q", v.Trust.ConfirmedSentence, confirmedTwo)
 	}
 	if v.Trust.ConfirmedPlaces != service.IndependentAgreementThreshold {
 		t.Fatalf("confirmed places = %d, want the threshold %d", v.Trust.ConfirmedPlaces, service.IndependentAgreementThreshold)

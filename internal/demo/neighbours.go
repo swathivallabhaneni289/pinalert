@@ -13,7 +13,10 @@ import (
 // timer, so the script tests with a fake clock.
 
 // NeighbourInterval is the gap between one neighbour's vote and the next.
-const NeighbourInterval = 4 * time.Second
+// Amended 2026-12-09 (owner: no unnecessary gaps in the Demo): 2 seconds, so
+// the count climbs every couple of seconds (it was 4). Still one by one, a few
+// seconds after the post (D-01).
+const NeighbourInterval = 2 * time.Second
 
 // neighbourMetres and neighbourBearings place the neighbours: 300, 450, 600 and
 // 750 metres from the report on bearings 0, 90, 180 and 270 degrees. Each is
