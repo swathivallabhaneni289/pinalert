@@ -15,9 +15,11 @@ var ErrMissingAPIKey = errors.New("RESEND_API_KEY must be set outside ENV=develo
 // defaultFrom is used when RESEND_API_KEY is set but RESEND_FROM is not —
 // Resend's own sandbox sender, which is deliverable to the Resend account
 // owner's own signup address without any domain verification. See
-// README.md's "Email delivery (Resend)" section for the pre-launch
+// SETUP.md's "Email delivery (Resend)" section for the pre-launch
 // requirement to replace this with a DNS-verified custom-domain address
 // before real visitors can receive mail.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 const defaultFrom = "Pinalert <onboarding@resend.dev>"
 
 // LoadMailer selects a Mailer implementation from the process environment,

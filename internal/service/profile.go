@@ -54,8 +54,10 @@ import (
 // Review fix, 2026-11-23: those two Policy texts share this one version,
 // which does not follow OPENAI_API_KEY. Once any account exists, switching
 // the key on or off changes the text, so move this version and the Policy
-// date together on that day (README step 7,
+// date together on that day (SETUP.md step 7,
 // TestTextCheckSwitchNeedsTheTermsVersionMoved).
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 //
 // Moved 2026-12-01 (owner, quick 261201-jle): every profile is public, so every
 // account agrees once more.

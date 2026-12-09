@@ -218,8 +218,10 @@ func TestMainStopsOnSignals(t *testing.T) {
 // its own mail sender, so a script that fetches a fresh cookie before each
 // Forgot password can spend the reset reserve. Outside ENV=development the
 // server therefore refuses to start without the header, with one plain line
-// that says to run the README canary check and set it. Development keeps it
+// that says to run the SETUP.md canary check and set it. Development keeps it
 // optional, and a value that is not a plain header name is refused everywhere.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 func TestClientIPHeaderRequiredOutsideDevelopment(t *testing.T) {
 	for _, env := range []string{"", "production", "staging"} {
 		got, err := clientIPHeaderFor(env, "  ")
@@ -231,7 +233,7 @@ func TestClientIPHeaderRequiredOutsideDevelopment(t *testing.T) {
 		if strings.Contains(msg, "\n") {
 			t.Errorf("ENV=%q: the refusal is not one line: %q", env, msg)
 		}
-		for _, want := range []string{"CLIENT_IP_HEADER", "canary", "README"} {
+		for _, want := range []string{"CLIENT_IP_HEADER", "canary", "SETUP.md"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("ENV=%q: the refusal %q does not name %q", env, msg, want)
 			}

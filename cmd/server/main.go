@@ -400,10 +400,12 @@ func main() {
 	// address (CF-Connecting-IP on Render, Fly-Client-IP on Fly.io, X-Real-IP
 	// on Railway). It turns on the network address backstop and makes every per
 	// IP limiter key on that header. It is only safe on a host that overwrites
-	// the header, so the canary check in the README checklist comes first.
+	// the header, so the canary check in the SETUP.md checklist comes first.
 	// Outside ENV=development an unset header stops startup (review fix
 	// skeptic SK-01); in development unset leaves the backstop off and the
 	// limits per account. A value that is not a plain header name stops startup.
+	//
+	// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 	clientIPHeader, err := clientIPHeaderFor(env, os.Getenv("CLIENT_IP_HEADER"))
 	if err != nil {
 		log.Fatal(err)
@@ -805,7 +807,8 @@ func clientIPHeaderFor(env, raw string) (string, error) {
 		if env == "development" {
 			return "", nil
 		}
-		return "", errors.New("CLIENT_IP_HEADER must be set outside ENV=development: run the host canary check in the README checklist, then set CLIENT_IP_HEADER to the header it shows")
+		// Amended 2026-12-09 (owner, quick 261210-009): the checklist this names moved to SETUP.md.
+		return "", errors.New("CLIENT_IP_HEADER must be set outside ENV=development: run the host canary check in the SETUP.md checklist, then set CLIENT_IP_HEADER to the header it shows")
 	}
 	for _, c := range header {
 		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
