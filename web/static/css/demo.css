@@ -272,6 +272,20 @@ html[data-demo-tour] .demo-tour-ring {
   outline-offset: -3px;
 }
 
+/* Added 2026-12-09 (owner: black marks behind a pin after the tour closed a
+   report, then "yes" to a tour that leaves no marks). The tour presses for the
+   visitor, so a place a press sends focus to (the Flood tile, the pin a closed
+   report hands focus back to, a list row, the bell) is no keyboard focus and
+   draws no focus ring while the tour plays. The bar keeps its ring, as Tab
+   stays on Next and Stop, and so does the tour's own ring. After a stop with
+   focus outside the bar the ring stays off until the first key press
+   (demo-tour.js quietUntilKey); then the house ring of main.css is back. The
+   id in :not() puts this above the class heavy focus rules of the report card. */
+html[data-demo-tour] :focus-visible:not(#demo-tour *):not(.demo-tour-ring),
+html[data-demo-tour-quiet] :focus-visible:not(#demo-tour *):not(.demo-tour-ring) {
+  outline: none;
+}
+
 /* While the bar shows, the parts the page fixes to the bottom make room for
    it: the toast lifts, the post window ends above it, and on a phone the
    bottom bar sits above it and the shell gives up the space. */

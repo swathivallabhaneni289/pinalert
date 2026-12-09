@@ -109,6 +109,10 @@
   var STOP_ID = 'demo-tour-stop';
   var RING_CLASS = 'demo-tour-ring';
   var ROOT_MARK = 'data-demo-tour';
+  // Added 2026-12-09 (owner, marks behind a pin after the tour closed a
+  // report): set when the tour stops with focus outside the bar, kept until
+  // the first key press. demo.css draws no focus ring while it is set.
+  var QUIET_MARK = 'data-demo-tour-quiet';
   var HEIGHT_PROPERTY = '--demo-tour-height';
   var REPORT_POSTED_EVENT = 'pinalert:report-posted';
   // The open report: the popup (the laptop bubble, the laptop panel and the
@@ -1145,6 +1149,25 @@
     }
   }
 
+  // quietUntilKey keeps the focus ring off after the tour, from a stop with
+  // focus outside the bar (Stop pressed by mouse or touch, or the end) until
+  // the first key press. The tour pressed for the visitor, so the control it
+  // pressed last, or the place the page then sent focus to, is no keyboard
+  // focus and shows no ring when the bar goes (amended 2026-12-09, owner:
+  // marks behind a pin after the tour closed a report). A key press is the
+  // keyboard coming in, and the ring is back for it. A Stop from the keyboard
+  // has focus in the bar and moves it with its ring, as before.
+  function quietUntilKey(root) {
+    root.setAttribute(QUIET_MARK, '1');
+    window.addEventListener('keydown', endQuiet, true);
+  }
+
+  // endQuiet ends the quiet at the first key press after the tour.
+  function endQuiet() {
+    document.documentElement.removeAttribute(QUIET_MARK);
+    window.removeEventListener('keydown', endQuiet, true);
+  }
+
   // stop is Stop, the end and a quiet end alike. Every page part the tour
   // opened or filled is left exactly as it is.
   function stop() {
@@ -1173,6 +1196,9 @@
       }
     }
     var root = document.documentElement;
+    if (!hadFocus) {
+      quietUntilKey(root);
+    }
     root.removeAttribute(ROOT_MARK);
     root.style.removeProperty(HEIGHT_PROPERTY);
     window.PinalertDemoSteps.setTourPlaying(false);

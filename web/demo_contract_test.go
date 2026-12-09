@@ -310,6 +310,51 @@ func TestDemoTourBarLook(t *testing.T) {
 	p13MustContain(t, "app.js", p13ReadStatic(t, "static/js/app.js"), "var LOCK_EXEMPT_IDS = ['toast', 'notice-live', 'demo-tour'];")
 }
 
+// demoTourNoRingHead is the selector of demo.css's no ring rule, as the CSS
+// parser writes it (white space folded to one space).
+const demoTourNoRingHead = "html[data-demo-tour] :focus-visible:not(#demo-tour *):not(.demo-tour-ring), " +
+	"html[data-demo-tour-quiet] :focus-visible:not(#demo-tour *):not(.demo-tour-ring)"
+
+// TestDemoTourLeavesNoFocusMarks pins the fix for the marks the tour left
+// (owner 2026-12-09: black marks behind a pin after the tour closed a report,
+// then "yes" to a tour that leaves no marks). The tour presses for the
+// visitor, so while it plays nothing outside its bar draws the keyboard focus
+// ring, except the tour's own ring; after a stop with focus outside the bar the
+// ring stays off until the first key press. The rule is the only one in
+// demo.css that names the quiet mark, it sits outside any media block, and the
+// script sets the mark only from a stop that did not have focus in the bar.
+func TestDemoTourLeavesNoFocusMarks(t *testing.T) {
+	css := p13ReadStatic(t, "static/css/demo.css")
+	found := 0
+	for _, rule := range p16ParseCSS("static/css/demo.css", css) {
+		if !strings.Contains(rule.Head, "data-demo-tour-quiet") {
+			continue
+		}
+		found++
+		if rule.Head != demoTourNoRingHead {
+			t.Errorf("demo.css %q names the quiet mark, want only %q", rule.Head, demoTourNoRingHead)
+		}
+		if rule.Media != "" {
+			t.Errorf("demo.css no ring rule sits in %q, want no media block (every size)", rule.Media)
+		}
+		if len(rule.Decls) != 1 || rule.Decls["outline"] != "none" {
+			t.Errorf("demo.css no ring rule declares %v, want only outline: none", rule.Decls)
+		}
+	}
+	if found != 1 {
+		t.Errorf("demo.css has %d rules naming the quiet mark, want 1", found)
+	}
+	js := p13ReadStatic(t, "static/js/demo-tour.js")
+	p13MustContain(t, "demo-tour.js", js,
+		"var QUIET_MARK = 'data-demo-tour-quiet';",
+		"root.setAttribute(QUIET_MARK, '1');",
+		"window.addEventListener('keydown', endQuiet, true);",
+		"document.documentElement.removeAttribute(QUIET_MARK);",
+		"window.removeEventListener('keydown', endQuiet, true);")
+	stop := jsFunctionBody(t, js, "stop()")
+	p13MustMatch(t, "demo-tour.js stop", stop, `if \(!hadFocus\) \{\s*quietUntilKey\(root\);\s*\}\s*root\.removeAttribute\(ROOT_MARK\);`)
+}
+
 // TestDemoPageLoadsTourScriptOnce pins that the Demo Nearby page names the tour
 // script exactly once (its script tag) and no template comment names the file.
 func TestDemoPageLoadsTourScriptOnce(t *testing.T) {
@@ -470,7 +515,14 @@ func TestDemoMarksInFeedAndMap(t *testing.T) {
 			// ring around the control it is about to press is an outline, and
 			// only its own rule (html[data-demo-tour] .demo-tour-ring, with
 			// its forced colours twin) may set one. A Demo pin still has none.
-			if strings.HasPrefix(prop, "outline") && !strings.Contains(rule.Head, "demo-tour-ring") {
+			// Amended 2026-12-09 (owner: black marks behind a pin after the tour
+			// closed a report, then "yes" to a tour that leaves no marks): the
+			// ring rule is named whole, as its selector, so a rule that only
+			// names the ring in a :not() is not let through; and the tour's no
+			// ring rule may set outline to none, which draws no ring at all.
+			ringRule := rule.Head == "html[data-demo-tour] .demo-tour-ring"
+			noRing := rule.Head == demoTourNoRingHead && prop == "outline" && value == "none"
+			if strings.HasPrefix(prop, "outline") && !ringRule && !noRing {
 				t.Errorf("demo.css %q sets %s: a Demo pin has no ring", rule.Head, prop)
 			}
 			if strings.Contains(value, "dashed") {
