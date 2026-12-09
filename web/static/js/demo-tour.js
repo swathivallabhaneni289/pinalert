@@ -70,13 +70,15 @@
   var END_CAPTION = 11;
 
   // The timing, in milliseconds. A ring shows RING_MS before its tap.
-  var START_HOLD_MS = 1200;
-  var RING_MS = 1000;
-  var AFTER_MS = 500;
-  var TYPE_MS = 40;
-  var LOOK_MS = 2500;
-  var CONFIRMED_HOLD_MS = 2000;
-  var END_MS = 3000;
+  // Amended 2026-12-09: the owner asked for a slower tour, so the pacing
+  // values below are about a third longer; the wait caps are unchanged.
+  var START_HOLD_MS = 1600;
+  var RING_MS = 1300;
+  var AFTER_MS = 700;
+  var TYPE_MS = 50;
+  var LOOK_MS = 3300;
+  var CONFIRMED_HOLD_MS = 2700;
+  var END_MS = 4000;
   var FIND_POLL_MS = 150;
   var FIND_WAIT_MS = 8000;
   var POST_WAIT_MS = 10000;
