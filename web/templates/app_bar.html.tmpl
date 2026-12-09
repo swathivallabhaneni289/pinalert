@@ -22,6 +22,14 @@
   on the map page and My activity, and its words and address are Go constants,
   so no other page holds a trace of it. It is drawn hidden; mod-back.js shows
   it only when the address names a list.
+
+  Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in
+  our project?", then "i think the log out should be there"): on the laptop
+  the person button is a gear button, drawn by topbar_account_menu
+  (account_header.html.tmpl). Its menu holds Settings and Log out, with
+  Moderator screen first for a listed moderator; My profile left it, as
+  Profile in the bar is the one way to the profile. The light and dark button
+  now sits between the bell and the gear. The phone is unchanged.
 */}}
 {{define "app_topbar"}}
 <header class="app-topbar">
@@ -86,7 +94,7 @@
   {{if .Nav.ShowGear}}
   <a class="app-topbar__gear" href="/settings" aria-label="Settings"><span class="app-icon app-icon--settings" aria-hidden="true"></span></a>
   {{end}}
-  <div class="app-header">{{template "account_header_menu" .}}</div>
+  <div class="app-header">{{template "topbar_account_menu" .}}</div>
   {{else}}
   {{/* Amended 2026-12-09 (quick 261208-wsz, owner: "yes build both"): the Demo's corner is the person menu, drawn by demo_bar.html.tmpl with the real menu's ids and classes. The gear is drawn by that corner too (plan 02) and the bell above it (plan 03). Amended 2026-12-09 again (owner: "yeah remove that box"): the Demo corner is the gear alone, on the phone and the laptop. */}}
   {{template "demo_corner" .}}

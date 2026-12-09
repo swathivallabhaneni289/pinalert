@@ -412,13 +412,18 @@ func TestAccountMenuRendersPerPage(t *testing.T) {
 		// Amended 2026-10-29 by Phase 9 plan 12 (D-04, owner decision 2026-10-16, UI-SPEC
 		// 7c): My profile is the first item of the menu on every page, a link to /me, so
 		// the text starts with it. Every banned part is still banned.
+		//
+		// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): the main page's menu is the top
+		// bar's, which opens from the gear and has no My profile, as Profile in
+		// the bar is the one way to the profile; /me joins the banned parts. The
+		// Low data view below keeps My profile.
 		menu := p421Region(t, rec.Body.String(), `<div id="account-menu"`)
-		p421AssertInOrder(t, "menu markup", menu, `href="/me"`, `href="/settings"`, `action="/auth/logout"`)
+		p421AssertInOrder(t, "menu markup", menu, `href="/settings"`, `action="/auth/logout"`)
 		text := p421Text(menu)
-		if text != "My profile Settings Log out" {
-			t.Errorf("the menu text = %q, want %q", text, "My profile Settings Log out")
+		if text != "Settings Log out" {
+			t.Errorf("the menu text = %q, want %q", text, "Settings Log out")
 		}
-		for _, banned := range []string{"/?full=1", `href="/low"`, `href="/disclaimer"`, `href="/policy"`, `href="/profile"`, "waysin-p421@example.com"} {
+		for _, banned := range []string{`href="/me"`, "/?full=1", `href="/low"`, `href="/disclaimer"`, `href="/policy"`, `href="/profile"`, "waysin-p421@example.com"} {
 			if strings.Contains(menu, banned) {
 				t.Errorf("the main page menu still holds %s", banned)
 			}

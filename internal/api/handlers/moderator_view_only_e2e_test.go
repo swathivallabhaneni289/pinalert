@@ -465,9 +465,12 @@ func TestV8nMenuAndSettingsForAModerator(t *testing.T) {
 	}
 
 	// A normal account: My profile first, no read only mark, no Name row.
+	// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our project?", then "i think the log out should be there"): on the top bar
+	// pages the menu opens from the gear and has no My profile, as Profile in
+	// the bar is the one way to the profile.
 	for _, path := range []string{"/", "/settings"} {
 		_, body := v8nDo(t, e.reader, e.srv.URL, http.MethodGet, path, "")
-		if got := m4lMenuText(m4lMenu(t, path, body)); got != "My profile Settings Log out" {
+		if got := m4lMenuText(m4lMenu(t, path, body)); got != "Settings Log out" {
 			t.Errorf("GET %s as a normal account: menu %q", path, got)
 		}
 		for _, gone := range []string{"data-read-only", `id="settings-name-row"`, "settings-name.js", "/moderate"} {

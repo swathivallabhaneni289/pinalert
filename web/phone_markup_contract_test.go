@@ -72,11 +72,14 @@ func phoneExpandTemplate(t *testing.T, name string) string {
 			// markup, and its own root is a header around one call to it. A
 			// call to the menu expands to the defined block, and an include of
 			// the file expands to its root only, so the markup appears once.
-			case "account_header_menu":
+			// Amended 2026-12-09 (owner, quick 261209-kdj): the top bar calls its
+			// own gear menu, topbar_account_menu, a defined block of the same file,
+			// which expands the same way.
+			case "account_header_menu", "topbar_account_menu":
 				whole := p13ReadTemplate(t, "account_header.html.tmpl")
-				_, rest, ok := strings.Cut(whole, `{{define "account_header_menu"}}`)
+				_, rest, ok := strings.Cut(whole, `{{define "`+inc+`"}}`)
 				if !ok {
-					t.Fatalf("account_header.html.tmpl defines no account_header_menu")
+					t.Fatalf("account_header.html.tmpl defines no %s", inc)
 				}
 				body, _, _ := strings.Cut(rest, "{{end}}")
 				return body

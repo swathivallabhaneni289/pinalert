@@ -406,6 +406,15 @@ html:has(.app-topbar) {
   right: auto;
 }
 
+/* Amended 2026-12-09 (owner, quick 261209-kdj): in the bar the menu button
+   shows the gear and takes the bell's square, an 8px corner and no shadow,
+   as the light and dark button does here. The Low data view and the moderator
+   screen keep the round person button of auth.css. */
+.app-topbar .account-trigger {
+  border-radius: 8px;
+  box-shadow: none;
+}
+
 /* On Nearby the title is the page's only h1, and no size draws it: the laptop
    shows the place name in the nav and Search a place takes the title's seat on
    the phone. It is hidden by clipping, not by display none, so a screen reader

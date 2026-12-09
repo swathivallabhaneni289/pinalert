@@ -133,6 +133,30 @@ func m4lMenu(t *testing.T, path, body string) string {
 	return body[start : start+end]
 }
 
+// m4lTriggerGlyph checks the glyph of the button that opens the menu: the gear
+// in the top bar, the person on the pages with no top bar (owner, quick
+// 261209-kdj, 2026-12-09: "wait we have 2 profiles in our project?", then "i
+// think the log out should be there").
+func m4lTriggerGlyph(t *testing.T, path, body string, person bool) {
+	t.Helper()
+	start := strings.Index(body, `id="account-menu-trigger"`)
+	if start == -1 {
+		t.Fatalf("GET %s: the page has no menu button", path)
+	}
+	end := strings.Index(body[start:], "</button>")
+	if end == -1 {
+		t.Fatalf("GET %s: the menu button is not closed", path)
+	}
+	button := body[start : start+end]
+	want, banned := `<span class="app-icon app-icon--settings" aria-hidden="true">`, "auth-icon--user"
+	if person {
+		want, banned = `<span class="auth-icon auth-icon--user" aria-hidden="true">`, "app-icon--settings"
+	}
+	if !strings.Contains(button, want) || strings.Contains(button, banned) {
+		t.Errorf("GET %s: the menu button is %s, want the glyph %s", path, button, want)
+	}
+}
+
 // m4lMenuText is the menu's words in order, one space apart.
 func m4lMenuText(menu string) string {
 	var words []string
@@ -310,6 +334,14 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 	// profile, so its menu has no My profile and the extra item comes first.
 	const moderatorMenu = "Moderator screen Settings Log out"
 	const plainMenu = "My profile Settings Log out"
+	// Amended 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in
+	// our project?", then "i think the log out should be there"): the top bar's
+	// menu opens from the gear and has no My profile, as Profile in the bar is
+	// the one way to the profile, so an account that is not listed reads
+	// topBarMenu there. The Low data view keeps the root header's menu, with the
+	// person glyph and plainMenu. A moderator's menu had no My profile already,
+	// so it reads moderatorMenu on every page, as before.
+	const topBarMenu = "Settings Log out"
 
 	t.Run("moderator", func(t *testing.T) {
 		_, client := m4lSignIn(t, srv, m4lModEmail, false)
@@ -326,6 +358,7 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 			if got := m4lMenuText(menu); got != moderatorMenu {
 				t.Errorf("GET %s: menu %q, want %q", path, got, moderatorMenu)
 			}
+			m4lTriggerGlyph(t, path, body, path == "/low")
 			if !strings.Contains(menu, `<a role="menuitem" class="account-menu__item" href="/moderate">`) ||
 				!strings.Contains(menu, "auth-icon--shield-check") {
 				t.Errorf("GET %s: the Moderator screen item is not a menu link to /moderate with the shield icon", path)
@@ -358,6 +391,7 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 		if got, want := m4lMenuText(menu), "Nearby Settings Log out"; got != want {
 			t.Errorf("GET /moderate: menu %q, want %q", got, want)
 		}
+		m4lTriggerGlyph(t, handlers.ModeratePath, body, true)
 		if !strings.Contains(menu, `<a role="menuitem" class="account-menu__item" href="/">`) ||
 			!strings.Contains(menu, "auth-icon--map-pin") || strings.Contains(menu, "Moderator screen") {
 			t.Errorf("GET /moderate: the menu has no Nearby link to / with the pin icon, or still shows Moderator screen: %s", menu)
@@ -392,8 +426,18 @@ func TestModeratorMenuOnEveryPage(t *testing.T) {
 				t.Errorf("GET %s: a page of an account that is not listed names the moderator screen", path)
 			}
 			if !strings.HasPrefix(path, "/demo") {
-				if got := m4lMenuText(m4lMenu(t, path, body)); got != plainMenu {
-					t.Errorf("GET %s: menu %q, want %q", path, got, plainMenu)
+				want := topBarMenu
+				if path == "/low" {
+					want = plainMenu
+				}
+				if got := m4lMenuText(m4lMenu(t, path, body)); got != want {
+					t.Errorf("GET %s: menu %q, want %q", path, got, want)
+				}
+				m4lTriggerGlyph(t, path, body, path == "/low")
+				// One Log out box per page, so the Settings row and the menu ask
+				// first with the same box.
+				if n := strings.Count(body, `id="logout-confirm"`); n != 1 {
+					t.Errorf("GET %s: %d Log out boxes, want 1", path, n)
 				}
 			}
 		}

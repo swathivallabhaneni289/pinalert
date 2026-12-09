@@ -43,6 +43,52 @@
   </dialog>
 {{end}}
 {{/*
+  Added 2026-12-09 (owner, quick 261209-kdj: "wait we have 2 profiles in our
+  project?", then "i think the log out should be there"): the menu of the
+  laptop top bar. It keeps the ids, the items after My profile and the Log out
+  box of account_header_menu, with two changes: the button shows the gear, and
+  the menu has no My profile, because Profile in the bar is the one way to the
+  profile. A listed moderator still gets Moderator screen first. The phone
+  hides it, as before. A contract test keeps its items and box equal to those
+  of account_header_menu, so the two cannot drift.
+*/}}
+{{define "topbar_account_menu"}}
+  <button type="button" id="account-menu-trigger" class="account-trigger"
+          aria-label="Account menu" aria-haspopup="menu" aria-expanded="false"
+          aria-controls="account-menu">
+    <span class="app-icon app-icon--settings" aria-hidden="true"></span>
+  </button>
+
+  <div id="account-menu" role="menu" hidden>
+    {{with .Chrome.MenuExtra}}
+    <a role="menuitem" class="account-menu__item" href="{{.Href}}">
+      <span class="auth-icon auth-icon--{{.Icon}}" aria-hidden="true"></span>
+      {{.Label}}
+    </a>
+    {{end}}
+    <a role="menuitem" class="account-menu__item" href="/settings">
+      <span class="auth-icon auth-icon--settings" aria-hidden="true"></span>
+      Settings
+    </a>
+    <form method="post" action="/auth/logout">
+      <button type="submit" role="menuitem" class="account-menu__item">
+        <span class="auth-icon auth-icon--log-out" aria-hidden="true"></span>
+        Log out
+      </button>
+    </form>
+  </div>
+
+  <dialog id="logout-confirm" class="logout-confirm" aria-labelledby="logout-confirm-title">
+    <div class="logout-confirm__body">
+      <h2 class="logout-confirm__title" id="logout-confirm-title" tabindex="-1">Log out of Pinalert?</h2>
+      <div class="logout-confirm__actions">
+        <button type="button" class="btn" id="logout-confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn--destructive" id="logout-confirm-yes">Log out</button>
+      </div>
+    </div>
+  </dialog>
+{{end}}
+{{/*
   The person button and its menu. The markup is written once, as
   account_header_menu, and has two callers (Phase 3.4 plan 26, code review
   part 3 WR-05):
@@ -55,5 +101,10 @@
       not hold another header (two nested banners on a laptop).
 
   Keep the markup in account_header_menu so the two cannot drift.
+
+  Amended 2026-12-09 (owner, quick 261209-kdj): the top bar now calls
+  topbar_account_menu above, the gear button whose menu holds Settings and Log
+  out, so this root header is the one caller of account_header_menu. A
+  contract test keeps the two menus' shared items and Log out box equal.
 */}}
 <header class="app-header">{{template "account_header_menu" .}}</header>

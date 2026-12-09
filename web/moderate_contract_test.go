@@ -1412,7 +1412,21 @@ func TestModerateNotLinkedAnywhere(t *testing.T) {
 			if strings.HasSuffix(path, "app_bar.html.tmpl") {
 				field = "{{with .Chrome.BackToList}}"
 			}
-			if n := strings.Count(body, field); n != 1 {
+			// Amended 2026-12-09 (owner, quick 261209-kdj): account_header.html.tmpl
+			// holds two menus, the root header's account_header_menu and the top
+			// bar's topbar_account_menu, and each draws the item exactly once.
+			if strings.HasSuffix(path, "account_header.html.tmpl") {
+				for _, def := range []string{"account_header_menu", "topbar_account_menu"} {
+					_, rest, ok := strings.Cut(body, `{{define "`+def+`"}}`)
+					block, _, _ := strings.Cut(rest, "\n{{end}}\n")
+					if n := strings.Count(block, field); !ok || n != 1 {
+						t.Errorf("%s: %s draws %s %d times (found %v), want exactly 1", path, def, field, n, ok)
+					}
+				}
+				if n := strings.Count(body, field); n != 2 {
+					t.Errorf("%s draws %s %d times, want exactly 2 (one per menu)", path, field, n)
+				}
+			} else if n := strings.Count(body, field); n != 1 {
 				t.Errorf("%s draws %s %d times, want exactly 1", path, field, n)
 			}
 		}
