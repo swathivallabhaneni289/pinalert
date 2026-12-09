@@ -1,6 +1,6 @@
 # Pinalert
 
-**A live local map for floods and cyclones, where every report shows how many people nearby have confirmed it.** People near an affected area post short reports pinned to a spot: a flooded road, an open shelter, a power cut. People nearby confirm or dispute each one. A report confirmed by people at three different spots can be trusted, an unconfirmed one is labelled as unconfirmed, and every report fades unless someone confirms it again, so the map shows what is true now.
+**A live local map for floods and cyclones, where every report shows how many people nearby have confirmed it.** People near an affected area post short reports pinned to a spot: a flooded road, an open shelter, a power cut. People nearby confirm or dispute each one. A report confirmed by people at two or more different spots can be trusted, an unconfirmed one is labelled as unconfirmed, and every report fades unless someone confirms it again, so the map shows what is true now.
 
 **Try it:** [pinalert.onrender.com/demo](https://pinalert.onrender.com/demo), no account needed. Every visit gets its own made up town and a short tour, and nothing there is real. The site runs on a free server that sleeps when idle, so the first load can take about a minute.
 
