@@ -23,6 +23,10 @@
 //     Escape, and it has no click handler on the box itself, so a tap on the dim
 //     page does nothing.
 //
+// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+// on your own page): on your own page More holds Edit profile, which asks
+// profile-edit.js to open the edit panel once the menu has closed.
+//
 // SECURITY (T-09-29): no markup sink of any kind. The only address it sends to
 // is /api/people/ plus the encoded username of the page.
 window.PinalertPerson = (function () {
@@ -645,6 +649,18 @@ window.PinalertPerson = (function () {
   var sheetDim = null;
   var sheetClosing = false;
   var sheetTimer = null;
+  // Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+  // on your own page): pendingEdit is null, or the byPointer flag of a chosen Edit
+  // profile that waits for the phone sheet to finish sliding down.
+  var pendingEdit = null;
+
+  // sendEditProfile asks profile-edit.js to open the edit panel. The guard is the
+  // one profile-edit.js uses for pinalert:username-changed.
+  function sendEditProfile(byPointer) {
+    if (typeof CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('pinalert:edit-profile', { detail: { byPointer: byPointer } }));
+    }
+  }
 
   // focusAfter moves focus with no ring after a tap: iPhone Safari rings a
   // script focus that follows another script focus, even after a tap.
@@ -756,6 +772,12 @@ window.PinalertPerson = (function () {
     els.menu.hidden = true;
     els.menu.removeAttribute('inert');
     closeSheet();
+    // A chosen Edit profile waits for the slide to end (quick 261209-m8f).
+    if (pendingEdit !== null) {
+      var byPointer = pendingEdit;
+      pendingEdit = null;
+      sendEditProfile(byPointer);
+    }
   }
 
   // A turn of the phone or a resized window that crosses 900px closes the menu.
@@ -812,6 +834,9 @@ window.PinalertPerson = (function () {
     if (!els.menu || !els.more || menuOpen()) {
       return;
     }
+    // A More tap during the slide reopens the menu and drops a pending Edit
+    // profile (quick 261209-m8f).
+    pendingEdit = null;
     if (sheetClosing) {
       endClose();
     }
@@ -955,6 +980,14 @@ window.PinalertPerson = (function () {
       ask('remove-follower', byPointer);
     } else if (item === els.block) {
       ask('block', byPointer);
+    } else if (item === els.editProfile) {
+      // The laptop popover and reduced motion close at once; the phone sheet
+      // is still sliding down, so the event waits for endClose.
+      if (sheetClosing) {
+        pendingEdit = byPointer;
+      } else {
+        sendEditProfile(byPointer);
+      }
     }
   }
 
@@ -1136,7 +1169,7 @@ window.PinalertPerson = (function () {
       live: 'notice-live', header: 'person-header', reports: 'person-reports-section',
       error: 'person-action-error', follow: 'person-follow', unfollow: 'person-unfollow',
       bell: 'person-bell', more: 'person-more', menu: 'person-more-menu', mute: 'person-mute-item', removeFollower: 'person-remove-follower',
-      moreCancel: 'person-more-cancel',
+      moreCancel: 'person-more-cancel', editProfile: 'person-edit-item',
       block: 'person-block', blocked: 'person-blocked', blockedTitle: 'person-blocked-title',
       blockedError: 'person-blocked-error', unblock: 'person-unblock',
       followersButton: 'person-followers-button', followingButton: 'person-following-button',
@@ -1189,6 +1222,7 @@ window.PinalertPerson = (function () {
     on(els.removeFollower, 'click', function (evt) { choose(els.removeFollower, evt); });
     on(els.block, 'click', function (evt) { choose(els.block, evt); });
     on(els.moreCancel, 'click', function (evt) { choose(els.moreCancel, evt); });
+    on(els.editProfile, 'click', function (evt) { choose(els.editProfile, evt); });
     watchWidth();
     on(els.unblock, 'click', function () { unblock(); });
     on(els.confirmGo, 'click', function (evt) {

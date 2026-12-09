@@ -48,7 +48,7 @@
     {{end}}
     {{if not .BlockedByYou}}
     <header id="person-header" class="person-header">
-      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the action row and the action error line. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. Amended 2026-12-02 (quick 261202-pst): the counts row (.person-stats-row, the counts group and More) is one more wrapper, and More now comes after the counts and before the action row. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved. */}}
+      {{/* Quick 261113-t4y (owner decision 2026-11-13, the compact profile, mockup profile-compact): the header is one short centred column on both sizes, about half the height it was, and the DOM order is the reading order, so Tab and a screen reader follow what the eye sees: the letter, the username, the name, the counts (Stars, Followers, Following), the reporter tag line, Member since and the home area on one line, then the action row and the action error line. Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page). Your own page has no action row; Edit profile is in More. This replaces the spacing of quick 261113-k9t, which stays centred. There are no wrappers except the counts group, the tag line, the details line and the edit panel, so every other part is a direct child of the header. Amended 2026-12-02 (quick 261202-pst): the counts row (.person-stats-row, the counts group and More) is one more wrapper, and More now comes after the counts and before the action row. Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page). Your own page has no action row: Edit profile is the item of More. Amended 2026-12-02 (owner, quick 261202-nyr): no Your rating on profile pages; rating only in the star box after Mark resolved. */}}
       <span id="person-disc" class="person-disc" aria-hidden="true">{{.Profile.Initial}}</span>
       <h1 id="person-username" class="person-username">{{.Profile.Username}}</h1>
       {{/* Review fix IN-T02: under 900px the top bar title is the page's h1, so the username there is this plain line; person.css shows one of the two at each size. */}}
@@ -56,7 +56,7 @@
       {{/* On your own page the name line is always drawn and hidden while there is no name, so a name saved from the edit window fills it at once. */}}
       {{if or .Profile.Name .Profile.IsSelf}}<p id="person-name" class="person-name"{{if not .Profile.Name}} hidden{{end}}>{{.Profile.Name}}</p>{{end}}
       {{if .Profile.IsSelf}}
-      {{/* Quick 261113-t4y (owner decision 2026-11-13): Edit profile opens this panel on the page, so Settings no longer holds About you. Each row opens the same small window Settings used to open, with the same rules; the three windows sit at the end of the body (profile_edit_windows.html.tmpl) and profile-edit.js drives the rows, the windows and Done. The rows keep the settings- ids of the windows they open. Done hides the panel and returns focus to Edit profile. */}}
+      {{/* Quick 261113-t4y (owner decision 2026-11-13): Edit profile opens this panel on the page, so Settings no longer holds About you. Each row opens the same small window Settings used to open, with the same rules; the three windows sit at the end of the body (profile_edit_windows.html.tmpl) and profile-edit.js drives the rows, the windows and Done. The rows keep the settings- ids of the windows they open. Done hides the panel and returns focus to More. Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page). Edit profile is now an item of the More menu (person.js sends pinalert:edit-profile after the menu closes), not a button. */}}
       <div id="person-edit-panel" class="person-edit" hidden>
         <div class="place-box person-edit__box">
           <button type="button" class="place-row" id="settings-username-row" aria-haspopup="dialog" data-value="{{.Profile.Username}}">
@@ -79,7 +79,7 @@
       </div>
       {{end}}
       {{/* The counts group: one bordered group of three cells, Stars first when there is a total, then Followers and Following, each a number with its word under it and a thin line between the cells. The reporter tag is not a cell: it has its own line under the group. Amended 2026-12-02 (owner, quick 261202-sap: "the star line should be under all profiles"): the Stars cell is drawn on every profile. With no shown value it keeps its place with an outlined muted star and the words No ratings, named "No ratings yet.", and the New reporter sentence is not drawn; person.js switches the two states. */}}
-      {{/* Amended 2026-12-02 (owner, quick 261202-pst: "we can move that to beside ... that following and followers box"): the counts group and the ellipsis share one row, a grid of 1fr auto 1fr, so the group stays centred and More sits just to its right on both sizes. Its popover and phone sheet are as before. Your own page has no More. */}}
+      {{/* Amended 2026-12-02 (owner, quick 261202-pst: "we can move that to beside ... that following and followers box"): the counts group and the ellipsis share one row, a grid of 1fr auto 1fr, so the group stays centred and More sits just to its right on both sizes. Its popover and phone sheet are as before. Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page). Your own page draws More too, holding Edit profile. */}}
       <div id="person-stats-row" class="person-stats-row">
       <div id="person-stats" class="person-stats">
         <div id="person-stars" class="person-stars{{if not .Profile.StarsNumber}} person-stars--none{{end}}" role="group" aria-label="{{if .Profile.StarsNumber}}{{.Profile.StarsLabel}}{{else}}No ratings yet.{{end}}">
@@ -91,19 +91,21 @@
         <a id="person-followers-button" class="person-count" href="/u/{{.Profile.Username}}/followers" aria-label="{{.Profile.FollowersText}}"><span id="person-followers-count" class="person-count__number">{{.Profile.FollowersCount}}</span> <span id="person-followers-word" class="person-count__word">{{.Profile.FollowersWord}}</span></a>
         <a id="person-following-button" class="person-count" href="/u/{{.Profile.Username}}/following" aria-label="{{.Profile.FollowingText}}"><span id="person-following-count" class="person-count__number">{{.Profile.FollowingCount}}</span> <span id="person-following-word" class="person-count__word">{{.Profile.FollowingWord}}</span></a>
       </div>
-      {{if not .Profile.IsSelf}}
-      {{/* Quick 261202-pmr (owner 2026-12-02, "looking very stacked ... simple with no too much text"): More is a small outlined ellipsis button, named More, and each item is an icon (person.css) and one word. The wrapper anchors the laptop popover to the button. Under 900px person.js opens the same menu as a bottom sheet and shows Cancel. */}}
+      {{/* Quick 261202-pmr (owner 2026-12-02, "looking very stacked ... simple with no too much text"): More is a small outlined ellipsis button, named More, and each item is an icon (person.css) and one word. The wrapper anchors the laptop popover to the button. Under 900px person.js opens the same menu as a bottom sheet and shows Cancel. Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page). The wrapper is drawn on both pages; the menu's own page branch holds Edit profile on your own page and Mute, Remove follower and Block on another person's. */}}
       <div class="person-more-wrap">
       <button type="button" id="person-more" class="person-more" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false" aria-controls="person-more-menu"><span class="person-more__icon" aria-hidden="true"></span></button>
       <div id="person-more-menu" class="person-menu" role="menu" aria-label="More" hidden>
+        {{if not .Profile.IsSelf}}
         {{/* Plan 09-20 (D-12, UI-SPEC 1e): Mute or Unmute is the first item, drawn always on another person's page. The label and data-muted are the server's Muted flag; the script flips both after a refetch of the profile. No confirmation. */}}
         <button type="button" id="person-mute-item" class="person-menu__item person-menu__item--mute" role="menuitem" data-muted="{{if .Profile.Muted}}true{{else}}false{{end}}">{{if .Profile.Muted}}Unmute{{else}}Mute{{end}}</button>
         <button type="button" id="person-remove-follower" class="person-menu__item person-menu__item--remove" role="menuitem"{{if not .Profile.FollowsYou}} hidden{{end}}>Remove<span class="visually-hidden"> follower</span></button>
         <button type="button" id="person-block" class="person-menu__item person-menu__item--block" role="menuitem">Block</button>
+        {{else}}
+        <button type="button" id="person-edit-item" class="person-menu__item person-menu__item--edit" role="menuitem">Edit profile</button>
+        {{end}}
         <button type="button" id="person-more-cancel" class="person-menu__item person-menu__cancel" role="menuitem" hidden>Cancel</button>
       </div>
       </div>
-      {{end}}
       </div>
       {{/* The reporter tag line: the chip, then its sentence. On the phone the sentence wraps under the chip. */}}
       <div id="person-tag-line" class="person-tag-line">
@@ -112,11 +114,7 @@
       </div>
       {{/* The details line: Member since and the home area joined by a dot, no icons. On your own page the home area and its dot are always drawn and hidden while there is no home area, so a home area saved from the edit window fills them at once. */}}
       <p id="person-facts" class="person-facts"><span id="person-member-since" class="person-meta">{{.Profile.MemberSince}}</span>{{if or .Profile.HomeAreaName .Profile.IsSelf}}<span id="person-facts-dot" class="person-facts__dot" aria-hidden="true"{{if not .Profile.HomeAreaName}} hidden{{end}}> · </span><span id="person-home-area" class="person-meta person-meta--area"{{if not .Profile.HomeAreaName}} hidden{{end}}>{{.Profile.HomeAreaName}}</span>{{end}}</p>
-      {{if .Profile.IsSelf}}
-      <div id="person-actions" class="person-actions">
-        <button type="button" id="person-edit" class="btn" aria-expanded="false" aria-controls="person-edit-panel">Edit profile</button>
-      </div>
-      {{else}}
+      {{if not .Profile.IsSelf}}
       {{/* Follow and Following are both drawn and the server hides the one that does not apply, so the script only toggles the hidden flags and moves no markup. */}}
       <div id="person-actions" class="person-actions">
         <button type="button" id="person-follow" class="btn btn--primary"{{if not .Profile.CanFollow}} hidden{{end}}>Follow</button>

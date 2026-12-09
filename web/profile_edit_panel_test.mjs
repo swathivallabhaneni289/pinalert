@@ -4,10 +4,15 @@
 // three rows and Done, and the header that shows what a window saved without a
 // reload.
 //
-//   - Edit profile opens the panel, marks the header as editing, sets
-//     aria-expanded and puts focus on the first row;
-//   - Done and Escape inside the panel hide it again and return focus to Edit
-//     profile; an Escape that closes a window leaves the panel open;
+//   - Edit profile (an item of the More menu; person.js sends the
+//     pinalert:edit-profile event) opens the panel, marks the header as editing and
+//     puts focus on the first row;
+//   - Done and Escape inside the panel hide it again and return focus to More;
+//     an Escape that closes a window leaves the panel open;
+//   - Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+//     More on your own page): the Edit profile button is gone, so the event opens
+//     the panel and focus returns to More, plain after a key and with no ring after
+//     a tap; a page with no More still opens and closes the panel;
 //   - a saved name, home area and username are drawn at once: the name line and
 //     the details line show them, the heading, the phone line, the letter, the
 //     page's data-username, the address and the title follow a new username, and
@@ -90,12 +95,12 @@ class FakeEl {
     walk(this);
     return found;
   }
-  focus() { this.doc.activeElement = this; }
+  focus(opts) { this.focusOpts = opts; this.doc.activeElement = this; }
 }
 
 // The markup of person.html.tmpl (the header, the panel) and
 // profile_edit_windows.html.tmpl (the three windows), as the ids profile-edit.js reads.
-function buildPage() {
+function buildPage(withMore = true) {
   const doc = {
     activeElement: null,
     title: 'Pinalert: ravi.k',
@@ -106,9 +111,16 @@ function buildPage() {
     getElementById(id) { return doc.byId[id] || null; },
     querySelector(selector) { return selector === '.person-username--phone' ? doc.phoneLine : null; },
     querySelectorAll() { return []; },
-    dispatchEvent(evt) { doc.events.push(evt); return true; },
-    addEventListener() {},
-    removeEventListener() {}
+    // Amended 2026-12-09 (quick 261209-m8f): the document keeps its listeners, and
+    // dispatchEvent records the event and calls them, as a browser does.
+    listeners: {},
+    dispatchEvent(evt) {
+      doc.events.push(evt);
+      (doc.listeners[evt.type] || []).forEach((fn) => fn(evt));
+      return true;
+    },
+    addEventListener(type, fn) { (doc.listeners[type] = doc.listeners[type] || []).push(fn); },
+    removeEventListener(type, fn) { doc.listeners[type] = (doc.listeners[type] || []).filter((f) => f !== fn); }
   };
   const make = (tag, id, parent) => {
     const el = new FakeEl(doc, tag, id);
@@ -144,8 +156,14 @@ function buildPage() {
   make('span', 'person-member-since', facts).textContent = 'Member since October 2026';
   make('span', 'person-facts-dot', facts).textContent = ' · ';
   make('span', 'person-home-area', facts).textContent = 'Benz Circle';
-  const actions = make('div', 'person-actions', header);
-  make('button', 'person-edit', actions);
+  // Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+  // on your own page): the counts row holds More; there is no action row and no
+  // Edit profile button. withMore false draws a page with no More at all.
+  if (withMore) {
+    const statsRow = make('div', 'person-stats-row', header);
+    statsRow.appendChild(doc.byId['person-stats']);
+    make('button', 'person-more', statsRow);
+  }
 
   const usernameWin = make('div', 'settings-username-window', doc.body);
   usernameWin.hidden = true;
@@ -181,8 +199,8 @@ function buildPage() {
   return { doc, header, panel };
 }
 
-function load() {
-  const page = buildPage();
+function load(withMore = true) {
+  const page = buildPage(withMore);
   const requests = [];
   const replaced = [];
   class FakeAbortController {
@@ -225,44 +243,88 @@ function load() {
 const flush = async () => { for (let i = 0; i < 8; i++) { await new Promise((r) => setImmediate(r)); } };
 const answer = (req, status, body) => req.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
 const byId = (page, id) => page.doc.byId[id];
+// openByEvent is what person.js does when Edit profile is chosen in More
+// (amended 2026-12-09, quick 261209-m8f): it sends pinalert:edit-profile.
+const openByEvent = (page, byPointer = false) => {
+  page.doc.dispatchEvent(new page.sandbox.CustomEvent('pinalert:edit-profile', { detail: { byPointer } }));
+};
 const fire = (el, type, extra) => {
   const event = { type, target: el, key: '', shiftKey: false, prevented: false, preventDefault() { this.prevented = true; }, ...extra };
   (el.handlers[type] || []).forEach((h) => h(event));
   return event;
 };
 
-test('Edit profile opens the panel, marks the header and focuses the first row', () => {
+test('the pinalert:edit-profile event opens the panel, marks the header and focuses the first row', () => {
   const page = load();
   assert.equal(byId(page, 'person-edit-panel').hidden, true);
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   assert.equal(byId(page, 'person-edit-panel').hidden, false);
   assert.equal(page.header.classList.contains('person-header--editing'), true);
-  assert.equal(byId(page, 'person-edit').getAttribute('aria-expanded'), 'true');
   assert.equal(page.doc.activeElement, byId(page, 'settings-username-row'));
+  assert.equal(byId(page, 'settings-username-row').focusOpts, undefined, 'a keyboard open keeps the plain focus');
+  assert.equal(byId(page, 'person-more').hasAttribute('aria-expanded'), false, 'More is not marked by the panel');
 });
 
-test('Done hides the panel and returns focus to Edit profile', () => {
+test('an event sent after a tap focuses the Username row with no focus ring', () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page, true);
+  assert.equal(page.doc.activeElement, byId(page, 'settings-username-row'));
+  assert.equal(byId(page, 'settings-username-row').focusOpts.focusVisible, false);
+});
+
+test('Done hides the panel, brings the counts back and returns focus to More', () => {
+  const page = load();
+  openByEvent(page);
   fire(byId(page, 'person-edit-done'), 'click');
   assert.equal(byId(page, 'person-edit-panel').hidden, true);
   assert.equal(page.header.classList.contains('person-header--editing'), false);
-  assert.equal(byId(page, 'person-edit').getAttribute('aria-expanded'), 'false');
-  assert.equal(page.doc.activeElement, byId(page, 'person-edit'));
+  assert.equal(page.doc.activeElement, byId(page, 'person-more'));
+  assert.equal(byId(page, 'person-more').focusOpts, undefined, 'a keyboard Done keeps the plain focus');
+});
+
+test('a tapped Done focuses More with no focus ring', () => {
+  const page = load();
+  openByEvent(page, true);
+  fire(byId(page, 'person-edit-done'), 'click', { detail: 1 });
+  assert.equal(page.panel.hidden, true);
+  assert.equal(page.doc.activeElement, byId(page, 'person-more'));
+  assert.equal(byId(page, 'person-more').focusOpts.focusVisible, false);
 });
 
 test('Escape inside the panel does what Done does', () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   const evt = fire(page.panel, 'keydown', { key: 'Escape' });
   assert.equal(evt.prevented, true);
   assert.equal(page.panel.hidden, true);
-  assert.equal(page.doc.activeElement, byId(page, 'person-edit'));
+  assert.equal(page.header.classList.contains('person-header--editing'), false);
+  assert.equal(page.doc.activeElement, byId(page, 'person-more'));
+  assert.equal(byId(page, 'person-more').focusOpts, undefined);
+});
+
+test('a page with no More still opens and closes the panel, and moves no focus on close', () => {
+  const page = load(false);
+  openByEvent(page);
+  assert.equal(page.panel.hidden, false);
+  assert.equal(page.doc.activeElement, byId(page, 'settings-username-row'));
+  fire(byId(page, 'person-edit-done'), 'click');
+  assert.equal(page.panel.hidden, true);
+  assert.equal(page.header.classList.contains('person-header--editing'), false);
+  assert.equal(page.doc.activeElement, byId(page, 'settings-username-row'), 'focus is simply not moved');
+});
+
+test('the source keeps no Edit profile button and the two scripts share one event name', () => {
+  const code = source.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n');
+  assert.equal(code.includes('person-edit-item'), false, 'profile-edit.js never reads the menu item');
+  assert.equal(code.includes("'person-edit'"), false, 'the old button id is gone');
+  const personSource = fs.readFileSync(path.join(here, 'static', 'js', 'person.js'), 'utf8');
+  const literal = /'(pinalert:edit-profile)'/;
+  assert.equal(literal.exec(code)[1], literal.exec(personSource)[1]);
 });
 
 test('a window opened from a row leaves the panel open when it closes, focus back on its row', () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   fire(byId(page, 'settings-name-row'), 'click');
   assert.equal(byId(page, 'settings-name-window').hidden, false);
   assert.equal(byId(page, 'settings-name-input').value, 'Ravi Kumar');
@@ -274,7 +336,7 @@ test('a window opened from a row leaves the panel open when it closes, focus bac
 
 test('a saved name is drawn under the username at once', async () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   fire(byId(page, 'settings-name-row'), 'click');
   byId(page, 'settings-name-input').value = 'Ravi K Kumar';
   fire(byId(page, 'settings-name-form'), 'submit');
@@ -292,7 +354,7 @@ test('a saved home area is drawn on the details line with its dot', async () => 
   const page = load();
   byId(page, 'person-home-area').hidden = true;
   byId(page, 'person-facts-dot').hidden = true;
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   fire(byId(page, 'settings-home-row'), 'click');
   byId(page, 'settings-home-input').value = 'Gayathri';
   fire(byId(page, 'settings-home-form'), 'submit');
@@ -315,7 +377,7 @@ test('a saved home area is drawn on the details line with its dot', async () => 
 
 test('a saved username redraws the heading, the phone line, the letter, the address and the title', async () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   fire(byId(page, 'settings-username-row'), 'click');
   byId(page, 'settings-username-input').value = '3d.kumar';
   fire(byId(page, 'settings-username-form'), 'submit');
@@ -330,15 +392,16 @@ test('a saved username redraws the heading, the phone line, the letter, the addr
   assert.equal(byId(page, 'person-page').getAttribute('data-username'), '3d.kumar');
   assert.equal(page.doc.title, 'Pinalert: 3d.kumar');
   assert.deepEqual(page.replaced, ['/u/3d.kumar']);
-  assert.equal(page.doc.events.length, 1);
-  assert.equal(page.doc.events[0].type, 'pinalert:username-changed');
-  assert.equal(page.doc.events[0].detail.username, '3d.kumar');
+  // Amended 2026-12-09 (quick 261209-m8f): the Edit profile event is in the list too.
+  const changed = page.doc.events.filter((e) => e.type === 'pinalert:username-changed');
+  assert.equal(changed.length, 1);
+  assert.equal(changed[0].detail.username, '3d.kumar');
   assert.equal(byId(page, 'settings-username-value').textContent, '3d.kumar');
 });
 
 test('a refused save draws nothing on the header', async () => {
   const page = load();
-  fire(byId(page, 'person-edit'), 'click');
+  openByEvent(page);
   fire(byId(page, 'settings-name-row'), 'click');
   byId(page, 'settings-name-input').value = 'Someone Else';
   fire(byId(page, 'settings-name-form'), 'submit');

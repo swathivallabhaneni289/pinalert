@@ -7,6 +7,10 @@
 // the Edit profile button, and this file now also opens and closes the edit panel
 // (Edit profile, Done, Escape) and redraws the profile header at once after a
 // save, with no reload. The windows, their rules and their ids are unchanged.
+// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+// on your own page): Edit profile is now an item of the More menu (person.js sends
+// pinalert:edit-profile once the menu has closed) and Done and Escape return focus
+// to More.
 //
 // Self contained, like account-menu.js: it needs no other script of the app,
 // only the ids person.html.tmpl and profile_edit_windows.html.tmpl render, and it
@@ -1143,10 +1147,14 @@
   // through textContent, an attribute or history.replaceState.
 
   var headerNode = el('person-header');
-  var editButton = el('person-edit');
+  // Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+  // on your own page): the Edit profile button is gone. The panel opens on the
+  // pinalert:edit-profile event person.js sends once the More menu has closed, and
+  // Done and Escape return focus to More, which stays optional.
+  var moreButton = el('person-more');
   var editPanel = el('person-edit-panel');
   var editDone = el('person-edit-done');
-  var hasPanel = !!(headerNode && editButton && editPanel && editDone);
+  var hasPanel = !!(headerNode && editPanel && editDone);
   var EDITING_CLASS = 'person-header--editing';
 
   // discLetter is the letter in the round picture: the first ASCII letter of the
@@ -1234,31 +1242,39 @@
 
   // openPanel shows the three rows and hides the counts, the tag line, the
   // details and the action row (person.css, by the editing class). Focus goes to
-  // the first row.
-  function openPanel() {
+  // the first row; after a tap it is moved without the focus ring.
+  function openPanel(byPointer) {
     if (!hasPanel || panelOpen()) {
       return;
     }
     headerNode.classList.add(EDITING_CLASS);
     editPanel.hidden = false;
-    editButton.setAttribute('aria-expanded', 'true');
     var first = usernameRow || nameRow;
     if (first) {
-      first.focus();
+      if (byPointer === true) {
+        first.focus({ focusVisible: false });
+      } else {
+        first.focus();
+      }
     }
   }
 
   // closePanel hides the rows and brings the header back. Done and Escape return
-  // focus to Edit profile.
-  function closePanel(restoreFocus) {
+  // focus to More (amended 2026-12-09, quick 261209-m8f). The editing class comes
+  // off first: More sits in the counts row, which that class hides, and a hidden
+  // button cannot take focus. A page with no More moves no focus.
+  function closePanel(restoreFocus, byPointer) {
     if (!panelOpen()) {
       return;
     }
     editPanel.hidden = true;
     headerNode.classList.remove(EDITING_CLASS);
-    editButton.setAttribute('aria-expanded', 'false');
-    if (restoreFocus !== false) {
-      editButton.focus();
+    if (restoreFocus !== false && moreButton) {
+      if (byPointer === true) {
+        moreButton.focus({ focusVisible: false });
+      } else {
+        moreButton.focus();
+      }
     }
   }
 
@@ -1313,20 +1329,18 @@
   }
 
   if (hasPanel) {
-    editButton.addEventListener('click', function () {
-      if (panelOpen()) {
-        closePanel(true);
-      } else {
-        openPanel();
-      }
+    // person.js sends this once the More menu has closed (after the slide on the
+    // phone sheet) when Edit profile is chosen.
+    document.addEventListener('pinalert:edit-profile', function (evt) {
+      openPanel(!!(evt && evt.detail && evt.detail.byPointer === true));
     });
-    editDone.addEventListener('click', function () { closePanel(true); });
+    editDone.addEventListener('click', function (evt) { closePanel(true, !!evt && evt.detail > 0); });
     // Escape inside the panel does what Done does. The three windows sit outside
     // the panel, so an Escape that closes a window never reaches this handler.
     editPanel.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closePanel(true);
+        closePanel(true, false);
       }
     });
   }
