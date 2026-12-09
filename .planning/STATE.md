@@ -5,8 +5,8 @@ milestone_name: milestone
 current_phase: 07.1
 current_phase_name: password-sign-in-and-usernames
 status: completed
-stopped_at: "2026-12-09: all 14 phases closed, 7.1 last on the owner's word ('Yeah'), its real code email after launch; the plan wording made neutral again before the push; the push of main waits only for the owner's Supabase migrations 32 to 35 (Terminal app, hidden prompt); launch day: the Resend domain and RESEND_FROM, CONTACT_EMAIL, the moderator account (needs the domain), OFFICIAL_REFRESH_TOKEN, the Policy date with the old list line"
-last_updated: "2026-12-09T16:39:40.000Z"
+stopped_at: "2026-12-09: all 14 phases closed, 7.1 last on the owner's word ('Yeah'), its real code email after launch; the plan wording made neutral again before the push; Supabase migrated to version 35 by the owner (Terminal app, hidden prompt, 2026-12-09 22:26 IST), then main pushed to GitHub with this commit for Render to deploy; launch day: the Resend domain and RESEND_FROM, CONTACT_EMAIL, the moderator account (needs the domain), OFFICIAL_REFRESH_TOKEN, the Policy date with the old list line"
+last_updated: "2026-12-09T16:56:51.000Z"
 progress:
   total_phases: 14
   completed_phases: 14
@@ -23,12 +23,11 @@ See: .planning/PROJECT.md (updated 2026-10-03)
 
 **Core value:** A report showing "confirmed by N nearby" must be verifiably backed by N
 independent nearby confirmations, resistant to trivial gaming.
-**Current focus (2026-12-09):** every phase is built. The site is live at https://pinalert.onrender.com
-on Supabase; the last push is 93342c35 (2026-12-07, CI green). Since then the owner's check round on the
-test copy (port 8784) has produced owner asked fixes merged on local main, not pushed (143 commits, 35
-merges), each with a full gate on a fresh database. What is left: the owner's hands-on checks, an owner yes to push, Supabase migrations 32 to 35 (run them
-BEFORE deploying the new code: since 00035 the moderator decisions fail on a database below 35),
-and two Render settings. A phase counts finished only when its VERIFICATION.md says `status: passed`.
+**Current focus (2026-12-09):** every phase is built and closed (14 of 14). The site is live at
+https://pinalert.onrender.com on Supabase, at schema version 35 since the owner ran migrations 32 to 35 on
+2026-12-09; main goes to GitHub with the 2026-12-09 push for Render to deploy. What is left is launch day
+work: the Resend domain and RESEND_FROM, the moderator account (it needs the domain), CONTACT_EMAIL,
+OFFICIAL_REFRESH_TOKEN, the Policy date with the old list line, then the live checks. A phase counts finished only when its VERIFICATION.md says `status: passed`.
 
 ## Current Position
 
