@@ -4,15 +4,15 @@ milestone: v1.0
 milestone_name: milestone
 current_phase: 07.1
 current_phase_name: password-sign-in-and-usernames
-status: verifying
-stopped_at: "2026-12-09: Phases 4 and 5 closed on the owner's word ('yes close it'), the contact email chosen (set on Render on launch day); Phases 8 and 9 closed the same day; owner asks built today: the laptop gear menu (261209-kdj), no boxes in the laptop corner, Edit profile in the profile More (261209-m8f), the Demo tour leaves no focus marks; 7.1 waits only for a real code email (needs the Resend domain); local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
-last_updated: "2026-12-09T15:59:33.000Z"
+status: completed
+stopped_at: "2026-12-09: all 14 phases closed, 7.1 last on the owner's word ('Yeah'), its real code email after launch; the plan wording made neutral again before the push; the push of main waits only for the owner's Supabase migrations 32 to 35 (Terminal app, hidden prompt); launch day: the Resend domain and RESEND_FROM, CONTACT_EMAIL, the moderator account (needs the domain), OFFICIAL_REFRESH_TOKEN, the Policy date with the old list line"
+last_updated: "2026-12-09T16:39:40.000Z"
 progress:
   total_phases: 14
-  completed_phases: 13
+  completed_phases: 14
   total_plans: 300
   completed_plans: 299
-  percent: 93
+  percent: 100
 ---
 
 # Project State
@@ -32,8 +32,9 @@ and two Render settings. A phase counts finished only when its VERIFICATION.md s
 
 ## Current Position
 
-Phase: owner checks for 7.1 (VERIFYING)
-Status: 13 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 4, 5, 7, 8, 9). 4 closed 2026-12-09 on the owner's
+Phase: all 14 phases closed (COMPLETE)
+Status: 14 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 4, 5, 7, 7.1, 8, 9). 7.1 closed 2026-12-09 on the owner's
+word ("Yeah"); its real code email waits for the Resend domain. 4 closed 2026-12-09 on the owner's
 word ("yes close it"): the contact email goes on Render on launch day, the legal read comes before wide
 promotion. 5 closed 2026-12-09 on the owner's
 word ("yes close it"); its alerts on the live site and one silent phone alert are checked after launch.
@@ -51,8 +52,10 @@ are done after launch. Still open, check by check:
   After launch: official alerts arriving on the live site (OFFICIAL_REFRESH_TOKEN on Render and GitHub) and
   one silent alert on a real phone; the NDMA email before wide promotion. See owner_closure in
   05-VERIFICATION.md.
-- 7.1: the sign in pages PASSED 2026-12-09 in dark mode (owner, on the Mac) and at phone size (Claude,
-  WebKit and the iPhone simulator). Left: a real code email (needs the Resend domain).
+- 7.1: CLOSED 2026-12-09. The sign in pages passed 2026-12-09 in dark mode (owner, on the Mac) and at phone
+  size (Claude, WebKit and the iPhone simulator). After launch: a real code email (needs the Resend domain),
+  the installed app sign in on a real iPhone, the sign in speed on the live host. Before wide promotion: a
+  person reads the four late security fixes. See owner_closure in 07.1-VERIFICATION.md.
 - 8 and 9: CLOSED 2026-12-09. Every check passed (the last ones: the WhatsApp preview on the live site,
   owner; the comment box over the phone keyboard, the people list after a restart and the h1 swap, Claude
   in the iPhone simulator and WebKit); forced colours waived; the real phone comment and follow notes after
@@ -77,7 +80,7 @@ report's X closes it again; Being checked as words and a tag; the ask on return;
 one button per reason, with counts) on the moderator's Flagged reports and Flagged comments; the Under
 review and Removed windows show the report as its map card.
 
-Progress: [███████████████████░] 13/14 phases complete (93%)
+Progress: [████████████████████] 14/14 phases complete (100%)
 
 ## Performance Metrics
 

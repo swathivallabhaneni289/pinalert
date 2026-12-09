@@ -47,7 +47,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 5: Official Feed & Demo Mode** - First-time visitors see official alerts (NDMA SACHET, including IMD and CWC) in an Alerts view and banner, GDACS pins on the map, and a working demo immediately, instead of an empty product. (completed 2026-12-09, owner closure: official alerts arriving on the live site and one silent alert on a real phone are checked after launch)
 - **Phase 6 (REMOVED 2026-10-16): Coordination** - Removed by the owner: Pinalert informs people that a situation is happening, it does not arrange help. Safety check-ins, needs and offers, the rescue team list, responder claims and the receipt code are dropped; the shareable card moved to Phase 8. The number is kept as a gap so Phases 7, 8 and 9 keep theirs.
 - [x] **Phase 7: Address search box for report location** - A reporter can type an address to place the report pin, alongside the draggable pin. (4 of 4 plans complete, UAT 6 of 6 passed, security review closed) (completed 2026-09-29)
-- [ ] **Phase 7.1: Password sign in and usernames** *(INSERTED 2026-10-25, split out of Phase 8 at planning)* - A person signs up with an email, a password and one typed 6-digit code, signs in with the password, and gives a required Username, Name and Home area in step 4; builds after Phase 5 and before Phase 8.
+- [x] **Phase 7.1: Password sign in and usernames** *(INSERTED 2026-10-25, split out of Phase 8 at planning)* - A person signs up with an email, a password and one typed 6-digit code, signs in with the password, and gives a required Username, Name and Home area in step 4; builds after Phase 5 and before Phase 8. (completed 2026-12-09, owner closure: a real code email, the installed app sign in on a real iPhone and the sign in speed are checked after launch)
 - [x] **Phase 8: Report page and comments** - A reader can open any report into its own page with the trust block and a history timeline, and later read and add moderated comments. (completed 2026-12-09, owner closure: the real phone comment note is checked after launch)
 - [x] **Phase 9: Followable reporter profiles** - Reporters who opt in and have earned the Reliable tag can be followed (their Followers and Following lists are public, owner decision 2026-10-16), and followers are told when they post. First to cut if time runs short. Amended 2026-12-02 (owner, quick 261202-fal): every live account can be followed, whatever its tag. (completed 2026-12-09, owner closure: the installed phone follow note is checked after launch)
 
@@ -838,7 +838,7 @@ Phases execute in the owner's build order (2026-10-16): 1 → 1.1 → 2 → 3 �
 | 5. Official Feed & Demo Mode | 22/22 | Complete | 2026-12-09 |
 | 6. Coordination (removed 2026-10-16, share card moved to Phase 8) | - | Removed | - |
 | 7. Address search box for report location | 4/4 | Complete | 2026-09-29 |
-| 7.1 Password sign in and usernames | 23/23 | In Progress (built, reviewed and fixed, waiting for the owner's check) | - |
+| 7.1 Password sign in and usernames | 23/23 | Complete | 2026-12-09 |
 | 8. Report page and comments | 20/20 | Complete | 2026-12-09 |
 | 9. Followable reporter profiles | 29/29 | Complete | 2026-12-09 |
 
