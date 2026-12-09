@@ -50,7 +50,7 @@ What is stored and what is not:
   under one terms version, which does not follow the setting. So once any account exists,
   switching `OPENAI_API_KEY` on or off changes the Policy text, and the Policy "Last updated"
   date and `service.CurrentTermsVersion` must move together to that day, so every account agrees
-  again to the text that now runs (README step 7, `TestTextCheckSwitchNeedsTheTermsVersionMoved`).
+  again to the text that now runs (SETUP.md step 7, `TestTextCheckSwitchNeedsTheTermsVersionMoved`).
 - A missing `OPENAI_API_KEY` never stops startup and never makes every check pass. Amended
   2026-11-23 (quick 261123-k2n): before that day a missing key passed everything in development
   and stopped startup elsewhere. `PassScreener` still exists for tests, and nothing selects it at
