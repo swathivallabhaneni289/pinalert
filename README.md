@@ -87,10 +87,10 @@ How confirmations are counted, why a place is a precision 7 geohash cell, the 1 
 ### Preview with made up people
 
 `make preview` shows the app with people and reports already in it. It makes the local database
-`p9_preview` again from nothing, fills it with the made up people of `cmd/seedprofiles` (ravi.k,
+`p9_preview` again from nothing, fills it with the made up people of `cmd/seedprofiles` (swathi.v,
 anita.r and others, every address at example.com) and their reports around Benz Circle, Vijayawada,
 and starts the server at http://127.0.0.1:8788 (`PREVIEW_PORT` changes the port). Sign in as
-`ravi.k@example.com` with the shared password it prints, and choose Don't Allow if the browser asks
+`swathi.v@example.com` with the shared password it prints, and choose Don't Allow if the browser asks
 for your location, so the map opens at Benz Circle. It needs Go and a local Postgres, and no setting
 from your shell reaches the server. Run it just before showing: the seeded reports end 3 to
 5 hours later.

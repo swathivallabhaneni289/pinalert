@@ -20,7 +20,7 @@
 // migrate and seed again; a second run never makes new live reports.
 //
 // Everyone it makes is made up. Every seeded account has the address
-// <username>@example.com (for example ravi.k@example.com) and one shared
+// <username>@example.com (for example swathi.v@example.com) and one shared
 // password, printed at the end, so the owner can sign in as the reporter and
 // post during the follow check. -viewer-email must be your own made up
 // example.com address that you signed up with on the test copy (for example
@@ -29,7 +29,7 @@
 //
 // What it makes:
 //
-//	ravi.k        public, Reliable reporter, six raters in six different places,
+//	swathi.v      public, Reliable reporter, six raters in six different places,
 //	              two finished reports, one live report
 //	anita.r       public, Reliable reporter, two raters (stars show from five), one live report
 //	new.reporter  public, New reporter, one live report
@@ -196,7 +196,7 @@ func run(args []string, connect connectFunc, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "usage: seedprofiles -db postgres://localhost:5432/p9_view?sslmode=disable [-viewer-email viewer@example.com]")
 		fmt.Fprintln(stderr, "Fills a scratch database with made up people near Benz Circle. Every seeded account has the address")
-		fmt.Fprintln(stderr, "<username>@example.com (for example ravi.k@example.com) and the one shared password printed at the end.")
+		fmt.Fprintln(stderr, "<username>@example.com (for example swathi.v@example.com) and the one shared password printed at the end.")
 		fmt.Fprintln(stderr, "-viewer-email takes the made up example.com address you signed up with on the test copy, never your real email.")
 		fs.PrintDefaults()
 	}
@@ -266,7 +266,7 @@ type person struct {
 func (p person) email() string { return p.username + exampleSuffix }
 
 var (
-	raviK       = person{"ravi.k", "Ravi Kumar"}
+	swathiV     = person{"swathi.v", "Swathi V"}
 	anitaR      = person{"anita.r", "Anita Rao"}
 	newReporter = person{"new.reporter", "Kiran Babu"}
 	privateOne  = person{"private.one", "Priya Nair"}
@@ -280,10 +280,10 @@ var (
 		{"rater.five", "Rater Five"},
 		{"rater.six", "Rater Six"},
 	}
-	// raviStars are the six ratings of ravi.k, one per rater above. They average
+	// swathiStars are the six ratings of swathi.v, one per rater above. They average
 	// 4.0, a little under the stars the reports alone give, so both parts of the
 	// stars read differently.
-	raviStars = []int{4, 4, 3, 5, 4, 4}
+	swathiStars = []int{4, 4, 3, 5, 4, 4}
 	// anitaStars are the two ratings of anita.r, from voter.a and voter.b. Two is
 	// below five, so they leave the tag and the two parts alone; the shown stars
 	// mix them in and read "2 ratings" (quick 261202-pst).
@@ -292,7 +292,7 @@ var (
 
 // allPeople is every made up account, in the order they are made.
 func allPeople() []person {
-	return append([]person{raviK, anitaR, newReporter, privateOne, voterA, voterB}, raters...)
+	return append([]person{swathiV, anitaR, newReporter, privateOne, voterA, voterB}, raters...)
 }
 
 // spot is a point near Benz Circle, as offsets in degrees.
@@ -323,7 +323,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 
 	var seeded bool
 	if err := pool.QueryRow(ctx,
-		"SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $1)", raviK.username,
+		"SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $1)", swathiV.username,
 	).Scan(&seeded); err != nil {
 		return fmt.Errorf("looking for earlier seed data: %w", err)
 	}
@@ -344,8 +344,8 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 	// Ratings through RatingService.Rate: the real eligibility rule (a vote on
 	// one of the reporter's reports) and the real cell counted arithmetic.
 	for i, r := range raters {
-		if err := ratingsSvc.Rate(ctx, ids[r.username], raviK.username, raviStars[i]); err != nil {
-			return fmt.Errorf("%s rating %s: %w", r.username, raviK.username, err)
+		if err := ratingsSvc.Rate(ctx, ids[r.username], swathiV.username, swathiStars[i]); err != nil {
+			return fmt.Errorf("%s rating %s: %w", r.username, swathiV.username, err)
 		}
 	}
 	for i, r := range []person{voterA, voterB} {
@@ -357,11 +357,11 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 	// Follows through PeopleService.Follow (since 2026-12-02, quick 261202-fal,
 	// any live account can be followed; these followees are Reliable anyway).
 	for _, f := range [][2]person{
-		{anitaR, raviK},
-		{newReporter, raviK},
+		{anitaR, swathiV},
+		{newReporter, swathiV},
 		{newReporter, anitaR},
-		{privateOne, raviK},
-		{raviK, anitaR},
+		{privateOne, swathiV},
+		{swathiV, anitaR},
 	} {
 		if err := people.Follow(ctx, ids[f[0].username], f[1].username); err != nil {
 			return fmt.Errorf("%s following %s: %w", f[0].username, f[1].username, err)
@@ -372,7 +372,7 @@ func seed(ctx context.Context, pool *pgxpool.Pool, viewerEmail string, out io.Wr
 		if err := viewerPart(ctx, pool, q, people, ids, viewerEmail); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "Added the viewer's vote on a live report of ravi.k and a follow of anita.r with the bell off.")
+		fmt.Fprintln(out, "Added the viewer's vote on a live report of swathi.v and a follow of anita.r with the bell off.")
 	}
 
 	return verify(ctx, people, ids, out)
@@ -422,10 +422,10 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 		return errors.New("internal: the two voter cells collide")
 	}
 
-	// ravi.k: four older reports build the record (beyond the 30 days a profile
+	// swathi.v: four older reports build the record (beyond the 30 days a profile
 	// lists, inside the 90 days the score reads), two recent finished reports are
 	// the ones the profile shows, and one live report.
-	raviHistory := []historyReport{
+	swathiHistory := []historyReport{
 		{36, "flood", "medium", "Water over the service road near the flyover", spot{0.0021, -0.0014}},
 		{44, "road_blocked", "medium", "Fallen tree across the Eluru road", spot{-0.0017, 0.0023}},
 		{52, "power_outage", "low", "No power since the evening", spot{0.0030, 0.0011}},
@@ -433,12 +433,12 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 		{4, "flood", "medium", "Knee deep water under the flyover, buses turning back", spot{0.0008, -0.0006}},
 		{13, "traffic", "low", "Long queue from the circle towards Bandar road", spot{-0.0011, 0.0016}},
 	}
-	for _, h := range raviHistory {
-		if err := s.finished(raviK, h, cellA, cellB); err != nil {
+	for _, h := range swathiHistory {
+		if err := s.finished(swathiV, h, cellA, cellB); err != nil {
 			return err
 		}
 	}
-	raviLive, err := s.live(raviK, "flood", "medium", "Water is rising on the slip road, two wheelers are stuck", raviLiveSpot, 40*time.Minute, 5*time.Hour)
+	swathiLive, err := s.live(swathiV, "flood", "medium", "Water is rising on the slip road, two wheelers are stuck", swathiLiveSpot, 40*time.Minute, 5*time.Hour)
 	if err != nil {
 		return err
 	}
@@ -468,10 +468,10 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 
-	// ravi.k's six raters each confirm his live report from their own cell, one
+	// swathi.v's six raters each confirm the live report from their own cell, one
 	// step of 0.003 degrees of latitude apart (about 330 m), so they count as six
 	// places under the cell rule.
-	lat, lon := raviLiveSpot.point()
+	lat, lon := swathiLiveSpot.point()
 	seen := map[string]bool{}
 	for i, r := range raters {
 		cell := geohash.EncodeWithPrecision(lat+0.003*float64(i+1), lon, voterCellPrecision)
@@ -479,7 +479,7 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 			return fmt.Errorf("internal: rater %s would share the cell %s", r.username, cell)
 		}
 		seen[cell] = true
-		if err := s.vote(raviLive, r, cell, now.Add(-time.Duration(30-i)*time.Minute)); err != nil {
+		if err := s.vote(swathiLive, r, cell, now.Add(-time.Duration(30-i)*time.Minute)); err != nil {
 			return err
 		}
 	}
@@ -491,9 +491,9 @@ func insertBase(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// raviLiveSpot is where ravi.k's live report sits (kept in one place so the
+// swathiLiveSpot is where swathi.v's live report sits (kept in one place so the
 // raters' cells and the viewer's cell are computed from it).
-var raviLiveSpot = spot{0.0015, -0.0010}
+var swathiLiveSpot = spot{0.0015, -0.0010}
 
 // cellAt is the precision 7 cell of a spot near Benz Circle.
 func cellAt(s spot) string {
@@ -590,7 +590,7 @@ func (s *seeder) live(p person, category, severity, description string, at spot,
 }
 
 // viewerPart adds, for the account the viewer signed up with, a confirm vote on
-// ravi.k's live report from a nearby cell no rater uses (so the rating control
+// swathi.v's live report from a nearby cell no rater uses (so the rating control
 // and the star box can be seen) and a follow of anita.r with the bell off. It
 // is safe to repeat. The address is never echoed.
 func viewerPart(ctx context.Context, pool *pgxpool.Pool, q *sqlcgen.Queries, people *service.PeopleService, ids map[string]int64, email string) error {
@@ -613,9 +613,9 @@ func viewerPart(ctx context.Context, pool *pgxpool.Pool, q *sqlcgen.Queries, peo
 	var reportID int64
 	if err := pool.QueryRow(ctx,
 		`SELECT r.id FROM reports r JOIN sessions s ON s.session_id = r.session_id
-		 WHERE s.account_id = $1 AND r.expires_at > now() ORDER BY r.id LIMIT 1`, ids[raviK.username],
+		 WHERE s.account_id = $1 AND r.expires_at > now() ORDER BY r.id LIMIT 1`, ids[swathiV.username],
 	).Scan(&reportID); err != nil {
-		return fmt.Errorf("finding ravi.k's live report: %w", err)
+		return fmt.Errorf("finding swathi.v's live report: %w", err)
 	}
 	var has bool
 	if err := pool.QueryRow(ctx,
@@ -624,7 +624,7 @@ func viewerPart(ctx context.Context, pool *pgxpool.Pool, q *sqlcgen.Queries, peo
 		return errors.New("looking for the viewer's vote failed")
 	}
 	if !has {
-		lat, lon := raviLiveSpot.point()
+		lat, lon := swathiLiveSpot.point()
 		cell := geohash.EncodeWithPrecision(lat-0.003, lon, voterCellPrecision)
 		if _, err := pool.Exec(ctx,
 			`INSERT INTO votes (report_id, account_id, kind, value, geohash_cell)
@@ -645,15 +645,15 @@ func viewerPart(ctx context.Context, pool *pgxpool.Pool, q *sqlcgen.Queries, peo
 func verify(ctx context.Context, people *service.PeopleService, ids map[string]int64, out io.Writer) error {
 	viewer := ids[newReporter.username]
 
-	ravi, err := people.Profile(ctx, viewer, raviK.username)
+	swathi, err := people.Profile(ctx, viewer, swathiV.username)
 	if err != nil {
-		return fmt.Errorf("reading back %s: %w", raviK.username, err)
+		return fmt.Errorf("reading back %s: %w", swathiV.username, err)
 	}
-	if !ravi.Reliable {
-		return fmt.Errorf("%s does not read as a Reliable reporter (%q); the seed did not build what it should", raviK.username, ravi.TagWord)
+	if !swathi.Reliable {
+		return fmt.Errorf("%s does not read as a Reliable reporter (%q); the seed did not build what it should", swathiV.username, swathi.TagWord)
 	}
-	if !strings.Contains(ravi.StarsFromRatings, "6 people") {
-		return fmt.Errorf("%s does not show ratings by 6 people (%q)", raviK.username, ravi.StarsFromRatings)
+	if !strings.Contains(swathi.StarsFromRatings, "6 people") {
+		return fmt.Errorf("%s does not show ratings by 6 people (%q)", swathiV.username, swathi.StarsFromRatings)
 	}
 
 	anita, err := people.Profile(ctx, viewer, anitaR.username)
@@ -667,7 +667,7 @@ func verify(ctx context.Context, people *service.PeopleService, ids map[string]i
 		return fmt.Errorf("%s shows a ratings part with fewer than five raters", anitaR.username)
 	}
 
-	fresh, err := people.Profile(ctx, ids[raviK.username], newReporter.username)
+	fresh, err := people.Profile(ctx, ids[swathiV.username], newReporter.username)
 	if err != nil {
 		return fmt.Errorf("reading back %s: %w", newReporter.username, err)
 	}
@@ -681,7 +681,7 @@ func verify(ctx context.Context, people *service.PeopleService, ids map[string]i
 		return fmt.Errorf("reading back %s: %w", privateOne.username, err)
 	}
 
-	fmt.Fprintf(out, "/u/%s   %s, %s stars, ratings by 6 people\n", raviK.username, ravi.TagWord, ravi.StarsNumber)
+	fmt.Fprintf(out, "/u/%s   %s, %s stars, ratings by 6 people\n", swathiV.username, swathi.TagWord, swathi.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, %s stars, fewer than five raters\n", anitaR.username, anita.TagWord, anita.StarsNumber)
 	fmt.Fprintf(out, "/u/%s  %s, no stars\n", newReporter.username, fresh.TagWord)
 	fmt.Fprintf(out, "/u/%s  public profile, one live report\n", privateOne.username)

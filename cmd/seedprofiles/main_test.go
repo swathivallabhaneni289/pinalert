@@ -133,7 +133,7 @@ func TestSeedBuildsViewingData(t *testing.T) {
 	}
 	// Amended 2026-12-01 (owner, quick 261201-jle): every profile is public, so
 	// private.one is listed as a public profile.
-	for _, want := range []string{"/u/ravi.k", "/u/anita.r", "/u/new.reporter", "/u/private.one  public profile"} {
+	for _, want := range []string{"/u/swathi.v", "/u/anita.r", "/u/new.reporter", "/u/private.one  public profile"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the output does not list %s: %q", want, out.String())
 		}
@@ -151,18 +151,18 @@ func TestSeedBuildsViewingData(t *testing.T) {
 	}
 	viewerID := idOf("new.reporter")
 
-	ravi, err := people.Profile(ctx, viewerID, "ravi.k")
+	swathi, err := people.Profile(ctx, viewerID, "swathi.v")
 	if err != nil {
-		t.Fatalf("Profile ravi.k: %v", err)
+		t.Fatalf("Profile swathi.v: %v", err)
 	}
-	if !ravi.Reliable {
-		t.Errorf("ravi.k is not Reliable: tag %q", ravi.TagWord)
+	if !swathi.Reliable {
+		t.Errorf("swathi.v is not Reliable: tag %q", swathi.TagWord)
 	}
-	if !strings.Contains(ravi.StarsFromRatings, "6 people") || ravi.StarsFromReports == "" {
-		t.Errorf("ravi.k parts = %q and %q, want a ratings part from 6 people", ravi.StarsFromReports, ravi.StarsFromRatings)
+	if !strings.Contains(swathi.StarsFromRatings, "6 people") || swathi.StarsFromReports == "" {
+		t.Errorf("swathi.v parts = %q and %q, want a ratings part from 6 people", swathi.StarsFromReports, swathi.StarsFromRatings)
 	}
-	if ravi.FollowersCount != 3 {
-		t.Errorf("ravi.k followers = %d, want 3 (anita.r, new.reporter, private.one)", ravi.FollowersCount)
+	if swathi.FollowersCount != 3 {
+		t.Errorf("swathi.v followers = %d, want 3 (anita.r, new.reporter, private.one)", swathi.FollowersCount)
 	}
 
 	anita, err := people.Profile(ctx, viewerID, "anita.r")
@@ -173,7 +173,7 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Errorf("anita.r: Reliable = %v, ratings part = %q; want Reliable with no ratings part", anita.Reliable, anita.StarsFromRatings)
 	}
 
-	fresh, err := people.Profile(ctx, idOf("ravi.k"), "new.reporter")
+	fresh, err := people.Profile(ctx, idOf("swathi.v"), "new.reporter")
 	if err != nil {
 		t.Fatalf("Profile new.reporter: %v", err)
 	}
@@ -250,15 +250,15 @@ func TestSeedBuildsViewingData(t *testing.T) {
 		t.Fatalf("counting cells on the viewer's report: %v", err)
 	}
 	if viewerCells != 7 {
-		t.Errorf("cells on ravi.k's live report with the viewer = %d, want 7 (six raters and the viewer)", viewerCells)
+		t.Errorf("cells on swathi.v's live report with the viewer = %d, want 7 (six raters and the viewer)", viewerCells)
 	}
 
-	onRavi, err := people.Profile(ctx, vID, "ravi.k")
+	onSwathi, err := people.Profile(ctx, vID, "swathi.v")
 	if err != nil {
-		t.Fatalf("Profile ravi.k as the viewer: %v", err)
+		t.Fatalf("Profile swathi.v as the viewer: %v", err)
 	}
-	if !onRavi.MayRate || onRavi.YourRating != 0 {
-		t.Errorf("the viewer on ravi.k: MayRate = %v, YourRating = %d; want true and 0", onRavi.MayRate, onRavi.YourRating)
+	if !onSwathi.MayRate || onSwathi.YourRating != 0 {
+		t.Errorf("the viewer on swathi.v: MayRate = %v, YourRating = %d; want true and 0", onSwathi.MayRate, onSwathi.YourRating)
 	}
 	onAnita, err := people.Profile(ctx, vID, "anita.r")
 	if err != nil {

@@ -58,7 +58,7 @@ fi
 env -i PATH="$PATH" HOME="$HOME" "$BIN/seedprofiles" -db "$DBURL"
 
 echo
-echo "Open http://127.0.0.1:$PORT and sign in as ravi.k@example.com with the shared password above."
+echo "Open http://127.0.0.1:$PORT and sign in as swathi.v@example.com with the shared password above."
 echo "The reports are around Benz Circle, Vijayawada. If the browser asks for your location, choose"
 echo "Don't Allow, so the map opens there. A new account can use any made up address; its sign in"
 echo "code prints here. Ctrl+C stops the preview."
