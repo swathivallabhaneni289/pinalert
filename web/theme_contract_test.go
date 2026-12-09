@@ -361,12 +361,15 @@ func TestThemeToggleRendersAsAFloatingControl(t *testing.T) {
 	if !ok {
 		t.Fatal("app-bar.css has no .app-topbar .theme-toggle rule")
 	}
+	// Amended 2026-12-09 (owner: "remove these boxes"): in the bar the button
+	// draws no border and no background, the icon alone in its target
+	// (TestLaptopCornerHasNoBoxes pins the bell and the gear beside it).
 	barDecls := declsOf(barRule.declBody)
 	for prop, want := range map[string]string{
 		"position":      "static",
-		"border":        "1px solid var(--color-border)",
+		"border":        "0",
 		"border-radius": "8px",
-		"background":    "var(--color-bg)",
+		"background":    "none",
 		"box-shadow":    "none",
 	} {
 		if barDecls[prop] != want {

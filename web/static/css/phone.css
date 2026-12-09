@@ -569,7 +569,9 @@
   /* The bell is the same touch target without the laptop border. The list it
      opens keeps its laptop rules (app-bar.css) and is anchored to the bar, so
      its right edge sits 12px inside the screen and its width limit is the
-     screen less 24px. */
+     screen less 24px.
+     Amended 2026-12-09 (owner: "remove these boxes"): the laptop bell has no
+     border or background now either, so this rule restates app-bar.css. */
   .app-topbar > .app-topbar__bell {
     border: 0;
     background: none;

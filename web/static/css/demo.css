@@ -371,7 +371,11 @@ html[data-demo-tour] .modal-backdrop.post-window:not([hidden]) {
    profile on the screen", then "yeah remove that box"). On a laptop its gear
    stands where the person button was and opens the Demo Settings, drawn like
    the bell beside it: 44 by 44, a hairline border and an 8px corner. Below
-   900px phone.css draws the gear as it does on the real pages. */
+   900px phone.css draws the gear as it does on the real pages.
+   Amended 2026-12-09 (owner: "remove these boxes", a picture of the bell,
+   the light and dark button and the gear, each in a bordered square):
+   like the bell, no border and no background; the 8px corner shapes the
+   focus ring. */
 @media (min-width: 900px) {
   .app-topbar__gear {
     display: flex;
@@ -380,9 +384,7 @@ html[data-demo-tour] .modal-backdrop.post-window:not([hidden]) {
     justify-content: center;
     width: var(--touch-target-min);
     height: var(--touch-target-min);
-    border: 1px solid var(--color-border);
     border-radius: 8px;
-    background: var(--color-bg);
     color: var(--color-text);
     text-decoration: none;
   }
