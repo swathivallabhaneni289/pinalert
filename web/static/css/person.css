@@ -529,10 +529,14 @@ h1.person-username {
 
 /* The item glyphs, 20px masks in the item's colour: bell-off for Mute, bell for
    Unmute (data-muted follows the server), user-minus for Remove, ban for Block.
-   The words stay plain text, so person.js keeps writing Mute and Unmute. */
+   The words stay plain text, so person.js keeps writing Mute and Unmute.
+   Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+   More on your own page): pencil for Edit profile, the one item on your own
+   page, in the text colour. */
 .person-menu__item--mute::before,
 .person-menu__item--remove::before,
-.person-menu__item--block::before {
+.person-menu__item--block::before,
+.person-menu__item--edit::before {
   content: "";
   display: block;
   flex: none;
@@ -565,6 +569,11 @@ h1.person-username {
 .person-menu__item--block::before {
   -webkit-mask-image: url("/static/icons/ban.svg");
   mask-image: url("/static/icons/ban.svg");
+}
+
+.person-menu__item--edit::before {
+  -webkit-mask-image: url("/static/icons/pencil.svg");
+  mask-image: url("/static/icons/pencil.svg");
 }
 
 /* The phone sheet (quick 261202-pmr). person.js moves the menu to the body level
@@ -657,7 +666,8 @@ h1.person-username {
 
 .person-menu[data-sheet] .person-menu__item--mute::before,
 .person-menu[data-sheet] .person-menu__item--remove::before,
-.person-menu[data-sheet] .person-menu__item--block::before {
+.person-menu[data-sheet] .person-menu__item--block::before,
+.person-menu[data-sheet] .person-menu__item--edit::before {
   width: 24px;
   height: 24px;
 }

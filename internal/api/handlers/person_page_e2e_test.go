@@ -56,6 +56,9 @@ func p908Shown(body, id string) bool {
 // username, the tag word and Follow; your own page shows Edit profile, its edit
 // panel with the three rows, the three windows and no Follow, and no state line for
 // a public profile (quick 261113-t4y); both are no-store and noindex.
+// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More
+// on your own page): Edit profile is the item of More on your own page, no longer
+// a button, and the item is never drawn on another person's page.
 func TestPersonPage(t *testing.T) {
 	srv, mailer, pool := p907Server(t)
 	viewer, _ := p907Person(t, srv, mailer, pool, "p908-page-viewer@example.com", "page_viewer", false)
@@ -88,7 +91,7 @@ func TestPersonPage(t *testing.T) {
 	}
 	// Quick 261113-t4y: nor the edit panel, the three edit windows or their scripts.
 	for _, banned := range []string{
-		`id="person-edit"`, `id="person-state-line"`, `id="person-edit-panel"`,
+		`id="person-edit"`, `id="person-edit-item"`, `id="person-state-line"`, `id="person-edit-panel"`,
 		`id="settings-username-window"`, `id="settings-name-window"`, `id="settings-home-window"`,
 		"/static/js/profile-edit.js", "/static/js/username-check.js", ">Edit profile<",
 	} {
@@ -116,7 +119,7 @@ func TestPersonPage(t *testing.T) {
 		t.Fatalf("GET own /u/page_owner: status = %d, want 200, body %s", status, own)
 	}
 	for _, want := range []string{
-		">Edit profile</button>", `id="person-edit-panel"`, `aria-controls="person-edit-panel"`, `data-self="true"`,
+		">Edit profile</button>", `id="person-edit-panel"`, `data-self="true"`,
 		`id="settings-username-row"`, `id="settings-name-row"`, `id="settings-home-row"`, ">Done</button>",
 		`id="settings-username-window"`, `id="settings-name-window"`, `id="settings-home-window"`,
 		`/static/js/username-check.js`, `/static/js/profile-edit.js`,
@@ -131,10 +134,16 @@ func TestPersonPage(t *testing.T) {
 			t.Errorf("your own page still draws %q", gone)
 		}
 	}
-	for _, banned := range []string{`id="person-follow"`, `id="person-more"`} {
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): More is drawn on your own page, with Edit profile as
+	// its item; Follow still is not.
+	for _, banned := range []string{`id="person-follow"`} {
 		if strings.Contains(own, banned) {
 			t.Errorf("your own page must not draw %s", banned)
 		}
+	}
+	if !p908Shown(own, "person-more") {
+		t.Errorf("More must be on your own page")
 	}
 	if ownHeader.Get("Cache-Control") != "no-store" || ownHeader.Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("your own page headers = %v, want no-store and noindex", ownHeader)
@@ -762,14 +771,21 @@ func TestPersonPageCentred(t *testing.T) {
 	inOrder("your own page", block,
 		`id="person-disc"`, `<h1 id="person-username"`, `id="person-name"`, `id="person-edit-panel"`,
 		`id="person-stats"`, `id="person-stars"`, `id="person-followers-button"`, `id="person-following-button"`,
+		`id="person-more-menu"`, `id="person-edit-item"`,
 		`id="person-tag"`, `id="person-tag-sentence"`, `class="person-facts"`,
-		`id="person-member-since"`, `id="person-actions"`, `id="person-edit"`, `id="person-action-error"`)
+		`id="person-member-since"`, `id="person-action-error"`)
 	if strings.Contains(own, `id="person-state-line"`) {
 		t.Errorf("a public profile draws the state line, want none")
 	}
-	// Quick 261202-pst: your own profile is a main tab, so no Back and no More.
-	if strings.Contains(own, `id="person-back"`) || strings.Contains(own, `id="person-more"`) {
-		t.Errorf("your own page draws a Back or More")
+	// Quick 261202-pst: your own profile is a main tab, so no Back.
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): it draws More now, holding Edit profile, and no
+	// action row.
+	if strings.Contains(own, `id="person-back"`) {
+		t.Errorf("your own page draws a Back")
+	}
+	if strings.Contains(own, `id="person-actions"`) {
+		t.Errorf("your own page draws an action row")
 	}
 	if strings.Contains(block, `id="person-rating"`) {
 		t.Errorf("your own page draws the rating box")

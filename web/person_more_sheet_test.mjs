@@ -16,6 +16,12 @@
 // A tap opens it with focus on the sheet itself, so no ring shows on Mute; a
 // keyboard open still lands on Mute.
 //
+// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into More on your own page).
+// Your own page draws More too, with Edit profile as its one item and no action
+// row. Choosing it closes the menu and sends pinalert:edit-profile once the
+// sheet has finished sliding down (at once on the laptop and with reduced
+// motion); a More tap during the slide drops it.
+//
 // Run it with: node --test web/person_more_sheet_test.mjs
 // The fakes cover only what person.js calls.
 
@@ -33,7 +39,7 @@ const template = fs.readFileSync(path.join(here, 'templates', 'person.html.tmpl'
 // load builds another person's profile with the action row and the menu, and
 // runs person.js on it. width is the viewport width the fake matchMedia
 // answers for; null leaves matchMedia out.
-function load({ width = 390, followsYou = true, reduce = false } = {}) {
+function load({ width = 390, followsYou = true, reduce = false, self = false } = {}) {
   const state = { active: null };
   const els = {};
   const sinks = [];
@@ -109,7 +115,7 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
 
   const body = fakeEl('', { tagName: 'BODY' });
   const root = fakeEl('', { tagName: 'HTML' });
-  const page = add('person-page', { attrs: { 'data-username': 'asha_k', 'data-self': 'false' } });
+  const page = add('person-page', { attrs: { 'data-username': 'asha_k', 'data-self': self ? 'true' : 'false' } });
   body.appendChild(page);
   add('notice-live');
   const header = add('person-header');
@@ -120,18 +126,25 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
   statsRow.appendChild(add('person-stats', { className: 'person-stats' }));
   const wrap = fakeEl('', { className: 'person-more-wrap' });
   statsRow.appendChild(wrap);
-  const row = add('person-actions');
-  header.appendChild(row);
-  row.appendChild(add('person-follow', { hidden: true }));
-  row.appendChild(add('person-unfollow'));
-  row.appendChild(add('person-bell', { attrs: { 'aria-pressed': 'false' } }));
+  // Amended 2026-12-09 (quick 261209-m8f): your own page draws no action row.
+  if (!self) {
+    const row = add('person-actions');
+    header.appendChild(row);
+    row.appendChild(add('person-follow', { hidden: true }));
+    row.appendChild(add('person-unfollow'));
+    row.appendChild(add('person-bell', { attrs: { 'aria-pressed': 'false' } }));
+  }
   const more = add('person-more', { attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'person-more-menu' } });
   wrap.appendChild(more);
   const menu = add('person-more-menu', { hidden: true, attrs: { role: 'menu' } });
   wrap.appendChild(menu);
-  menu.appendChild(add('person-mute-item', { attrs: { role: 'menuitem', 'data-muted': 'false' }, textContent: 'Mute' }));
-  menu.appendChild(add('person-remove-follower', { attrs: { role: 'menuitem' }, hidden: !followsYou }));
-  menu.appendChild(add('person-block', { attrs: { role: 'menuitem' } }));
+  if (self) {
+    menu.appendChild(add('person-edit-item', { attrs: { role: 'menuitem' }, textContent: 'Edit profile' }));
+  } else {
+    menu.appendChild(add('person-mute-item', { attrs: { role: 'menuitem', 'data-muted': 'false' }, textContent: 'Mute' }));
+    menu.appendChild(add('person-remove-follower', { attrs: { role: 'menuitem' }, hidden: !followsYou }));
+    menu.appendChild(add('person-block', { attrs: { role: 'menuitem' } }));
+  }
   menu.appendChild(add('person-more-cancel', { attrs: { role: 'menuitem' }, hidden: true }));
   const after = add('person-action-error', { hidden: true });
   header.appendChild(after);
@@ -145,6 +158,8 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
 
   const docListeners = [];
   const created = [];
+  // Quick 261209-m8f: dispatched events are kept, so a test reads the Edit profile event.
+  const events = [];
   const document = {
     readyState: 'complete',
     body,
@@ -153,6 +168,7 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
     createElement: (tag) => { const n = fakeEl('', { tagName: String(tag).toUpperCase() }); created.push(n); return n; },
     createTextNode: (text) => ({ nodeType: 3, textContent: text }),
     addEventListener(type, fn, capture) { docListeners.push({ type, fn, capture }); },
+    dispatchEvent(evt) { events.push(evt); return true; },
     removeEventListener(type, fn) {
       const at = docListeners.findIndex((l) => l.type === type && l.fn === fn);
       if (at >= 0) { docListeners.splice(at, 1); }
@@ -191,7 +207,10 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
   }
   const fetch = () => Promise.resolve({ status: 204, ok: true, json: () => Promise.reject(new Error('no body')) });
   const navigator = { onLine: true };
-  const sandbox = vm.createContext({ document, window, fetch, navigator, Promise, JSON, encodeURIComponent, isFinite, Math, Number, parseInt });
+  class CustomEvent {
+    constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
+  }
+  const sandbox = vm.createContext({ document, window, fetch, navigator, CustomEvent, Promise, JSON, encodeURIComponent, isFinite, Math, Number, parseInt });
   vm.runInContext(source, sandbox, { filename: 'person.js' });
   window.PinalertPerson.init();
 
@@ -222,7 +241,7 @@ function load({ width = 390, followsYou = true, reduce = false } = {}) {
     queries.forEach((q) => q.listeners.forEach((fn) => fn({ matches: q.matches, media: q.media })));
   };
   const dim = () => created.find((n) => String(n.className).includes('person-sheet-dim')) || null;
-  return { els, body, root, wrap, menu, more, click, tap, key, resize, dim, sinks, state, settle, slideTimers, navigator };
+  return { els, body, root, wrap, menu, more, click, tap, key, resize, dim, sinks, state, settle, slideTimers, navigator, events };
 }
 
 // isSheet says the menu is open as the phone sheet: at the body level, marked,
@@ -591,4 +610,96 @@ test('the template draws More as a small icon button and each item as an icon an
   assert.ok(/<button type="button" id="person-more-cancel" class="person-menu__item person-menu__cancel" role="menuitem" hidden>Cancel<\/button>/.test(template),
     'Cancel is drawn hidden; the script shows it on the phone');
   assert.ok(template.includes('id="person-block" class="person-menu__item person-menu__item--block" role="menuitem">Block</button>'));
+});
+
+// ---- Amended 2026-12-09 (quick 261209-m8f, owner: "yes"): Edit profile in More ----
+
+const editEvents = (m) => m.events.filter((e) => e.type === 'pinalert:edit-profile');
+
+test('own page, laptop: Enter on More opens the menu on Edit profile, and Enter on it sends one event at once', () => {
+  const m = load({ width: 1280, self: true });
+  m.click(m.more);
+  assert.equal(m.menu.hidden, false);
+  assert.equal(m.state.active, m.els['person-edit-item'], 'focus lands on Edit profile');
+  assert.equal(m.els['person-follow'], undefined, 'no Follow on your own page');
+  assert.equal(m.els['person-bell'], undefined, 'no bell on your own page');
+  m.key(m.menu, 'Enter');
+  assert.equal(m.menu.hidden, true, 'the menu is hidden');
+  assert.equal(editEvents(m).length, 1, 'exactly one event, at once');
+  assert.equal(editEvents(m)[0].detail.byPointer, false);
+});
+
+test('own page, phone: a tapped Edit profile sends the event only after the slide ends', () => {
+  const m = load({ width: 390, self: true });
+  m.tap(m.more);
+  m.tap(m.els['person-edit-item']);
+  assert.equal(editEvents(m).length, 0, 'no event while the sheet slides down');
+  m.settle();
+  assert.equal(editEvents(m).length, 1, 'one event once it has settled');
+  assert.equal(editEvents(m)[0].detail.byPointer, true);
+  assert.equal(m.menu.hidden, true);
+  assert.equal(m.menu.parentNode, m.wrap, 'the menu is home');
+  assert.equal(m.root.getAttribute('data-person-sheet'), null, 'the page scrolls again');
+});
+
+test('own page, phone with reduced motion: the event is sent at once', () => {
+  const m = load({ width: 390, self: true, reduce: true });
+  m.tap(m.more);
+  m.tap(m.els['person-edit-item']);
+  assert.equal(editEvents(m).length, 1);
+  assert.equal(editEvents(m)[0].detail.byPointer, true);
+});
+
+test('own page, phone: More tapped during the slide drops the pending Edit profile', () => {
+  const m = load({ width: 390, self: true });
+  m.tap(m.more);
+  m.tap(m.els['person-edit-item']);
+  m.tap(m.more);
+  m.settle();
+  assert.equal(editEvents(m).length, 0, 'the panel is not asked to open');
+  assert.equal(m.menu.hidden, false, 'the sheet is open again');
+  assert.equal(m.more.getAttribute('aria-expanded'), 'true');
+});
+
+test('own page, phone: Cancel is the second item and sends nothing', () => {
+  const m = load({ width: 390, self: true });
+  m.click(m.more);
+  m.key(m.menu, 'ArrowDown');
+  assert.equal(m.state.active, m.els['person-more-cancel']);
+  m.tap(m.els['person-more-cancel']);
+  m.settle();
+  assert.equal(editEvents(m).length, 0);
+});
+
+test("another person's page: no Edit profile event, Mute still sends its call and Block still asks first", () => {
+  const m = load({ width: 1280 });
+  assert.equal(m.els['person-edit-item'], undefined, 'no Edit profile item');
+  m.click(m.more);
+  m.key(m.menu, 'End');
+  m.key(m.menu, 'Enter');
+  assert.equal(m.els['person-confirm'].open, true, 'Block asks first');
+  assert.equal(editEvents(m).length, 0);
+});
+
+test('the template: the own page branch of the menu holds Edit profile then Cancel, the other branch Mute, Remove, Block then Cancel', () => {
+  const start = template.indexOf('id="person-more-menu"');
+  assert.ok(start > 0, 'the menu is drawn');
+  const end = template.indexOf('</div>', start);
+  const menuSrc = template.slice(start, end);
+  const ifAt = menuSrc.indexOf('{{if not .Profile.IsSelf}}');
+  const elseAt = menuSrc.lastIndexOf('{{else}}');
+  const endAt = menuSrc.indexOf('{{end}}', elseAt);
+  assert.ok(ifAt > 0 && elseAt > ifAt && endAt > elseAt, 'the menu has an own page branch');
+  const other = menuSrc.slice(ifAt, elseAt);
+  const own = menuSrc.slice(elseAt, endAt);
+  const items = (src) => (src.match(/<button[^>]*role="menuitem"/g) || []).length;
+  assert.equal(items(own), 1, 'the own page branch holds one item');
+  assert.ok(own.includes('<button type="button" id="person-edit-item" class="person-menu__item person-menu__item--edit" role="menuitem">Edit profile</button>'));
+  assert.ok(other.indexOf('id="person-mute-item"') < other.indexOf('id="person-remove-follower"') &&
+    other.indexOf('id="person-remove-follower"') < other.indexOf('id="person-block"'), 'Mute, Remove follower, Block in order');
+  assert.equal(items(other), 3);
+  assert.equal(own.includes('person-mute-item') || own.includes('person-block') || own.includes('person-remove-follower'), false, 'nothing of the other items on your own page');
+  assert.ok(menuSrc.indexOf('id="person-more-cancel"') > endAt, 'Cancel follows the branches');
+  assert.equal((template.match(/id="person-more"/g) || []).length, 1, 'one More button');
+  assert.equal((template.match(/id="person-more-cancel"/g) || []).length, 1, 'one Cancel');
 });

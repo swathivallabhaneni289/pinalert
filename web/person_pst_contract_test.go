@@ -19,7 +19,11 @@ func TestPersonStarsEllipsisAndBack(t *testing.T) {
 		t.Fatalf("the counts row was not found before the tag line")
 	}
 	row := tmpl[rowAt:tagAt]
-	for _, want := range []string{`id="person-stats"`, `<div class="person-more-wrap">`, `id="person-more"`, `id="person-more-menu"`, `{{if not .Profile.IsSelf}}`} {
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): the counts row draws More on both pages; the menu's
+	// own {{if not .Profile.IsSelf}} branch holds Mute, Remove follower and Block,
+	// and its other branch holds the Edit profile item.
+	for _, want := range []string{`id="person-stats"`, `<div class="person-more-wrap">`, `id="person-more"`, `id="person-more-menu"`, `{{if not .Profile.IsSelf}}`, `id="person-edit-item"`} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the counts row lacks %s", want)
 		}

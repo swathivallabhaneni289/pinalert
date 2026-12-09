@@ -841,6 +841,13 @@ var nonCategoryIcons = map[string]bool{
 	// exemption reasoning as search.svg. TestNewIconsAreRegisteredAndUsed checks
 	// it through laterIcons, so the exemption cannot hide an orphan.
 	"static/icons/user-minus.svg": true,
+	// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+	// More on your own page): pencil, the Lucide glyph of the Edit profile item of
+	// your own More menu, drawn by a literal url("/static/icons/pencil.svg") mask
+	// rule in person.css, same exemption reasoning as user-minus.svg.
+	// TestNewIconsAreRegisteredAndUsed checks it through laterIcons, so the
+	// exemption cannot hide an orphan.
+	"static/icons/pencil.svg": true,
 	// Quick 261201-mmp (owner 2026-12-01): map and list, the two faces of the
 	// map button of a moderator list, masked by moderate.css with the auth
 	// icon base.
@@ -879,7 +886,11 @@ var nonCategoryIcons = map[string]bool{
 // Quick 261201-mmp: map.svg and list.svg join the list, masked by moderate.css
 // for the map button of each moderator list. Quick 261202-pmr: user-minus.svg,
 // masked by person.css. No other assertion changed.
-var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg", "user-minus.svg", "map.svg", "list.svg"}
+//
+// Amended 2026-12-09 (quick 261209-m8f, owner: "yes", Edit profile moves into
+// More on your own page): pencil.svg joins the list, masked by person.css for
+// the Edit profile item of your own More menu. No other assertion changed.
+var laterIcons = []string{"bell-off.svg", "share-2.svg", "link.svg", "thumbs-up.svg", "star-filled.svg", "star.svg", "ellipsis.svg", "flag.svg", "user-minus.svg", "map.svg", "list.svg", "pencil.svg"}
 
 // phase34Icons lists the ten Phase 3.4 glyph files, all exempted through
 // nonCategoryIcons above.
