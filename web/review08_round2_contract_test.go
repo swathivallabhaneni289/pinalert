@@ -12,7 +12,9 @@ import (
 // happening pick for a Critical report (share.go sets Happening), and its one
 // sentence names how many people confirmed the report (ConfirmedSentence), so
 // TRUST-MODEL's Sharing bullet must list the pick and must not say the page
-// has no trust facts at all. The README and the Policy already say so.
+// has no trust facts at all. SETUP.md and the Policy already say so.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 func TestTrustModelSharingPageFields(t *testing.T) {
 	doc := strings.Join(strings.Fields(r08tReadRepo(t, "../docs/TRUST-MODEL.md")), " ")
 	if strings.Contains(doc, "a username, a comment or the trust facts") {

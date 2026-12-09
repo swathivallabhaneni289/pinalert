@@ -692,10 +692,12 @@ func TestTermsVersionFollowsPolicyDate(t *testing.T) {
 // 2026-11-23 (quick 261123-k2n): the Policy has one text for the built in
 // word check and another for OpenAI's service, under one terms version that
 // does not follow OPENAI_API_KEY. The two rendered Policies must differ (so
-// they are two agreements), and README step 7, docs/MODERATION.md and the
+// they are two agreements), and SETUP.md step 7, docs/MODERATION.md and the
 // comment beside service.CurrentTermsVersion must each tell the operator to
 // move the version and the Policy date together when the key is switched on
 // or off once accounts exist.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 	policyFor := func(on bool) string {
 		cfg := handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: on}}
@@ -707,10 +709,10 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 		return policy
 	}
 	if policyFor(false) == policyFor(true) {
-		t.Fatalf("the two text checks give the same Policy; this test and README step 7 can go")
+		t.Fatalf("the two text checks give the same Policy; this test and SETUP.md step 7 can go")
 	}
 	for _, c := range []struct{ path, want string }{
-		{"../../../README.md", "switching `OPENAI_API_KEY` on or off changes the Policy\n   text: on that day move the Policy \"Last updated\" date and `service.CurrentTermsVersion`\n   together"},
+		{"../../../SETUP.md", "switching `OPENAI_API_KEY` on or off changes the Policy\n   text: on that day move the Policy \"Last updated\" date and `service.CurrentTermsVersion`\n   together"},
 		{"../../../docs/MODERATION.md", "switching `OPENAI_API_KEY` on or off changes the Policy text, and the Policy \"Last updated\"\n  date and `service.CurrentTermsVersion` must move together to that day"},
 		{"../../service/profile.go", "switching\n// the key on or off changes the text, so move this version and the Policy\n// date together on that day"},
 	} {
@@ -733,7 +735,7 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 //
 // Dated note, 2026-10-30, Phase 9 plan 27: this plan does NOT move the Policy
 // "Last updated" date or service.CurrentTermsVersion. The standing rule of Phases
-// 7.1 and 8, written in README step 9, keeps both at their value until the day
+// 7.1 and 8, written in SETUP.md step 9, keeps both at their value until the day
 // of the first public deploy, when the owner moves them together; that move
 // covers these Phase 9 lines too (T-09-93). TestTermsVersionFollowsPolicyDate
 // above still holds them equal, so the pin here is equality and no date.
@@ -755,6 +757,8 @@ func TestTextCheckSwitchNeedsTheTermsVersionMoved(t *testing.T) {
 // all accounts"): anyone signed in can follow anyone, whatever the reporter tag,
 // so the Policy says that and no longer ties following to the Reliable reporter
 // tag; the Policy date and the terms version moved together to 2026-12-02.
+//
+// Amended 2026-12-09 (owner, quick 261210-009): the setup text moved to SETUP.md, so this points there.
 func TestPolicyNamesProfilesFollowingAndRatings(t *testing.T) {
 	rec := legalRender(t, handlers.AuthConfig{AssetVersion: "test", Chrome: handlers.Chrome{OpenAITextCheck: true}}, handlers.LegalPolicyPage, nil)
 	text := legalText(t, rec.Body.String())
