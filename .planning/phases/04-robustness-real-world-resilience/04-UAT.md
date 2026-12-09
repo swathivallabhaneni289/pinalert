@@ -1,18 +1,16 @@
 ---
-status: testing
+status: complete
 phase: 04-robustness-real-world-resilience
 source: [04-VERIFICATION.md, 04-27-SUMMARY.md, 04-REVIEW-SERVER.md, 04-REVIEW-WEB.md]
 started: 2026-10-16T18:40:00+05:30
-updated: 2026-12-08T17:05:00+05:30
+updated: 2026-12-09T21:29:33+05:30
 ---
 
 ## Current Test
 
-number: 15
-name: Before any wide promotion (CONTACT_EMAIL and the legal read)
-expected: |
-  Owner only, on deploy day or before promotion: set CONTACT_EMAIL on Render (or say none for now).
-awaiting: owner
+[testing complete]
+
+Closed 2026-12-09 on the owner's word ("yes close it"), after the owner chose the contact email (test 15).
 
 Done 2026-12-08 by Claude at the owner's word ("you do this test"): the Low data view and the offline queue, in
 WebKit on the test copy (port 8784, made up account ravi.k, position near Benz Circle), at 1280 and at 390 with
@@ -71,7 +69,8 @@ note: Owner, 2026-10-22, on the 3.4 layout (My activity, Posted by you): pass. T
 
 ### 7. Disclaimer: the state helplines line and the Sachet link
 expected: Checked 2026-10-16 against government sites: 112, 100, 101, 108 and 1070 match; 1077 is the district line in some states only (Andhra Pradesh uses 1070 for both). The Disclaimer page's link to NDMA's Sachet help desk lists some numbers that differ from the states' own sites (one looks a digit short). Recommended: say "in many states" for 1070 and 1077, and replace the Sachet link with a sentence telling people their state disaster authority's website lists local numbers.
-result: issue
+result: pass
+closed: "2026-12-09: the reported issue was fixed (commit 2204836 and plan 04-30) and the owner read the Disclaimer on the test copy on 2026-11-19 and said yes (see Gaps)."
 reported: "Are you sure these helpline numbers are right?" Checked again 2026-10-22 against india.gov.in/directory/helpline, the APSDMA 24x7 portal and district pages: 112, 100, 101, 1070 right; 1077 is district level in many states (not confirmed for Andhra Pradesh, which the page's "many states" and "These vary by state" already cover); 108 is the ambulance number in most states but the national portal lists 102 (National Ambulance Service). Owner: "yes add the 102 note".
 severity: minor
 note: The recommended change is already made (commit 2204836, 2026-10-16): the page says many states use 1070 and 1077 and the SACHET help desk link is gone. Confirm it when you look, or ask to undo it.
@@ -88,25 +87,29 @@ note: Owner, 2026-10-23, on the recommendations: "We already decided about the f
 
 ### 10. Viewing session: Phase 4 screens
 expected: On a test copy you open on your laptop and phone: the unofficial bar in light and dark; the round account button at the top right of the phone (kept by Phase 4; the 3.2 bell will want that corner too); the phone following its own light or dark setting with no button; the Low data page; the Flag button and dialog; the moderator screen; the "waiting to send" strip on Activity; the Held and Removed labels on Activity (no outline on a phone, outlined on a laptop). Say what to move. Phase 3.1 items 3 and 10 are looked at in the same session.
-result: issue
+result: pass
+closed: "2026-12-09: the Flag window was rebuilt (plan 04-31, owner 2026-11-19: 'That works fine') and the three short looks passed on 2026-12-08 (see Current Test and Gaps)."
 reported: "this doesnt makes sense, because like we're giving them options for the first top three, and you're explaining out of nowhere about dispute in the middle, and then you'll only able to select one. I think it should be more like we are asking why do they think it's it's an issue. Maybe we should give them like a text box also to explain what's going on."
 severity: major
 note: The Flag dialog part of test 10 (2026-10-22). Proposed to the owner: title "Why are you flagging this report?", the Dispute line moved under the title, reasons as tick boxes (more than one), an optional "Tell the moderators more" box (300 characters, text checked like reports, shown on the moderator screen). Needs a migration (00010), the flag API, the moderator screen. Moderator screen part of test 10 still to look at.
 
 ### 11. Viewing session: address search and placing the pin (quick tasks 261016-adr, -pho, -sfu, -sne, -tap)
 expected: Type a close spelling or half a name, for example "Banjra Hills" or "Banjara Hi": suggestions appear a moment after you stop typing, the right place shows first, inside India and near you, and typing fast never shows an error. Area names end with the mandal and the state, for example "Gachibowli, Serilingampalle mandal, Telangana". A long address that isn't on the map shows the nearest road and says so. Then a tap anywhere on the report form's small map puts the pin on the exact spot, with location on or off.
-result: issue
+result: pass
+closed: "2026-12-09: place search near first with the picked place marked was built (plan 04-32); the owner 2026-11-19: 'Tried the nearby thing and it worked' (see Gaps)."
 reported: "I mean the map is just zooming out. It's not pointing any place on my laptop." then "it's not taking any proper place. If I say like one of the restaurant to like make it as a pinpoint of like a famous place so that people would know, that place is only not available. That should not happen, right? We should make sure it works fine."
 severity: major
 note: Checked 2026-10-23 through /api/geocode/place near Benz Circle: Kanaka Durga Temple, Prakasam Barrage, Babai Hotel and Barbeque Nation are found and placed right; PVP Square is not in the map data and the answer then leads with far places of similar names (Delhi, Bhopal, Mumbai). Picking a place moves and zooms the Nearby map but draws no mark at the place. A tap on the Post a report map places the pin (checked in WebKit, location on and off). Built by plan 04-32.
 
 ### 12. Record the moderation scores
 expected: With your OpenAI key, from the repository: `read -rs OPENAI_API_KEY`, then `MODERATION_LIVE=1 OPENAI_API_KEY="$OPENAI_API_KEY" go run ./cmd/modrecord`, then `unset OPENAI_API_KEY`. Afterwards TestScreeningFixture passes instead of skipping. Full steps: 04-27-SUMMARY.md, "Owner checks" item 1.
-result: [pending]
+result: skipped
+reason: "No longer applies: the owner chose the built-in word check, free, with no OpenAI key (2026-11-23, quick 261123-k2n). TestScreeningFixture stays skipped."
 
 ### 13. Real phone on a weak network
 expected: On your phone with a weak signal or the slowest network setting: the Low data page loads and you can post and confirm; offline, a report is saved and sends once when you're back online; at the largest text size nothing overlaps; VoiceOver or TalkBack reads the bar, the limit messages and the waiting strip.
-result: [pending]
+result: skipped
+reason: "Dropped by the owner on 2026-11-26. The Low data view and the offline queue were run by Claude in WebKit at laptop and phone sizes on 2026-12-08 (see Current Test)."
 
 ### 14. 112.gov.in opens
 expected: The research could not open 112.gov.in from here. Open it in a browser in India and check it still calls 112 the single emergency number.
@@ -115,15 +118,16 @@ note: 2026-10-22: the owner could not open 112.gov.in from India either, and the
 
 ### 15. Before any wide promotion (not needed before the push)
 expected: A lawyer or mentor reads the Disclaimer and Policy pages. Set CONTACT_EMAIL so both pages say how to complain or ask for removal. Once a host is chosen, send the CLIENT_IP_HEADER canary (04-27-SUMMARY.md item 2). Optional: a fluent reader skims the Hindi, Telugu and Tamil sample texts.
-result: [pending]
+result: pass
+note: "Owner 2026-12-09: the contact email is the owner's own address, set as CONTACT_EMAIL on Render on launch day; it is not written in the repository, which is public. The CLIENT_IP_HEADER canary was done on Render on 2026-12-01 (CF-Connecting-IP holds the real address). Left for before wide promotion, not for closing: a lawyer or mentor reads the Disclaimer and Policy pages; optional, a fluent reader skims the Hindi, Telugu and Tamil samples."
 
 ## Summary
 
 total: 15
-passed: 9
-issues: 3
-pending: 3
-skipped: 0
+passed: 13
+issues: 0
+pending: 0
+skipped: 2
 blocked: 0
 
 ## Gaps
@@ -145,7 +149,8 @@ blocked: 0
   artifacts: [web/templates/flag_dialog.html.tmpl, web/static/js/flag.js, internal/service/flag.go (one FlagReason), the flags table, the moderator queue (modFlagsJSON)]
   missing: [title as a why question, the Dispute line under the title, tick boxes, an optional note of up to 300 characters screened like report text and shown to moderators]
 - truth: "Flag this report looks the same everywhere, as the calm row of the laptop Low data view, and Mute (Phase 3.2) says plainly what it does and sits with it"
-  status: failed
+  status: resolved
+  resolved: "2026-12-08 on the test copy: the report's More menu holds Stop updates about this report and Flag as rows; the owner: 'it's working' (see Current Test)."
   note: "2026-11-19: Flag this report is the calm row in the laptop bubble (seen in the owner's session). The Stop updates about this report row was not looked at yet; look at it in the next session."
   reason: "User reported (2026-10-22, phone report view): \"why in the phone it's saying mute this report instead of something else, and why is it just like another button? Why is it not like how it is in the laptop version for the low data view. I think we should keep it that way for all of the flagging this report thing.\""
   severity: minor

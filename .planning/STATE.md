@@ -2,17 +2,17 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-current_phase: 04
-current_phase_name: robustness-real-world-resilience
+current_phase: 07.1
+current_phase_name: password-sign-in-and-usernames
 status: verifying
-stopped_at: "2026-12-09: Phase 5 closed on the owner's word ('yes close it'), its live alerts and phone alert checked after launch; Phases 8 and 9 closed the same day; owner asks built today: the laptop gear menu (261209-kdj), no boxes in the laptop corner, Edit profile in the profile More (261209-m8f), the Demo tour leaves no focus marks; local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
-last_updated: "2026-12-09T15:51:26.000Z"
+stopped_at: "2026-12-09: Phases 4 and 5 closed on the owner's word ('yes close it'), the contact email chosen (set on Render on launch day); Phases 8 and 9 closed the same day; owner asks built today: the laptop gear menu (261209-kdj), no boxes in the laptop corner, Edit profile in the profile More (261209-m8f), the Demo tour leaves no focus marks; 7.1 waits only for a real code email (needs the Resend domain); local main past the last push (93342c35); run migrations 32 to 35 on Supabase BEFORE deploying"
+last_updated: "2026-12-09T15:59:33.000Z"
 progress:
   total_phases: 14
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 300
   completed_plans: 299
-  percent: 86
+  percent: 93
 ---
 
 # Project State
@@ -32,19 +32,20 @@ and two Render settings. A phase counts finished only when its VERIFICATION.md s
 
 ## Current Position
 
-Phase: owner checks across 4, 7.1 (VERIFYING)
-Status: 12 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 5, 7, 8, 9). 5 closed 2026-12-09 on the owner's
+Phase: owner checks for 7.1 (VERIFYING)
+Status: 13 of 14 phases closed (1, 1.1, 2, 3, 3.1, 3.2, 3.3, 3.4, 4, 5, 7, 8, 9). 4 closed 2026-12-09 on the owner's
+word ("yes close it"): the contact email goes on Render on launch day, the legal read comes before wide
+promotion. 5 closed 2026-12-09 on the owner's
 word ("yes close it"); its alerts on the live site and one silent phone alert are checked after launch.
 8 and 9 closed 2026-12-09 on the owner's word ("yes close them"); their real phone notes are checked after launch. 3.1 and 3.2 closed 2026-12-07 on the
 owner's word (VoiceOver and High Contrast waived everywhere). 3.3 closed 2026-12-08 on the owner's word
 ("i think notifications will come cause we are getting them on the mac"); its three real phone checks
 are done after launch. Still open, check by check:
-- 4: every owner check PASSED 2026-12-08 but one: the three short looks (Stop updates row; Being checked,
-  now a grey tag in words, and a page asks for the list when the reader comes back; the flag and review
-  flow, with the review window now showing the report as its map card and reason filters on the
-  moderator's flagged lists), and the Low data view and offline queue (run by Claude in WebKit at the
-  owner's word, laptop and phone sizes). Left: CONTACT_EMAIL on Render on deploy day, or an owner yes to
-  none; then Phase 4 can close.
+- 4: CLOSED 2026-12-09. Every owner check passed (the last: the three short looks and the Low data view
+  and offline queue, 2026-12-08); the weak network phone check dropped (owner 2026-11-26); the moderation
+  score recording no longer applies (built-in word check). The owner chose the contact email (their own
+  address, set as CONTACT_EMAIL on Render on launch day, never written in the repository). Before wide
+  promotion: a lawyer or mentor reads the Disclaimer and Policy. See owner_closure in 04-VERIFICATION.md.
 - 5: CLOSED 2026-12-09. Every check on the test copy passed (the last: the Demo from the sign in page and
   Welcome after the Demo gained Profile, Settings and the tour, owner; the feed unavailable notice, Claude).
   After launch: official alerts arriving on the live site (OFFICIAL_REFRESH_TOKEN on Render and GitHub) and
@@ -76,7 +77,7 @@ report's X closes it again; Being checked as words and a tag; the ask on return;
 one button per reason, with counts) on the moderator's Flagged reports and Flagged comments; the Under
 review and Removed windows show the report as its map card.
 
-Progress: [█████████████████░░░] 12/14 phases complete (86%)
+Progress: [███████████████████░] 13/14 phases complete (93%)
 
 ## Performance Metrics
 

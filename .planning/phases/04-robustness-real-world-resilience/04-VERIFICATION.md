@@ -1,7 +1,10 @@
 ---
 phase: 04-robustness-real-world-resilience
 verified: 2026-10-16T00:00:00Z
-status: gaps_found
+status: passed
+status_before_owner_closure: gaps_found
+closed: 2026-12-09
+owner_closure: "2026-12-09, owner: 'yes close it'. SC7: the owner kept the bar linking the Disclaimer only, Policy one tap away (04-UAT test 1, 2026-10-23), and chose the contact email for CONTACT_EMAIL (2026-12-09, the owner's own address, set on Render on launch day, not written in the repository). SC1 and SC2, the Low data view and the offline queue: run by Claude in WebKit at laptop and phone sizes at the owner's word (2026-12-08). Every other owner check passed (04-UAT.md); the weak network phone check was dropped by the owner (2026-11-26); recording the moderation scores no longer applies (built-in word check, 2026-11-23). Before wide promotion: a lawyer or mentor reads the Disclaimer and Policy pages."
 score: 4/7 roadmap success criteria verified
 behavior_unverified: 2
 overrides_applied: 0
