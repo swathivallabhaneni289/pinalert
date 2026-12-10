@@ -8,7 +8,7 @@
 
 I took Pinalert from an idea to a live website by directing Claude, Anthropic's AI coding assistant. The idea, the product decisions, the look and the testing are mine; Claude wrote the code to my prompts. It is a Go server with PostgreSQL, pages drawn on the server and a Leaflet map.
 
-**Documents:** [the trust model](./docs/TRUST-MODEL.md) (how confirmations are counted, every number and its limits), [moderation](./docs/MODERATION.md), [official alerts and the demo](./docs/OFFICIAL-ALERTS.md), [phone alerts](./docs/PUSH.md), [setup and operations](./SETUP.md), the [launch checklist](./docs/LAUNCH-CHECKLIST.md) and the [API docs](https://pinalert.onrender.com/swagger/index.html).
+**Documents:** the [product requirements document](./PRD.md), [the trust model](./docs/TRUST-MODEL.md) (how confirmations are counted, every number and its limits), [moderation](./docs/MODERATION.md), [official alerts and the demo](./docs/OFFICIAL-ALERTS.md), [phone alerts](./docs/PUSH.md), [setup and operations](./SETUP.md), the [launch checklist](./docs/LAUNCH-CHECKLIST.md) and the [API docs](https://pinalert.onrender.com/swagger/index.html).
 
 <table>
   <tr>

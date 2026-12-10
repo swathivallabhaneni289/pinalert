@@ -26,3 +26,4 @@ Pinalert is built and live at [pinalert.onrender.com](https://pinalert.onrender.
 - Read SACHET's website policy and ask NDMA in writing about relaying its alerts. See "Limits and open questions" in [OFFICIAL-ALERTS.md](./OFFICIAL-ALERTS.md).
 - A second person reads the four late sign in fixes, SK-01, SK-02, SK-05 and SK-06, in [07.1-REVIEW-FIX-SKEPTIC-2.md](../.planning/phases/07.1-password-sign-in-and-usernames/07.1-REVIEW-FIX-SKEPTIC-2.md).
 - Security headers: add a strict Content-Security-Policy and `nosniff` in one middleware, as UF-03-02 in [03-SECURITY.md](../.planning/phases/03-trust-model-hardening-diversity-weighted-trust/03-SECURITY.md) asks.
+- Read limits: a row limit on the Nearby query and the other caps that UF-03-04 in the same file asks for.
